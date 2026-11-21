@@ -97,7 +97,6 @@ namespace EspIds
 		{ 4, 0x000D932F, 115.9f, -356.4f, -1.5708f, 0.0f },  // Blacksmith: CraftingBlacksmithArmorWorkbench
 		{ 4, 0x0006E9C2, 364.0f, -456.0f, 0.7854f, 0.0f },  // Blacksmith: CraftingBlacksmithSharpeningWheel
 		{ 4, 0x000727A1, 351.5f, -297.9f, -1.3090f, 0.0f },  // Blacksmith: CraftingTanningRackMarker
-		{ 4, 0x0003BD2E, 310.9f, 1.8f, -0.7854f, 52.0f },  // Blacksmith: FXfireWithEmbersOut
 		{ 4, 0x000B15EE, 303.1f, -4.6f, -0.7854f, 74.0f },  // Blacksmith: LightForgeFire01
 	};
 	// the rooms' other doors to the street: each takes you out too

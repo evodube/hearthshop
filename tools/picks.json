@@ -429,12 +429,6 @@
   "extras_fx": {
     "CraftingBlackSmithForgeWR": [
       {
-        "edid": "FXfireWithEmbersOut",
-        "x": -6,
-        "y": 170,
-        "z": 52
-      },
-      {
         "edid": "LightForgeFire01",
         "x": -16,
         "y": 171,

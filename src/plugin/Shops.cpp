@@ -458,6 +458,25 @@ namespace Shops
 				return;
 			}
 			const auto spots = ExtrasOf(a_s.kind);
+			// what an older version put here that isn't wanted now, or isn't what goes in its place: gone (made again below)
+			for (std::size_t k = 0; k < a_s.extras.size(); ++k) {
+				auto* r = World::ByID(a_s.extras[k]);
+				auto* b = r ? r->GetBaseObject() : nullptr;
+				if (r && (k >= spots.size() || !b || b->GetFormID() != spots[k]->base)) {
+					World::Remove(r);
+					a_s.extras[k] = 0;
+				}
+			}
+			if (a_s.extras.size() > spots.size()) {
+				a_s.extras.resize(spots.size());
+			}
+			for (std::size_t k = 0; k < a_s.extras.size(); ++k) {
+				if (!a_s.extras[k]) {
+					auto* base = RE::TESForm::LookupByID<RE::TESBoundObject>(spots[k]->base);
+					auto* r = base ? World::Place(a_building, base) : nullptr;
+					a_s.extras[k] = r ? r->GetFormID() : 0;
+				}
+			}
 			while (a_s.extras.size() < spots.size()) {
 				auto* base = RE::TESForm::LookupByID<RE::TESBoundObject>(spots[a_s.extras.size()]->base);
 				auto* r = base ? World::Place(a_building, base) : nullptr;
