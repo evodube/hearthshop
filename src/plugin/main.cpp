@@ -114,7 +114,7 @@ namespace
 		Display::Tick(dt);
 		Staff::Tick(dt);
 		Terrain::Tick(dt);
-		Overlay::SetHud(Placement::Active());
+		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
 		Ledger::Tick();
 	}
 
