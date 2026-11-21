@@ -557,8 +557,10 @@ def build(p, picks, out_esp, out_h):
                     keep_subs.append(s)
                 n.subs = keep_subs
                 base = p.records.get(base_of(r))
+                street_door = False
                 if base is not None and base.tag == "DOOR" and r is not entry_door:
                     if leads_out(r):
+                        street_door = True
                         # another way out to the street (a back door): it takes you out too, and in (its own
                         # arrival marker, made at the end)
                         more_exits_h.append([KINDS.index(kind), remap[r.formid], 0])
@@ -567,8 +569,8 @@ def build(p, picks, out_esp, out_h):
                         # it led to another cell (a cellar, upstairs, the owner's house): that's gone, so it's a door
                         # in the wall now, with no name and so no prompt (its nameless base is made at the end)
                         dead_doors.append(n)
-                if r is entry_door:
-                    n.flags |= PERSISTENT  # the DLL looks it up while the room isn't loaded
+                if r is entry_door or street_door:
+                    n.flags |= PERSISTENT  # the DLL looks it up (and links it) while the room isn't loaded
                     out_p.append(n)
                 else:
                     dst.append(n)

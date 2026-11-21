@@ -35,6 +35,9 @@ namespace Overlay
 		std::atomic<bool>  g_open{ false };
 		std::atomic<bool>  g_hud{ false };  // something to show (the edit panel, a toast) while the game plays on: drawn, no input taken
 		std::atomic<bool>  g_inputDisabled{ false };
+		std::atomic<bool>  g_gameChars{ false };   // the game sends typed characters (its text entry is on): use those
+		std::atomic<bool>  g_wantText{ false };    // a text field in the ledger has the keyboard
+		std::atomic<int>   g_typedLogged{ 0 };     // (the first few keys typed are logged, for reporting problems)
 		std::atomic<bool>  g_uiHover{ false };
 		std::atomic<bool>  g_held[3]{};
 		// a controller: the left stick moves the pointer (the right one finely), A is the left button
@@ -147,6 +150,19 @@ namespace Overlay
 					}
 					continue;
 				}
+				if (e->GetEventType() == RE::INPUT_EVENT_TYPE::kChar) {
+					// a character as the game types it (its text entry is on while a ledger field has the keyboard)
+					const auto c = static_cast<RE::CharEvent*>(e)->keyCode;
+					if (!g_gameChars.exchange(true)) {
+						spdlog::info("Typing: the game sends characters (used from now on)");
+					}
+					if (c >= 0x20 && c != 0x7F && c < 0x10000) {
+						InputMsg m{ InputMsg::Kind::Char };
+						m.button = static_cast<int>(c);
+						Push(m);
+					}
+					continue;
+				}
 				auto* btn = e->AsButtonEvent();
 				if (!btn) {
 					continue;
@@ -181,11 +197,17 @@ namespace Overlay
 						const bool altNow = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
 						const bool shiftNow = (::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
 						const bool altGr = (::GetAsyncKeyState(VK_RMENU) & 0x8000) != 0 || (ctrlNow && altNow);
-						if (!ctrlNow || altGr) {
-							if (const wchar_t c = KeyToChar(code, shiftNow, altGr); c != 0) {
+						if ((!ctrlNow || altGr) && !g_gameChars.load()) {
+							// (until the game's own characters come: worked out from the key and the keyboard layout)
+							const wchar_t c = KeyToChar(code, shiftNow, altGr);
+							if (c != 0) {
 								InputMsg m{ InputMsg::Kind::Char };
 								m.button = static_cast<int>(c);
 								Push(m);
+							}
+							if (g_wantText.load() && g_typedLogged.fetch_add(1) < 12) {
+								spdlog::info("Typing: key {:X} -> '{}' ({})", code, c ? static_cast<char>(c < 0x80 ? c : '?') : ' ',
+									c ? "a character" : "no character");
 							}
 						}
 						std::lock_guard lk(g_inputMtx);
@@ -926,6 +948,21 @@ namespace Overlay
 		}
 		DrainInput();
 		io.MouseDrawCursor = g_open.load();
+		// the game's text entry on while a ledger field has the keyboard (it then sends typed characters)
+		{
+			static bool s_on = false;
+			const bool  want = g_open.load() && io.WantTextInput;
+			g_wantText = want;
+			if (want != s_on) {
+				if (auto* cm = RE::ControlMap::GetSingleton()) {
+					cm->AllowTextInput(want);
+				}
+				s_on = want;
+				if (want) {
+					g_typedLogged = 0;
+				}
+			}
+		}
 
 		// the interface size changed in the settings: rebuild the fonts at the new size (once it's held still a moment)
 		{

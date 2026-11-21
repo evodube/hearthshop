@@ -81,6 +81,9 @@ namespace Shops
 	// a_yaw (put properly by Moved when it's put down); a_show: brought out if packed away
 	void PreviewParts(Shop& a_shop, const RE::NiPoint3& a_pos, float a_yaw, bool a_show);
 	void HideParts(Shop& a_shop);  // (setting up a packed shop given up: its doors away again)
+	// The shop's doors made real teleport doors, each linked to its partner in the room (both ways): the game takes you
+	// through itself, preloading the other side as you come to the door, and your followers come too
+	void LinkDoors(Shop& a_shop);
 	// The front door goes by the shop's name ("Open <name>")
 	void NameDoor(const Shop& a_shop);
 	// After a load: every shop's pieces put back where they belong (and reloaded flat), for saves from builds that

@@ -128,6 +128,8 @@ namespace Shops
 			return a_n > 1 ? fmt::format("{} {}", a_n, s) : s;
 		}
 
+		void ShutDoorsSoon(int a_shopId);
+
 		// ---- the door: the player goes through when they use it
 		class ActivateSink final : public RE::BSTEventSink<RE::TESActivateEvent>
 		{
@@ -163,6 +165,11 @@ namespace Shops
 				if (base && base->Is(RE::FormType::Door)) {
 					spdlog::info("Door {:08X} (base {:08X}) used: {}", ref->GetFormID(), base->GetFormID(),
 						ours && s ? fmt::format("{}'s {} door", s->name, inside ? "inside" : "front") : std::string("not a shop's"));
+				}
+				if (ours && s && ref->extraList.GetByType<RE::ExtraTeleport>()) {
+					// a linked door: the game takes you through itself; the doors are shut behind you
+					ShutDoorsSoon(s->id);
+					return RE::BSEventNotifyControl::kContinue;
 				}
 				if (ours && s) {
 					const int        id = s->id;
@@ -323,6 +330,7 @@ namespace Shops
 	{
 		void PlaceMoreDoors(Shop& a_s, RE::TESObjectREFR* a_building);
 		void PlaceExtras(Shop& a_s, RE::TESObjectREFR* a_building);
+		std::vector<const EspIds::MoreExit*> MoreExitsOf(sim::ShopKind a_kind);
 	}
 
 	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building)
@@ -386,10 +394,12 @@ namespace Shops
 				s.stock = chest->GetFormID();
 			}
 		}
-		AddLog(s, fmt::format("Bought for {} gold", price), -price);
-		spdlog::info("Founded shop {} ({}) at {:.0f},{:.0f},{:.0f}", s.id, sim::KindName(a_kind), s.pos.x, s.pos.y, s.pos.z);
-		World::Notify(fmt::format("{} is yours. Open it for business in the ledger.", s.name), "UIQuestComplete");
 		g_shops.push_back(std::move(s));
+		LinkDoors(g_shops.back());
+		auto& sref = g_shops.back();
+		AddLog(sref, fmt::format("Bought for {} gold", price), -price);
+		spdlog::info("Founded shop {} ({}) at {:.0f},{:.0f},{:.0f}", sref.id, sim::KindName(a_kind), sref.pos.x, sref.pos.y, sref.pos.z);
+		World::Notify(fmt::format("{} is yours. Open it for business in the ledger.", sref.name), "UIQuestComplete");
 	}
 
 	void NameDoor(const Shop& a_s)
@@ -523,6 +533,70 @@ namespace Shops
 		}
 	}
 
+	namespace
+	{
+		// a door's way through: to a_to's side, arriving at a_at (where, and facing which way)
+		void SetTeleport(RE::TESObjectREFR* a_door, RE::TESObjectREFR* a_to, RE::TESObjectREFR* a_at)
+		{
+			if (!a_door || !a_to || !a_at) {
+				return;
+			}
+			auto* x = a_door->extraList.GetByType<RE::ExtraTeleport>();
+			if (!x) {
+				x = RE::BSExtraData::Create<RE::ExtraTeleport>();
+				if (!x) {
+					return;
+				}
+				x->teleportData = nullptr;
+				a_door->extraList.Add(x);
+			}
+			if (!x->teleportData) {
+				x->teleportData = RE::malloc<RE::DoorTeleportData>();
+				if (!x->teleportData) {
+					return;
+				}
+				std::memset(x->teleportData, 0, sizeof(RE::DoorTeleportData));
+			}
+			x->teleportData->linkedDoor = a_to->CreateRefHandle();
+			x->teleportData->position = a_at->GetPosition();
+			x->teleportData->rotation = RE::NiPoint3(0.0f, 0.0f, a_at->GetAngleZ());
+			x->teleportData->flags = 0;
+		}
+	}
+
+	void LinkDoors(Shop& a_s)
+	{
+		const auto* f = Forms(a_s.kind);
+		auto*       outDoor = World::ByID(a_s.door);
+		auto*       inDoor = f ? World::ByID(World::Ours(f->exitDoor)) : nullptr;
+		auto*       inAt = f ? World::ByID(World::Ours(f->entry)) : nullptr;
+		auto*       outAt = World::ByID(a_s.outside);
+		if (!f || !outDoor || !inDoor || !inAt || !outAt || a_s.packed) {
+			return;
+		}
+		SetTeleport(outDoor, inDoor, inAt);
+		SetTeleport(inDoor, outDoor, outAt);
+		const auto exits = MoreExitsOf(a_s.kind);
+		for (std::size_t k = 0; k < a_s.moreDoors.size(); ++k) {
+			auto* d = World::ByID(a_s.moreDoors[k]);
+			if (!d) {
+				continue;
+			}
+			auto* e = k < exits.size() ? World::ByID(World::Ours(exits[k]->door)) : nullptr;
+			auto* eAt = k < exits.size() && exits[k]->entry ? World::ByID(World::Ours(exits[k]->entry)) : nullptr;
+			auto* mOut = k < a_s.moreOutside.size() ? World::ByID(a_s.moreOutside[k]) : nullptr;
+			if (e && eAt) {
+				SetTeleport(d, e, eAt);  // in by the room's matching door
+				if (mOut) {
+					SetTeleport(e, d, mOut);
+				}
+			} else {
+				SetTeleport(d, inDoor, inAt);  // (no matching door inside: in by the front one)
+			}
+		}
+		spdlog::info("{}: doors linked to the room ({} way(s) in)", a_s.name, 1 + a_s.moreDoors.size());
+	}
+
 	void PreviewParts(Shop& a_s, const RE::NiPoint3& a_pos, float a_yaw, bool a_show)
 	{
 		auto put = [&](RE::FormID a_id, float a_x, float a_y, float a_z, float a_dyaw) {
@@ -640,6 +714,7 @@ namespace Shops
 				Display::Refresh(chest);
 			}
 		}
+		LinkDoors(a_s);
 		spdlog::info("{} moved to {:.0f},{:.0f},{:.0f}", a_s.name, a_s.pos.x, a_s.pos.y, a_s.pos.z);
 	}
 
