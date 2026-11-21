@@ -551,7 +551,7 @@ namespace Shops
 		a_s.packed = true;
 		a_s.present = false;
 		AddLog(a_s, "Picked up and put away", 0);
-		Terrain::Refresh();  // the ground as it was
+		Terrain::Refresh();  // the ground as it was (the next time the area loads)
 		World::Notify(fmt::format("{} is packed away. Set it up again from the ledger.", a_s.name));
 		spdlog::info("{} packed away", a_s.name);
 		return true;
@@ -1031,6 +1031,7 @@ namespace Shops
 			}
 		}
 		spdlog::info("Loaded {} shop(s)", g_shops.size());
+		Terrain::SetPads();  // the ground loading from here on meets them
 	}
 
 	void Revert(SKSE::SerializationInterface*)

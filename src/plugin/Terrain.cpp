@@ -17,8 +17,10 @@
 //   from the same heights) and puts them in the world.
 //   18333 is the other way: the collision out of the world, the meshes off, loadedData freed (cell detach does this).
 //
-// So: a hook on the one call to 18332 changes the heights it read before anything is built from them; and to change
-// ground that's loaded, 18333 then LoadVertices again, as a cell's unload and load would.
+// So: a hook on the one call to 18332 changes the heights it read before anything is built from them. Ground that's
+// loaded and out of date is dropped with 18333 once its cell is out of play (buffered, not attached), so the game
+// reads it again (shaped) when it comes back. Ground in play is never rebuilt: the game builds land collision on
+// worker threads within its cell loading, and doing that outside it hung the game.
 //
 // None of it is looked up by address: the game's code is searched when the game starts, so it works on any version
 // built the same way (checked against 1.5.97 and 1.7.104, where these functions are the same instruction for
@@ -196,46 +198,51 @@ namespace Terrain
 		}
 
 		// (no C++ objects here: SEH)
-		bool SafeReload(RE::TESObjectLAND* a_land, bool a_attached)
+		bool SafeUnload(RE::TESObjectLAND* a_land)
 		{
 			__try {
-				g_unload(a_land);
-				if (a_attached) {
-					g_load(a_land, true, true);  // read (and shaped) again, its mesh and collision rebuilt
-				}
+				g_unload(a_land);  // read again (and shaped) when the cell is next loaded
 				return true;
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
 				return false;
 			}
 		}
 
+		// From the shops' own records (not their buildings, which may not be loaded yet as a game loads)
 		std::vector<Pad> PadsFromShops()
 		{
 			std::vector<Pad> out;
 			for (const auto& s : Shops::All()) {
-				if (s.packed) {
+				if (s.packed || !s.worldspace) {
 					continue;
 				}
-				auto* b = World::ByID(s.building);
-				auto* base = b ? b->GetBaseObject() : nullptr;
-				if (!b || !base || b->IsDisabled()) {
+				RE::TESBoundObject* base = nullptr;
+				float               z = s.pos.z + 2.0f;  // a stall stands on the ground
+				if (const auto* f = Shops::Forms(s.kind)) {
+					base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->building));
+					z = s.pos.z + f->doorZ;  // level with the doorstep
+				} else if (const auto* st = Shops::StallFormsOf(s.kind)) {
+					base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stall));
+				}
+				if (!base) {
 					continue;
 				}
 				Pad p;
 				p.worldspace = s.worldspace;
-				p.pos = b->GetPosition();
-				p.yaw = b->GetAngleZ();
+				p.pos = s.pos;
+				p.yaw = s.yaw;
 				const auto& bd = base->boundData;
 				p.minX = bd.boundMin.x, p.minY = bd.boundMin.y, p.maxX = bd.boundMax.x, p.maxY = bd.boundMax.y;
-				if (const auto* f = Shops::Forms(s.kind)) {
-					p.z = p.pos.z + f->doorZ;  // level with the doorstep
-				} else {
-					p.z = p.pos.z + 2.0f;       // a stall stands on the ground
-				}
+				p.z = z;
 				out.push_back(p);
 			}
 			return out;
 		}
+
+		// Lands whose ground is out of date (a shop came, went or moved), waiting until they're out of play to be
+		// read again: ground in play is never touched (its collision is built by the game's cell loading, on worker
+		// threads, and pulling it out from under the running world can hang the game)
+		std::set<RE::FormID> g_pending;
 	}
 
 	bool Install()
@@ -312,6 +319,28 @@ namespace Terrain
 				Refresh();
 			}
 		}
+		// pending lands: once their cell is out of play (loaded, not attached), their data is dropped to be read again
+		static float s_poll = 0.0f;
+		if ((s_poll += a_dt) < 0.5f || g_pending.empty()) {
+			return;
+		}
+		s_poll = 0.0f;
+		for (auto it = g_pending.begin(); it != g_pending.end();) {
+			auto* land = RE::TESForm::LookupByID<RE::TESObjectLAND>(*it);
+			auto* cell = land ? land->parentCell : nullptr;
+			if (!land || !cell || !land->loadedData) {
+				it = g_pending.erase(it);  // (read fresh, and shaped, when it's loaded)
+				continue;
+			}
+			if (cell->cellState.get() != RE::TESObjectCELL::CellState::kLoaded) {
+				++it;  // in play, or on its way in or out: later
+				continue;
+			}
+			if (!SafeUnload(land)) {
+				spdlog::error("Ground shaping: dropping cell {:08X}'s ground failed", cell->GetFormID());
+			}
+			it = g_pending.erase(it);
+		}
 	}
 
 	void Clear()
@@ -324,10 +353,10 @@ namespace Terrain
 		g_shaped.clear();
 	}
 
-	void Refresh()
+	int Refresh()
 	{
 		if (!g_active) {
-			return;
+			return 0;
 		}
 		auto pads = Config::Get().shapeGround ? PadsFromShops() : std::vector<Pad>{};
 		const float blend = Config::Get().groundBlend;
@@ -338,15 +367,15 @@ namespace Terrain
 		auto* player = RE::PlayerCharacter::GetSingleton();
 		auto* ws = player ? player->GetWorldspace() : nullptr;
 		if (!ws) {
-			return;  // indoors: the ground outside is read again when you go out
+			return 0;
 		}
-		int reloaded = 0, dropped = 0;
+		int inPlay = 0;
 		for (auto& entry : ws->cellMap) {
 			auto* cell = entry.second;
 			auto* land = cell ? cell->GetLand() : nullptr;
 			auto* xy = cell ? cell->GetCoordinates() : nullptr;
 			if (!land || !land->loadedData || !xy) {
-				continue;
+				continue;  // (read, and shaped, when it's loaded)
 			}
 			bool needs = false;
 			for (const auto& p : pads) {
@@ -357,20 +386,24 @@ namespace Terrain
 				std::lock_guard lk(g_shapedMtx);
 				was = g_shaped.contains(land->GetFormID());
 			}
-			if (!needs && !was) {
-				continue;
-			}
-			const bool attached = cell->IsAttached();
-			if (!SafeReload(land, attached)) {
-				spdlog::error("Ground shaping: reloading cell {},{} failed", xy->cellX, xy->cellY);
-			} else if (attached) {
-				++reloaded;
-			} else {
-				++dropped;  // read again when it's next loaded
+			if (needs || was) {
+				g_pending.insert(land->GetFormID());
+				inPlay += cell->IsAttached() ? 1 : 0;
 			}
 		}
-		if (reloaded || dropped) {
-			spdlog::info("Ground shaping: {} shop pad(s); {} cell(s) of ground rebuilt, {} to be read again", pads.size(), reloaded, dropped);
+		if (!g_pending.empty()) {
+			spdlog::info("Ground shaping: {} shop pad(s); {} cell(s) to be read again ({} in play now)", pads.size(), g_pending.size(), inPlay);
 		}
+		return inPlay;
+	}
+
+	void SetPads()
+	{
+		if (!g_active) {
+			return;
+		}
+		auto pads = Config::Get().shapeGround ? PadsFromShops() : std::vector<Pad>{};
+		std::lock_guard lk(g_padsMtx);
+		g_pads = std::move(pads);
 	}
 }

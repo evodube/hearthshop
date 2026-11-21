@@ -22,9 +22,11 @@ namespace Terrain
 	bool Install();  // the hook (kDataLoaded)
 	bool Active();
 
-	// The shops changed (bought, moved, packed, set up, loaded): the pads are rebuilt from them and the ground that's
-	// loaded is read again where it changes
-	void Refresh();
+	// The shops changed (bought, moved, packed, set up): the pads are rebuilt from them, and loaded ground they
+	// change is read again once it's out of play (the next time the area loads). Returns how many of those cells are
+	// in play now (0: nothing to wait for).
+	int Refresh();
+	void SetPads();  // the shops were just read from a save: the ground loading from now on follows them
 	void Clear();  // another game is being loaded
 	void Tick(float a_dt);  // the settings changed: the ground follows (once a slider settles)
 }
