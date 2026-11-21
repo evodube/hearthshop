@@ -481,6 +481,8 @@ namespace Placement
 		g_preview->last = pos;
 	}
 
+	void ToggleLook();
+
 	void OnKey(int a_scan)
 	{
 		if (!g_preview) {
