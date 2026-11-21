@@ -1,7 +1,7 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 //
-// The settings page in SKSE Menu Framework (if it's installed): the keys and every other setting, changed live and saved
+// The settings page in SKSE Menu Framework (when it's installed): the keys and every other setting, changed live and saved
 // to Hearthshop.ini as they change. The same settings as the ledger's Settings page, for when the ledger's key is taken.
 #include "Menu.h"
 #include "Config.h"
