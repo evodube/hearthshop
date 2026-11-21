@@ -16,6 +16,7 @@
 #include "Customers.h"
 #include "Display.h"
 #include "Ledger.h"
+#include "Menu.h"
 #include "Overlay.h"
 #include "Placement.h"
 #include "Shops.h"
@@ -253,6 +254,9 @@ namespace
 	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
 	{
 		switch (a_msg->type) {
+		case SKSE::MessagingInterface::kPostLoad:
+			Menu::Register();
+			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			Ledger::Register();
 			Shops::OnDataLoaded();

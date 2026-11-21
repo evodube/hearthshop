@@ -118,10 +118,12 @@ namespace Config
 		PutB("Debug", "LogCustomers", v.logCustomers);
 	}
 
-	const char* KeyName(int a_scan)
+	namespace
 	{
 		// DirectInput scan codes, as a keyboard has them
-		static const std::map<int, const char*> kNames = { { 0x01, "Esc" }, { 0x02, "1" }, { 0x03, "2" }, { 0x04, "3" }, { 0x05, "4" },
+		const std::map<int, const char*>& KeyTable()
+		{
+			static const std::map<int, const char*> s_names = { { 0x01, "Esc" }, { 0x02, "1" }, { 0x03, "2" }, { 0x04, "3" }, { 0x05, "4" },
 			{ 0x06, "5" }, { 0x07, "6" }, { 0x08, "7" }, { 0x09, "8" }, { 0x0A, "9" }, { 0x0B, "0" }, { 0x0C, "-" }, { 0x0D, "=" },
 			{ 0x0E, "Backspace" }, { 0x0F, "Tab" }, { 0x10, "Q" }, { 0x11, "W" }, { 0x12, "E" }, { 0x13, "R" }, { 0x14, "T" }, { 0x15, "Y" },
 			{ 0x16, "U" }, { 0x17, "I" }, { 0x18, "O" }, { 0x19, "P" }, { 0x1A, "[" }, { 0x1B, "]" }, { 0x1C, "Enter" }, { 0x1D, "Left Ctrl" },
@@ -135,7 +137,25 @@ namespace Config
 			{ 0x57, "F11" }, { 0x58, "F12" }, { 0x9C, "Num Enter" }, { 0x9D, "Right Ctrl" }, { 0xB5, "Num /" }, { 0xB8, "Right Alt" },
 			{ 0xC7, "Home" }, { 0xC8, "Up" }, { 0xC9, "Page Up" }, { 0xCB, "Left" }, { 0xCD, "Right" }, { 0xCF, "End" }, { 0xD0, "Down" },
 			{ 0xD1, "Page Down" }, { 0xD2, "Insert" }, { 0xD3, "Delete" } };
-		const auto it = kNames.find(a_scan);
-		return it != kNames.end() ? it->second : "?";
+			return s_names;
+		}
+	}
+
+	const char* KeyName(int a_scan)
+	{
+		const auto& t = KeyTable();
+		const auto  it = t.find(a_scan);
+		return it != t.end() ? it->second : "?";
+	}
+
+	std::vector<std::pair<int, const char*>> AllKeys()
+	{
+		std::vector<std::pair<int, const char*>> out;
+		for (const auto& [code, name] : KeyTable()) {
+			if (code != 0x01) {  // not Esc
+				out.emplace_back(code, name);
+			}
+		}
+		return out;
 	}
 }

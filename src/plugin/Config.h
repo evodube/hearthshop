@@ -46,4 +46,5 @@ namespace Config
 	void          Load();
 	void          Save();
 	const char*   KeyName(int a_scan);
+	std::vector<std::pair<int, const char*>> AllKeys();  // every key with a name, in scan-code order
 }
