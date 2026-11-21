@@ -4,7 +4,7 @@ Hearthshop - run your own shop in Skyrim
 Requires: SKSE64, Address Library for SKSE Plugins. Optional: SKSE Menu Framework (the settings and keys there too).
 Works on Skyrim SE 1.5.97, AE 1.6.x and 1.7.x, Steam and GOG. Not VR.
 
-F8 opens the shop ledger. Buy a shop (General Goods, Alchemy, Jewelry, Clothing, Blacksmith or Tavern, each
+F7 opens the shop ledger. Buy a shop (General Goods, Alchemy, Jewelry, Clothing, Blacksmith or Tavern, each
 with its own room inside) or a market stall (Whiterun, Riften or Winterhold style), and put it down where you
 look, outdoors.
 

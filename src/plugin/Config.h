@@ -8,7 +8,7 @@ namespace Config
 	struct Values
 	{
 		// Keys (DirectInput scan codes)
-		int ledgerKey = 0x42;     // F8: the shop ledger, anywhere (and, while placing something, never mind); 0 = unbound
+		int ledgerKey = 0x41;     // F7: the shop ledger, anywhere (and, while placing something, never mind); 0 = unbound
 		int rotateLeftKey = 0xCB;  // Left arrow (while placing): turn; the mouse wheel turns too
 		int rotateRightKey = 0xCD; // Right arrow
 
