@@ -220,14 +220,16 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			if (!ts || rd.skinInstance) {
 				return;
 			}
-			auto* light = RE::netimmerse_cast<RE::BSLightingShaderProperty*>(rd.shaderProperty.get());
+			auto* light = ::netimmerse_cast<RE::BSLightingShaderProperty*>(rd.shaderProperty.get());
 			if (!light) {
 				return;  // (glows, water: the solid parts only)
 			}
 			const auto& tr = tri->GetTrishapeRuntimeData();
 			const int   nv = tr.vertexCount, nt = tr.triangleCount;
 			const auto  desc = ts->vertexDesc;
-			const std::uint32_t stride = static_cast<std::uint32_t>(desc.desc & 0xF) * 4;
+			std::uint64_t       bits = 0;
+			std::memcpy(&bits, &desc, sizeof bits);  // (its size in 4-byte steps, in the low bits)
+			const std::uint32_t stride = static_cast<std::uint32_t>(bits & 0xF) * 4;
 			if (nv <= 0 || nt <= 0 || stride == 0 || !desc.HasFlag(RE::BSGraphics::Vertex::VF_VERTEX)) {
 				return;
 			}
