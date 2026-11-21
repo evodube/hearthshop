@@ -225,7 +225,49 @@ def find_building(p, cell, building_edid):
             if d < 2000 and (best is None or d < best[0]):
                 s = struct.unpack("<f", r.get("XSCL"))[0] if r.get("XSCL") else 1.0
                 best = (d, inner, outer, (r, base, s))
-    return best[1:] if best else None
+    if best:
+        return best[1:]
+    # the building isn't the one this shop has in the game (the picks give it another): its own front door, a door
+    # standing on its footprint that leads into some interior
+    return find_own_door(p, cell, building_edid)
+
+
+def find_own_door(p, cell, building_edid):
+    inner = None
+    for r in cell.persistent + cell.temporary:
+        if r.tag == "REFR" and r.get("XTEL"):
+            dest = struct.unpack_from("<I", r.get("XTEL"), 0)[0]
+            if dest not in {x.formid for x in cell.persistent + cell.temporary}:
+                inner = r
+                break
+    if not inner:
+        return None
+    door_refs = {}
+    for w, r in p.world_refs:
+        if r.get("XTEL"):
+            b = p.records.get(base_of(r))
+            if b and b.tag == "DOOR":
+                door_refs.setdefault(w, []).append(r)
+    for w, r in p.world_refs:
+        base = p.records.get(base_of(r))
+        if not base or base.tag != "STAT" or base.edid.lower() != building_edid.lower():
+            continue
+        x, y, z, _, _, rz = ref_pos(r)
+        x0, y0, z0, x1, y1, z1 = base.obnd()
+        c, sn = math.cos(rz), math.sin(rz)
+        best = None
+        for d in door_refs.get(w, []):
+            ox, oy, oz, _, _, _ = ref_pos(d)
+            dx, dy = ox - x, oy - y
+            lx, ly = dx * c - dy * sn, dx * sn + dy * c
+            if x0 - 150 <= lx <= x1 + 150 and y0 - 150 <= ly <= y1 + 150 and z0 - 200 <= oz - z <= z1:
+                dist = math.hypot(dx, dy)
+                if best is None or dist < best[0]:
+                    best = (dist, d)
+        if best:
+            s = struct.unpack("<f", r.get("XSCL"))[0] if r.get("XSCL") else 1.0
+            return inner, best[1], (r, base, s)
+    return None
 
 
 # ---------------------------------------------------------------- building the plugin

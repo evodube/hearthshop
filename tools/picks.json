@@ -340,8 +340,8 @@
   "buildings": {
     "GeneralGoods": "WRHouseStores01",
     "Alchemy": "WRHouseStores02",
-    "Jewelry": "SBitsandPieces",
-    "Clothing": "SRaidiantRaiments",
+    "Jewelry": "WRHouseWind02",
+    "Clothing": "WRHouseWind03",
     "Blacksmith": "WRHouseBlackSmith01",
     "Tavern": "WRHouseBanneredMare01"
   }

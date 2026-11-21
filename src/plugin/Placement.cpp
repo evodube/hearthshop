@@ -110,6 +110,18 @@ namespace Placement
 			} else {
 				a_out = at;
 			}
+			// a shop sits by its doorstep: its door's threshold on the ground there (each building has its own height
+			// above or below its door: in the game they stand on separate foundations)
+			if (building) {
+				if (const auto* f = Shops::Forms(a_p.kind)) {
+					const float  s = std::sin(a_yaw), c = std::cos(a_yaw);
+					const RE::NiPoint3 door(a_out.x + f->doorX * c + f->doorY * s, a_out.y - f->doorX * s + f->doorY * c, a_out.z);
+					World::Hit dh;
+					if (World::Ray(door + RE::NiPoint3(0, 0, 2000.0f), door - RE::NiPoint3(0, 0, 3000.0f), dh, a_ref)) {
+						a_out.z = dh.point.z - f->doorZ;
+					}
+				}
+			}
 			a_out.z += a_p.raise;
 			if (!building && Config::Get().snap) {
 				a_out.x = Snap(a_out.x, 8.0f);
