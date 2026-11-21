@@ -426,8 +426,11 @@ def build(p, picks, out_esp, out_h):
     # ---- the catalog
     for cat in CATS:
         spec = picks["catalog"][cat]
+        hide = [h.lower() for h in picks.get("catalog_hide", [])]
         for n, r in enumerate(candidates(p, spec)[: spec.get("max", 12)]):
             name = nice_name(r.model)
+            if not spec.get("as_container") and any(h in name.lower() for h in hide):
+                continue  # (the game's own form: left out of the catalog, nothing else moves)
             if spec.get("as_container"):
                 rid = new_cont(f"HS_{cat}{n:02}", name, r)
                 catalog_h.append((rid, False, cat, name))

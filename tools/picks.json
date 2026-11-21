@@ -421,5 +421,9 @@
       "CraftingBlacksmithSharpeningWheel",
       "CraftingTanningRackMarker"
     ]
-  }
+  },
+  "catalog_hide": [
+    "Rolled",
+    "Whiterun Dragon"
+  ]
 }
