@@ -78,6 +78,9 @@ jobs:
           git init -q "$env:VCPKG_ROOT"
           git -C "$env:VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
           git -C "$env:VCPKG_ROOT" checkout -q FETCH_HEAD
+          # and vcpkg.json's baseline commit, which vcpkg reads its package versions from
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git -C "$env:VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg $baseline
           & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
 
       - name: Configure
