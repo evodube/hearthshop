@@ -303,8 +303,141 @@ namespace Terrain
 
 	bool Active() { return g_active; }
 
+	// ---- settling now: a hop into a small room and straight back, so the game reads the ground again itself
+	namespace
+	{
+		enum class Hop
+		{
+			kIdle,
+			kRequested,  // (starts once the game is running: not from inside a menu)
+			kAway,       // in the room: the ground outside is out of play
+			kBack        // on the way back
+		};
+		Hop          g_hop = Hop::kIdle;
+		float        g_hopTime = 0.0f;
+		RE::FormID   g_backMarker = 0;
+		RE::NiPoint3 g_backAngle;
+
+		void ResetHop()
+		{
+			g_hop = Hop::kIdle;
+			g_backMarker = 0;
+		}
+
+		void DropPending(bool a_all)
+		{
+			for (auto it = g_pending.begin(); it != g_pending.end();) {
+				auto* land = RE::TESForm::LookupByID<RE::TESObjectLAND>(*it);
+				auto* cell = land ? land->parentCell : nullptr;
+				if (!land || !cell || !land->loadedData) {
+					it = g_pending.erase(it);  // (read fresh, and shaped, when it's loaded)
+					continue;
+				}
+				if (cell->cellState.get() != RE::TESObjectCELL::CellState::kUnattached) {
+					++it;  // in play, or on its way in or out: later
+					continue;
+				}
+				if (!SafeUnload(land)) {
+					spdlog::error("Ground shaping: dropping cell {:08X}'s ground failed", cell->GetFormID());
+				}
+				it = g_pending.erase(it);
+			}
+			(void)a_all;
+		}
+
+		void HopTick(float a_dt)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!player || g_hop == Hop::kIdle) {
+				return;
+			}
+			g_hopTime += a_dt;
+			switch (g_hop) {
+			case Hop::kRequested:
+				{
+					auto* room = RE::TESForm::LookupByID<RE::TESObjectREFR>(World::Ours(EspIds::kSettleMarker));
+					auto* cell = player->GetParentCell();
+					if (!room || !cell || !cell->IsExteriorCell() || player->IsInCombat() || player->IsOnMount()) {
+						World::Notify("The ground settles round it the next time this area loads (step inside and back out)");
+						g_hop = Hop::kIdle;
+						return;
+					}
+					auto* back = World::Place(player, World::XMarker());
+					if (!back) {
+						g_hop = Hop::kIdle;
+						return;
+					}
+					g_backMarker = back->GetFormID();
+					g_backAngle = player->GetAngle();
+					spdlog::info("Ground shaping: a moment away while the ground is read again");
+					g_hop = Hop::kAway;
+					g_hopTime = 0.0f;
+					player->MoveTo(room);
+					return;
+				}
+			case Hop::kAway:
+				{
+					auto* cell = player->GetParentCell();
+					if (!cell || cell->IsExteriorCell()) {
+						if (g_hopTime > 20.0f) {
+							spdlog::warn("Ground shaping: never got to the room; given up");
+							g_hop = Hop::kBack;  // (back to where you were)
+						}
+						return;
+					}
+					DropPending(true);
+					if (!g_pending.empty() && g_hopTime < 3.0f) {
+						return;  // (the cells outside still letting go)
+					}
+					auto* back = World::ByID(g_backMarker);
+					if (!back) {
+						spdlog::error("Ground shaping: the spot to come back to is gone");
+						g_hop = Hop::kIdle;
+						return;
+					}
+					g_hop = Hop::kBack;
+					g_hopTime = 0.0f;
+					player->MoveTo(back);
+					return;
+				}
+			case Hop::kBack:
+				{
+					auto* cell = player->GetParentCell();
+					if ((!cell || !cell->IsExteriorCell()) && g_hopTime < 20.0f) {
+						return;
+					}
+					if (cell && cell->IsExteriorCell()) {
+						player->SetAngle(g_backAngle);
+					}
+					if (auto* back = World::ByID(g_backMarker)) {
+						World::Remove(back);
+					}
+					g_backMarker = 0;
+					g_hop = Hop::kIdle;
+					return;
+				}
+			default:
+				return;
+			}
+		}
+	}
+
+	void AfterChange(int a_inPlay)
+	{
+		if (a_inPlay <= 0 || !Config::Get().shapeGround) {
+			return;
+		}
+		if (Config::Get().settleNow && g_hop == Hop::kIdle) {
+			g_hop = Hop::kRequested;
+			g_hopTime = 0.0f;
+		} else if (!Config::Get().settleNow) {
+			World::Notify("The ground settles round it the next time this area loads (step inside and back out)");
+		}
+	}
+
 	void Tick(float a_dt)
 	{
+		HopTick(a_dt);
 		static bool  s_shape = Config::Get().shapeGround;
 		static float s_blend = Config::Get().groundBlend;
 		static float s_wait = -1.0f;
@@ -325,26 +458,18 @@ namespace Terrain
 			return;
 		}
 		s_poll = 0.0f;
-		for (auto it = g_pending.begin(); it != g_pending.end();) {
-			auto* land = RE::TESForm::LookupByID<RE::TESObjectLAND>(*it);
-			auto* cell = land ? land->parentCell : nullptr;
-			if (!land || !cell || !land->loadedData) {
-				it = g_pending.erase(it);  // (read fresh, and shaped, when it's loaded)
-				continue;
-			}
-			if (cell->cellState.get() != RE::TESObjectCELL::CellState::kUnattached) {
-				++it;  // in play, or on its way in or out: later
-				continue;
-			}
-			if (!SafeUnload(land)) {
-				spdlog::error("Ground shaping: dropping cell {:08X}'s ground failed", cell->GetFormID());
-			}
-			it = g_pending.erase(it);
-		}
+		DropPending(false);
+	}
+
+	namespace
+	{
+		void ResetHop();
 	}
 
 	void Clear()
 	{
+		ResetHop();
+		g_pending.clear();
 		{
 			std::lock_guard lk(g_padsMtx);
 			g_pads.clear();

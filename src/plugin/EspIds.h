@@ -73,6 +73,7 @@ namespace EspIds
 		{ 0xC53, 0xC54, 176.0f, -320.0f, 186.5f, -1.5708f, 1.5708f, 0xB68, 0xC52, 0xB78, -1485.1f, -1156.0f, 685.1f, 628.3f, 78.9f },  // Tavern
 	};
 	// the buildings' other doorways: each gets a door that takes you in too
+	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
 	inline constexpr MoreDoor kMoreDoors[] = {
 		{ 0, 60.1f, -450.6f, -201.4f, -2.5991f, -2.5991f },  // GeneralGoods
 		{ 1, 192.0f, -224.0f, -69.5f, -1.5708f, 1.5708f },  // Alchemy

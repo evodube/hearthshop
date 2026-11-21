@@ -150,14 +150,6 @@ namespace Placement
 			}
 		}
 
-		// the ground round a shop takes its shape as the area loads; this one's loaded now
-		void GroundNote(int a_inPlay)
-		{
-			if (a_inPlay > 0 && Config::Get().shapeGround) {
-				World::Notify("The ground settles round it the next time this area loads (step inside and back out)");
-			}
-		}
-
 		void Finish(bool a_keep)
 		{
 			if (!g_preview) {
@@ -189,7 +181,7 @@ namespace Placement
 			switch (p.purpose) {
 			case Purpose::Building:
 				Shops::Founded(p.kind, ref);
-				GroundNote(Terrain::Refresh());
+				Terrain::AfterChange(Terrain::Refresh());
 				break;
 			case Purpose::Furniture:
 				if (auto* s = Shops::Current()) {
@@ -211,7 +203,7 @@ namespace Placement
 						Shops::Moved(*shop);
 					}
 				}
-				GroundNote(Terrain::Refresh());  // the ground meets it where it stands now (and goes back where it was)
+				Terrain::AfterChange(Terrain::Refresh());  // the ground meets it where it stands now (and goes back where it was)
 				break;
 			}
 			if (p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop && LayoutBlocked()) {

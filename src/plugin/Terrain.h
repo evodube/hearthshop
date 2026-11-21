@@ -26,7 +26,10 @@ namespace Terrain
 	// change is read again once it's out of play (the next time the area loads). Returns how many of those cells are
 	// in play now (0: nothing to wait for).
 	int Refresh();
-	void SetPads();  // the shops were just read from a save: the ground loading from now on follows them
+	void SetPads();
+	// After Refresh: with cells in play, a hop into a small room and back (two short loading screens) so the game
+	// reads the ground again now; or, with that off, a note that it settles the next time the area loads
+	void AfterChange(int a_inPlay);  // the shops were just read from a save: the ground loading from now on follows them
 	void Clear();  // another game is being loaded
 	void Tick(float a_dt);  // the settings changed: the ground follows (once a slider settles)
 }

@@ -36,6 +36,7 @@ KINDS = ["GeneralGoods", "Alchemy", "Jewelry", "Clothing", "Blacksmith", "Tavern
 STALLS = ["StallWhiterun", "StallRiften", "StallWinterhold"]
 CATS = ["Shelf", "Display", "Counter", "Table", "Seat", "Storage", "Decor"]
 XMARKER_HEADING = 0x00000034
+SETTLE_FLOOR = 0x000D06CF  # WRIntCastleFloorWoodMid01Quad: something to stand on in the waiting room
 NAVI_ID = 0x00012FB4
 FIRST = 0x800
 OWN = 0x01000000   # (one master: Skyrim.esm)
@@ -526,6 +527,24 @@ def build(p, picks, out_esp, out_h):
         door_in = remap[entry_door.formid]
         shops_h.append((building_id, door_id, dxo, dyo, dzo, dyaw, oyaw, cell_id, entry_id, door_in, x0, y0, x1, y1, floor))
 
+    # ---- a small room to wait in for a moment while the ground outside is read again (added last: every other
+    # form keeps its ID)
+    settle_marker = 0
+    room_src = find_cell(p, picks["interiors"]["GeneralGoods"])
+    if room_src:
+        room_id = ids()
+        room = room_src.rec.copy(room_id)
+        room.subs = [s for s in room.subs if s.tag in ("EDID", "DATA", "XCLL", "LTMP")]
+        for s in room.subs:
+            if s.tag == "EDID":
+                s.data = zstr("HS_SettleRoom")
+        room.subs.insert(1, Sub("FULL", zstr("Hearthshop")))
+        floor = Record("REFR", 0, ids(), [Sub("NAME", struct.pack("<I", SETTLE_FLOOR)), Sub("DATA", struct.pack("<6f", 0, 0, 0, 0, 0, 0))])
+        settle_marker = ids()
+        mark = Record("REFR", PERSISTENT, settle_marker, [Sub("EDID", zstr("HS_SettleMarker")), Sub("NAME", struct.pack("<I", XMARKER_HEADING)),
+                                                         Sub("DATA", struct.pack("<6f", 0, 0, 24, 0, 0, 0))])
+        cells.append((room, [mark], [floor]))
+
     # ---- write
     recs = []
     payload = b""
@@ -580,6 +599,7 @@ def build(p, picks, out_esp, out_h):
                      f"{x0:.1f}f, {y0:.1f}f, {x1:.1f}f, {y1:.1f}f, {fz:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\t// the buildings' other doorways: each gets a door that takes you in too")
+    L.append(f"\tinline constexpr std::uint32_t kSettleMarker = 0x{settle_marker & 0xFFFFFF:03X};  // REFR: the waiting room's spot")
     L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")
     for k, x, y, z, yaw, oy in more_doors_h:
         L.append(f"\t\t{{ {k}, {x:.1f}f, {y:.1f}f, {z:.1f}f, {yaw:.4f}f, {oy:.4f}f }},  // {KINDS[k]}")

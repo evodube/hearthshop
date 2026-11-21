@@ -33,6 +33,7 @@ namespace Config
 		bool  snap = true;               // furniture snaps to 15 degrees and 8 units
 		bool  shapeGround = true;        // the ground meets each shop: level with its doorstep under it, blended out
 		float groundBlend = 600.0f;      // how far round a shop the ground is blended back into the land
+		bool  settleNow = true;          // reshaping the ground right away: a hop into a small room and back
 
 		// Interface
 		float uiScale = 1.0f;

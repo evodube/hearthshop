@@ -681,6 +681,9 @@ namespace Ledger
 			if (SetRow("Ground blend", "How far around a shop the ground is eased back into the land (600 is about 8.5 m).")) {
 				sliderF("##blend", &v.groundBlend, 128.0f, 3000.0f, "%.0f");
 			}
+			if (SetRow("Settle the ground right away", "After placing, moving or packing a shop: two short loading screens and it's done. Off: it settles the next time the area loads.")) {
+				toggle("##settle", &v.settleNow);
+			}
 
 			g_pendingSection = "The ledger";
 			if (SetRow("Interface size", "Takes effect when you let go of the slider. Ctrl + mouse wheel in the ledger, too.")) {
