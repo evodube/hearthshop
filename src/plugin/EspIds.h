@@ -21,6 +21,19 @@ namespace EspIds
 		float         minX = 0, minY = 0, maxX = 0, maxY = 0, floorZ = 0;  // the room's ground floor, for the walk grid
 	};
 
+	// Another doorway on a shop's building (the game's houses have a front and a back door)
+	struct MoreDoor
+	{
+		std::uint8_t shop = 255;  // index into kShops (255: none)
+		float        x = 0, y = 0, z = 0, yaw = 0, outYaw = 0;  // relative to the building, as ShopForms' door
+	};
+	// Another door from a shop's room to the street
+	struct MoreExit
+	{
+		std::uint8_t  shop = 255;
+		std::uint32_t door = 0;  // REFR (local form ID)
+	};
+
 	// One market stall: the stall itself and the stock chest that goes with it
 	struct StallForms
 	{
@@ -52,12 +65,28 @@ namespace EspIds
 	};
 
 	inline constexpr ShopForms kShops[6] = {
-		{ 0x8B9, 0x8BA, 286.7f, 136.6f, 27.4f, 1.5444f, 1.5444f, 0x839, 0x8B8, 0x83F, -632.0f, -636.0f, 376.0f, 578.6f, 76.5f },  // GeneralGoods
-		{ 0x93F, 0x940, 123.7f, 287.5f, 28.0f, 3.1152f, 6.2568f, 0x8BB, 0x93E, 0x8C1, -652.0f, -636.0f, 380.0f, 636.0f, 76.4f },  // Alchemy
+		{ 0x8B9, 0x8BA, 270.5f, 296.2f, -201.8f, -3.0978f, 0.0438f, 0x839, 0x8B8, 0x83E, -632.0f, -636.0f, 376.0f, 578.6f, 76.5f },  // GeneralGoods
+		{ 0x93F, 0x940, -232.0f, -0.0f, -69.4f, 0.0000f, 3.1416f, 0x8BB, 0x93E, 0x8C0, -652.0f, -636.0f, 380.0f, 636.0f, 68.4f },  // Alchemy
 		{ 0xA24, 0xA25, -22.3f, 396.0f, 58.6f, -4.7124f, -1.5708f, 0x941, 0xA23, 0x945, -690.2f, -1483.8f, 709.6f, -308.4f, 0.0f },  // Jewelry
 		{ 0xAFD, 0xAFE, -14.7f, -382.7f, -226.0f, -1.5655f, 1.5761f, 0xA26, 0xAFC, 0xA2A, -655.7f, -1514.0f, 716.2f, -294.4f, 0.1f },  // Clothing
 		{ 0xB66, 0xB67, -72.9f, -239.9f, -100.5f, -1.5708f, 1.5708f, 0xAFF, 0xB65, 0xB04, -444.0f, -516.0f, 316.0f, 628.6f, 73.6f },  // Blacksmith
 		{ 0xC53, 0xC54, 176.0f, -320.0f, 186.5f, -1.5708f, 1.5708f, 0xB68, 0xC52, 0xB78, -1485.1f, -1156.0f, 685.1f, 628.3f, 78.9f },  // Tavern
+	};
+	// the buildings' other doorways: each gets a door that takes you in too
+	inline constexpr MoreDoor kMoreDoors[] = {
+		{ 0, 60.1f, -450.6f, -201.4f, -2.5991f, -2.5991f },  // GeneralGoods
+		{ 1, 192.0f, -224.0f, -69.5f, -1.5708f, 1.5708f },  // Alchemy
+		{ 2, -17.5f, -446.4f, 64.0f, -1.5708f, -1.5708f },  // Jewelry
+		{ 3, -8.0f, 484.5f, -233.7f, 1.5835f, 4.7251f },  // Clothing
+		{ 4, -102.0f, 375.0f, -96.0f, -0.0000f, -0.0000f },  // Blacksmith
+		{ 5, -592.0f, -128.0f, 186.5f, -1.5708f, -1.5708f },  // Tavern
+	};
+	// the rooms' other doors to the street: each takes you out too
+	inline constexpr MoreExit kMoreExits[] = {
+		{ 0, 0x83F },  // GeneralGoods
+		{ 1, 0x8C1 },  // Alchemy
+		{ 4, 0xB05 },  // Blacksmith
+		{ 5, 0xB79 },  // Tavern
 	};
 	inline constexpr StallForms kStalls[3] = {
 		{ 0x836, 0x835, 0.0f, -64.2f, 0.0f, 0.0000f, 117.5f, 105.0f },  // StallWhiterun

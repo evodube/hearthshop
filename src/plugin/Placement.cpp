@@ -67,6 +67,16 @@ namespace Placement
 
 		float Snap(float a_v, float a_step) { return std::round(a_v / a_step) * a_step; }
 
+		// A shop is turned so its front door faces you (the way out of it, relative to the building)
+		float DoorOut(const Preview& a_p)
+		{
+			if (a_p.purpose != Purpose::Building && a_p.purpose != Purpose::MoveShop) {
+				return 0.0f;
+			}
+			const auto* f = Shops::Forms(a_p.kind);
+			return f ? f->outYaw : 0.0f;
+		}
+
 		// Where the preview goes this frame: along the camera's line, then down to the ground
 		// Where the preview goes this frame. A shop or stall: straight ahead of you, its near side Config's distance away
 		// (10 m), on the ground there. Furniture: where you look, on what's there. Both flat (only ever turned about the
@@ -80,7 +90,7 @@ namespace Placement
 			}
 			const bool  building = a_p.purpose == Purpose::Building || a_p.purpose == Purpose::MoveShop;
 			const float py = player->GetAngleZ();
-			a_yaw = py + kPi + a_p.turn;  // its front toward you
+			a_yaw = py + kPi - DoorOut(a_p) + a_p.turn;  // its front (door) toward you
 			RE::NiPoint3 at;
 			if (building) {
 				// the half of its footprint toward you, so it never stands on you: the bounds' biggest half size
@@ -225,7 +235,7 @@ namespace Placement
 			}
 			p.oldPos = ref->GetPosition();
 			p.oldYaw = ref->GetAngleZ();
-			p.turn = p.oldYaw - (player->GetAngleZ() + kPi);
+			p.turn = p.oldYaw - (player->GetAngleZ() + kPi - DoorOut(p));
 			Display::Clear(ref->GetFormID());
 			if (a_purpose == Purpose::MoveShop) {
 				p.shopId = static_cast<int>(a_catalog);  // (the shop's id comes in the catalog slot)

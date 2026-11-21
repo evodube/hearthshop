@@ -338,8 +338,8 @@
     }
   },
   "buildings": {
-    "GeneralGoods": "WRHouseStores01",
-    "Alchemy": "WRHouseStores02",
+    "GeneralGoods": "WRHouseWind04",
+    "Alchemy": "WRHouse02",
     "Jewelry": "WRHouseWind02",
     "Clothing": "WRHouseWind03",
     "Blacksmith": "WRHouseBlackSmith01",

@@ -270,6 +270,27 @@ def find_own_door(p, cell, building_edid):
     return None
 
 
+def building_doors(p, bref, bbase):
+    """Every door on the building (a teleport door standing in one of its doorways): the game's houses have two."""
+    world = next((w for w, r in p.world_refs if r is bref), None)
+    x, y, z, _, _, rz = ref_pos(bref)
+    x0, y0, z0, x1, y1, z1 = bbase.obnd()
+    c, sn = math.cos(rz), math.sin(rz)
+    out = []
+    for w, r in p.world_refs:
+        if w != world or not r.get("XTEL"):
+            continue
+        b = p.records.get(base_of(r))
+        if not b or b.tag != "DOOR":
+            continue
+        ox, oy, oz, _, _, _ = ref_pos(r)
+        dx, dy = ox - x, oy - y
+        lx, ly = dx * c - dy * sn, dx * sn + dy * c
+        if x0 - 60 <= lx <= x1 + 60 and y0 - 60 <= ly <= y1 + 60 and z0 - 300 <= oz - z <= z1 + 100:
+            out.append(r)
+    return out
+
+
 # ---------------------------------------------------------------- building the plugin
 
 def build(p, picks, out_esp, out_h):
@@ -277,6 +298,8 @@ def build(p, picks, out_esp, out_h):
     tops = {"STAT": [], "DOOR": [], "CONT": [], "NAVI": []}
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
+    more_doors_h, more_exits_h = [], []
+    world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
     navi_entries = []
 
     def new_cont(edid, name, model_rec):
@@ -339,6 +362,13 @@ def build(p, picks, out_esp, out_h):
             continue
         cell_id = ids()
         remap = {src.rec.formid: cell_id}
+        here = {x.formid for x in src.persistent + src.temporary}
+
+        def leads_out(r):
+            if not r.get("XTEL"):
+                return False
+            d = struct.unpack_from("<I", r.get("XTEL"), 0)[0]
+            return d not in here and d in world_ids
         kept_p, kept_t = [], []
         entry_door = None
         found = find_building(p, src, picks["buildings"][kind])
@@ -398,8 +428,12 @@ def build(p, picks, out_esp, out_h):
                 n.subs = keep_subs
                 base = p.records.get(base_of(r))
                 if base is not None and base.tag == "DOOR" and r is not entry_door:
-                    # the shop's other doors (back rooms, cellars) lead nowhere now: locked for good
-                    n.subs.append(Sub("XLOC", struct.pack("<B3xIB3xII", 255, 0, 0, 0, 0)))
+                    if leads_out(r):
+                        # another way out to the street (a back door): it takes you out too
+                        more_exits_h.append((KINDS.index(kind), remap[r.formid]))
+                    else:
+                        # the shop's other doors (back rooms, cellars) lead nowhere now: locked for good
+                        n.subs.append(Sub("XLOC", struct.pack("<B3xIB3xII", 255, 0, 0, 0, 0)))
                 if r is entry_door:
                     n.flags |= PERSISTENT  # the DLL looks it up while the room isn't loaded
                     out_p.append(n)
@@ -466,17 +500,27 @@ def build(p, picks, out_esp, out_h):
             door_base = p.records.get(base_of(outer))
             door_id = copy_base(door_base, f"HS_{kind}Door") if door_base else 0
             bx, by, bz, _, _, brz = ref_pos(bref)
-            ox, oy, oz, _, _, orz = ref_pos(outer)
             c_, s_ = math.cos(brz), math.sin(brz)
-            ddx, ddy = ox - bx, oy - by
-            dxo, dyo, dzo = ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, oz - bz
-            dyaw = orz - brz
-            # out is away from the building's middle
             x0b, y0b, _, x1b, y1b, _ = bbase.obnd()
             mx, my = (x0b + x1b) / 2, (y0b + y1b) / 2
-            fwd = (math.sin(dyaw), math.cos(dyaw))
-            oyaw = dyaw if (dxo - mx) * fwd[0] + (dyo - my) * fwd[1] >= 0 else dyaw + math.pi
+
+            def rel(door):
+                ox, oy, oz, _, _, orz = ref_pos(door)
+                ddx, ddy = ox - bx, oy - by
+                rx, ry, rz_ = ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, oz - bz
+                ryaw = orz - brz
+                # out is away from the building's middle
+                fwd = (math.sin(ryaw), math.cos(ryaw))
+                ro = ryaw if (rx - mx) * fwd[0] + (ry - my) * fwd[1] >= 0 else ryaw + math.pi
+                return rx, ry, rz_, ryaw, ro
+
+            dxo, dyo, dzo, dyaw, oyaw = rel(outer)
             print(f"{kind}: {edid} -> building {bbase.edid} ({bbase.model}), door at {dxo:.0f},{dyo:.0f},{dzo:.0f}")
+            for d in building_doors(p, bref, bbase):
+                if d is outer:
+                    continue
+                more_doors_h.append((KINDS.index(kind),) + rel(d))
+                print(f"    and a door at {more_doors_h[-1][1]:.0f},{more_doors_h[-1][2]:.0f},{more_doors_h[-1][3]:.0f}")
         else:
             print(f"!! {kind}: the building outside wasn't found")
         door_in = remap[entry_door.formid]
@@ -534,6 +578,20 @@ def build(p, picks, out_esp, out_h):
             b, d, c, e, di = (v & 0xFFFFFF for v in (b, d, c, e, di))
             L.append(f"\t\t{{ 0x{b:03X}, 0x{d:03X}, {dx:.1f}f, {dy:.1f}f, {dz:.1f}f, {dyaw:.4f}f, {oyaw:.4f}f, 0x{c:03X}, 0x{e:03X}, 0x{di:03X}, "
                      f"{x0:.1f}f, {y0:.1f}f, {x1:.1f}f, {y1:.1f}f, {fz:.1f}f }},  // {k}")
+    L.append("\t};")
+    L.append("\t// the buildings' other doorways: each gets a door that takes you in too")
+    L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")
+    for k, x, y, z, yaw, oy in more_doors_h:
+        L.append(f"\t\t{{ {k}, {x:.1f}f, {y:.1f}f, {z:.1f}f, {yaw:.4f}f, {oy:.4f}f }},  // {KINDS[k]}")
+    if not more_doors_h:
+        L.append("\t\t{ 255 },")
+    L.append("\t};")
+    L.append("\t// the rooms' other doors to the street: each takes you out too")
+    L.append("\tinline constexpr MoreExit kMoreExits[] = {")
+    for k, r in more_exits_h:
+        L.append(f"\t\t{{ {k}, 0x{r & 0xFFFFFF:03X} }},  // {KINDS[k]}")
+    if not more_exits_h:
+        L.append("\t\t{ 255 },")
     L.append("\t};")
     L.append("\tinline constexpr StallForms kStalls[3] = {")
     for k, s in zip(STALLS, stalls_h):

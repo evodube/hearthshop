@@ -11,6 +11,19 @@
 		float         minX = 0, minY = 0, maxX = 0, maxY = 0, floorZ = 0;  // the room's ground floor, for the walk grid
 	};
 
+	// Another doorway on a shop's building (the game's houses have a front and a back door)
+	struct MoreDoor
+	{
+		std::uint8_t shop = 255;  // index into kShops (255: none)
+		float        x = 0, y = 0, z = 0, yaw = 0, outYaw = 0;  // relative to the building, as ShopForms' door
+	};
+	// Another door from a shop's room to the street
+	struct MoreExit
+	{
+		std::uint8_t  shop = 255;
+		std::uint32_t door = 0;  // REFR (local form ID)
+	};
+
 	// One market stall: the stall itself and the stock chest that goes with it
 	struct StallForms
 	{

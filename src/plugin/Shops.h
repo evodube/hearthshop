@@ -28,6 +28,7 @@ namespace Shops
 		RE::FormID door = 0;       // the front door (interior shops)
 		RE::FormID outside = 0;    // a marker on the street in front of the door, facing out: where you come out
 		RE::FormID stock = 0;      // a stall's stock chest
+		std::vector<RE::FormID> moreDoors;  // the building's other doorways' doors (they take you in too)
 		RE::FormID worldspace = 0;
 		RE::NiPoint3 pos;          // the building's
 		float        yaw = 0.0f;

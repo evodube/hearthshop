@@ -304,6 +304,11 @@ namespace Shops
 		return Placement::Begin(Placement::Purpose::Building, base, a_kind);
 	}
 
+	namespace
+	{
+		void PlaceMoreDoors(Shop& a_s, RE::TESObjectREFR* a_building);
+	}
+
 	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building)
 	{
 		auto* player = RE::PlayerCharacter::GetSingleton();
@@ -344,6 +349,7 @@ namespace Shops
 				World::MoveRef(door, Offset(s.pos, s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
 				World::Settle(door);
 				s.door = door->GetFormID();
+				PlaceMoreDoors(s, a_building);
 				NameDoor(s);
 				spdlog::info("{}: front door {:08X} at {:.0f},{:.0f},{:.0f}", sim::KindName(a_kind), s.door, door->GetPosition().x, door->GetPosition().y,
 					door->GetPosition().z);
@@ -371,8 +377,66 @@ namespace Shops
 
 	void NameDoor(const Shop& a_s)
 	{
-		if (auto* door = World::ByID(a_s.door); door && !a_s.name.empty()) {
-			door->SetDisplayName(RE::BSFixedString(a_s.name.c_str()), true);
+		if (a_s.name.empty()) {
+			return;
+		}
+		const RE::BSFixedString name(a_s.name.c_str());
+		if (auto* door = World::ByID(a_s.door)) {
+			door->SetDisplayName(name, true);
+		}
+		for (const auto id : a_s.moreDoors) {
+			if (auto* d = World::ByID(id)) {
+				d->SetDisplayName(name, true);
+			}
+		}
+	}
+
+	namespace
+	{
+		// The building's other doorways (from the plugin), in order
+		std::vector<const EspIds::MoreDoor*> MoreDoorsOf(sim::ShopKind a_kind)
+		{
+			std::vector<const EspIds::MoreDoor*> out;
+			const int i = InteriorIndex(a_kind);
+			for (const auto& d : EspIds::kMoreDoors) {
+				if (i >= 0 && d.shop == i) {
+					out.push_back(&d);
+				}
+			}
+			return out;
+		}
+
+		// A door in each of them: put where it belongs on the building (made if it's missing: a new shop, or an
+		// older save's that only had the front one)
+		void PlaceMoreDoors(Shop& a_s, RE::TESObjectREFR* a_building)
+		{
+			const auto* f = Forms(a_s.kind);
+			if (!f || !a_building) {
+				return;
+			}
+			auto*       base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->door));
+			const auto  spots = MoreDoorsOf(a_s.kind);
+			while (base && a_s.moreDoors.size() < spots.size()) {
+				auto* d = World::Place(a_building, base);
+				if (!d) {
+					break;
+				}
+				a_s.moreDoors.push_back(d->GetFormID());
+			}
+			for (std::size_t k = 0; k < spots.size() && k < a_s.moreDoors.size(); ++k) {
+				auto* d = World::ByID(a_s.moreDoors[k]);
+				if (!d) {
+					continue;
+				}
+				if (d->IsDisabled()) {
+					d->Enable(false);
+				}
+				if (d->GetParentCell() != a_building->GetParentCell() || d->GetWorldspace() != a_building->GetWorldspace()) {
+					d->MoveTo(a_building);
+				}
+				World::MoveRef(d, Offset(a_s.pos, a_s.yaw, spots[k]->x, spots[k]->y, spots[k]->z), a_s.yaw + spots[k]->yaw);
+				World::Settle(d);
+			}
 		}
 	}
 
@@ -428,6 +492,7 @@ namespace Shops
 			if (auto* door = World::ByID(a_s.door)) {
 				World::MoveRef(door, Offset(a_s.pos, a_s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
 				World::Settle(door);
+				PlaceMoreDoors(a_s, b);
 				NameDoor(a_s);
 				if (auto* out = World::ByID(a_s.outside)) {
 					const auto  dp = door->GetPosition();
@@ -473,6 +538,11 @@ namespace Shops
 			}
 		}
 		for (const auto id : { a_s.building, a_s.door, a_s.outside, a_s.stock }) {
+			if (auto* r = World::ByID(id)) {
+				r->Disable();
+			}
+		}
+		for (const auto id : a_s.moreDoors) {
 			if (auto* r = World::ByID(id)) {
 				r->Disable();
 			}
@@ -755,13 +825,17 @@ namespace Shops
 		}
 		const auto id = a_ref->GetFormID();
 		for (auto& s : g_shops) {
-			if (s.door && id == s.door) {
+			if ((s.door && id == s.door) || std::find(s.moreDoors.begin(), s.moreDoors.end(), id) != s.moreDoors.end()) {
 				*a_shop = &s;
 				a_inside = false;
 				return true;
 			}
 			const auto* f = Forms(s.kind);
-			if (f && f->exitDoor && id == World::Ours(f->exitDoor)) {
+			bool        out = f && f->exitDoor && id == World::Ours(f->exitDoor);
+			for (const auto& e : EspIds::kMoreExits) {
+				out = out || (e.door && e.shop == InteriorIndex(s.kind) && id == World::Ours(e.door));
+			}
+			if (out) {
 				*a_shop = &s;
 				a_inside = true;
 				return true;
@@ -828,10 +902,10 @@ namespace Shops
 		g_current = cur;
 	}
 
-	// ---- the co-save: 'SHPS' version 1
+	// ---- the co-save: 'SHPS' version 3 (2: the packed flag; 3: the other doors)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 2)) {
+		if (!a_i->OpenRecord('SHPS', 3)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -877,6 +951,11 @@ namespace Shops
 				WS(a_i, l.text);
 				W(a_i, l.gold);
 			}
+			// version 3
+			W(a_i, static_cast<std::uint32_t>(s.moreDoors.size()));
+			for (const auto d : s.moreDoors) {
+				W(a_i, d);
+			}
 		}
 	}
 
@@ -886,7 +965,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version != 1 && a_version != 2) {
+			if (a_version < 1 || a_version > 3) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -925,6 +1004,16 @@ namespace Shops
 					ok = R(a_i, l.hours) && RS(a_i, l.text) && R(a_i, l.gold);
 					if (ok) {
 						s.log.push_back(std::move(l));
+					}
+				}
+				std::uint32_t nd = 0;
+				if (ok && a_version >= 3 && (ok = R(a_i, nd) && nd < 16)) {
+					for (std::uint32_t j = 0; ok && j < nd; ++j) {
+						RE::FormID d = 0;
+						ok = RF(a_i, d);
+						if (ok && d) {
+							s.moreDoors.push_back(d);
+						}
 					}
 				}
 				if (!ok) {
