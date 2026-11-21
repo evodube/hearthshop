@@ -76,6 +76,13 @@ namespace Menu
 			c |= KeyRow("Lower (placing, held)", v.lowerKey);
 			c |= KeyRow("Look around (placing)", v.lookKey);
 			c |= KeyRow("Workshop bar (in your shop)", v.workshopKey);
+			c |= KeyRow("Bar: left", v.barLeftKey);
+			c |= KeyRow("Bar: right", v.barRightKey);
+			c |= KeyRow("Bar: open / take out", v.barOpenKey);
+			c |= KeyRow("Bar: back", v.barBackKey);
+			c |= KeyRow("Bar: pick up (unbound: activate)", v.barPickUpKey);
+			c |= KeyRow("Bar: put away (twice)", v.barRemoveKey);
+			c |= KeyRow("Bar: dress a mannequin", v.barDressKey);
 			Hint("While placing, the mouse wheel moves things further or nearer; Shift + wheel turns them.");
 			UI::SeparatorText("Customers");
 			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);

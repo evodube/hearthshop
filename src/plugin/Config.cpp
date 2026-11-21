@@ -74,6 +74,13 @@ namespace Config
 		v.lowerKey = Int("Keys", "Lower", v.lowerKey);
 		v.lookKey = Int("Keys", "LookAround", v.lookKey);
 		v.workshopKey = Int("Keys", "Workshop", v.workshopKey);
+		v.barLeftKey = Int("Keys", "BarLeft", v.barLeftKey);
+		v.barRightKey = Int("Keys", "BarRight", v.barRightKey);
+		v.barOpenKey = Int("Keys", "BarOpen", v.barOpenKey);
+		v.barBackKey = Int("Keys", "BarBack", v.barBackKey);
+		v.barPickUpKey = Int("Keys", "BarPickUp", v.barPickUpKey);
+		v.barRemoveKey = Int("Keys", "BarPutAway", v.barRemoveKey);
+		v.barDressKey = Int("Keys", "BarDress", v.barDressKey);
 		v.maxCustomers = std::clamp(Int("Customers", "MaxAtOnce", v.maxCustomers), 0, 12);
 		v.arrivalScale = std::clamp(Float("Customers", "ArrivalScale", v.arrivalScale), 0.0f, 5.0f);
 		v.searchRadius = std::clamp(Float("Customers", "SearchRadius", v.searchRadius), 1000.0f, 30000.0f);
@@ -110,6 +117,13 @@ namespace Config
 		PutK("Keys", "Lower", v.lowerKey);
 		PutK("Keys", "LookAround", v.lookKey);
 		PutK("Keys", "Workshop", v.workshopKey);
+		PutK("Keys", "BarLeft", v.barLeftKey);
+		PutK("Keys", "BarRight", v.barRightKey);
+		PutK("Keys", "BarOpen", v.barOpenKey);
+		PutK("Keys", "BarBack", v.barBackKey);
+		PutK("Keys", "BarPickUp", v.barPickUpKey);
+		PutK("Keys", "BarPutAway", v.barRemoveKey);
+		PutK("Keys", "BarDress", v.barDressKey);
 		PutI("Customers", "MaxAtOnce", v.maxCustomers);
 		PutF("Customers", "ArrivalScale", v.arrivalScale);
 		PutF("Customers", "SearchRadius", v.searchRadius);

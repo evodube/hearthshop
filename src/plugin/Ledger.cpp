@@ -646,6 +646,13 @@ namespace Ledger
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
 			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
 			KeyRow("Workshop bar", "In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back.", v.workshopKey);
+			KeyRow("Bar: left", "The workshop bar: the card to the left.", v.barLeftKey);
+			KeyRow("Bar: right", "The workshop bar: the card to the right.", v.barRightKey);
+			KeyRow("Bar: open / take out", "The workshop bar: open the group picked, or take the piece picked out to place it. A click does it too.", v.barOpenKey);
+			KeyRow("Bar: back", "The workshop bar: from the pieces back to the groups. Backspace and right-click do it too.", v.barBackKey);
+			KeyRow("Bar: pick up", "The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key.", v.barPickUpKey);
+			KeyRow("Bar: put away", "The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack.", v.barRemoveKey);
+			KeyRow("Bar: dress", "The workshop bar: open the inventory of the mannequin you're looking at, to dress it.", v.barDressKey);
 
 			g_pendingSection = "Customers";
 			if (SetRow("In the shop at once", "How many people can be inside (or at your stall) at the same time.")) {
@@ -1004,22 +1011,28 @@ namespace Ledger
 			}
 			// what you're looking at, and the keys
 			float y = cy + ch + S(14.0f);
-			auto* cm = RE::ControlMap::GetSingleton();
-			const int act = cm ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) : 0x12;
+			const auto& k = Config::Get();
+			auto*       cm = RE::ControlMap::GetSingleton();
+			const int   act = k.barPickUpKey > 0 ? k.barPickUpKey :
+			                  cm                 ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) :
+			                                       0x12;
 			if (v.target) {
 				auto*       r = World::ByID(v.target);
 				std::string t = fmt::format("{}:  {} pick up    {}", r ? NameOf(r) : std::string("This"), Config::KeyName(act),
-					v.confirmRemove ? "Delete again: put it away (what's in it to your pack)" : "Delete: put away");
+					v.confirmRemove ? fmt::format("{} again: put it away (what's in it to your pack)", Config::KeyName(k.barRemoveKey)) :
+				                      fmt::format("{}: put away", Config::KeyName(k.barRemoveKey)));
 				if (v.mannequin) {
-					t += "    Enter: dress";
+					t += fmt::format("    {}: dress", Config::KeyName(k.barDressKey));
 				}
 				centred(lf, lfs, y, Theme::Gold(), t);
 				y += lfs + S(6.0f);
 			}
+			const std::string pick = fmt::format("{} / {}: pick", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey));
 			const std::string keys = v.level == 0 ?
-			                             fmt::format("Left / Right: pick    Up or click: open    Right-click / {}: close", Config::KeyName(Config::Get().workshopKey)) :
-			                             fmt::format("Left / Right: pick    Up or click: take it out    Down or right-click: back    {}: close",
-											 Config::KeyName(Config::Get().workshopKey));
+			                             fmt::format("{}    {} or click: open    Right-click / {}: close", pick, Config::KeyName(k.barOpenKey),
+											 Config::KeyName(k.workshopKey)) :
+			                             fmt::format("{}    {} or click: take it out    {} or right-click: back    {}: close", pick,
+											 Config::KeyName(k.barOpenKey), Config::KeyName(k.barBackKey), Config::KeyName(k.workshopKey));
 			centred(bf, bfs * 0.9f, y, Theme::Cream(), keys);
 		}
 

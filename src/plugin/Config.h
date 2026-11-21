@@ -15,6 +15,13 @@ namespace Config
 		int lowerKey = 0xD0;       // Down arrow: lower
 		int lookKey = 0;           // while placing: look around the preview (free camera); middle-click does it too
 		int workshopKey = 0x30;    // B: the workshop bar, in your shop (furnishing it); 0 = unbound
+		int barLeftKey = 0xCB;     // the bar: the card to the left (Left arrow)
+		int barRightKey = 0xCD;    //          the card to the right (Right arrow)
+		int barOpenKey = 0xC8;     //          open the group / take the piece out (Up arrow)
+		int barBackKey = 0xD0;     //          back to the groups (Down arrow; Backspace too)
+		int barPickUpKey = 0;      //          pick up the piece you look at (0: your activate key)
+		int barRemoveKey = 0xD3;   //          put it away, pressed twice (Delete)
+		int barDressKey = 0x1C;    //          dress the mannequin you look at (Enter)
 
 		// Customers
 		int   maxCustomers = 4;          // in the shop at once

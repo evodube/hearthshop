@@ -121,6 +121,23 @@ namespace Workshop
 		}
 	}
 
+	namespace
+	{
+		void OpenOrTakeOut()
+		{
+			if (g_v.level == 0) {
+				if (!g_v.groups.empty()) {
+					g_v.level = 1;
+					g_v.piece = 0;
+					Pieces();
+					Sound("UIMenuOK");
+				}
+			} else {
+				TakeOut();
+			}
+		}
+	}
+
 	bool        IsOpen() { return g_v.open; }
 	const View& Get() { return g_v; }
 
@@ -173,49 +190,37 @@ namespace Workshop
 		if (Placement::Active()) {
 			return false;  // turning, raising, cancelling it: as ever
 		}
-		auto* cm = RE::ControlMap::GetSingleton();
-		const int activate = cm ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) : 0x12;
-		switch (a_scan) {
-		case 0xCB:  // Left
-		case 0xCD:  // Right
-			{
-				const int d = a_scan == 0xCD ? 1 : -1;
-				int&      i = g_v.level == 0 ? g_v.group : g_v.piece;
-				const int n = static_cast<int>(g_v.level == 0 ? g_v.groups.size() : g_v.pieces.size());
-				if (n > 0 && i + d >= 0 && i + d < n) {
-					i += d;
-					Sound("UIMenuFocus");
-				}
-				return true;
-			}
-		case 0xC8:  // Up: into the group, or the piece out
-			if (g_v.level == 0) {
-				if (!g_v.groups.empty()) {
-					g_v.level = 1;
-					g_v.piece = 0;
-					Pieces();
-					Sound("UIMenuOK");
-				}
-			} else {
-				TakeOut();
+		auto*     cm = RE::ControlMap::GetSingleton();
+		const int pickUp = c.barPickUpKey > 0 ? c.barPickUpKey :
+		                   cm                 ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) :
+		                                        0x12;
+		auto is = [&](int a_k) { return a_k > 0 && a_scan == a_k; };
+		if (is(c.barLeftKey) || is(c.barRightKey)) {
+			const int d = is(c.barRightKey) ? 1 : -1;
+			int&      i = g_v.level == 0 ? g_v.group : g_v.piece;
+			const int n = static_cast<int>(g_v.level == 0 ? g_v.groups.size() : g_v.pieces.size());
+			if (n > 0 && i + d >= 0 && i + d < n) {
+				i += d;
+				Sound("UIMenuFocus");
 			}
 			return true;
-		case 0xD0:  // Down, Backspace: back
-		case 0x0E:
+		}
+		if (is(c.barDressKey) && g_v.target && g_v.mannequin) {
+			Dress(World::ByID(g_v.target));
+			return true;
+		}
+		if (is(c.barOpenKey) || is(c.barDressKey) || a_scan == 0x9C) {  // (Enter, away from a mannequin: as open)
+			OpenOrTakeOut();
+			return true;
+		}
+		if (is(c.barBackKey) || a_scan == 0x0E) {  // (Backspace always)
 			if (g_v.level == 1) {
 				g_v.level = 0;
 				Sound("UIMenuCancel");
 			}
 			return true;
-		case 0x1C:  // Enter: dress the mannequin you're looking at, or as Up
-		case 0x9C:
-			if (g_v.target && g_v.mannequin) {
-				Dress(World::ByID(g_v.target));
-			} else {
-				return OnKey(0xC8);
-			}
-			return true;
-		case 0xD3:  // Delete: put the piece you're looking at away (twice)
+		}
+		if (is(c.barRemoveKey)) {  // put the piece you're looking at away (twice)
 			if (g_v.target) {
 				if (g_v.confirmRemove) {
 					Placement::RemovePiece(g_v.target);
@@ -227,16 +232,15 @@ namespace Workshop
 				}
 			}
 			return true;
-		default:
-			if (a_scan == activate && g_v.target) {
-				if (Placement::MovePiece(g_v.target)) {  // picked up: put it down where it goes
-					g_fromBar = true;
-					Sound("UIMenuOK");
-				}
-				return true;
-			}
-			return false;
 		}
+		if (a_scan == pickUp && g_v.target) {
+			if (Placement::MovePiece(g_v.target)) {  // picked up: put it down where it goes
+				g_fromBar = true;
+				Sound("UIMenuOK");
+			}
+			return true;
+		}
+		return false;
 	}
 
 	bool OnMouse(int a_button)
@@ -245,7 +249,7 @@ namespace Workshop
 			return false;  // (placing: click puts it down, right-click puts it back)
 		}
 		if (a_button == 0) {
-			OnKey(0xC8);  // as Up
+			OpenOrTakeOut();
 			return true;
 		}
 		if (a_button == 1) {
