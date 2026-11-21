@@ -12,7 +12,9 @@ namespace Ledger
 	void Close();
 	bool IsOpen();
 	void Toggle();
-	void OpenFurnish();  // straight to the shop you're in, its Furnish page
+	void OpenFurnish();
+	void OpenWhenPlaying();  // as soon as the game is running again (from another mod's menu)
+	void Tick();             // (from the game's update: a pending open)  // straight to the shop you're in, its Furnish page
 
 	void SetupUi(float a_screenH);  // fonts (from the overlay)
 	void DrawUi();                  // each frame the overlay draws

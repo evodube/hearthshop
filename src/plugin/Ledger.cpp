@@ -32,6 +32,7 @@ namespace Ledger
 		std::string           g_flash;              // a line under the page ("You need 2,500 gold")
 		float                 g_flashFor = 0.0f;
 		RE::FormID            g_confirmRemove = 0;  // "Sure?" on a piece's Remove
+		std::atomic<bool>     g_openPending{ false };
 
 		const char* kCatNames[] = { "Shelves", "Displays", "Counters", "Tables", "Seats", "Storage", "Decor" };
 
@@ -509,8 +510,21 @@ namespace Ledger
 				ImGui::PopFont();
 			}
 			ImGui::SameLine(x0 + S(150.0f));
-			if (Theme::Button(waiting ? "Cancel" : "Change", ImVec2(ButtonW("Change"), 0))) {
+			if (Theme::Button(waiting ? "Cancel" : "Bind", ImVec2(ButtonW("Cancel"), 0))) {
 				g_binding = waiting ? nullptr : &a_key;
+			}
+			if (!waiting) {
+				ImGui::SameLine();
+				if (a_key <= 0) {
+					ImGui::BeginDisabled();
+				}
+				if (Theme::Button("Unbind", ImVec2(ButtonW("Unbind"), 0)) && a_key > 0) {
+					a_key = 0;
+					Config::Save();
+				}
+				if (a_key <= 0) {
+					ImGui::EndDisabled();
+				}
 			}
 			ImGui::PopID();
 			SetRowEnd();
@@ -534,7 +548,8 @@ namespace Ledger
 			};
 
 			g_pendingSection = "Keys";
-			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels.", v.ledgerKey);
+			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
+			                          "SKSE Menu Framework (Hearthshop > Settings).", v.ledgerKey);
 			KeyRow("Turn left", "While placing something. The mouse wheel turns things too.", v.rotateLeftKey);
 			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
 
@@ -834,6 +849,15 @@ namespace Ledger
 		if (g_open && Shops::Current()) {
 			g_page = Shops::Current()->id;
 			g_sub = 1;
+		}
+	}
+
+	void OpenWhenPlaying() { g_openPending = true; }
+
+	void Tick()
+	{
+		if (g_openPending.exchange(false)) {
+			Open();
 		}
 	}
 

@@ -143,6 +143,9 @@ namespace Config
 
 	const char* KeyName(int a_scan)
 	{
+		if (a_scan <= 0) {
+			return "Unbound";
+		}
 		const auto& t = KeyTable();
 		const auto  it = t.find(a_scan);
 		return it != t.end() ? it->second : "?";
@@ -157,5 +160,63 @@ namespace Config
 			}
 		}
 		return out;
+	}
+
+	namespace
+	{
+		bool g_wasDown[256]{};
+	}
+
+	void ResetKeyPoll()
+	{
+		for (int vk = 0; vk < 256; ++vk) {
+			g_wasDown[vk] = (::GetAsyncKeyState(vk) & 0x8000) != 0;
+		}
+	}
+
+	int PollKeyPress()
+	{
+		int found = -1;
+		for (int vk = 0x08; vk < 0xFF; ++vk) {
+			if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2 || vk == VK_SHIFT ||
+				vk == VK_CONTROL || vk == VK_MENU) {
+				continue;  // the mouse, and the either-side modifiers (their left / right keys are read instead)
+			}
+			const bool down = (::GetAsyncKeyState(vk) & 0x8000) != 0;
+			const bool pressed = down && !g_wasDown[vk];
+			g_wasDown[vk] = down;
+			if (!pressed || found >= 0) {
+				continue;
+			}
+			// the key's scan code, as DirectInput numbers it (extended keys have 0x80 added)
+			const UINT sc = ::MapVirtualKeyA(static_cast<UINT>(vk), MAPVK_VK_TO_VSC_EX);
+			if (!sc) {
+				continue;
+			}
+			int code = static_cast<int>(sc & 0xFF);
+			if ((sc & 0xFF00) == 0xE000) {
+				code |= 0x80;
+			}
+			// the arrows, Insert, Delete, Home, End, Page Up and Down share scan codes with the number pad: Windows
+			// tells them apart only by the virtual key
+			switch (vk) {
+			case VK_UP: code = 0xC8; break;
+			case VK_DOWN: code = 0xD0; break;
+			case VK_LEFT: code = 0xCB; break;
+			case VK_RIGHT: code = 0xCD; break;
+			case VK_INSERT: code = 0xD2; break;
+			case VK_DELETE: code = 0xD3; break;
+			case VK_HOME: code = 0xC7; break;
+			case VK_END: code = 0xCF; break;
+			case VK_PRIOR: code = 0xC9; break;
+			case VK_NEXT: code = 0xD1; break;
+			case VK_DIVIDE: code = 0xB5; break;
+			case VK_RCONTROL: code = 0x9D; break;
+			case VK_RMENU: code = 0xB8; break;
+			default: break;
+			}
+			found = code;
+		}
+		return found;
 	}
 }

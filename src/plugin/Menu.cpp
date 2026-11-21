@@ -5,6 +5,7 @@
 // to Hearthshop.ini as they change: the same settings as the ledger's Settings page, for when the ledger's key is taken.
 #include "Menu.h"
 #include "Config.h"
+#include "Ledger.h"
 
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
 #include "SKSEMenuFramework.h"
@@ -21,18 +22,40 @@ namespace Menu
 			UI::Spacing();
 		}
 
-		bool KeyCombo(const char* a_label, int& a_key)
+		int* g_binding = nullptr;  // the key waiting for a press
+
+		// A key: its name, Bind (then press the key; Esc gives up) and Unbind
+		bool KeyRow(const char* a_label, int& a_key)
 		{
-			bool changed = false;
-			if (UI::BeginCombo(a_label, Config::KeyName(a_key))) {
-				for (const auto& [code, name] : Config::AllKeys()) {
-					if (UI::Selectable(name, code == a_key)) {
-						a_key = code;
-						changed = true;
-					}
+			bool       changed = false;
+			const bool waiting = g_binding == &a_key;
+			UI::PushID(a_label);
+			UI::Text("%s:", a_label);
+			UI::SameLine();
+			if (waiting) {
+				UI::TextColored(UI::ImVec4{ 0.87f, 0.75f, 0.47f, 1.0f }, "Press a key... (Esc: never mind)");
+				const int k = Config::PollKeyPress();
+				if (k == 0x01) {
+					g_binding = nullptr;
+				} else if (k > 0) {
+					a_key = k;
+					g_binding = nullptr;
+					changed = true;
 				}
-				UI::EndCombo();
+			} else {
+				UI::TextColored(a_key > 0 ? UI::ImVec4{ 1.0f, 1.0f, 1.0f, 1.0f } : UI::ImVec4{ 0.6f, 0.6f, 0.6f, 1.0f }, "%s", Config::KeyName(a_key));
+				UI::SameLine();
+				if (UI::Button("Bind")) {
+					g_binding = &a_key;
+					Config::ResetKeyPoll();
+				}
+				UI::SameLine();
+				if (UI::Button("Unbind") && a_key > 0) {
+					a_key = 0;
+					changed = true;
+				}
 			}
+			UI::PopID();
 			return changed;
 		}
 
@@ -41,10 +64,14 @@ namespace Menu
 			auto& v = Config::Edit();
 			bool  c = false;
 			UI::SeparatorText("Keys");
-			c |= KeyCombo("Open the ledger", v.ledgerKey);
+			c |= KeyRow("Open the ledger", v.ledgerKey);
 			Hint("The shop ledger: buying, business, furnishing, settings. While placing something it cancels.");
-			c |= KeyCombo("Turn left (placing)", v.rotateLeftKey);
-			c |= KeyCombo("Turn right (placing)", v.rotateRightKey);
+			if (UI::Button("Open the ledger now")) {
+				Ledger::OpenWhenPlaying();  // (once this menu is closed)
+			}
+			Hint(v.ledgerKey > 0 ? "Opens as soon as you close this menu." : "Unbound: open the ledger from here (it opens when you close this menu).");
+			c |= KeyRow("Turn left (placing)", v.rotateLeftKey);
+			c |= KeyRow("Turn right (placing)", v.rotateRightKey);
 			Hint("The mouse wheel turns things too.");
 			UI::SeparatorText("Customers");
 			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);

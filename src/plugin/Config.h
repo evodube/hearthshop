@@ -8,7 +8,7 @@ namespace Config
 	struct Values
 	{
 		// Keys (DirectInput scan codes)
-		int ledgerKey = 0x42;     // F8: the shop ledger, anywhere (and, while placing something, never mind)
+		int ledgerKey = 0x42;     // F8: the shop ledger, anywhere (and, while placing something, never mind); 0 = unbound
 		int rotateLeftKey = 0xCB;  // Left arrow (while placing): turn; the mouse wheel turns too
 		int rotateRightKey = 0xCD; // Right arrow
 
@@ -47,4 +47,9 @@ namespace Config
 	void          Save();
 	const char*   KeyName(int a_scan);
 	std::vector<std::pair<int, const char*>> AllKeys();  // every key with a name, in scan-code order
+
+	// Binding a key from a menu that doesn't hand us the keyboard (SKSE Menu Framework's): the keyboard read directly.
+	// Call every frame while waiting; returns a DirectInput scan code when a key goes down, 0x01 for Esc, -1 for none yet.
+	int PollKeyPress();
+	void ResetKeyPoll();  // (when the wait starts: keys already held don't count)
 }

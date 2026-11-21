@@ -107,6 +107,7 @@ namespace
 		Customers::Tick(dt);
 		Display::Tick();
 		Overlay::SetHud(Placement::Active());
+		Ledger::Tick();
 	}
 
 	void SafeTick(float a_dt)
@@ -161,7 +162,7 @@ namespace
 				if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
 					if (Placement::Active()) {
 						Placement::OnKey(code);  // turning it, or the ledger key / Esc to give up
-					} else if (code == Config::Get().ledgerKey) {
+					} else if (Config::Get().ledgerKey > 0 && code == Config::Get().ledgerKey) {
 						Ledger::Toggle();
 					}
 				} else if (e->GetDevice() == RE::INPUT_DEVICE::kMouse) {
