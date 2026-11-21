@@ -322,6 +322,7 @@ namespace Shops
 	namespace
 	{
 		void PlaceMoreDoors(Shop& a_s, RE::TESObjectREFR* a_building);
+		void PlaceExtras(Shop& a_s, RE::TESObjectREFR* a_building);
 	}
 
 	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building)
@@ -365,6 +366,7 @@ namespace Shops
 				World::Settle(door);
 				s.door = door->GetFormID();
 				PlaceMoreDoors(s, a_building);
+				PlaceExtras(s, a_building);
 				NameDoor(s);
 				spdlog::info("{}: front door {:08X} at {:.0f},{:.0f},{:.0f}", sim::KindName(a_kind), s.door, door->GetPosition().x, door->GetPosition().y,
 					door->GetPosition().z);
@@ -419,6 +421,48 @@ namespace Shops
 				}
 			}
 			return out;
+		}
+
+		// The working furniture round a building of this kind, in order
+		std::vector<const EspIds::ShopExtra*> ExtrasOf(sim::ShopKind a_kind)
+		{
+			std::vector<const EspIds::ShopExtra*> out;
+			const int i = InteriorIndex(a_kind);
+			for (const auto& e : EspIds::kShopExtras) {
+				if (i >= 0 && e.base && e.shop == i) {
+					out.push_back(&e);
+				}
+			}
+			return out;
+		}
+
+		// ...made if missing (a new shop, an older save's) and put where it belongs, on the shop's ground
+		void PlaceExtras(Shop& a_s, RE::TESObjectREFR* a_building)
+		{
+			if (!a_building) {
+				return;
+			}
+			const auto spots = ExtrasOf(a_s.kind);
+			while (a_s.extras.size() < spots.size()) {
+				auto* base = RE::TESForm::LookupByID<RE::TESBoundObject>(spots[a_s.extras.size()]->base);
+				auto* r = base ? World::Place(a_building, base) : nullptr;
+				a_s.extras.push_back(r ? r->GetFormID() : 0);
+			}
+			const float ground = DoorSill(a_s.kind) - 3.0f;
+			for (std::size_t k = 0; k < spots.size(); ++k) {
+				auto* r = World::ByID(a_s.extras[k]);
+				if (!r) {
+					continue;
+				}
+				if (r->IsDisabled()) {
+					r->Enable(false);
+				}
+				if (r->GetParentCell() != a_building->GetParentCell() || r->GetWorldspace() != a_building->GetWorldspace()) {
+					r->MoveTo(a_building);
+				}
+				World::MoveRef(r, Offset(a_s.pos, a_s.yaw, spots[k]->x, spots[k]->y, ground), a_s.yaw + spots[k]->yaw);
+				World::Settle(r);
+			}
 		}
 
 		// A door in each of them: put where it belongs on the building (made if it's missing: a new shop, or an
@@ -500,6 +544,10 @@ namespace Shops
 			for (std::size_t k = 0; k < spots.size() && k < a_s.moreDoors.size(); ++k) {
 				put(a_s.moreDoors[k], spots[k]->x, spots[k]->y, spots[k]->z, spots[k]->yaw);
 			}
+			const auto ex = ExtrasOf(a_s.kind);
+			for (std::size_t k = 0; k < ex.size() && k < a_s.extras.size(); ++k) {
+				put(a_s.extras[k], ex[k]->x, ex[k]->y, DoorSill(a_s.kind) - 3.0f, ex[k]->yaw);
+			}
 		} else if (const auto* st = StallFormsOf(a_s.kind)) {
 			put(a_s.stock, st->stockX, st->stockY, st->stockZ, st->stockYaw);
 		}
@@ -508,6 +556,11 @@ namespace Shops
 	void HideParts(Shop& a_s)
 	{
 		for (const auto id : { a_s.door, a_s.stock }) {
+			if (auto* r = World::ByID(id)) {
+				r->Disable();
+			}
+		}
+		for (const auto id : a_s.extras) {
 			if (auto* r = World::ByID(id)) {
 				r->Disable();
 			}
@@ -572,6 +625,7 @@ namespace Shops
 				World::MoveRef(door, Offset(a_s.pos, a_s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
 				World::Settle(door);
 				PlaceMoreDoors(a_s, b);
+				PlaceExtras(a_s, b);
 				NameDoor(a_s);
 				if (auto* out = World::ByID(a_s.outside)) {
 					const auto  dp = door->GetPosition();
@@ -622,6 +676,11 @@ namespace Shops
 			}
 		}
 		for (const auto id : a_s.moreDoors) {
+			if (auto* r = World::ByID(id)) {
+				r->Disable();
+			}
+		}
+		for (const auto id : a_s.extras) {
 			if (auto* r = World::ByID(id)) {
 				r->Disable();
 			}
@@ -1136,10 +1195,10 @@ namespace Shops
 		NameWaysOut(cur);
 	}
 
-	// ---- the co-save: 'SHPS' version 5 (2: the packed flag; 3: the other doors; 4: their markers outside; 5: hires)
+	// ---- the co-save: 'SHPS' version 6 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 5)) {
+		if (!a_i->OpenRecord('SHPS', 6)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1203,6 +1262,11 @@ namespace Shops
 				W(a_i, h.lastPaidDay);
 				W(a_i, h.unpaid);
 			}
+			// version 6
+			W(a_i, static_cast<std::uint32_t>(s.extras.size()));
+			for (const auto e : s.extras) {
+				W(a_i, e);
+			}
 		}
 	}
 
@@ -1212,7 +1276,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 5) {
+			if (a_version < 1 || a_version > 6) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1280,6 +1344,16 @@ namespace Shops
 						ok = RF(a_i, h.actor) && R(a_i, h.wage) && R(a_i, h.lastPaidDay) && R(a_i, h.unpaid);
 						if (ok && h.actor) {
 							s.hires.push_back(h);
+						}
+					}
+				}
+				std::uint32_t ne = 0;
+				if (ok && a_version >= 6 && (ok = R(a_i, ne) && ne < 32)) {
+					for (std::uint32_t j = 0; ok && j < ne; ++j) {
+						RE::FormID e = 0;
+						ok = RF(a_i, e);
+						if (ok) {
+							s.extras.push_back(e);  // (0 kept: the order matches the furniture)
 						}
 					}
 				}

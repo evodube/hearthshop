@@ -396,5 +396,13 @@
       "cat": "Display",
       "id": "C62"
     }
-  ]
+  ],
+  "extras": {
+    "Blacksmith": [
+      "CraftingBlackSmithForgeWR",
+      "CraftingBlacksmithArmorWorkbench",
+      "CraftingBlacksmithSharpeningWheel",
+      "CraftingTanningRackMarker"
+    ]
+  }
 }

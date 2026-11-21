@@ -393,6 +393,7 @@ def build(p, picks, out_esp, out_h):
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
+    extras_h = []  # (shop index, vanilla base, x, y, yaw, edid): working furniture placed round a building
     dead_doors = []  # door references that led to other cells: given a nameless base (made last, keeping IDs)
     late_fires = []  # (the room's temporary list, the game's reference, its room's remap): burning fires, made last
     later_entries = []  # (index into more_exits_h, the cell's persistent list, x, y, z, yaw): arrival markers made last
@@ -657,6 +658,27 @@ def build(p, picks, out_esp, out_h):
                 return rx, ry, rz_, ryaw, ro
 
             dxo, dyo, dzo, dyaw, oyaw = rel(outer)
+            # the working furniture that stands round this building in the game (a smithy's forge...)
+            want = picks.get("extras", {}).get(kind, [])
+            if want:
+                bw = next((w for w, r in p.world_refs if r is bref), None)
+                for edid in want:
+                    best = None
+                    for w, r in p.world_refs:
+                        b = p.records.get(base_of(r))
+                        if w != bw or not b or b.edid != edid:
+                            continue
+                        ex, ey, ez, _, _, erz = ref_pos(r)
+                        d = math.hypot(ex - bx, ey - by)
+                        if d < 1200 and (best is None or d < best[0]):
+                            best = (d, b, ex, ey, erz)
+                    if not best:
+                        print(f"!! {kind}: {edid} not found by its building")
+                        continue
+                    _, b, ex, ey, erz = best
+                    ddx, ddy = ex - bx, ey - by
+                    extras_h.append((KINDS.index(kind), b.formid, ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, erz - brz, edid))
+                    print(f"    with {edid} at {extras_h[-1][2]:.0f},{extras_h[-1][3]:.0f}")
             print(f"{kind}: {edid} -> building {bbase.edid} ({bbase.model}), door at {dxo:.0f},{dyo:.0f},{dzo:.0f}")
             for d in building_doors(p, bref, bbase):
                 if d is outer:
@@ -801,6 +823,13 @@ def build(p, picks, out_esp, out_h):
     for k, x, y, z, yaw, oy in more_doors_h:
         L.append(f"\t\t{{ {k}, {x:.1f}f, {y:.1f}f, {z:.1f}f, {yaw:.4f}f, {oy:.4f}f }},  // {KINDS[k]}")
     if not more_doors_h:
+        L.append("\t\t{ 255 },")
+    L.append("\t};")
+    L.append("\t// working furniture round a shop's building (the game's own: a smithy's forge, workbench...), on its ground")
+    L.append("\tinline constexpr ShopExtra kShopExtras[] = {")
+    for k, b, x, y, yaw, edid in extras_h:
+        L.append(f"\t\t{{ {k}, 0x{b:08X}, {x:.1f}f, {y:.1f}f, {yaw:.4f}f }},  // {KINDS[k]}: {edid}")
+    if not extras_h:
         L.append("\t\t{ 255 },")
     L.append("\t};")
     L.append("\t// the rooms' other doors to the street: each takes you out too")

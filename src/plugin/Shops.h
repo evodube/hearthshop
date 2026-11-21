@@ -31,6 +31,7 @@ namespace Shops
 		std::vector<RE::FormID> moreDoors;    // the building's other doorways' doors (they take you in too)
 		std::vector<RE::FormID> moreOutside;  // a marker in front of each of those: where you come out by the room's
 		                                      // matching door
+		std::vector<RE::FormID> extras;       // working furniture round the building (a smithy's forge, workbench...)
 		RE::FormID worldspace = 0;
 		RE::NiPoint3 pos;          // the building's
 		float        yaw = 0.0f;
