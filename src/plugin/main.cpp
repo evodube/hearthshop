@@ -21,6 +21,7 @@
 #include "Perf.h"
 #include "Placement.h"
 #include "Workshop.h"
+#include "Goods.h"
 #include "Shops.h"
 #include "Staff.h"
 #include "Terrain.h"
@@ -110,6 +111,7 @@ namespace
 		Shops::Tick(dt);
 		Placement::Tick(dt);
 		Workshop::Tick(dt);
+		Goods::Tick(dt);
 		Customers::Tick(dt);
 		Display::Tick(dt);
 		Staff::Tick(dt);

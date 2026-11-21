@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Customers.h"
 #include "Display.h"
+#include "Goods.h"
 #include "EspIds.h"
 #include "Ledger.h"
 #include "Overlay.h"
@@ -39,6 +40,8 @@ namespace Placement
 			float               age = 0.0f;       // seconds since placing began (a click in the first moment isn't one)
 			RE::NiPoint3        heldPos;       // (where it was when looking began, and its turn and height then)
 			float               heldYaw = 0.0f, heldTurn = 0.0f, heldRaise = 0.0f;
+			bool                good = false;   // a good (new from storage, or one put out being moved): small, held still
+			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
 		};
 		std::optional<Preview> g_preview;
 		bool                   g_controlsOff = false;
@@ -146,8 +149,9 @@ namespace Placement
 			}
 			a_out.z += a_p.raise;
 			if (!building && Config::Get().snap) {
-				a_out.x = Snap(a_out.x, 8.0f);
-				a_out.y = Snap(a_out.y, 8.0f);
+				const float step = a_p.good ? 1.0f : 8.0f;  // (goods anywhere on a board; furniture on a grid)
+				a_out.x = Snap(a_out.x, step);
+				a_out.y = Snap(a_out.y, step);
 				a_yaw = Snap(a_yaw, kPi / 12.0f);
 			}
 			return true;  // anywhere you put it: raise or lower it to sit right
@@ -204,12 +208,26 @@ namespace Placement
 				} else if (p.purpose == Purpose::Move || p.purpose == Purpose::MoveShop) {
 					World::MoveRef(ref, p.oldPos, p.oldYaw);
 					World::Settle(ref);
+					if (Shops::Shop* gs = nullptr; Goods::IsGood(ref, &gs) && gs) {
+						Goods::Placed(*gs, ref);
+					}
 					Display::Refresh(ref);
 					if (shop) {
 						Shops::Moved(*shop);  // (its doors back where they were)
 					}
 				} else {
 					World::Remove(ref);
+				}
+				return;
+			}
+			if (p.purpose == Purpose::Good) {
+				// the preview goes; the thing itself comes out of storage and stands there
+				const float yaw = ref->GetAngleZ();
+				World::Remove(ref);
+				if (auto* s = Shops::Current()) {
+					if (!Goods::PutOut(*s, p.base, p.last, yaw)) {
+						World::Notify("There's none of that left in storage");
+					}
 				}
 				return;
 			}
@@ -230,9 +248,15 @@ namespace Placement
 				Customers::LayoutChanged();
 				break;
 			case Purpose::Move:
+				if (Shops::Shop* gs = nullptr; Goods::IsGood(ref, &gs) && gs) {
+					Goods::Placed(*gs, ref);  // (a good: held still where it stands now, and what it's on)
+					break;
+				}
 				Workshop::Placed(ref);
 				Display::Refresh(ref);
 				Customers::LayoutChanged();
+				break;
+			case Purpose::Good:
 				break;
 			case Purpose::MoveShop:
 				if (auto* shop = Shops::ById(p.shopId)) {
@@ -253,7 +277,9 @@ namespace Placement
 		bool OwnedPiece(const RE::TESObjectREFR* a_ref)
 		{
 			auto* s = Shops::Current();
-			return s && a_ref && std::find(s->furniture.begin(), s->furniture.end(), a_ref->GetFormID()) != s->furniture.end();
+			Shops::Shop* gs = nullptr;
+			return s && a_ref && (std::find(s->furniture.begin(), s->furniture.end(), a_ref->GetFormID()) != s->furniture.end() ||
+									 (Goods::IsGood(a_ref, &gs) && gs == s));
 		}
 
 	}
@@ -269,6 +295,7 @@ namespace Placement
 		p.base = a_base;
 		p.kind = a_kind;
 		p.catalog = a_catalog;
+		p.good = a_purpose == Purpose::Good || (a_purpose == Purpose::Move && Goods::IsGood(World::ByID(a_moving)));
 		RE::TESObjectREFR* ref = nullptr;
 		if (a_purpose == Purpose::Move || a_purpose == Purpose::MoveShop) {
 			ref = World::ByID(a_moving);
@@ -382,6 +409,15 @@ namespace Placement
 			return false;
 		}
 		return Begin(Purpose::Furniture, base, s->kind, a_catalog);
+	}
+
+	bool PlaceGood(RE::TESBoundObject* a_item)
+	{
+		auto* s = Shops::Current();
+		if (!CanFurnish() || !s || !a_item) {
+			return false;
+		}
+		return Begin(Purpose::Good, a_item, s->kind);
 	}
 
 	bool MoveShop(int a_shopId)
@@ -536,7 +572,11 @@ namespace Placement
 			FollowParts(*g_preview, pos, yaw);
 			return;
 		}
-		const bool furniture = g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move;
+		if (ref && g_preview->good && !g_preview->still && ref->Is3DLoaded()) {
+			ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, false);  // (it doesn't drop while it's aimed)
+			g_preview->still = true;
+		}
+		const bool furniture = g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move || g_preview->purpose == Purpose::Good;
 		if (!ref || (furniture && !Shops::Current())) {
 			Cancel();  // gone, or (furniture) you walked out of the shop
 			return;
@@ -612,7 +652,7 @@ namespace Placement
 				World::Notify("It won't stand there");
 				return;
 			}
-			if (g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move) {
+			if (g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move || g_preview->purpose == Purpose::Good) {
 				// furniture stays inside the shop: in its room, or near the stall
 				auto* s = Shops::Current();
 				auto* ref = World::ByID(g_preview->ref);

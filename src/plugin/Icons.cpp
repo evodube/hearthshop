@@ -3,7 +3,6 @@
 #include "Icons.h"
 
 #include "EspIds.h"
-#include "Placement.h"
 
 #include <d3dcompiler.h>
 
@@ -29,7 +28,7 @@ namespace Icons
 			bool                                   release = false;  // drawn: the model can go (on the game's thread)
 		};
 		std::mutex                 g_mtx;
-		std::map<int, Entry>       g_e;
+		std::map<RE::FormID, Entry> g_e;
 
 		// ---- the drawing kit (made once)
 		ID3D11VertexShader* g_vs = nullptr;
@@ -493,13 +492,13 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 		}
 	}
 
-	void Want(int a_i)
+	void Want(RE::FormID a_i)
 	{
 		std::lock_guard lk(g_mtx);
 		g_e.try_emplace(a_i);
 	}
 
-	void* Get(int a_i)
+	void* Get(RE::FormID a_i)
 	{
 		std::lock_guard lk(g_mtx);
 		auto it = g_e.find(a_i);
@@ -508,7 +507,8 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 
 	void Prepare()
 	{
-		int                want = -1;
+		RE::FormID         want = 0;
+		bool               any = false;
 		std::vector<RE::NiPointer<RE::NiNode>> drop;
 		{
 			std::lock_guard lk(g_mtx);
@@ -518,18 +518,26 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 					e.node = nullptr;
 					e.release = false;
 				}
-				if (want < 0 && e.st == St::Wanted) {
+				if (!any && e.st == St::Wanted) {
 					want = i;
+					any = true;
 				}
 			}
 		}
 		drop.clear();
-		if (want < 0) {
+		if (!any) {
 			return;
 		}
-		auto*       base = Placement::CatalogBase(want);
-		auto*       model = base ? base->As<RE::TESModel>() : nullptr;
-		const char* path = model ? model->GetModel() : nullptr;
+		auto*       base = RE::TESForm::LookupByID<RE::TESBoundObject>(want);
+		const char* path = nullptr;
+		if (auto* armor = base ? base->As<RE::TESObjectARMO>() : nullptr) {
+			path = armor->worldModels[RE::SEXES::kMale].GetModel();  // (armour: as it lies on the ground)
+			if (!path || !*path) {
+				path = armor->worldModels[RE::SEXES::kFemale].GetModel();
+			}
+		} else if (auto* model = base ? base->As<RE::TESModel>() : nullptr) {
+			path = model->GetModel();
+		}
 		RE::NiPointer<RE::NiNode> node;
 		if (path && *path) {
 			RE::BSModelDB::DBTraits::ArgsType args;
@@ -572,7 +580,7 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			e.srv = srv;
 			e.release = true;
 			if (r < 0) {
-				spdlog::warn("Icons: catalog {}'s picture couldn't be drawn", i);
+				spdlog::warn("Icons: {:08X}'s picture couldn't be drawn", i);
 			}
 			if (++drawn >= 2) {
 				break;

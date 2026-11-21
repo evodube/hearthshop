@@ -235,7 +235,7 @@ namespace Display
 		if (!a_shelf) {
 			return;
 		}
-		if (!a_shelf->Is3DLoaded() || a_shelf->IsDisabled() || !Shops::ForSale(a_shelf)) {
+		if (!kLayout || !a_shelf->Is3DLoaded() || a_shelf->IsDisabled() || !Shops::ForSale(a_shelf)) {
 			Clear(a_shelf->GetFormID());
 			return;  // laid out when its cell loads (storage never is)
 		}
@@ -480,7 +480,7 @@ namespace Display
 						}
 					}
 					// the player put something on a shelf the shop doesn't deal in: it comes back
-					if (a_e->oldContainer == 0x14 && IsShelf(a_e->newContainer) && a_e->baseObj && a_e->itemCount > 0) {
+					if (kLayout && a_e->oldContainer == 0x14 && IsShelf(a_e->newContainer) && a_e->baseObj && a_e->itemCount > 0) {
 						const RE::FormID shelf = a_e->newContainer, item = a_e->baseObj;
 						const int        n = a_e->itemCount;
 						SKSE::GetTaskInterface()->AddTask([shelf, item, n]() { ReturnIfNotSold(shelf, item, n); });

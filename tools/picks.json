@@ -3,8 +3,8 @@
   "interiors": {
     "GeneralGoods": "RiverwoodRiverwoodTrader",
     "Alchemy": "WhiterunDrunkenHuntsman",
-    "Jewelry": "WhiterunHouseBattleBorn",
-    "Clothing": "WhiterunHouseGrayMane",
+    "Jewelry": "WhiterunHouseGrayMane",
+    "Clothing": "WhiterunHouseBattleBorn",
     "Blacksmith": "WhiterunWarmaidens",
     "Tavern": "WhiterunBanneredMare"
   },
@@ -340,8 +340,8 @@
   "buildings": {
     "GeneralGoods": "Farmhouse02",
     "Alchemy": "WRHouse02",
-    "Jewelry": "WRHouseWind02",
-    "Clothing": "WRHouseWind03",
+    "Jewelry": "WRHouseWind03",
+    "Clothing": "WRHouseWind02",
     "Blacksmith": "WRHouseBlackSmith01",
     "Tavern": "WRHouseBanneredMare01"
   },

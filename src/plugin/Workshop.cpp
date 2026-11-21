@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Display.h"
 #include "EspIds.h"
+#include "Goods.h"
 #include "Icons.h"
 #include "Ledger.h"
 #include "Overlay.h"
@@ -48,6 +49,9 @@ namespace Workshop
 		void Groups()
 		{
 			g_v.groups.clear();
+			if (auto* s = Shops::Current(); s && !Goods::InStorage(*s).empty()) {
+				g_v.groups.push_back(kGoods);
+			}
 			for (int c = 0; c < static_cast<int>(EspIds::Cat::Count); ++c) {
 				if (!Placement::InCategory(c).empty()) {
 					g_v.groups.push_back(c);
@@ -59,16 +63,28 @@ namespace Workshop
 		void Pieces()
 		{
 			g_v.pieces.clear();
+			g_v.goods.clear();
 			if (g_v.group < static_cast<int>(g_v.groups.size())) {
-				g_v.pieces = Placement::InCategory(g_v.groups[g_v.group]);
+				if (g_v.groups[g_v.group] == kGoods) {
+					if (auto* s = Shops::Current()) {
+						for (const auto& k : Goods::InStorage(*s)) {
+							g_v.goods.push_back({ k.item, k.count });
+						}
+					}
+				} else {
+					g_v.pieces = Placement::InCategory(g_v.groups[g_v.group]);
+				}
 			}
-			g_v.piece = std::clamp(g_v.piece, 0, (std::max)(0, static_cast<int>(g_v.pieces.size()) - 1));
+			const int n = static_cast<int>(g_v.goods.empty() ? g_v.pieces.size() : g_v.goods.size());
+			g_v.piece = std::clamp(g_v.piece, 0, (std::max)(0, n - 1));
 		}
 
 		bool Owned(const RE::TESObjectREFR* a_r)
 		{
-			auto* s = Shops::Current();
-			return s && a_r && std::find(s->furniture.begin(), s->furniture.end(), a_r->GetFormID()) != s->furniture.end();
+			auto*        s = Shops::Current();
+			Shops::Shop* gs = nullptr;
+			return s && a_r &&
+			       (std::find(s->furniture.begin(), s->furniture.end(), a_r->GetFormID()) != s->furniture.end() || (Goods::IsGood(a_r, &gs) && gs == s));
 		}
 
 		// the piece of yours you're looking at: under the crosshair, or (if the game isn't picking anything with
@@ -90,7 +106,7 @@ namespace Workshop
 			if (r && Display::IsCopy(r, &shelf)) {
 				r = World::ByID(shelf);  // a copy on a shelf: the shelf
 			}
-			return Owned(r) ? r->GetFormID() : 0;
+			return Owned(r) ? r->GetFormID() : 0;  // (a piece of furniture, or a good put out)
 		}
 
 		template <class... Args>
@@ -112,6 +128,13 @@ namespace Workshop
 
 		void TakeOut()
 		{
+			if (!g_v.goods.empty()) {
+				if (g_v.piece < static_cast<int>(g_v.goods.size()) && Placement::PlaceGood(g_v.goods[g_v.piece].first)) {
+					g_fromBar = true;
+					Sound("UIMenuOK");
+				}
+				return;
+			}
 			if (g_v.piece >= static_cast<int>(g_v.pieces.size())) {
 				return;
 			}
@@ -199,7 +222,7 @@ namespace Workshop
 		if (is(c.barLeftKey) || is(c.barRightKey)) {
 			const int d = is(c.barRightKey) ? 1 : -1;
 			int&      i = g_v.level == 0 ? g_v.group : g_v.piece;
-			const int n = static_cast<int>(g_v.level == 0 ? g_v.groups.size() : g_v.pieces.size());
+			const int n = static_cast<int>(g_v.level == 0 ? g_v.groups.size() : (g_v.goods.empty() ? g_v.pieces.size() : g_v.goods.size()));
 			if (n > 0 && i + d >= 0 && i + d < n) {
 				i += d;
 				Sound("UIMenuFocus");
@@ -223,7 +246,16 @@ namespace Workshop
 		}
 		if (is(c.barRemoveKey)) {  // put the piece you're looking at away (twice)
 			if (g_v.target) {
-				if (g_v.confirmRemove) {
+				if (Shops::Shop* gs = nullptr; Goods::IsGood(World::ByID(g_v.target), &gs) && gs) {
+					Goods::PutAway(*gs, g_v.target);  // (a good: straight back into storage)
+					g_v.target = 0;
+					g_v.confirmRemove = false;
+					Groups();
+					if (g_v.level == 1) {
+						Pieces();
+					}
+					Sound("UIMenuCancel");
+				} else if (g_v.confirmRemove) {
 					Placement::RemovePiece(g_v.target);
 					g_v.target = 0;
 					g_v.confirmRemove = false;
@@ -277,7 +309,14 @@ namespace Workshop
 		const bool placing = Placement::Active();
 		if (g_wasPlacing && !placing) {
 			g_fromBar = false;  // put down, or put back: the bar again, as it was
+			const int was = g_v.group < static_cast<int>(g_v.groups.size()) ? g_v.groups[g_v.group] : 0;
 			Groups();
+			const auto it = std::find(g_v.groups.begin(), g_v.groups.end(), was);
+			if (it == g_v.groups.end()) {
+				g_v.level = 0;  // (the last of the goods put out)
+			} else {
+				g_v.group = static_cast<int>(it - g_v.groups.begin());
+			}
 			if (g_v.level == 1) {
 				Pieces();
 			}

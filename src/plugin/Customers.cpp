@@ -9,6 +9,7 @@
 #include "Perf.h"
 #include "World.h"
 #include "Workshop.h"
+#include "Display.h"
 
 namespace Customers
 {
@@ -414,15 +415,25 @@ namespace Customers
 			}
 			// which shelves they'll look at: a few that have something on them, in a random order
 			std::vector<RE::FormID> shelves;
-			for (const auto id : a_s.furniture) {
-				auto* r = World::ByID(id);
-				auto* base = r ? r->GetBaseObject() : nullptr;
-				if (base && base->Is(RE::FormType::Container) && !IsCounter(r) && Shops::ForSale(r) && !r->GetInventory().empty()) {
-					shelves.push_back(id);
+			// where goods are put out (the furniture each stands on, or the thing itself)
+			for (const auto& g : a_s.goods) {
+				const RE::FormID at = g.on ? g.on : g.ref;
+				if (World::ByID(at) && std::find(shelves.begin(), shelves.end(), at) == shelves.end()) {
+					shelves.push_back(at);
 				}
 			}
-			if (a_s.stock) {
-				shelves.push_back(a_s.stock);
+			if (Display::kLayout) {
+				for (const auto id : a_s.furniture) {
+					auto* r = World::ByID(id);
+					auto* base = r ? r->GetBaseObject() : nullptr;
+					if (base && base->Is(RE::FormType::Container) && !IsCounter(r) && Shops::ForSale(r) && !r->GetInventory().empty() &&
+						std::find(shelves.begin(), shelves.end(), id) == shelves.end()) {
+						shelves.push_back(id);
+					}
+				}
+				if (a_s.stock) {
+					shelves.push_back(a_s.stock);
+				}
 			}
 			std::shuffle(shelves.begin(), shelves.end(), g_rng);
 			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(1 + g_rng() % 3)));

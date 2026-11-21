@@ -60,6 +60,22 @@ namespace Shops
 			int        unpaid = 0;    // days in a row they weren't paid (2: they quit)
 		};
 		std::vector<Hire> hires;
+		// goods put out for sale by hand (Goods.h): each the thing itself, standing still where it was put
+		struct Good
+		{
+			RE::FormID ref = 0;
+			RE::FormID on = 0;  // the furniture it stands on (customers come there to look), or 0
+		};
+		std::vector<Good> goods;
+		// where a good sold: a hired hand puts another of the same there, when there's one in storage
+		struct Gap
+		{
+			RE::FormID   base = 0;
+			RE::NiPoint3 pos;
+			float        yaw = 0.0f;
+			RE::FormID   on = 0;
+		};
+		std::vector<Gap> gaps;
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 	};
 
@@ -96,9 +112,10 @@ namespace Shops
 	// Everything on a shop's shelves, as the economy sees it (and how to find each stack again)
 	struct Stack
 	{
-		RE::FormID          shelf = 0;
+		RE::FormID          shelf = 0;    // where customers look at it (the furniture it's on)
 		RE::TESBoundObject* item = nullptr;
 		int                 count = 0;
+		RE::FormID          good = 0;     // a good put out by hand: the thing itself
 	};
 	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks);
 	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);

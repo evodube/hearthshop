@@ -1,0 +1,317 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Goods.h"
+
+#include "EspIds.h"
+#include "World.h"
+#include "Workshop.h"
+
+namespace Goods
+{
+	namespace
+	{
+		std::set<RE::FormID> g_held;           // held still this session (keyframed once loaded)
+		float                g_clock = 0.0f;
+		int                  g_arrivedIn = 0;  // the shop you came into (a hand restocks what sold while you were away)
+		float                g_arrivedAt = -1.0f;
+
+		bool Sellable(const Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::InventoryEntryData* a_data, int a_count)
+		{
+			return a_item && a_count > 0 && a_item != World::Gold() && !(a_data && a_data->IsQuestObject()) &&
+			       sim::Sells(a_s.kind, Shops::CatOf(a_item));
+		}
+
+		const EspIds::CatalogEntry* EntryOf(const RE::TESObjectREFR* a_r)
+		{
+			const auto* base = a_r ? a_r->GetBaseObject() : nullptr;
+			if (!base) {
+				return nullptr;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				const RE::FormID id = e.vanilla ? e.id : World::Ours(e.id);
+				if (e.id && id == base->GetFormID()) {
+					return &e;
+				}
+			}
+			return nullptr;
+		}
+
+		// the furniture it stands on (where customers come to look at it): under it, or the nearest
+		RE::FormID OnWhat(const Shops::Shop& a_s, const RE::NiPoint3& a_p)
+		{
+			RE::FormID best = 0;
+			float      bestD = 260.0f;
+			for (const auto id : a_s.furniture) {
+				auto* r = World::ByID(id);
+				if (!r || Workshop::IsMannequin(r)) {
+					continue;
+				}
+				const float d = World::Dist2D(r->GetPosition(), a_p);
+				if (d < bestD) {
+					bestD = d;
+					best = id;
+				}
+			}
+			return best;
+		}
+
+		template <class... Args>
+		bool CallRef(RE::TESObjectREFR* a_ref, const char* a_fn, Args... a_args)
+		{
+			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+			if (!policy || !a_ref) {
+				return false;
+			}
+			const auto handle = policy->GetHandleForObject(RE::TESObjectREFR::FORMTYPE, a_ref);
+			if (handle == policy->EmptyHandle()) {
+				return false;
+			}
+			auto*                                                    args = RE::MakeFunctionArguments(std::move(a_args)...);
+			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+			return vm->DispatchMethodCall2(handle, "ObjectReference", a_fn, args, none);
+		}
+
+		RE::TESObjectREFR* StorageWith(const Shops::Shop& a_s, RE::TESBoundObject* a_item, RE::ExtraDataList** a_xl)
+		{
+			for (auto* c : Storage(a_s)) {
+				for (auto& [item, data] : c->GetInventory()) {
+					if (item == a_item && Sellable(a_s, item, data.second.get(), data.first)) {
+						if (a_xl) {
+							*a_xl = nullptr;
+							if (data.second && data.second->extraLists && !data.second->extraLists->empty()) {
+								*a_xl = data.second->extraLists->front();
+							}
+						}
+						return c;
+					}
+				}
+			}
+			return nullptr;
+		}
+	}
+
+	std::vector<RE::TESObjectREFR*> Storage(const Shops::Shop& a_s)
+	{
+		std::vector<RE::TESObjectREFR*> out;
+		std::vector<RE::FormID>         ids = a_s.furniture;
+		if (a_s.stock) {
+			ids.push_back(a_s.stock);
+		}
+		for (const auto id : ids) {
+			auto* r = World::ByID(id);
+			auto* base = r ? r->GetBaseObject() : nullptr;
+			if (r && base && base->Is(RE::FormType::Container) && !r->IsDisabled()) {
+				out.push_back(r);
+			}
+		}
+		// the storage chests first (taken from, put back into), then the shelves and cases
+		std::stable_sort(out.begin(), out.end(), [](RE::TESObjectREFR* a, RE::TESObjectREFR* b) {
+			const auto* ea = EntryOf(a);
+			const auto* eb = EntryOf(b);
+			return (ea && ea->cat == EspIds::Cat::Storage) > (eb && eb->cat == EspIds::Cat::Storage);
+		});
+		return out;
+	}
+
+	std::vector<Kind> InStorage(const Shops::Shop& a_s)
+	{
+		std::vector<Kind> out;
+		for (auto* c : Storage(a_s)) {
+			for (auto& [item, data] : c->GetInventory()) {
+				if (!Sellable(a_s, item, data.second.get(), data.first)) {
+					continue;
+				}
+				auto it = std::find_if(out.begin(), out.end(), [&](const Kind& k) { return k.item == item; });
+				if (it != out.end()) {
+					it->count += data.first;
+				} else {
+					out.push_back({ item, data.first });
+				}
+			}
+		}
+		std::sort(out.begin(), out.end(), [](const Kind& a, const Kind& b) {
+			const char* na = a.item->GetName();
+			const char* nb = b.item->GetName();
+			return std::string(na ? na : "") < std::string(nb ? nb : "");
+		});
+		return out;
+	}
+
+	bool IsGood(const RE::TESObjectREFR* a_ref, Shops::Shop** a_shop)
+	{
+		if (!a_ref) {
+			return false;
+		}
+		const auto id = a_ref->GetFormID();
+		for (auto& s : Shops::All()) {
+			for (const auto& g : s.goods) {
+				if (g.ref == id) {
+					if (a_shop) {
+						*a_shop = &s;
+					}
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	void Hold(RE::TESObjectREFR* a_ref)
+	{
+		if (a_ref && a_ref->Is3DLoaded() && !a_ref->IsDisabled()) {
+			a_ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
+			g_held.insert(a_ref->GetFormID());
+		}
+	}
+
+	void Placed(Shops::Shop& a_s, RE::TESObjectREFR* a_ref)
+	{
+		if (!a_ref) {
+			return;
+		}
+		const auto id = a_ref->GetFormID();
+		const auto on = OnWhat(a_s, a_ref->GetPosition());
+		auto       it = std::find_if(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == id; });
+		if (it != a_s.goods.end()) {
+			it->on = on;
+		} else {
+			a_s.goods.push_back({ id, on });
+		}
+		g_held.erase(id);
+		Hold(a_ref);
+	}
+
+	RE::TESObjectREFR* PutOut(Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw)
+	{
+		RE::ExtraDataList* xl = nullptr;
+		auto*              from = StorageWith(a_s, a_item, &xl);
+		if (!from) {
+			return nullptr;
+		}
+		const RE::NiPoint3 rot(0.0f, 0.0f, a_yaw);
+		auto               h = from->RemoveItem(a_item, 1, RE::ITEM_REMOVE_REASON::kDropping, xl, nullptr, &a_pos, &rot);
+		auto               ptr = h.get();
+		RE::TESObjectREFR* ref = ptr.get();
+		if (!ref) {
+			// (the game didn't hand back what it dropped: one made here instead)
+			from->RemoveItem(a_item, 1, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+			ref = World::Place(from, a_item, true);
+			if (!ref) {
+				return nullptr;
+			}
+		}
+		World::MoveRef(ref, a_pos, a_yaw);
+		Placed(a_s, ref);
+		return ref;
+	}
+
+	bool PutAway(Shops::Shop& a_s, RE::FormID a_id)
+	{
+		auto* ref = World::ByID(a_id);
+		auto  st = Storage(a_s);
+		auto* to = st.empty() ? static_cast<RE::TESObjectREFR*>(RE::PlayerCharacter::GetSingleton()) : st.front();
+		a_s.goods.erase(std::remove_if(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_id; }),
+			a_s.goods.end());
+		g_held.erase(a_id);
+		if (!ref || !to) {
+			return false;
+		}
+		// the very thing goes back (its enchantment and all)
+		if (!CallRef(to, "AddItem", static_cast<RE::TESForm*>(ref), 1, true)) {
+			auto* base = ref->GetBaseObject();
+			if (base) {
+				to->AddObjectToContainer(base, nullptr, 1, nullptr);
+			}
+			World::Remove(ref);
+		}
+		return true;
+	}
+
+	void Sold(Shops::Shop& a_s, RE::FormID a_id)
+	{
+		auto* ref = World::ByID(a_id);
+		auto  it = std::find_if(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_id; });
+		if (it == a_s.goods.end()) {
+			return;
+		}
+		if (ref && ref->GetBaseObject() && a_s.gaps.size() < 128) {
+			a_s.gaps.push_back({ ref->GetBaseObject()->GetFormID(), ref->GetPosition(), ref->GetAngleZ(), it->on });
+		}
+		a_s.goods.erase(it);
+		g_held.erase(a_id);
+		World::Remove(ref);
+	}
+
+	RE::TESObjectREFR* GapToFill(const Shops::Shop& a_s, RE::TESObjectREFR** a_from)
+	{
+		for (const auto& g : a_s.gaps) {
+			auto* item = RE::TESForm::LookupByID<RE::TESBoundObject>(g.base);
+			if (auto* from = item ? StorageWith(a_s, item, nullptr) : nullptr) {
+				if (a_from) {
+					*a_from = from;
+				}
+				auto* on = World::ByID(g.on);
+				return on ? on : from;
+			}
+		}
+		return nullptr;
+	}
+
+	int FillGaps(Shops::Shop& a_s, int a_most)
+	{
+		int n = 0;
+		for (std::size_t k = 0; k < a_s.gaps.size() && n < a_most;) {
+			const auto g = a_s.gaps[k];
+			auto*      item = RE::TESForm::LookupByID<RE::TESBoundObject>(g.base);
+			if (item && PutOut(a_s, item, g.pos, g.yaw)) {
+				a_s.gaps.erase(a_s.gaps.begin() + static_cast<std::ptrdiff_t>(k));
+				++n;
+			} else {
+				++k;  // (none left in storage: the place is kept)
+			}
+		}
+		return n;
+	}
+
+	void Tick(float a_dt)
+	{
+		g_clock += a_dt;
+		static float s_last = 0.0f;
+		if (g_clock - s_last < 0.5f) {
+			return;
+		}
+		s_last = g_clock;
+		auto* s = Shops::Current();
+		if (!s) {
+			g_arrivedIn = 0;
+			return;
+		}
+		// held still as they load; ones that are gone (picked up, taken) forgotten
+		for (std::size_t k = 0; k < s->goods.size();) {
+			auto* r = World::ByID(s->goods[k].ref);
+			if (!r || r->IsDisabled() || r->IsMarkedForDeletion()) {
+				g_held.erase(s->goods[k].ref);
+				s->goods.erase(s->goods.begin() + static_cast<std::ptrdiff_t>(k));
+				continue;
+			}
+			if (!g_held.count(r->GetFormID())) {
+				Hold(r);
+			}
+			++k;
+		}
+		// come in: a hired hand has put out again what sold while you were away
+		if (g_arrivedIn != s->id) {
+			g_arrivedIn = s->id;
+			g_arrivedAt = g_clock;
+		}
+		if (g_arrivedAt >= 0.0f && g_clock - g_arrivedAt > 2.0f) {
+			g_arrivedAt = -1.0f;
+			if (!s->hires.empty() && !s->gaps.empty()) {
+				if (const int n = FillGaps(*s, 64); n > 0) {
+					Shops::AddLog(*s, fmt::format("Your hands put {} thing{} back out where things sold", n, n == 1 ? "" : "s"), 0);
+				}
+			}
+		}
+	}
+}

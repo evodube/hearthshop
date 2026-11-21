@@ -75,8 +75,8 @@ namespace EspIds
 	inline constexpr ShopForms kShops[6] = {
 		{ 0x8B9, 0x8BA, 0.4f, -217.6f, 0.2f, 0.0000f, -3.1416f, 0x839, 0x84C, 0x83F, -651.6f, -513.3f, 217.3f, 24.6f, 0.0f },  // GeneralGoods
 		{ 0x93F, 0x940, -232.0f, -0.0f, -69.4f, 0.0000f, -1.5708f, 0x8BB, 0x91E, 0x8C1, -865.0f, -1470.6f, 360.5f, -222.6f, 71.9f },  // Alchemy
-		{ 0xA24, 0xA25, -22.3f, 396.0f, 58.6f, -4.7124f, -0.0000f, 0x941, 0xA23, 0x947, -888.8f, -649.5f, 847.2f, 950.5f, 74.3f },  // Jewelry
-		{ 0xAFD, 0xAFE, -14.7f, -382.7f, -226.0f, -1.5655f, -3.1363f, 0xA26, 0xACF, 0xA2C, -1068.0f, -841.5f, 628.0f, 454.5f, 72.0f },  // Clothing
+		{ 0xA24, 0xA25, -14.7f, -382.7f, -226.0f, -1.5655f, -3.1363f, 0x941, 0x9EA, 0x947, -1068.0f, -841.5f, 628.0f, 454.5f, 72.0f },  // Jewelry
+		{ 0xAFD, 0xAFE, -22.3f, 396.0f, 58.6f, -4.7124f, -0.0000f, 0xA26, 0xD0B, 0xA2C, -888.8f, -649.5f, 847.2f, 950.5f, 74.3f },  // Clothing
 		{ 0xB66, 0xB67, -72.9f, -239.9f, -100.5f, -1.5708f, -3.1416f, 0xAFF, 0xB65, 0xB04, -444.0f, -516.0f, 316.0f, 628.6f, 70.7f },  // Blacksmith
 		{ 0xC53, 0xC54, 176.0f, -320.0f, 186.5f, -1.5708f, 3.1416f, 0xB68, 0xC52, 0xB78, -1485.1f, -1156.0f, 685.1f, 628.3f, 76.0f },  // Tavern
 	};
@@ -85,8 +85,8 @@ namespace EspIds
 	inline constexpr MoreDoor kMoreDoors[] = {
 		{ 0, -0.7f, -256.6f, 224.0f, 0.0000f, -3.1416f },  // GeneralGoods
 		{ 1, 192.0f, -224.0f, -69.5f, -1.5708f, -3.1416f },  // Alchemy
-		{ 2, -17.5f, -446.4f, 64.0f, -1.5708f, -3.1416f },  // Jewelry
-		{ 3, -8.0f, 484.5f, -233.7f, 1.5835f, 0.0127f },  // Clothing
+		{ 2, -8.0f, 484.5f, -233.7f, 1.5835f, 0.0127f },  // Jewelry
+		{ 3, -17.5f, -446.4f, 64.0f, -1.5708f, -3.1416f },  // Clothing
 		{ 4, -102.0f, 375.0f, -96.0f, -0.0000f, -1.5708f },  // Blacksmith
 		{ 5, -592.0f, -128.0f, 186.5f, -1.5708f, 3.1416f },  // Tavern
 	};
@@ -101,8 +101,8 @@ namespace EspIds
 	inline constexpr MoreExit kMoreExits[] = {
 		{ 0, 0x83B, 0xC58 },  // GeneralGoods
 		{ 1, 0x8C2, 0xC59 },  // Alchemy
-		{ 2, 0x946, 0xC5A },  // Jewelry
-		{ 3, 0xA2D, 0xC5B },  // Clothing
+		{ 2, 0x948, 0xC5A },  // Jewelry
+		{ 3, 0xA2B, 0xC5B },  // Clothing
 		{ 4, 0xB05, 0xC5C },  // Blacksmith
 		{ 5, 0xB79, 0xC5D },  // Tavern
 	};

@@ -3,6 +3,8 @@
 #include "Staff.h"
 
 #include "Customers.h"
+#include "Display.h"
+#include "Goods.h"
 #include "EspIds.h"
 #include "Shops.h"
 #include "Perf.h"
@@ -247,7 +249,17 @@ namespace Staff
 				a_w.untilRestock -= a_dt;
 				if (a_w.untilRestock <= 0.0f && (a_w.index == 1 || a_s.hires.size() == 1)) {
 					a_w.untilRestock = 45.0f + static_cast<float>(g_rng() % 30);
-					if (auto* storage = StorageWithGoods(a_s)) {
+					RE::TESObjectREFR* from = nullptr;
+					if (!Display::kLayout) {
+						// goods put out by hand: another of the same where one sold, fetched from storage
+						if (Goods::GapToFill(a_s, &from) && from) {
+							a_w.from = from->GetFormID();
+							a_w.target = from->GetFormID();
+							a_w.job = Job::ToStorage;
+							a_w.age = 0.0f;
+							WalkTo(a, from);
+						}
+					} else if (auto* storage = StorageWithGoods(a_s)) {
 						a_w.from = storage->GetFormID();
 						a_w.target = storage->GetFormID();
 						a_w.job = Job::ToStorage;
@@ -258,7 +270,7 @@ namespace Staff
 				break;
 			case Job::ToStorage:
 				if (!target || Near(a, target, 170.0f) || a_w.age > 25.0f) {
-					auto* shelf = EmptiestShelf(a_s);
+					auto* shelf = Display::kLayout ? EmptiestShelf(a_s) : Goods::GapToFill(a_s, nullptr);
 					if (!shelf) {
 						a_w.job = Job::ToPost;
 						break;
@@ -271,9 +283,10 @@ namespace Staff
 				break;
 			case Job::ToShelf:
 				if (!target || Near(a, target, 170.0f) || a_w.age > 25.0f) {
-					const int n = Carry(a_s, World::ByID(a_w.from), target, 12);
+					const int n = Display::kLayout ? Carry(a_s, World::ByID(a_w.from), target, 12) : Goods::FillGaps(a_s, 6);
 					if (n > 0) {
-						Shops::AddLog(a_s, fmt::format("{} put {} thing{} out on the shelves", NameOf(a_w.actor), n, n == 1 ? "" : "s"), 0);
+						Shops::AddLog(a_s, fmt::format("{} put {} thing{} out {}", NameOf(a_w.actor), n, n == 1 ? "" : "s",
+							Display::kLayout ? "on the shelves" : "where things sold"), 0);
 					}
 					if (auto* post = PostOf(a_s, a_w.index)) {
 						a_w.target = post->GetFormID();
@@ -470,8 +483,8 @@ namespace Staff
 
 	void WorkAway(Shops::Shop& a_shop, double a_hours)
 	{
-		if (a_shop.hires.empty() || a_hours <= 0.0) {
-			return;
+		if (a_shop.hires.empty() || a_hours <= 0.0 || !Display::kLayout) {
+			return;  // (goods put out by hand: the places that sold are filled again as you come in)
 		}
 		// about a load an hour each, onto the emptiest shelf
 		int loads = static_cast<int>(std::floor(a_hours * static_cast<double>(a_shop.hires.size())));

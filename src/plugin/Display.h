@@ -9,6 +9,10 @@
 // furniture opens its inventory, and whatever changes its contents lays it out again (only what changed).
 namespace Display
 {
+	// Off: goods are put out by hand (Goods.h); the chests, shelves and cases are storage, and nothing is laid out on
+	// them by itself (copies left from older saves are taken away as their rooms load)
+	inline constexpr bool kLayout = false;
+
 	void Refresh(RE::TESObjectREFR* a_shelf);  // lay it out again (after its contents changed)
 	void Clear(RE::FormID a_shelf);           // take its copies away
 	void RefreshCell(RE::TESObjectCELL* a_cell);  // every shelf of ours in it (on arriving)

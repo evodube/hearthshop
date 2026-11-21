@@ -14,7 +14,8 @@ namespace Placement
 		Building,   // a shop front or a stall, being bought
 		Furniture,  // a new piece from the catalog
 		Move,       // a piece already there, picked up
-		MoveShop    // a shop's building or a stall, picked up (its door, or its chest, follows)
+		MoveShop,   // a shop's building or a stall, picked up (its door, or its chest, follows)
+		Good        // a thing from the shop's storage, put out for sale
 	};
 
 	bool Begin(Purpose a_purpose, RE::TESBoundObject* a_base, sim::ShopKind a_kind, int a_catalog = -1, RE::FormID a_moving = 0);
@@ -26,6 +27,7 @@ namespace Placement
 	std::vector<int>         InCategory(int a_cat);            // catalog indices
 	RE::TESBoundObject*      CatalogBase(int a_index);
 	bool                     PlaceNew(int a_catalog);          // a new piece from the catalog
+	bool                     PlaceGood(RE::TESBoundObject* a_item);  // one of these from the shop's storage, put out for sale
 	bool                     MovePiece(RE::FormID a_ref);      // pick up a placed piece
 	bool                     MoveShop(int a_shopId);           // pick up a shop (outdoors, within sight of it)
 	void                     RemovePiece(RE::FormID a_ref);    // take it away (what's on it goes in your pack)

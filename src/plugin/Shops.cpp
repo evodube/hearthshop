@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Customers.h"
 #include "Display.h"
+#include "Goods.h"
 #include "Placement.h"
 #include "Staff.h"
 #include "Terrain.h"
@@ -904,6 +905,24 @@ namespace Shops
 	{
 		a_stacks.clear();
 		std::vector<sim::StockItem> out;
+		// what's for sale: the goods put out by hand (the chests, shelves and cases are storage)
+		for (const auto& g : a_shop.goods) {
+			auto* ref = World::ByID(g.ref);
+			auto* item = ref && !ref->IsDisabled() ? ref->GetBaseObject() : nullptr;
+			if (!item || !sim::Sells(a_shop.kind, CatOf(item))) {
+				continue;
+			}
+			sim::StockItem s;
+			s.key = static_cast<std::uint32_t>(a_stacks.size());
+			s.cat = CatOf(item);
+			s.value = (std::max)(1, item->GetGoldValue());
+			s.count = 1;
+			out.push_back(s);
+			a_stacks.push_back({ g.on ? g.on : g.ref, item, 1, g.ref });
+		}
+		if (!Display::kLayout) {
+			return out;
+		}
 		std::vector<RE::FormID>     shelves;
 		if (a_shop.stock) {
 			shelves.push_back(a_shop.stock);
@@ -946,10 +965,17 @@ namespace Shops
 	void Sold(Shop& a_shop, const Stack& a_stack, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast)
 	{
 		auto* shelf = World::ByID(a_stack.shelf);
-		if (!shelf || !a_stack.item || a_count <= 0) {
+		if (!a_stack.item || a_count <= 0) {
 			return;
 		}
-		shelf->RemoveItem(a_stack.item, a_count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		if (a_stack.good) {
+			Goods::Sold(a_shop, a_stack.good);  // the thing itself goes (its place kept for a hand to fill)
+			a_count = 1;
+		} else if (!shelf) {
+			return;
+		} else {
+			shelf->RemoveItem(a_stack.item, a_count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		}
 		const int gold = (std::max)(1, static_cast<int>(std::round(a_gold * Config::Get().sellScale)));
 		a_shop.till += gold;
 		RollDay(a_shop, World::Hours());
@@ -964,7 +990,9 @@ namespace Shops
 		if (a_toast && Config::Get().toasts) {
 			World::Notify(fmt::format("{} bought {} ({} gold)", who, Named(a_stack.item, a_count), gold), "ITMGoldUp");
 		}
-		Display::Refresh(shelf);
+		if (shelf && !a_stack.good) {
+			Display::Refresh(shelf);
+		}
 	}
 
 	void CatchUp(Shop& a_shop, bool a_report)
@@ -1274,10 +1302,11 @@ namespace Shops
 		NameWaysOut(cur);
 	}
 
-	// ---- the co-save: 'SHPS' version 6 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.)
+	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
+	// 7: goods put out by hand, and where some sold)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 6)) {
+		if (!a_i->OpenRecord('SHPS', 7)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1346,6 +1375,21 @@ namespace Shops
 			for (const auto e : s.extras) {
 				W(a_i, e);
 			}
+			// version 7
+			W(a_i, static_cast<std::uint32_t>(s.goods.size()));
+			for (const auto& g : s.goods) {
+				W(a_i, g.ref);
+				W(a_i, g.on);
+			}
+			W(a_i, static_cast<std::uint32_t>(s.gaps.size()));
+			for (const auto& g : s.gaps) {
+				W(a_i, g.base);
+				W(a_i, g.pos.x);
+				W(a_i, g.pos.y);
+				W(a_i, g.pos.z);
+				W(a_i, g.yaw);
+				W(a_i, g.on);
+			}
 		}
 	}
 
@@ -1355,7 +1399,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 6) {
+			if (a_version < 1 || a_version > 7) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1433,6 +1477,37 @@ namespace Shops
 						ok = RF(a_i, e);
 						if (ok) {
 							s.extras.push_back(e);  // (0 kept: the order matches the furniture)
+						}
+					}
+				}
+				std::uint32_t ng = 0, np = 0;
+				if (ok && a_version >= 7 && (ok = R(a_i, ng) && ng < 100000)) {
+					for (std::uint32_t j = 0; ok && j < ng; ++j) {
+						Shop::Good g;
+						RE::FormID on = 0;
+						ok = RF(a_i, g.ref) && R(a_i, on);
+						if (ok) {
+							RE::FormID now = 0;
+							g.on = on && a_i->ResolveFormID(on, now) ? now : 0;
+							if (g.ref) {
+								s.goods.push_back(g);
+							}
+						}
+					}
+				}
+				if (ok && a_version >= 7 && (ok = R(a_i, np) && np < 100000)) {
+					for (std::uint32_t j = 0; ok && j < np; ++j) {
+						Shop::Gap g;
+						RE::FormID base = 0, on = 0;
+						ok = R(a_i, base) && R(a_i, g.pos.x) && R(a_i, g.pos.y) && R(a_i, g.pos.z) && R(a_i, g.yaw) && R(a_i, on);
+						if (ok) {
+							RE::FormID now = 0;
+							g.base = base && a_i->ResolveFormID(base, now) ? now : 0;
+							now = 0;
+							g.on = on && a_i->ResolveFormID(on, now) ? now : 0;
+							if (g.base) {
+								s.gaps.push_back(g);
+							}
 						}
 					}
 				}

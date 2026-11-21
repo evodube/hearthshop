@@ -8,8 +8,8 @@
 // (Render), and kept.
 namespace Icons
 {
-	void  Want(int a_catalog);           // a card showing this piece wants its picture (queued)
-	void* Get(int a_catalog);            // its picture (an ImTextureID), or null while it isn't drawn yet / can't be
+	void  Want(RE::FormID a_base);       // a card showing this thing wants its picture (queued)
+	void* Get(RE::FormID a_base);        // its picture (an ImTextureID), or null while it isn't drawn yet / can't be
 	void  Prepare();                     // the game's thread: load the models wanted (one a frame)
 	void  Render(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx);  // the render thread, before the interface is drawn
 }

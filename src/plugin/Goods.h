@@ -1,0 +1,34 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#pragma once
+
+#include "Shops.h"
+
+// Goods put out for sale by hand. What's in the shop's chests, shelves and cases is its storage; from the workshop
+// bar's Goods you take one thing at a time out of it and set it down exactly where you want: on a table, a shelf, in a
+// case. It stands still there (it can't be knocked over) and it's what customers buy: sold, it's gone, and a hired
+// hand puts another of the same in its place if there's one in storage. Take it back with the bar (back into storage)
+// or just pick it up.
+namespace Goods
+{
+	struct Kind
+	{
+		RE::TESBoundObject* item = nullptr;
+		int                 count = 0;
+	};
+
+	std::vector<RE::TESObjectREFR*> Storage(const Shops::Shop& a_shop);           // every container of the shop's
+	std::vector<Kind>               InStorage(const Shops::Shop& a_shop);         // what it deals in, in them, by kind
+	bool                            IsGood(const RE::TESObjectREFR* a_ref, Shops::Shop** a_shop = nullptr);
+
+	// put one out: taken from storage (the very thing: its enchantment, its tempering) and set down here
+	RE::TESObjectREFR* PutOut(Shops::Shop& a_shop, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw);
+	void               Placed(Shops::Shop& a_shop, RE::TESObjectREFR* a_ref);    // (moved: where it stands now)
+	bool               PutAway(Shops::Shop& a_shop, RE::FormID a_ref);           // back into storage
+	void               Sold(Shops::Shop& a_shop, RE::FormID a_ref);              // gone; its place kept for restocking
+	int                FillGaps(Shops::Shop& a_shop, int a_most);                // where things sold: more of the same, from storage
+	RE::TESObjectREFR* GapToFill(const Shops::Shop& a_shop, RE::TESObjectREFR** a_from);  // (a hand's walk: from, then to)
+
+	void Hold(RE::TESObjectREFR* a_ref);  // standing still (keyframed), once its 3D is in
+	void Tick(float a_dt);                // goods held still as they load; ones picked up forgotten; a hand restocks on arrival
+}

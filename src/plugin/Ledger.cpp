@@ -18,6 +18,7 @@
 #include "World.h"
 #include "Workshop.h"
 #include "Icons.h"
+#include "Goods.h"
 
 #include <imgui_internal.h>
 
@@ -962,16 +963,29 @@ namespace Ledger
 				dl->AddText(a_f, a_fs, ImVec2(mid - w * 0.5f, a_y), a_col, a_t.c_str());
 			};
 			// what's being shown: the groups, or the pieces in one
+			auto groupName = [&](int c) -> const char* {
+				return c == Workshop::kGoods ? "Goods" : (c >= 0 && c < static_cast<int>(std::size(kCatNames)) ? kCatNames[c] : "Other");
+			};
 			std::vector<std::string> names;
+			std::vector<RE::FormID>  pics;  // (each card's picture: the thing's base form)
 			int                      sel = 0;
 			if (v.level == 0) {
 				for (const int c : v.groups) {
-					names.emplace_back(c < static_cast<int>(std::size(kCatNames)) ? kCatNames[c] : "Other");
+					names.emplace_back(groupName(c));
 				}
 				sel = v.group;
+			} else if (!v.goods.empty()) {
+				for (const auto& [item, n] : v.goods) {
+					const char* nm = item->GetName();
+					names.emplace_back(fmt::format("{}{}", nm && *nm ? nm : "Something", n > 1 ? fmt::format("  \xC3\x97{}", n) : std::string()));
+					pics.push_back(item->GetFormID());
+				}
+				sel = v.piece;
 			} else {
 				for (const int i : v.pieces) {
 					names.emplace_back(EspIds::kCatalog[i].name);
+					auto* base = Placement::CatalogBase(i);
+					pics.push_back(base ? base->GetFormID() : 0);
 				}
 				sel = v.piece;
 			}
@@ -979,7 +993,7 @@ namespace Ledger
 			{
 				std::string title = "Workshop";
 				if (v.level == 1 && v.group < static_cast<int>(v.groups.size())) {
-					title += std::string("  \xC2\xB7  ") + kCatNames[v.groups[v.group]];
+					title += std::string("  \xC2\xB7  ") + groupName(v.groups[v.group]);
 				}
 				if (!names.empty()) {
 					title += fmt::format("    {} / {}", sel + 1, names.size());
@@ -1003,11 +1017,13 @@ namespace Ledger
 				// a piece: its picture (the model itself, as Fallout 4's workshop), its name under it
 				const float wrap = cw - S(20.0f);
 				if (v.level == 1) {
-					const int cat = v.pieces[i];
-					Icons::Want(cat);
+					const RE::FormID cat = i < static_cast<int>(pics.size()) ? pics[i] : 0;
+					if (cat) {
+						Icons::Want(cat);
+					}
 					const float  pic = ch - bfs * 2.0f - S(16.0f);
 					const ImVec2 pa(x + (cw - pic) * 0.5f, cy + S(6.0f));
-					if (void* tex = Icons::Get(cat)) {
+					if (void* tex = cat ? Icons::Get(cat) : nullptr) {
 						dl->AddImage(reinterpret_cast<ImTextureID>(tex), pa, ImVec2(pa.x + pic, pa.y + pic), ImVec2(0, 0), ImVec2(1, 1),
 							on ? IM_COL32_WHITE : IM_COL32(190, 190, 190, 200));
 					}
@@ -1037,8 +1053,9 @@ namespace Ledger
 			if (v.target) {
 				auto*       r = World::ByID(v.target);
 				std::string t = fmt::format("{}:  {} pick up    {}", r ? NameOf(r) : std::string("This"), Config::KeyName(act),
-					v.confirmRemove ? fmt::format("{} again: put it away (what's in it to your pack)", Config::KeyName(k.barRemoveKey)) :
-				                      fmt::format("{}: put away", Config::KeyName(k.barRemoveKey)));
+					Goods::IsGood(r) ? fmt::format("{}: back into storage", Config::KeyName(k.barRemoveKey)) :
+					v.confirmRemove  ? fmt::format("{} again: put it away (what's in it to your pack)", Config::KeyName(k.barRemoveKey)) :
+				                       fmt::format("{}: put away", Config::KeyName(k.barRemoveKey)));
 				if (v.mannequin) {
 					t += fmt::format("    {}: dress", Config::KeyName(k.barDressKey));
 				}

@@ -8,13 +8,16 @@
 // away (twice), Enter dresses a mannequin.
 namespace Workshop
 {
+	inline constexpr int kGoods = -1;  // the Goods group: things from the shop's storage, to put out for sale
+
 	struct View
 	{
 		bool                    open = false;
 		int                     level = 0;    // 0 the groups, 1 the pieces in one
 		int                     group = 0;    // index into groups
 		int                     piece = 0;    // index into pieces
-		std::vector<int>        groups;       // EspIds::Cat values with something in them
+		std::vector<int>        groups;       // EspIds::Cat values with something in them; kGoods first (what's in storage)
+		std::vector<std::pair<RE::TESBoundObject*, int>> goods;  // the Goods group's pieces: things in storage, how many
 		std::vector<int>        pieces;       // catalog indices in the open group
 		RE::FormID              target = 0;   // a piece of yours under the crosshair
 		bool                    confirmRemove = false;
