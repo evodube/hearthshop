@@ -139,6 +139,10 @@ namespace Placement
 					}
 				}
 			}
+			// furniture stands on its model's bottom, not its origin (a display case's is half a metre above its own)
+			if (!building && a_p.base) {
+				a_out.z -= static_cast<float>(a_p.base->boundData.boundMin.z);
+			}
 			a_out.z += a_p.raise;
 			if (!building && Config::Get().snap) {
 				a_out.x = Snap(a_out.x, 8.0f);

@@ -705,6 +705,18 @@ def build(p, picks, out_esp, out_h):
     if late_fires:
         print(f"{len(late_fires)} burning fire(s) kept")
 
+    # furniture added to the catalog later (at the very end: every other form keeps its ID). The player homes' glass
+    # display cases (Breezehome, the Hearthfire houses use them too): Hearthshop's own containers wearing their meshes
+    by_edid = {r.edid: r for t in ("ACTI", "STAT", "CONT") for r in p.by_type.get(t, [])}
+    for k, e in enumerate(picks.get("late_catalog", [])):
+        r = by_edid.get(e["edid"])
+        if not r or not r.model:
+            print(f"!! late catalog: {e['edid']} not found")
+            continue
+        rid = new_cont(f"HS_Late{k:02}", e["name"], r)
+        catalog_h.append((rid, False, e["cat"], e["name"]))
+        print(f"catalog: {e['name']} ({r.model})")
+
     # ---- write
     recs = []
     payload = b""
@@ -830,7 +842,7 @@ def main():
     a = ap.parse_args()
     picks = json.load(open(os.path.join(ROOT, "tools", "picks.json")))
     print("reading", a.esm, "...")
-    p = esm.Plugin(a.esm, types=("STAT", "FURN", "CONT", "DOOR", "LIGH", "MSTT", "NAVI"))
+    p = esm.Plugin(a.esm, types=("STAT", "FURN", "CONT", "DOOR", "LIGH", "MSTT", "NAVI", "ACTI"))
     print(f"  {len(p.records)} base objects, {len(p.cells)} interior cells, {len(p.world_refs)} exterior references")
     if a.list:
         list_picks(p, picks)

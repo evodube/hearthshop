@@ -382,5 +382,17 @@
       "building": "C53",
       "door": "C54"
     }
-  }
+  },
+  "late_catalog": [
+    {
+      "edid": "WeaponRackDisplayPlayerHouse",
+      "name": "Display Case",
+      "cat": "Display"
+    },
+    {
+      "edid": "WeaponRackDaggerDisplayPlayerHouse",
+      "name": "Dagger Case",
+      "cat": "Display"
+    }
+  ]
 }

@@ -247,6 +247,9 @@ namespace Display
 			return;
 		}
 		auto surfaces = *probed;  // (this layout's copy: what's taken)
+		if (HasLid(a_shelf) && surfaces.size() > 1) {
+			surfaces.resize(1);  // a display case: inside, on its floor (never on the glass)
+		}
 		// what's in it, the biggest first (so they get the room; small things fill in round them)
 		std::vector<std::pair<RE::TESBoundObject*, int>> items;
 		auto*       gold = World::Gold();
@@ -392,6 +395,18 @@ namespace Display
 				}
 			}
 		}
+	}
+
+	bool HasLid(const RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		const auto* model = base ? base->As<RE::TESModel>() : nullptr;
+		if (!model || !model->GetModel()) {
+			return false;
+		}
+		std::string m = model->GetModel();
+		std::transform(m.begin(), m.end(), m.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+		return m.find("displaycase") != std::string::npos || m.find("daggercase") != std::string::npos;
 	}
 
 	bool IsCopy(const RE::TESObjectREFR* a_ref, RE::FormID* a_shelf)

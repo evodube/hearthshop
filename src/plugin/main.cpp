@@ -197,9 +197,15 @@ namespace
 				RE::NiPointer<RE::TESObjectREFR> ref;
 				RE::LookupReferenceByHandle(RE::ContainerMenu::GetTargetRefHandle(), ref);
 				target_ = ref ? ref->GetFormID() : 0;
+				if (Display::HasLid(ref.get())) {
+					ref->PlayAnimation("Close", "Open");  // a display case: its lid lifts
+				}
 			} else if (target_) {
 				const RE::FormID id = target_;
 				target_ = 0;
+				if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id); Display::HasLid(r)) {
+					r->PlayAnimation("Open", "Close");
+				}
 				SKSE::GetTaskInterface()->AddTask([id]() {
 					if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) {
 						for (const auto& s : Shops::All()) {
