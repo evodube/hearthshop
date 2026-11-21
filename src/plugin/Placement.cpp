@@ -418,7 +418,8 @@ namespace Placement
 		}
 		// held: up and down (faster for a building), as long as the key is down
 		{
-			const float speed = g_preview->purpose == Purpose::Building ? 160.0f : 60.0f;
+			const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
+			const float speed = building ? 160.0f : 60.0f;
 			if (Config::IsHeld(Config::Get().raiseKey)) {
 				g_preview->raise += speed * a_dt;
 			}
@@ -428,8 +429,9 @@ namespace Placement
 			g_preview->raise = std::clamp(g_preview->raise, -1500.0f, 1500.0f);
 		}
 		auto* ref = World::ByID(g_preview->ref);
-		if (!ref || (g_preview->purpose != Purpose::Building && !Shops::Current())) {
-			Cancel();  // gone, or you walked out of the shop
+		const bool furniture = g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move;
+		if (!ref || (furniture && !Shops::Current())) {
+			Cancel();  // gone, or (furniture) you walked out of the shop
 			return;
 		}
 		RE::NiPoint3 pos;
@@ -494,7 +496,8 @@ namespace Placement
 			return;
 		}
 		// the wheel: further (up), nearer (down)
-		const float step = g_preview->purpose == Purpose::Building ? 100.0f : 20.0f;
+		const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
+		const float step = building ? 100.0f : 20.0f;
 		g_preview->push = std::clamp(g_preview->push + (a_dir > 0 ? step : -step), -2000.0f, 3000.0f);
 	}
 }

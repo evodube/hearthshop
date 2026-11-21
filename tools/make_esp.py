@@ -289,10 +289,16 @@ def build(p, picks, out_esp, out_h):
 
     def copy_base(rec, edid):
         r = rec.copy(ids())
+        # (the game's names are string IDs into its strings files, meaningless in this unlocalized plugin)
         r.subs = [s for s in r.subs if s.tag not in ("FULL", "VMAD")]
         for s in r.subs:
             if s.tag == "EDID":
                 s.data = zstr(edid)
+        if r.tag == "DOOR":
+            # a thing with no name can't be used: no prompt, the crosshair passes over it. The DLL names each
+            # shop's door after the shop.
+            at = next((i for i, s in enumerate(r.subs) if s.tag == "OBND"), next(i for i, s in enumerate(r.subs) if s.tag == "EDID"))
+            r.subs.insert(at + 1, Sub("FULL", zstr("Door")))  # (after OBND, as the game writes them)
         tops[r.tag].append(r)
         return r.formid
 

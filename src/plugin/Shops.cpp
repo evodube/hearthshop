@@ -344,6 +344,7 @@ namespace Shops
 				World::MoveRef(door, Offset(s.pos, s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
 				World::Settle(door);
 				s.door = door->GetFormID();
+				NameDoor(s);
 				spdlog::info("{}: front door {:08X} at {:.0f},{:.0f},{:.0f}", sim::KindName(a_kind), s.door, door->GetPosition().x, door->GetPosition().y,
 					door->GetPosition().z);
 				// the street in front of the door, facing out: where you come out
@@ -366,6 +367,13 @@ namespace Shops
 		spdlog::info("Founded shop {} ({}) at {:.0f},{:.0f},{:.0f}", s.id, sim::KindName(a_kind), s.pos.x, s.pos.y, s.pos.z);
 		World::Notify(fmt::format("{} is yours. Open it for business in the ledger.", s.name), "UIQuestComplete");
 		g_shops.push_back(std::move(s));
+	}
+
+	void NameDoor(const Shop& a_s)
+	{
+		if (auto* door = World::ByID(a_s.door); door && !a_s.name.empty()) {
+			door->SetDisplayName(RE::BSFixedString(a_s.name.c_str()), true);
+		}
 	}
 
 	void Moved(Shop& a_s)
@@ -420,6 +428,7 @@ namespace Shops
 			if (auto* door = World::ByID(a_s.door)) {
 				World::MoveRef(door, Offset(a_s.pos, a_s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
 				World::Settle(door);
+				NameDoor(a_s);
 				if (auto* out = World::ByID(a_s.outside)) {
 					const auto  dp = door->GetPosition();
 					const float oyaw = a_s.yaw + f->outYaw;

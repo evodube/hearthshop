@@ -64,6 +64,8 @@ namespace Shops
 	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building);
 	// The building was moved: its door, the marker outside and a stall's chest go where they belong on it
 	void Moved(Shop& a_shop);
+	// The front door goes by the shop's name ("Open <name>")
+	void NameDoor(const Shop& a_shop);
 	// After a load: every shop's pieces put back where they belong (and reloaded flat), for saves from builds that
 	// left them where they were first put down
 	void Repair();

@@ -307,6 +307,7 @@ namespace Ledger
 					} else {
 						Shops::AddLog(s, fmt::format("Renamed from {}", s.name), 0);
 						s.name = n;
+						Shops::NameDoor(s);
 						std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
 					}
 				}
