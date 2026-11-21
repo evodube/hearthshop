@@ -56,8 +56,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build
-          key: build-v2-${{ steps.clib.outputs.sha }}-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
-          restore-keys: build-v2-${{ steps.clib.outputs.sha }}-
+          key: build-v3-${{ steps.clib.outputs.sha }}-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
+          restore-keys: build-v3-${{ steps.clib.outputs.sha }}-
 
       - name: Date CommonLib's sources and the CMake files back
         shell: pwsh
@@ -66,6 +66,18 @@ jobs:
           Get-ChildItem extern -Recurse -File | ForEach-Object { $_.LastWriteTime = $old }
           # and the files CMake watches: a fresh checkout's new dates would make the cached build configure itself again
           foreach ($f in @('CMakeLists.txt', 'vcpkg.json')) { (Get-Item $f).LastWriteTime = $old }
+          # our own sources: those unchanged since the cached build was made are dated back too, so only the changed ones
+          # compile (a fresh checkout dates every file now, which would rebuild them all, the precompiled header first)
+          if (Test-Path build/src-hashes.txt) {
+            $seen = @{}
+            Get-Content build/src-hashes.txt | ForEach-Object { $p = $_.Split(' ', 2); $seen[$p[1]] = $p[0] }
+            $kept = 0
+            Get-ChildItem src -Recurse -File | ForEach-Object {
+              $rel = Resolve-Path -Relative $_.FullName
+              if ($seen[$rel] -eq (Get-FileHash $_.FullName -Algorithm SHA1).Hash) { $_.LastWriteTime = $old; $kept++ }
+            }
+            Write-Output "$kept source files unchanged since the cached build"
+          }
 
       # The build folder from a run with the same CommonLib, CMakeLists.txt and vcpkg.json is already configured (its
       # libraries installed, CommonLib built): vcpkg isn't bootstrapped, configuring is skipped, only changed sources compile.
@@ -111,6 +123,12 @@ jobs:
           $code = $LASTEXITCODE
           Select-String -Path logs/build.txt -Pattern ': (fatal )?error ' | Select-Object -First 40 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
           if ($code -ne 0) { exit 1 }
+
+      - name: Note the sources the build folder was built from
+        if: steps.build.outcome == 'success' && steps.buildcache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem src -Recurse -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA1).Hash) $(Resolve-Path -Relative $_.FullName)" } | Out-File build/src-hashes.txt
 
       - name: Publish logs to ci-logs branch
         if: always()
