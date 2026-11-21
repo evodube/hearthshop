@@ -162,16 +162,17 @@ namespace Shops
 						ours && s ? fmt::format("{}'s {} door", s->name, inside ? "inside" : "front") : std::string("not a shop's"));
 				}
 				if (ours && s) {
-					const int id = s->id;
+					const int        id = s->id;
+					const RE::FormID by = ref->GetFormID();
 					// next frame: the activation finishes first (the door's swing)
-					SKSE::GetTaskInterface()->AddTask([id, inside]() {
+					SKSE::GetTaskInterface()->AddTask([id, inside, by]() {
 						auto* shop = ById(id);
 						auto* player = RE::PlayerCharacter::GetSingleton();
 						if (shop && player) {
 							if (inside) {
-								GoOutside(*shop, player);
+								GoOutside(*shop, player, by);
 							} else {
-								GoInside(*shop, player);
+								GoInside(*shop, player, by);
 							}
 						}
 					});
@@ -447,6 +448,21 @@ namespace Shops
 				}
 				World::MoveRef(d, Offset(a_s.pos, a_s.yaw, spots[k]->x, spots[k]->y, spots[k]->z), a_s.yaw + spots[k]->yaw);
 				World::Settle(d);
+				// the street in front of it, facing out, on the doorstep
+				while (a_s.moreOutside.size() <= k) {
+					auto* m = World::Place(d, World::XMarker());
+					a_s.moreOutside.push_back(m ? m->GetFormID() : 0);
+				}
+				if (auto* m = World::ByID(a_s.moreOutside[k])) {
+					if (m->GetParentCell() != d->GetParentCell() || m->GetWorldspace() != d->GetWorldspace()) {
+						m->MoveTo(d);
+					}
+					const auto  dp = d->GetPosition();
+					const float oyaw = a_s.yaw + spots[k]->outYaw;
+					World::MoveRef(m, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f,
+										  dp.z + DoorSill(a_s.kind) - f->doorZ + 4.0f),
+						oyaw);
+				}
 			}
 		}
 	}
@@ -797,10 +813,36 @@ namespace Shops
 		World::Notify(fmt::format("{} is {}", a_shop.name, a_open ? "open for business" : "closed"));
 	}
 
-	void GoInside(Shop& a_shop, RE::Actor* a_who)
+	namespace
+	{
+		// The room's other doors to the street, in order (the n-th matches the building's n-th other doorway)
+		std::vector<const EspIds::MoreExit*> MoreExitsOf(sim::ShopKind a_kind)
+		{
+			std::vector<const EspIds::MoreExit*> out;
+			const int i = InteriorIndex(a_kind);
+			for (const auto& e : EspIds::kMoreExits) {
+				if (i >= 0 && e.door && e.shop == i) {
+					out.push_back(&e);
+				}
+			}
+			return out;
+		}
+	}
+
+	void GoInside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by)
 	{
 		const auto* f = Forms(a_shop.kind);
 		auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
+		// by one of the building's other doors: in by the room's matching one, if it has one
+		if (const auto it = std::find(a_shop.moreDoors.begin(), a_shop.moreDoors.end(), a_by); a_by && it != a_shop.moreDoors.end()) {
+			const auto k = static_cast<std::size_t>(it - a_shop.moreDoors.begin());
+			const auto exits = MoreExitsOf(a_shop.kind);
+			if (k < exits.size() && exits[k]->entry) {
+				if (auto* e = World::ByID(World::Ours(exits[k]->entry))) {
+					entry = e;
+				}
+			}
+		}
 		if (!entry || !a_who) {
 			if (a_who && a_who->IsPlayerRef()) {
 				spdlog::error("{}: no way in: the arrival marker {:08X} isn't in the game", a_shop.name, f ? World::Ours(f->entry) : 0);
@@ -814,9 +856,18 @@ namespace Shops
 		a_who->MoveTo(entry);
 	}
 
-	void GoOutside(Shop& a_shop, RE::Actor* a_who)
+	void GoOutside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by)
 	{
 		auto* out = World::ByID(a_shop.outside);
+		// by one of the room's other doors: out by the building's matching one, if it has one
+		const auto exits = MoreExitsOf(a_shop.kind);
+		for (std::size_t k = 0; a_by && k < exits.size(); ++k) {
+			if (World::Ours(exits[k]->door) == a_by && k < a_shop.moreOutside.size()) {
+				if (auto* m = World::ByID(a_shop.moreOutside[k])) {
+					out = m;
+				}
+			}
+		}
 		if (!out) {
 			out = World::ByID(a_shop.door);
 		}
@@ -953,10 +1004,10 @@ namespace Shops
 		NameWaysOut(cur);
 	}
 
-	// ---- the co-save: 'SHPS' version 3 (2: the packed flag; 3: the other doors)
+	// ---- the co-save: 'SHPS' version 4 (2: the packed flag; 3: the other doors; 4: their markers outside)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 3)) {
+		if (!a_i->OpenRecord('SHPS', 4)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1007,6 +1058,11 @@ namespace Shops
 			for (const auto d : s.moreDoors) {
 				W(a_i, d);
 			}
+			// version 4
+			W(a_i, static_cast<std::uint32_t>(s.moreOutside.size()));
+			for (const auto m : s.moreOutside) {
+				W(a_i, m);
+			}
 		}
 	}
 
@@ -1016,7 +1072,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 3) {
+			if (a_version < 1 || a_version > 4) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1064,6 +1120,16 @@ namespace Shops
 						ok = RF(a_i, d);
 						if (ok && d) {
 							s.moreDoors.push_back(d);
+						}
+					}
+				}
+				std::uint32_t nm = 0;
+				if (ok && a_version >= 4 && (ok = R(a_i, nm) && nm < 16)) {
+					for (std::uint32_t j = 0; ok && j < nm; ++j) {
+						RE::FormID m = 0;
+						ok = RF(a_i, m);
+						if (ok) {
+							s.moreOutside.push_back(m);  // (0 kept: the order matches the doors)
 						}
 					}
 				}

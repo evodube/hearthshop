@@ -28,7 +28,9 @@ namespace Shops
 		RE::FormID door = 0;       // the front door (interior shops)
 		RE::FormID outside = 0;    // a marker on the street in front of the door, facing out: where you come out
 		RE::FormID stock = 0;      // a stall's stock chest
-		std::vector<RE::FormID> moreDoors;  // the building's other doorways' doors (they take you in too)
+		std::vector<RE::FormID> moreDoors;    // the building's other doorways' doors (they take you in too)
+		std::vector<RE::FormID> moreOutside;  // a marker in front of each of those: where you come out by the room's
+		                                      // matching door
 		RE::FormID worldspace = 0;
 		RE::NiPoint3 pos;          // the building's
 		float        yaw = 0.0f;
@@ -95,8 +97,9 @@ namespace Shops
 	void SetOpen(Shop& a_shop, bool a_open);
 
 	// The door between the street and the room
-	void GoInside(Shop& a_shop, RE::Actor* a_who);
-	void GoOutside(Shop& a_shop, RE::Actor* a_who);
+	// a_by: the door used (each doorway has its own way in and out; 0: the front)
+	void GoInside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by = 0);
+	void GoOutside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by = 0);
 	bool IsShopDoor(const RE::TESObjectREFR* a_ref, Shop** a_shop, bool& a_inside);
 
 	// Which room a cell is (an interior shop's), or null

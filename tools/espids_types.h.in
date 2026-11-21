@@ -21,7 +21,8 @@
 	struct MoreExit
 	{
 		std::uint8_t  shop = 255;
-		std::uint32_t door = 0;  // REFR (local form ID)
+		std::uint32_t door = 0;   // REFR (local form ID)
+		std::uint32_t entry = 0;  // REFR: where you arrive coming in by it (an XMarkerHeading just inside)
 	};
 
 	// One market stall: the stall itself and the stock chest that goes with it

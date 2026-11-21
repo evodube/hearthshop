@@ -203,6 +203,20 @@ def floor_at(tris, x, y, near_z, reach=400.0):
     return best
 
 
+def arrival(tris, door):
+    """Where you arrive coming in by a door: on the room's floor (its navmesh), straight in from it, facing in. A door
+    faces along its own X axis (the models are thin that way): the side of it the navmesh is on is in."""
+    dx, dy, dz, _, _, drz = ref_pos(door)
+    for dist in (80, 96, 64, 128, 48, 160, 200, 256, 320, 400):
+        for sign in (1, -1):
+            fx, fy = math.cos(drz) * sign, -math.sin(drz) * sign
+            px, py = dx + fx * dist, dy + fy * dist
+            z = floor_at(tris, px, py, dz)
+            if z is not None:
+                return (px, py, z, math.atan2(fx, fy))
+    return None
+
+
 def patch_nvnm(d, info, new_cell, remap):
     b = bytearray(d)
     struct.pack_into("<I", b, info["parent_at"], new_cell)
@@ -334,6 +348,7 @@ def build(p, picks, out_esp, out_h):
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
     dead_doors = []  # door references that led to other cells: given a nameless base (made last, keeping IDs)
+    later_entries = []  # (index into more_exits_h, the cell's persistent list, x, y, z, yaw): arrival markers made last
     world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
     navi_entries = []
 
@@ -406,6 +421,7 @@ def build(p, picks, out_esp, out_h):
             return d not in here and d in world_ids
         kept_p, kept_t = [], []
         entry_door = None
+        exit_refs = []  # (index into more_exits_h, the game's door): the room's other doors to the street
         found = find_building(p, src, picks["buildings"][kind])
         # fires that sat on clutter that's taken out (a cooking stone, firewood, a spit) would float: they go too
         props = []
@@ -484,8 +500,10 @@ def build(p, picks, out_esp, out_h):
                 base = p.records.get(base_of(r))
                 if base is not None and base.tag == "DOOR" and r is not entry_door:
                     if leads_out(r):
-                        # another way out to the street (a back door): it takes you out too
-                        more_exits_h.append((KINDS.index(kind), remap[r.formid]))
+                        # another way out to the street (a back door): it takes you out too, and in (its own
+                        # arrival marker, made at the end)
+                        more_exits_h.append([KINDS.index(kind), remap[r.formid], 0])
+                        exit_refs.append((len(more_exits_h) - 1, r))
                     elif r.get("XTEL"):
                         # it led to another cell (a cellar, upstairs, the owner's house): that's gone, so it's a door
                         # in the wall now, with no name and so no prompt (its nameless base is made at the end)
@@ -515,17 +533,11 @@ def build(p, picks, out_esp, out_h):
             if r.tag == "NAVM":
                 tris += navmesh_tris(r.get("NVNM"))
         dx_, dy_, dz_, _, _, drz = ref_pos(entry_door)
-        best = None
-        for dist in (80, 96, 64, 128, 48, 160, 200, 256, 320, 400):
-            for sign in (1, -1):
-                fx, fy = math.cos(drz) * sign, -math.sin(drz) * sign
-                px, py = dx_ + fx * dist, dy_ + fy * dist
-                z = floor_at(tris, px, py, dz_)
-                if z is not None:
-                    best = (px, py, z, math.atan2(fx, fy))
-                    break
-            if best:
-                break
+        best = arrival(tris, entry_door)
+        for k, r in exit_refs:
+            spot = arrival(tris, r)
+            if spot:
+                later_entries.append((k, out_p) + spot)
         if not best:
             print(f"!! {kind}: no floor found inside the front door")
             shops_h.append(None)
@@ -636,6 +648,15 @@ def build(p, picks, out_esp, out_h):
                 s.data = struct.pack("<I", nameless[b])
     print(f"{len(dead_doors)} door(s) that led to other cells: no prompt now ({len(nameless)} nameless base(s))")
 
+    # arrival markers inside the rooms' other doors to the street (last: every other form keeps its ID)
+    for k, plist, x, y, z, yaw in later_entries:
+        mid = ids()
+        kind = KINDS[more_exits_h[k][0]]
+        plist.append(Record("REFR", PERSISTENT, mid, [Sub("EDID", zstr(f"HS_{kind}Entry{k}")), Sub("NAME", struct.pack("<I", XMARKER_HEADING)),
+                                                      Sub("DATA", struct.pack("<6f", x, y, z + 2.0, 0.0, 0.0, yaw))]))
+        more_exits_h[k][2] = mid
+        print(f"{kind}: arriving by its other door at {x:.0f},{y:.0f},{z:.0f}")
+
     # ---- write
     recs = []
     payload = b""
@@ -699,8 +720,8 @@ def build(p, picks, out_esp, out_h):
     L.append("\t};")
     L.append("\t// the rooms' other doors to the street: each takes you out too")
     L.append("\tinline constexpr MoreExit kMoreExits[] = {")
-    for k, r in more_exits_h:
-        L.append(f"\t\t{{ {k}, 0x{r & 0xFFFFFF:03X} }},  // {KINDS[k]}")
+    for k, r, e in more_exits_h:
+        L.append(f"\t\t{{ {k}, 0x{r & 0xFFFFFF:03X}, 0x{e & 0xFFFFFF:03X} }},  // {KINDS[k]}")
     if not more_exits_h:
         L.append("\t\t{ 255 },")
     L.append("\t};")

@@ -31,7 +31,8 @@ namespace EspIds
 	struct MoreExit
 	{
 		std::uint8_t  shop = 255;
-		std::uint32_t door = 0;  // REFR (local form ID)
+		std::uint32_t door = 0;   // REFR (local form ID)
+		std::uint32_t entry = 0;  // REFR: where you arrive coming in by it (an XMarkerHeading just inside)
 	};
 
 	// One market stall: the stall itself and the stock chest that goes with it
@@ -84,10 +85,10 @@ namespace EspIds
 	};
 	// the rooms' other doors to the street: each takes you out too
 	inline constexpr MoreExit kMoreExits[] = {
-		{ 0, 0x83F },  // GeneralGoods
-		{ 1, 0x8C1 },  // Alchemy
-		{ 4, 0xB05 },  // Blacksmith
-		{ 5, 0xB79 },  // Tavern
+		{ 0, 0x83F, 0xC58 },  // GeneralGoods
+		{ 1, 0x8C1, 0xC59 },  // Alchemy
+		{ 4, 0xB05, 0xC5A },  // Blacksmith
+		{ 5, 0xB79, 0xC5B },  // Tavern
 	};
 	inline constexpr StallForms kStalls[3] = {
 		{ 0x836, 0x835, 0.0f, -64.2f, 0.0f, 0.0000f, 117.5f, 105.0f },  // StallWhiterun
