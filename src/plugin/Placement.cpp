@@ -232,7 +232,12 @@ namespace Placement
 				return;
 			}
 			World::MoveRef(ref, p.last, ref->GetAngleZ());
-			World::Settle(ref);  // reloaded where it stands, its collision with it
+			if (auto* b = ref->GetBaseObject(); b && b->Is(RE::FormType::Furniture) && p.purpose != Purpose::Building &&
+				p.purpose != Purpose::MoveShop) {
+				World::Reload(ref);  // (a chair, a bench: loaded properly where it stands, so you can sit on it)
+			} else {
+				World::Settle(ref);  // reloaded where it stands, its collision with it
+			}
 			switch (p.purpose) {
 			case Purpose::Building:
 				Shops::Founded(p.kind, ref);

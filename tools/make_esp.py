@@ -40,7 +40,8 @@ SETTLE_FLOOR = 0x000D06CF  # WRIntCastleFloorWoodMid01Quad: something to stand o
 NAVI_ID = 0x00012FB4
 FIRST = 0x800
 OVERFLOW = 0xD00   # forms that don't fit their shop's block (and after everything added last)
-OWN = 0x01000000   # (one master: Skyrim.esm)
+OWN = 0x01000000
+NO_INVENTORY = ("Shelf", "Display")  # catalog kinds with no inventory of their own (goods are put on them by hand)   # (one master: Skyrim.esm)
 PERSISTENT = 0x400
 
 # the shell of a shop: architecture, lights, effects. Not furniture, clutter, or anything that can be carried.
@@ -400,10 +401,11 @@ def build(p, picks, out_esp, out_h):
     world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
     navi_entries = []
 
-    def new_cont(edid, name, model_rec, fixed=None):
+    def new_cont(edid, name, model_rec, fixed=None, opens=True):
         rid = OWN | fixed if fixed else ids()
-        subs = [Sub("EDID", zstr(edid)), Sub("OBND", model_rec.get("OBND")), Sub("FULL", zstr(name)),
-                Sub("MODL", model_rec.get("MODL"))]
+        # (no name: no prompt, it can't be opened; shelves and cases are for goods put on them, not an inventory)
+        subs = [Sub("EDID", zstr(edid)), Sub("OBND", model_rec.get("OBND"))] + ([Sub("FULL", zstr(name))] if opens else []) + \
+               [Sub("MODL", model_rec.get("MODL"))]
         subs.append(Sub("DATA", struct.pack("<Bf", 0, 0.0)))
         tops["CONT"].append(Record("CONT", 0, rid, subs))
         return rid
@@ -429,11 +431,13 @@ def build(p, picks, out_esp, out_h):
         hide = [h.lower() for h in picks.get("catalog_hide", [])]
         for n, r in enumerate(candidates(p, spec)[: spec.get("max", 12)]):
             name = nice_name(r.model)
-            if not spec.get("as_container") and any(h in name.lower() for h in hide):
+            hidden = any(h in name.lower() for h in hide)
+            if not spec.get("as_container") and hidden:
                 continue  # (the game's own form: left out of the catalog, nothing else moves)
             if spec.get("as_container"):
-                rid = new_cont(f"HS_{cat}{n:02}", name, r)
-                catalog_h.append((rid, False, cat, name))
+                rid = new_cont(f"HS_{cat}{n:02}", name, r, opens=cat not in NO_INVENTORY)  # (made even if hidden: IDs kept)
+                if not hidden:
+                    catalog_h.append((rid, False, cat, name))
             else:
                 catalog_h.append((r.formid, True, cat, name))
 
@@ -783,7 +787,7 @@ def build(p, picks, out_esp, out_h):
         if not r or not r.model:
             print(f"!! late catalog: {e['edid']} not found")
             continue
-        rid = new_cont(f"HS_Late{k:02}", e["name"], r, int(e["id"], 16) if e.get("id") else None)
+        rid = new_cont(f"HS_Late{k:02}", e["name"], r, int(e["id"], 16) if e.get("id") else None, opens=e["cat"] not in NO_INVENTORY)
         catalog_h.append((rid, False, e["cat"], e["name"]))
         print(f"catalog: {e['name']} ({r.model})")
 

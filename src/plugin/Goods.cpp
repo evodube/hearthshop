@@ -101,8 +101,9 @@ namespace Goods
 		for (const auto id : ids) {
 			auto* r = World::ByID(id);
 			auto* base = r ? r->GetBaseObject() : nullptr;
-			if (r && base && base->Is(RE::FormType::Container) && !r->IsDisabled()) {
-				out.push_back(r);
+			const char* nm = base ? base->GetName() : nullptr;
+			if (r && base && base->Is(RE::FormType::Container) && !r->IsDisabled() && nm && *nm) {
+				out.push_back(r);  // (a shelf or a case has no name: it can't be opened, it's no storage)
 			}
 		}
 		// the storage chests first (taken from, put back into), then the shelves and cases
@@ -304,6 +305,32 @@ namespace Goods
 		if (g_arrivedIn != s->id) {
 			g_arrivedIn = s->id;
 			g_arrivedAt = g_clock;
+			// what an older version had in the shelves and cases (they've no inventory now): into storage, or your pack
+			auto  st = Storage(*s);
+			auto* to = st.empty() ? static_cast<RE::TESObjectREFR*>(RE::PlayerCharacter::GetSingleton()) : st.front();
+			int   moved = 0;
+			for (const auto id : s->furniture) {
+				auto*       r = World::ByID(id);
+				auto*       b = r ? r->GetBaseObject() : nullptr;
+				const char* nm = b ? b->GetName() : nullptr;
+				if (!r || !b || !b->Is(RE::FormType::Container) || (nm && *nm) || !to) {
+					continue;
+				}
+				std::vector<std::pair<RE::TESBoundObject*, int>> items;
+				for (auto& [item, data] : r->GetInventory()) {
+					if (item && data.first > 0) {
+						items.push_back({ item, data.first });
+					}
+				}
+				for (const auto& [item, n] : items) {
+					r->RemoveItem(item, n, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, to);
+					moved += n;
+				}
+			}
+			if (moved > 0) {
+				World::Notify(fmt::format("{} thing{} from the shelves and cases moved to {}", moved, moved == 1 ? "" : "s",
+					to->IsPlayerRef() ? "your pack" : "storage"));
+			}
 		}
 		if (g_arrivedAt >= 0.0f && g_clock - g_arrivedAt > 2.0f) {
 			g_arrivedAt = -1.0f;
