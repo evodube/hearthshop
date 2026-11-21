@@ -979,7 +979,7 @@ namespace Ledger
 			{
 				std::string title = "Workshop";
 				if (v.level == 1 && v.group < static_cast<int>(v.groups.size())) {
-					title += std::string("  \xE2\x80\xBA  ") + kCatNames[v.groups[v.group]];
+					title += std::string("  \xC2\xB7  ") + kCatNames[v.groups[v.group]];
 				}
 				if (!names.empty()) {
 					title += fmt::format("    {} / {}", sel + 1, names.size());

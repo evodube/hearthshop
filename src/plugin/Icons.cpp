@@ -253,8 +253,11 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			const bool          full = desc.HasFlag(A::VF_FULLPREC);
 			const bool          hasUv = desc.HasFlag(A::VF_UV);
 			const bool          hasN = desc.HasFlag(A::VF_NORMAL);
-			const std::uint32_t oP = desc.GetAttributeOffset(A::VA_POSITION), oUv = desc.GetAttributeOffset(A::VA_TEXCOORD0),
-								oN = desc.GetAttributeOffset(A::VA_NORMAL);
+			// the position is always first (the descriptor's first field after the size is the 'dynamic' size, not an offset)
+			const std::uint32_t oP = 0, oUv = desc.GetAttributeOffset(A::VA_TEXCOORD0), oN = desc.GetAttributeOffset(A::VA_NORMAL);
+			if ((hasUv && oUv + 4 > stride) || (hasN && oN + 3 > stride) || (full ? 12u : 6u) > stride) {
+				return;  // (a layout it can't be)
+			}
 			Raw r;
 			r.p.reserve(nv);
 			r.n.reserve(nv);
@@ -287,12 +290,21 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 					r.uv.push_back(0.0f);
 				}
 			}
-			r.i.assign(idata, idata + static_cast<std::size_t>(nt) * 3);
-			for (auto& x : r.i) {
-				if (x >= nv) {
-					x = 0;
+			// the triangles: any that point past its vertices left out (not joined to the first one)
+			r.i.reserve(static_cast<std::size_t>(nt) * 3);
+			int bad = 0;
+			for (int t = 0; t < nt; ++t) {
+				const std::uint16_t a = idata[t * 3], b = idata[t * 3 + 1], c = idata[t * 3 + 2];
+				if (a >= nv || b >= nv || c >= nv) {
+					++bad;
+					continue;
 				}
+				r.i.push_back(a);
+				r.i.push_back(b);
+				r.i.push_back(c);
 			}
+			spdlog::info("Icons: shape '{}': {} vertices, {} triangles ({} left out), {} bytes each, {} precision, {}", a_o->name.c_str(), nv, nt, bad,
+				stride, full ? "full" : "half", ts->rawVertexData ? "the game's copy" : "read back");
 			// its colours: the diffuse texture, once the game has it loaded
 			if (auto* mat = static_cast<RE::BSLightingShaderMaterialBase*>(light->material)) {
 				if (auto* t = mat->diffuseTexture.get()) {

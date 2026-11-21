@@ -756,7 +756,7 @@ def build(p, picks, out_esp, out_h):
 
     # furniture added to the catalog later (at the very end: every other form keeps its ID). The player homes' glass
     # display cases (Breezehome, the Hearthfire houses use them too): Hearthshop's own containers wearing their meshes
-    by_edid = {r.edid: r for t in ("ACTI", "STAT", "CONT") for r in p.by_type.get(t, [])}
+    by_edid = {r.edid: r for t in ("ACTI", "STAT", "CONT", "DOOR") for r in p.by_type.get(t, [])}
     for k, e in enumerate(picks.get("late_catalog", [])):
         if e.get("vanilla_id"):
             # the game's own form, used as it is (a mannequin: an actor, with its scripts)

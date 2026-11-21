@@ -308,9 +308,11 @@ namespace Placement
 		// a preview has no collision (it doesn't push you or anyone about, and things don't land on it): the flag is
 		// only read as its model loads, so it's loaded again now; putting it down (Settle) gives it back
 		ref->SetCollision(false);
-		ref->Disable();
-		if (!p.arriving) {
-			ref->Enable(false);
+		if (!ref->As<RE::Actor>()) {  // (a character switched off and on in one frame can be left without its 3D: a mannequin)
+			ref->Disable();
+			if (!p.arriving) {
+				ref->Enable(false);
+			}
 		}
 		// straight to where it goes (before its 3D is in, so it never shows up on top of you)
 		{

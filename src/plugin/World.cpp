@@ -154,6 +154,9 @@ namespace World
 		}
 		// reloaded where it now is, so its collision is there too (a static's collision doesn't move with its 3D)
 		a_ref->SetCollision(true);
+		if (a_ref->As<RE::Actor>()) {
+			return;  // (a character's collision moves with it; switched off and on in one frame it can lose its 3D)
+		}
 		a_ref->Disable();
 		a_ref->Enable(false);
 	}

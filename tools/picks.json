@@ -385,13 +385,13 @@
   },
   "late_catalog": [
     {
-      "edid": "WeaponRackDisplayPlayerHouse",
+      "edid": "DisplayCaseLgAngled01",
       "name": "Display Case",
       "cat": "Display",
       "id": "C61"
     },
     {
-      "edid": "WeaponRackDaggerDisplayPlayerHouse",
+      "edid": "DisplayCaseSmAngled01",
       "name": "Dagger Case",
       "cat": "Display",
       "id": "C62"
@@ -400,6 +400,18 @@
       "vanilla_id": "089A85",
       "name": "Mannequin",
       "cat": "Display"
+    },
+    {
+      "edid": "DisplayCaseLgFlat01",
+      "name": "Flat Display Case",
+      "cat": "Display",
+      "id": "C70"
+    },
+    {
+      "edid": "DisplayCaseSmFlat01",
+      "name": "Small Flat Case",
+      "cat": "Display",
+      "id": "C71"
     }
   ],
   "extras": {

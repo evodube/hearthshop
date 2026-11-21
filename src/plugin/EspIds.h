@@ -198,5 +198,7 @@ namespace EspIds
 		{ 0x00000C61, false, Cat::Display, "Display Case" },
 		{ 0x00000C62, false, Cat::Display, "Dagger Case" },
 		{ 0x00089A85, true, Cat::Display, "Mannequin" },
+		{ 0x00000C70, false, Cat::Display, "Flat Display Case" },
+		{ 0x00000C71, false, Cat::Display, "Small Flat Case" },
 	};
 }

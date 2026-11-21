@@ -148,13 +148,7 @@ namespace Shops
 				auto* ref = a_e->objectActivated.get();
 				auto* base = ref->GetBaseObject();
 				if (Workshop::IsMannequin(ref)) {
-					for (auto& shop : g_shops) {
-						if (std::find(shop.furniture.begin(), shop.furniture.end(), ref->GetFormID()) != shop.furniture.end()) {
-							SKSE::GetTaskInterface()->AddTask([id = ref->GetFormID()]() { Workshop::Dress(World::ByID(id)); });
-							break;
-						}
-					}
-					return RE::BSEventNotifyControl::kContinue;
+					return RE::BSEventNotifyControl::kContinue;  // (its own script: dress it or change its pose)
 				}
 				Shop* s = nullptr;
 				bool  inside = false;
