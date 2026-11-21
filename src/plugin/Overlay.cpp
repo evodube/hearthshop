@@ -3,6 +3,7 @@
 #include "Overlay.h"
 
 #include "Config.h"
+#include "Icons.h"
 #include "Ledger.h"
 
 #define IMGUI_DEFINE_MATH_OPERATORS
@@ -981,6 +982,7 @@ namespace Overlay
 				spdlog::info("Interface size {:.2f}: fonts rebuilt", want);
 			}
 		}
+		Icons::Render(g_dev, g_ctx);  // (the workshop bar's pictures, a couple a frame, into their own targets)
 		ImGui_ImplDX11_NewFrame();
 		ImGui::NewFrame();
 		Ledger::DrawUi();

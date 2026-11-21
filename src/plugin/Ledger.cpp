@@ -17,6 +17,7 @@
 #include "Theme.h"
 #include "World.h"
 #include "Workshop.h"
+#include "Icons.h"
 
 #include <imgui_internal.h>
 
@@ -953,8 +954,8 @@ namespace Ledger
 			ImFont*     lf = Theme::Label();
 			ImFont*     bf = Theme::Body();
 			const float lfs = lf->FontSize, bfs = bf->FontSize;
-			const float cw = S(176.0f), ch = S(74.0f), gap = S(10.0f);
-			const float cy = io.DisplaySize.y - S(150.0f);
+			const float cw = S(176.0f), ch = v.level == 1 ? S(196.0f) : S(74.0f), gap = S(10.0f);
+			const float cy = io.DisplaySize.y - S(84.0f) - ch;
 			const float mid = io.DisplaySize.x * 0.5f;
 			auto centred = [&](ImFont* a_f, float a_fs, float a_y, ImU32 a_col, const std::string& a_t) {
 				const float w = a_f->CalcTextSizeA(a_fs, FLT_MAX, 0.0f, a_t.c_str()).x;
@@ -999,8 +1000,25 @@ namespace Ledger
 				if (!on) {
 					dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 70), S(10.0f));
 				}
-				// the name, wrapped to the card
-				const float  wrap = cw - S(20.0f);
+				// a piece: its picture (the model itself, as Fallout 4's workshop), its name under it
+				const float wrap = cw - S(20.0f);
+				if (v.level == 1) {
+					const int cat = v.pieces[i];
+					Icons::Want(cat);
+					const float  pic = ch - bfs * 2.0f - S(16.0f);
+					const ImVec2 pa(x + (cw - pic) * 0.5f, cy + S(6.0f));
+					if (void* tex = Icons::Get(cat)) {
+						dl->AddImage(reinterpret_cast<ImTextureID>(tex), pa, ImVec2(pa.x + pic, pa.y + pic), ImVec2(0, 0), ImVec2(1, 1),
+							on ? IM_COL32_WHITE : IM_COL32(190, 190, 190, 200));
+					}
+					const ImVec2 ts = bf->CalcTextSizeA(bfs, FLT_MAX, wrap, names[i].c_str());
+					const float  ty = cy + ch - (std::min)(ts.y, bfs * 2.0f) - S(8.0f);
+					dl->PushClipRect(a, b, true);
+					dl->AddText(bf, bfs, ImVec2(x + (cw - (std::min)(ts.x, wrap)) * 0.5f, ty), on ? Theme::Cream() : Theme::InkSoft(),
+						names[i].c_str(), nullptr, wrap);
+					dl->PopClipRect();
+					continue;
+				}
 				const ImVec2 ts = bf->CalcTextSizeA(bfs, FLT_MAX, wrap, names[i].c_str());
 				const float  ty = cy + (std::max)(S(8.0f), (ch - ts.y) * 0.5f);
 				dl->AddText(bf, bfs, ImVec2(x + (cw - (std::min)(ts.x, wrap)) * 0.5f, ty), on ? Theme::Cream() : Theme::InkSoft(), names[i].c_str(),

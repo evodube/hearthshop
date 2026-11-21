@@ -1,0 +1,568 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Icons.h"
+
+#include "EspIds.h"
+#include "Placement.h"
+
+#include <d3dcompiler.h>
+
+namespace Icons
+{
+	namespace
+	{
+		constexpr UINT kSize = 320;  // drawn this big, shown smaller (smooth edges)
+
+		enum class St
+		{
+			Wanted,
+			Loaded,
+			Done,
+			Failed
+		};
+		struct Entry
+		{
+			St                                     st = St::Wanted;
+			RE::NiPointer<RE::NiNode>              node;
+			std::chrono::steady_clock::time_point  loadedAt{};
+			ID3D11ShaderResourceView*              srv = nullptr;
+			bool                                   release = false;  // drawn: the model can go (on the game's thread)
+		};
+		std::mutex                 g_mtx;
+		std::map<int, Entry>       g_e;
+
+		// ---- the drawing kit (made once)
+		ID3D11VertexShader* g_vs = nullptr;
+		ID3D11PixelShader*  g_ps = nullptr;
+		ID3D11InputLayout*  g_il = nullptr;
+		ID3D11SamplerState* g_smp = nullptr;
+		ID3D11RasterizerState*   g_rs = nullptr;
+		ID3D11DepthStencilState* g_dss = nullptr;
+		ID3D11BlendState*        g_bs = nullptr;
+		ID3D11Buffer*            g_cb = nullptr;
+		bool                     g_kitFailed = false;
+
+		struct V
+		{
+			float x, y, z;     // where on the picture (-1..1, -1..1, depth 0..1)
+			float nx, ny, nz;  // facing (seen from the camera)
+			float u, v;
+		};
+		struct Mesh
+		{
+			std::vector<V>             v;
+			std::vector<std::uint16_t> i;
+			ID3D11ShaderResourceView*  tex = nullptr;
+			bool                       cutout = false;  // alpha-tested (leaves, cloth edges)
+		};
+		struct Raw
+		{
+			std::vector<RE::NiPoint3>  p, n;
+			std::vector<float>         uv;
+			std::vector<std::uint16_t> i;
+			ID3D11ShaderResourceView*  tex = nullptr;
+			bool                       cutout = false;
+			bool                       texPending = false;
+		};
+
+		const char* kHlsl = R"(
+cbuffer C : register(b0) { float4 opt; };  // x: textured, y: cut-out
+Texture2D    t0 : register(t0);
+SamplerState s0 : register(s0);
+struct VI { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; };
+struct VO { float4 p : SV_POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; };
+VO vs(VI i) { VO o; o.p = float4(i.p.x, i.p.y, i.p.z, 1.0); o.n = i.n; o.uv = i.uv; return o; }
+float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
+	float4 c = opt.x > 0.5 ? t0.Sample(s0, i.uv) : float4(0.62, 0.58, 0.52, 1.0);
+	if (opt.y > 0.5 && c.a < 0.35) discard;
+	float3 n = normalize(i.n);
+	float3 l = normalize(float3(-0.45, 0.65, -0.62));
+	float  d = abs(dot(n, l));
+	float  rim = saturate(1.0 - abs(n.z)) * 0.12;
+	float3 rgb = c.rgb * (0.42 + 0.78 * d) + rim;
+	return float4(saturate(rgb), 1.0);
+}
+)";
+
+		bool MakeKit(ID3D11Device* a_dev)
+		{
+			if (g_vs || g_kitFailed) {
+				return !g_kitFailed;
+			}
+			ID3DBlob *vsb = nullptr, *psb = nullptr, *err = nullptr;
+			if (FAILED(D3DCompile(kHlsl, std::strlen(kHlsl), nullptr, nullptr, nullptr, "vs", "vs_4_0", 0, 0, &vsb, &err)) ||
+				FAILED(D3DCompile(kHlsl, std::strlen(kHlsl), nullptr, nullptr, nullptr, "ps", "ps_4_0", 0, 0, &psb, &err))) {
+				spdlog::error("Icons: the shader didn't compile: {}", err ? static_cast<const char*>(err->GetBufferPointer()) : "?");
+				if (err) {
+					err->Release();
+				}
+				if (vsb) {
+					vsb->Release();
+				}
+				g_kitFailed = true;
+				return false;
+			}
+			a_dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &g_vs);
+			a_dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &g_ps);
+			const D3D11_INPUT_ELEMENT_DESC il[] = {
+				{ "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+				{ "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+				{ "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+			};
+			a_dev->CreateInputLayout(il, 3, vsb->GetBufferPointer(), vsb->GetBufferSize(), &g_il);
+			vsb->Release();
+			psb->Release();
+			D3D11_SAMPLER_DESC sd{};
+			sd.Filter = D3D11_FILTER_ANISOTROPIC;
+			sd.MaxAnisotropy = 8;
+			sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+			sd.MaxLOD = D3D11_FLOAT32_MAX;
+			a_dev->CreateSamplerState(&sd, &g_smp);
+			D3D11_RASTERIZER_DESC rd{};
+			rd.FillMode = D3D11_FILL_SOLID;
+			rd.CullMode = D3D11_CULL_NONE;
+			rd.DepthClipEnable = TRUE;
+			a_dev->CreateRasterizerState(&rd, &g_rs);
+			D3D11_DEPTH_STENCIL_DESC dd{};
+			dd.DepthEnable = TRUE;
+			dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+			dd.DepthFunc = D3D11_COMPARISON_LESS;
+			a_dev->CreateDepthStencilState(&dd, &g_dss);
+			D3D11_BLEND_DESC bd{};
+			bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+			a_dev->CreateBlendState(&bd, &g_bs);
+			D3D11_BUFFER_DESC cd{};
+			cd.ByteWidth = 16;
+			cd.Usage = D3D11_USAGE_DEFAULT;
+			cd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+			a_dev->CreateBuffer(&cd, nullptr, &g_cb);
+			g_kitFailed = !(g_vs && g_ps && g_il && g_smp && g_rs && g_dss && g_bs && g_cb);
+			if (g_kitFailed) {
+				spdlog::error("Icons: couldn't make what's needed to draw the pictures");
+			}
+			return !g_kitFailed;
+		}
+
+		float Half(std::uint16_t h)
+		{
+			const std::uint32_t s = (h >> 15) & 1, e = (h >> 10) & 0x1F, m = h & 0x3FF;
+			float               f;
+			if (e == 0) {
+				f = std::ldexp(static_cast<float>(m), -24);
+			} else if (e == 31) {
+				f = m ? 0.0f : 65504.0f;
+			} else {
+				f = std::ldexp(static_cast<float>(m | 0x400), static_cast<int>(e) - 25);
+			}
+			return s ? -f : f;
+		}
+
+		// a buffer's bytes, read back from the graphics card (when the game kept no copy of its own)
+		bool ReadBack(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, ID3D11Buffer* a_buf, std::vector<std::uint8_t>& a_out)
+		{
+			if (!a_buf) {
+				return false;
+			}
+			D3D11_BUFFER_DESC d{};
+			a_buf->GetDesc(&d);
+			d.Usage = D3D11_USAGE_STAGING;
+			d.BindFlags = 0;
+			d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+			d.MiscFlags = 0;
+			d.StructureByteStride = 0;
+			ID3D11Buffer* st = nullptr;
+			if (FAILED(a_dev->CreateBuffer(&d, nullptr, &st)) || !st) {
+				return false;
+			}
+			a_ctx->CopyResource(st, a_buf);
+			D3D11_MAPPED_SUBRESOURCE m{};
+			bool ok = false;
+			if (SUCCEEDED(a_ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
+				a_out.assign(static_cast<const std::uint8_t*>(m.pData), static_cast<const std::uint8_t*>(m.pData) + d.ByteWidth);
+				a_ctx->Unmap(st, 0);
+				ok = true;
+			}
+			st->Release();
+			return ok;
+		}
+
+		bool Skip(const RE::NiAVObject* a_o)
+		{
+			const char* n = a_o->name.c_str();
+			if (!n) {
+				return false;
+			}
+			std::string s(n);
+			std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return s.find("marker") != std::string::npos || s.find("collision") != std::string::npos;
+		}
+
+		void Collect(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, RE::NiAVObject* a_o, const RE::NiTransform& a_parent, std::vector<Raw>& a_out,
+			int a_depth)
+		{
+			if (!a_o || a_depth > 24 || a_o->GetFlags().all(RE::NiAVObject::Flag::kHidden) || Skip(a_o)) {
+				return;
+			}
+			const RE::NiTransform w = a_parent * a_o->local;
+			if (auto* node = a_o->AsNode()) {
+				for (auto& c : node->GetChildren()) {
+					Collect(a_dev, a_ctx, c.get(), w, a_out, a_depth + 1);
+				}
+				return;
+			}
+			auto* g = a_o->AsGeometry();
+			auto* tri = a_o->AsTriShape();
+			if (!g || !tri || a_o->AsDynamicTriShape()) {
+				return;
+			}
+			auto& rd = g->GetGeometryRuntimeData();
+			auto* ts = rd.rendererData;
+			if (!ts || rd.skinInstance) {
+				return;
+			}
+			auto* light = RE::netimmerse_cast<RE::BSLightingShaderProperty*>(rd.shaderProperty.get());
+			if (!light) {
+				return;  // (glows, water: the solid parts only)
+			}
+			const auto& tr = tri->GetTrishapeRuntimeData();
+			const int   nv = tr.vertexCount, nt = tr.triangleCount;
+			const auto  desc = ts->vertexDesc;
+			const std::uint32_t stride = static_cast<std::uint32_t>(desc.desc & 0xF) * 4;
+			if (nv <= 0 || nt <= 0 || stride == 0 || !desc.HasFlag(RE::BSGraphics::Vertex::VF_VERTEX)) {
+				return;
+			}
+			// the vertices and the triangles: the game's own copy, or read back from the card
+			std::vector<std::uint8_t> vb, ib;
+			const std::uint8_t*       vdata = ts->rawVertexData;
+			const std::uint16_t*      idata = ts->rawIndexData;
+			if (!vdata) {
+				if (!ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->vertexBuffer), vb) || vb.size() < static_cast<std::size_t>(nv) * stride) {
+					return;
+				}
+				vdata = vb.data();
+			}
+			if (!idata) {
+				if (!ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->indexBuffer), ib) || ib.size() < static_cast<std::size_t>(nt) * 6) {
+					return;
+				}
+				idata = reinterpret_cast<const std::uint16_t*>(ib.data());
+			}
+			using A = RE::BSGraphics::Vertex;
+			const bool          full = desc.HasFlag(A::VF_FULLPREC);
+			const bool          hasUv = desc.HasFlag(A::VF_UV);
+			const bool          hasN = desc.HasFlag(A::VF_NORMAL);
+			const std::uint32_t oP = desc.GetAttributeOffset(A::VA_POSITION), oUv = desc.GetAttributeOffset(A::VA_TEXCOORD0),
+								oN = desc.GetAttributeOffset(A::VA_NORMAL);
+			Raw r;
+			r.p.reserve(nv);
+			r.n.reserve(nv);
+			r.uv.reserve(static_cast<std::size_t>(nv) * 2);
+			for (int k = 0; k < nv; ++k) {
+				const std::uint8_t* b = vdata + static_cast<std::size_t>(k) * stride;
+				RE::NiPoint3        p;
+				if (full) {
+					float f[3];
+					std::memcpy(f, b + oP, 12);
+					p = { f[0], f[1], f[2] };
+				} else {
+					std::uint16_t h[3];
+					std::memcpy(h, b + oP, 6);
+					p = { Half(h[0]), Half(h[1]), Half(h[2]) };
+				}
+				r.p.push_back(w * p);
+				RE::NiPoint3 n(0.0f, 0.0f, 1.0f);
+				if (hasN) {
+					n = { b[oN] / 127.5f - 1.0f, b[oN + 1] / 127.5f - 1.0f, b[oN + 2] / 127.5f - 1.0f };
+				}
+				r.n.push_back(w.rotate * n);
+				if (hasUv) {
+					std::uint16_t h[2];
+					std::memcpy(h, b + oUv, 4);
+					r.uv.push_back(Half(h[0]));
+					r.uv.push_back(Half(h[1]));
+				} else {
+					r.uv.push_back(0.0f);
+					r.uv.push_back(0.0f);
+				}
+			}
+			r.i.assign(idata, idata + static_cast<std::size_t>(nt) * 3);
+			for (auto& x : r.i) {
+				if (x >= nv) {
+					x = 0;
+				}
+			}
+			// its colours: the diffuse texture, once the game has it loaded
+			if (auto* mat = static_cast<RE::BSLightingShaderMaterialBase*>(light->material)) {
+				if (auto* t = mat->diffuseTexture.get()) {
+					if (t->rendererTexture && t->rendererTexture->resourceView) {
+						r.tex = reinterpret_cast<ID3D11ShaderResourceView*>(t->rendererTexture->resourceView);
+					} else {
+						r.texPending = true;
+					}
+				}
+			}
+			r.cutout = rd.alphaProperty.get() != nullptr;
+			a_out.push_back(std::move(r));
+		}
+
+		// the picture: the model from a little above, front left (its front is the side that faces you when you place it)
+		ID3D11ShaderResourceView* Draw(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, std::vector<Raw>& a_raw)
+		{
+			RE::NiPoint3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
+			for (const auto& r : a_raw) {
+				for (const auto& p : r.p) {
+					lo = { (std::min)(lo.x, p.x), (std::min)(lo.y, p.y), (std::min)(lo.z, p.z) };
+					hi = { (std::max)(hi.x, p.x), (std::max)(hi.y, p.y), (std::max)(hi.z, p.z) };
+				}
+			}
+			if (hi.x < lo.x) {
+				return nullptr;
+			}
+			const RE::NiPoint3 c = (lo + hi) * 0.5f;
+			RE::NiPoint3       back(-0.42f, 1.0f, 0.5f);  // camera side: +Y (the front), a little left, above
+			back.Unitize();
+			const RE::NiPoint3 f = back * -1.0f;  // looking along
+			RE::NiPoint3       rt = f.UnitCross(RE::NiPoint3(0.0f, 0.0f, 1.0f));
+			const RE::NiPoint3 up = rt.UnitCross(f);
+			// fit: the corners of its box, seen this way
+			float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+			for (int k = 0; k < 8; ++k) {
+				const RE::NiPoint3 q((k & 1) ? hi.x : lo.x, (k & 2) ? hi.y : lo.y, (k & 4) ? hi.z : lo.z);
+				const RE::NiPoint3 d = q - c;
+				const float        x = d.Dot(rt), y = d.Dot(up), z = d.Dot(f);
+				x0 = (std::min)(x0, x), x1 = (std::max)(x1, x);
+				y0 = (std::min)(y0, y), y1 = (std::max)(y1, y);
+				z0 = (std::min)(z0, z), z1 = (std::max)(z1, z);
+			}
+			const float half = (std::max)(x1 - x0, y1 - y0) * 0.5f * 1.1f + 0.01f;
+			const float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+			const float zr = (std::max)(z1 - z0, 1.0f) * 1.2f, zb = z0 - (z1 - z0) * 0.1f;
+			std::vector<Mesh> meshes;
+			for (auto& r : a_raw) {
+				Mesh m;
+				m.tex = r.tex;
+				m.cutout = r.cutout && r.tex;
+				m.v.resize(r.p.size());
+				for (std::size_t k = 0; k < r.p.size(); ++k) {
+					const RE::NiPoint3 d = r.p[k] - c;
+					RE::NiPoint3       n = r.n[k];
+					auto&              v = m.v[k];
+					v.x = (d.Dot(rt) - cx) / half;
+					v.y = (d.Dot(up) - cy) / half;
+					v.z = std::clamp((d.Dot(f) - zb) / zr, 0.0f, 1.0f);
+					v.nx = n.Dot(rt), v.ny = n.Dot(up), v.nz = n.Dot(f);
+					v.u = r.uv[k * 2], v.v = r.uv[k * 2 + 1];
+				}
+				m.i = std::move(r.i);
+				meshes.push_back(std::move(m));
+			}
+			// the target
+			D3D11_TEXTURE2D_DESC td{};
+			td.Width = td.Height = kSize;
+			td.MipLevels = 1;
+			td.ArraySize = 1;
+			td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+			td.SampleDesc.Count = 1;
+			td.Usage = D3D11_USAGE_DEFAULT;
+			td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+			ID3D11Texture2D* tex = nullptr;
+			if (FAILED(a_dev->CreateTexture2D(&td, nullptr, &tex)) || !tex) {
+				return nullptr;
+			}
+			D3D11_TEXTURE2D_DESC dd = td;
+			dd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+			dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+			ID3D11Texture2D*          depth = nullptr;
+			ID3D11RenderTargetView*   rtv = nullptr;
+			ID3D11DepthStencilView*   dsv = nullptr;
+			ID3D11ShaderResourceView* srv = nullptr;
+			a_dev->CreateTexture2D(&dd, nullptr, &depth);
+			a_dev->CreateRenderTargetView(tex, nullptr, &rtv);
+			if (depth) {
+				a_dev->CreateDepthStencilView(depth, nullptr, &dsv);
+			}
+			a_dev->CreateShaderResourceView(tex, nullptr, &srv);
+			if (rtv && dsv && srv) {
+				const float clear[4] = { 0, 0, 0, 0 };
+				a_ctx->ClearRenderTargetView(rtv, clear);
+				a_ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH, 1.0f, 0);
+				a_ctx->OMSetRenderTargets(1, &rtv, dsv);
+				D3D11_VIEWPORT vp{ 0, 0, static_cast<float>(kSize), static_cast<float>(kSize), 0.0f, 1.0f };
+				a_ctx->RSSetViewports(1, &vp);
+				a_ctx->RSSetState(g_rs);
+				a_ctx->OMSetDepthStencilState(g_dss, 0);
+				const float bf[4] = { 0, 0, 0, 0 };
+				a_ctx->OMSetBlendState(g_bs, bf, 0xFFFFFFFF);
+				a_ctx->IASetInputLayout(g_il);
+				a_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+				a_ctx->VSSetShader(g_vs, nullptr, 0);
+				a_ctx->PSSetShader(g_ps, nullptr, 0);
+				a_ctx->GSSetShader(nullptr, nullptr, 0);
+				a_ctx->HSSetShader(nullptr, nullptr, 0);
+				a_ctx->DSSetShader(nullptr, nullptr, 0);
+				a_ctx->PSSetSamplers(0, 1, &g_smp);
+				a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
+				for (const auto& m : meshes) {
+					if (m.v.empty() || m.i.empty()) {
+						continue;
+					}
+					D3D11_BUFFER_DESC b{};
+					b.Usage = D3D11_USAGE_IMMUTABLE;
+					b.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+					b.ByteWidth = static_cast<UINT>(m.v.size() * sizeof(V));
+					D3D11_SUBRESOURCE_DATA sv{ m.v.data(), 0, 0 };
+					ID3D11Buffer *vbuf = nullptr, *ibuf = nullptr;
+					a_dev->CreateBuffer(&b, &sv, &vbuf);
+					b.BindFlags = D3D11_BIND_INDEX_BUFFER;
+					b.ByteWidth = static_cast<UINT>(((m.i.size() * 2) + 3) & ~3u);
+					std::vector<std::uint16_t> ipad(m.i);
+					ipad.resize(b.ByteWidth / 2, 0);
+					D3D11_SUBRESOURCE_DATA si{ ipad.data(), 0, 0 };
+					a_dev->CreateBuffer(&b, &si, &ibuf);
+					if (vbuf && ibuf) {
+						const float opt[4] = { m.tex ? 1.0f : 0.0f, m.cutout ? 1.0f : 0.0f, 0, 0 };
+						a_ctx->UpdateSubresource(g_cb, 0, nullptr, opt, 0, 0);
+						ID3D11ShaderResourceView* t = m.tex;
+						a_ctx->PSSetShaderResources(0, 1, &t);
+						const UINT stride = sizeof(V), off = 0;
+						a_ctx->IASetVertexBuffers(0, 1, &vbuf, &stride, &off);
+						a_ctx->IASetIndexBuffer(ibuf, DXGI_FORMAT_R16_UINT, 0);
+						a_ctx->DrawIndexed(static_cast<UINT>(m.i.size()), 0, 0);
+					}
+					if (vbuf) {
+						vbuf->Release();
+					}
+					if (ibuf) {
+						ibuf->Release();
+					}
+				}
+				ID3D11ShaderResourceView* none = nullptr;
+				a_ctx->PSSetShaderResources(0, 1, &none);
+				a_ctx->OMSetRenderTargets(0, nullptr, nullptr);
+			} else if (srv) {
+				srv->Release();
+				srv = nullptr;
+			}
+			if (rtv) {
+				rtv->Release();
+			}
+			if (dsv) {
+				dsv->Release();
+			}
+			if (depth) {
+				depth->Release();
+			}
+			tex->Release();  // (the view keeps it)
+			return srv;
+		}
+
+		// one picture: false while its textures are still on their way (and it's young enough to wait for them)
+		bool DrawOne(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, Entry& a_e, ID3D11ShaderResourceView*& a_out)
+		{
+			std::vector<Raw> raw;
+			Collect(a_dev, a_ctx, a_e.node.get(), RE::NiTransform(), raw, 0);
+			const bool young = std::chrono::steady_clock::now() - a_e.loadedAt < std::chrono::seconds(4);
+			if (young && std::any_of(raw.begin(), raw.end(), [](const Raw& r) { return r.texPending; })) {
+				return false;
+			}
+			a_out = raw.empty() ? nullptr : Draw(a_dev, a_ctx, raw);
+			return true;
+		}
+
+		int SafeDrawOne(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, Entry& a_e, ID3D11ShaderResourceView*& a_out)
+		{
+			__try {
+				return DrawOne(a_dev, a_ctx, a_e, a_out) ? 1 : 0;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return -1;
+			}
+		}
+	}
+
+	void Want(int a_i)
+	{
+		std::lock_guard lk(g_mtx);
+		g_e.try_emplace(a_i);
+	}
+
+	void* Get(int a_i)
+	{
+		std::lock_guard lk(g_mtx);
+		auto it = g_e.find(a_i);
+		return it != g_e.end() && it->second.st == St::Done ? static_cast<void*>(it->second.srv) : nullptr;
+	}
+
+	void Prepare()
+	{
+		int                want = -1;
+		std::vector<RE::NiPointer<RE::NiNode>> drop;
+		{
+			std::lock_guard lk(g_mtx);
+			for (auto& [i, e] : g_e) {
+				if (e.release && e.node) {
+					drop.push_back(std::move(e.node));  // (let go of here, on the game's thread)
+					e.node = nullptr;
+					e.release = false;
+				}
+				if (want < 0 && e.st == St::Wanted) {
+					want = i;
+				}
+			}
+		}
+		drop.clear();
+		if (want < 0) {
+			return;
+		}
+		auto*       base = Placement::CatalogBase(want);
+		auto*       model = base ? base->As<RE::TESModel>() : nullptr;
+		const char* path = model ? model->GetModel() : nullptr;
+		RE::NiPointer<RE::NiNode> node;
+		if (path && *path) {
+			RE::BSModelDB::DBTraits::ArgsType args;
+			const auto err = RE::BSModelDB::Demand(path, node, args);
+			if (err != RE::BSResource::ErrorCode::kNone) {
+				node = nullptr;
+			}
+		}
+		std::lock_guard lk(g_mtx);
+		auto& e = g_e[want];
+		if (node) {
+			e.node = node;
+			e.loadedAt = std::chrono::steady_clock::now();
+			e.st = St::Loaded;
+		} else {
+			e.st = St::Failed;  // (a mannequin: an actor, no model of its own)
+		}
+	}
+
+	void Render(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx)
+	{
+		if (!a_dev || !a_ctx) {
+			return;
+		}
+		int drawn = 0;
+		std::lock_guard lk(g_mtx);
+		for (auto& [i, e] : g_e) {
+			if (e.st != St::Loaded || !e.node) {
+				continue;
+			}
+			if (!MakeKit(a_dev)) {
+				return;
+			}
+			ID3D11ShaderResourceView* srv = nullptr;
+			const int                 r = SafeDrawOne(a_dev, a_ctx, e, srv);
+			if (r == 0) {
+				continue;  // (its textures aren't in yet)
+			}
+			e.st = r > 0 && srv ? St::Done : St::Failed;
+			e.srv = srv;
+			e.release = true;
+			if (r < 0) {
+				spdlog::warn("Icons: catalog {}'s picture couldn't be drawn", i);
+			}
+			if (++drawn >= 2) {
+				break;
+			}
+		}
+	}
+}

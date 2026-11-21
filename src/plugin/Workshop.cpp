@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Display.h"
 #include "EspIds.h"
+#include "Icons.h"
 #include "Ledger.h"
 #include "Overlay.h"
 #include "Placement.h"
@@ -282,6 +283,7 @@ namespace Workshop
 			}
 		}
 		g_wasPlacing = placing;
+		Icons::Prepare();      // (the cards' pictures: their models, one a frame)
 		Controls(true);        // (placing gives them back when it's done)
 		Overlay::SetHud(true);
 		if (!placing) {
