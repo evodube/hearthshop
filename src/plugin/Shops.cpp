@@ -670,7 +670,10 @@ namespace Shops
 		case RE::FormType::Ingredient:
 			return C::Ingredient;
 		case RE::FormType::Book:
-			return C::Book;
+			{
+				const auto* b = a_item->As<RE::TESObjectBOOK>();
+				return b && b->TeachesSpell() ? C::SpellTome : C::Book;
+			}
 		case RE::FormType::Scroll:
 			return C::Scroll;
 		case RE::FormType::SoulGem:
@@ -684,6 +687,19 @@ namespace Shops
 			}
 			if (kw("VendorItemFood") || kw("VendorItemFoodRaw")) {
 				return C::Food;
+			}
+			if (kw("VendorItemTool")) {
+				return C::Tool;
+			}
+			{
+				std::string n = a_item->GetName() ? a_item->GetName() : "";
+				for (auto& ch : n) {
+					ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+				}
+				if (kw("VendorItemAnimalHide") || n.find("leather") != std::string::npos || n.find("pelt") != std::string::npos ||
+					n.find("hide") != std::string::npos) {
+					return C::Hide;
+				}
 			}
 			return C::Misc;
 		default:

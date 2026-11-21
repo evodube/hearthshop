@@ -13,24 +13,24 @@ namespace sim
 		constexpr int I(C a_c) { return static_cast<int>(a_c); }
 
 		// affinity rows in ItemCat order:
-		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc
+		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc Tome Tool Hide
 		const ShopProfile kProfiles[kShopKinds] = {
 			// General Goods: a bit of everything, a lot of food, tools and ingredients
-			{ 3.0f, { 0.5f, 0.5f, 0.6f, 0.4f, 0.6f, 0.2f, 0.8f, 1.0f, 0.8f, 0.7f, 0.4f, 0.5f, 0.5f, 1.0f }, 8, 20, 1.10f, 2500, 20 },
+			{ 3.0f, { 0.5f, 0.5f, 0.6f, 0.4f, 0.6f, 0.2f, 0.8f, 1.0f, 0.8f, 0.7f, 0.4f, 0.5f, 0.5f, 1.0f, 0.6f, 0.9f, 0.6f }, 8, 20, 1.10f, 2500, 20 },
 			// Alchemy
-			{ 2.2f, { 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.8f, 1.0f, 0.2f, 0.2f, 0.4f, 0.3f, 0.2f, 0.0f, 0.1f }, 8, 20, 1.20f, 3000, 25 },
+			{ 2.2f, { 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.8f, 1.0f, 0.2f, 0.2f, 0.4f, 0.7f, 0.7f, 0.0f, 0.1f, 0.8f, 0.0f, 0.0f }, 8, 20, 1.20f, 3000, 25 },
 			// Jewelry
-			{ 1.2f, { 0.0f, 0.0f, 0.2f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.4f, 0.3f, 0.2f }, 9, 19, 1.30f, 4500, 35 },
+			{ 1.2f, { 0.0f, 0.0f, 0.2f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.6f, 0.0f, 0.4f, 0.3f, 0.2f, 0.0f, 0.0f, 0.0f }, 9, 19, 1.30f, 4500, 35 },
 			// Clothing
-			{ 2.0f, { 0.0f, 0.2f, 1.0f, 0.4f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.3f }, 8, 20, 1.20f, 3000, 25 },
+			{ 2.0f, { 0.0f, 0.2f, 1.0f, 0.4f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.3f, 0.0f, 0.0f, 0.0f }, 8, 20, 1.20f, 3000, 25 },
 			// Blacksmith
-			{ 2.0f, { 1.0f, 1.0f, 0.1f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.4f }, 8, 20, 1.15f, 4000, 30 },
+			{ 2.0f, { 1.0f, 1.0f, 0.1f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.4f, 0.0f, 0.8f, 0.7f }, 8, 20, 1.15f, 4000, 30 },
 			// Tavern: food and drink, all evening
-			{ 4.5f, { 0.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.1f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.1f }, 10, 26, 1.25f, 5000, 40 },
+			{ 4.5f, { 0.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.1f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f }, 10, 26, 1.25f, 5000, 40 },
 			// the stalls: small, cheap, busy in daylight
-			{ 2.5f, { 0.3f, 0.3f, 0.5f, 0.5f, 0.5f, 0.1f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.2f, 0.3f, 0.8f }, 7, 19, 1.05f, 600, 5 },
-			{ 2.5f, { 0.4f, 0.3f, 0.5f, 0.6f, 0.5f, 0.4f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.3f, 0.3f, 0.8f }, 7, 19, 1.05f, 600, 5 },
-			{ 1.5f, { 0.3f, 0.4f, 0.6f, 0.3f, 0.7f, 0.1f, 0.6f, 1.0f, 0.9f, 0.6f, 0.6f, 0.6f, 0.2f, 0.6f }, 8, 18, 1.05f, 600, 5 },
+			{ 2.5f, { 0.3f, 0.3f, 0.5f, 0.5f, 0.5f, 0.1f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.2f, 0.3f, 0.8f, 0.3f, 0.6f, 0.5f }, 7, 19, 1.05f, 600, 5 },
+			{ 2.5f, { 0.4f, 0.3f, 0.5f, 0.6f, 0.5f, 0.4f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.3f, 0.3f, 0.8f, 0.3f, 0.6f, 0.5f }, 7, 19, 1.05f, 600, 5 },
+			{ 1.5f, { 0.3f, 0.4f, 0.6f, 0.3f, 0.7f, 0.1f, 0.6f, 1.0f, 0.9f, 0.6f, 0.6f, 0.6f, 0.2f, 0.6f, 0.4f, 0.5f, 0.6f }, 8, 18, 1.05f, 600, 5 },
 		};
 
 		struct KindTraits
@@ -40,13 +40,13 @@ namespace sim
 			int   maxItems;
 			float tilt[kItemCats];     // on top of the shop's affinity
 		};
-		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc
+		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc Tome Tool Hide
 		const KindTraits kTraits[kCustomerKinds] = {
-			{ 20, 160, 1.00f, 2, { 0.6f, 0.6f, 1.0f, 0.6f, 1.0f, 0.3f, 1.0f, 1.4f, 1.3f, 0.7f, 0.4f, 0.4f, 0.8f, 1.3f } },    // Local
-			{ 40, 260, 1.10f, 2, { 0.9f, 0.9f, 1.0f, 0.8f, 1.2f, 0.5f, 0.7f, 1.3f, 1.4f, 1.0f, 0.8f, 0.6f, 0.4f, 0.8f } },    // Traveler
-			{ 250, 1200, 1.45f, 3, { 0.6f, 0.6f, 1.5f, 1.8f, 0.8f, 0.6f, 0.4f, 0.8f, 1.0f, 1.3f, 0.8f, 0.8f, 0.2f, 0.6f } },  // Noble
-			{ 120, 700, 1.20f, 3, { 1.6f, 1.6f, 0.5f, 0.7f, 1.7f, 1.4f, 0.8f, 0.8f, 0.9f, 0.9f, 1.5f, 1.5f, 0.6f, 0.6f } },   // Adventurer
-			{ 60, 400, 0.90f, 2, { 0.8f, 0.6f, 0.8f, 1.2f, 1.2f, 1.2f, 1.5f, 1.0f, 0.9f, 0.6f, 0.6f, 1.0f, 0.8f, 1.0f } },    // Khajiit: haggle hard
+			{ 20, 160, 1.00f, 2, { 0.6f, 0.6f, 1.0f, 0.6f, 1.0f, 0.3f, 1.0f, 1.4f, 1.3f, 0.7f, 0.4f, 0.4f, 0.8f, 1.3f, 0.4f, 1.2f, 1.0f } },    // Local
+			{ 40, 260, 1.10f, 2, { 0.9f, 0.9f, 1.0f, 0.8f, 1.2f, 0.5f, 0.7f, 1.3f, 1.4f, 1.0f, 0.8f, 0.6f, 0.4f, 0.8f, 0.6f, 0.8f, 0.7f } },    // Traveler
+			{ 250, 1200, 1.45f, 3, { 0.6f, 0.6f, 1.5f, 1.8f, 0.8f, 0.6f, 0.4f, 0.8f, 1.0f, 1.3f, 0.8f, 0.8f, 0.2f, 0.6f, 1.0f, 0.3f, 0.4f } },  // Noble
+			{ 120, 700, 1.20f, 3, { 1.6f, 1.6f, 0.5f, 0.7f, 1.7f, 1.4f, 0.8f, 0.8f, 0.9f, 0.9f, 1.5f, 1.5f, 0.6f, 0.6f, 1.5f, 0.8f, 0.9f } },   // Adventurer
+			{ 60, 400, 0.90f, 2, { 0.8f, 0.6f, 0.8f, 1.2f, 1.2f, 1.2f, 1.5f, 1.0f, 0.9f, 0.6f, 0.6f, 1.0f, 0.8f, 1.0f, 0.8f, 0.9f, 1.0f } },    // Khajiit: haggle hard
 		};
 
 		float Uniform(std::mt19937& a_rng, float a_lo, float a_hi) { return std::uniform_real_distribution<float>(a_lo, a_hi)(a_rng); }
@@ -87,11 +87,11 @@ namespace sim
 		using C = ItemCat;
 		switch (a_k) {
 		case ShopKind::Blacksmith:
-			return a_c == C::Weapon || a_c == C::Armor || a_c == C::OreIngot;
+			return a_c == C::Weapon || a_c == C::Armor || a_c == C::OreIngot || a_c == C::Tool || a_c == C::Hide;
 		case ShopKind::Alchemy:
-			return a_c == C::Potion || a_c == C::Poison || a_c == C::Ingredient;
+			return a_c == C::Potion || a_c == C::Poison || a_c == C::Ingredient || a_c == C::SpellTome || a_c == C::Scroll || a_c == C::SoulGem;
 		case ShopKind::Jewelry:
-			return a_c == C::Jewelry;
+			return a_c == C::Jewelry || a_c == C::Book;
 		case ShopKind::Clothing:
 			return a_c == C::Clothing;
 		case ShopKind::Tavern:
@@ -105,11 +105,11 @@ namespace sim
 	{
 		switch (a_k) {
 		case ShopKind::Blacksmith:
-			return "arms, armour and ore";
+			return "arms, armour, ore, tools, hides and leather";
 		case ShopKind::Alchemy:
-			return "potions, poisons and ingredients";
+			return "potions, poisons, ingredients, spell tomes, scrolls and soul gems";
 		case ShopKind::Jewelry:
-			return "jewellery and gems";
+			return "jewellery, gems and books";
 		case ShopKind::Clothing:
 			return "clothes";
 		case ShopKind::Tavern:
@@ -122,7 +122,7 @@ namespace sim
 	const char* CatName(ItemCat a_c)
 	{
 		static const char* names[kItemCats] = { "Weapons", "Armor", "Clothing", "Jewelry", "Potions", "Poisons", "Ingredients", "Food",
-			"Drink", "Books", "Scrolls", "Soul Gems", "Ore and Ingots", "Miscellaneous" };
+			"Drink", "Books", "Scrolls", "Soul Gems", "Ore and Ingots", "Miscellaneous", "Spell Tomes", "Tools", "Hides and Leather" };
 		const int i = static_cast<int>(a_c);
 		return i >= 0 && i < kItemCats ? names[i] : "Goods";
 	}

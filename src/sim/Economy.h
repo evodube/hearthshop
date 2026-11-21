@@ -46,6 +46,9 @@ namespace sim
 		SoulGem,
 		OreIngot,
 		Misc,
+		SpellTome,  // a book that teaches a spell
+		Tool,       // a pick, a hammer, tongs (the game's tool vendors' keyword)
+		Hide,       // pelts, hides, leather and strips
 		Count
 	};
 	inline constexpr int kItemCats = static_cast<int>(ItemCat::Count);
