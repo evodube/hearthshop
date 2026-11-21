@@ -172,14 +172,6 @@ namespace Ledger
 			}
 		}
 
-		std::string When(double a_hours)
-		{
-			const int   day = static_cast<int>(a_hours / 24.0) + 1;
-			const float h = static_cast<float>(std::fmod(a_hours, 24.0));
-			const int   hh = static_cast<int>(h), mm = static_cast<int>((h - static_cast<float>(hh)) * 60.0f);
-			return fmt::format("Day {}, {:02}:{:02}", day, hh, mm);
-		}
-
 		const char* RepWord(float a_r)
 		{
 			if (a_r < 15) return "Unknown";
@@ -313,7 +305,7 @@ namespace Ledger
 						std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
 					}
 				}
-				Soft("Shown in the ledger, the day book and the notes in the corner.");
+				Soft("Shown in the ledger, on its doors and in the notes in the corner.");
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- prices
@@ -487,25 +479,6 @@ namespace Ledger
 					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s", n.c_str());
 				}
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
-			}
-			Theme::SectionLabel("Day Book");
-			if (s.log.empty()) {
-				Soft("Nothing yet.");
-			}
-			const float colX = ImGui::GetCursorPosX();
-			for (const auto& l : s.log) {
-				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(Dim()));
-				ImGui::TextUnformatted(When(l.hours).c_str());
-				ImGui::PopStyleColor();
-				ImGui::SameLine(colX + S(130.0f));
-				ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - S(70.0f));
-				ImGui::TextUnformatted(l.text.c_str());
-				ImGui::PopTextWrapPos();
-				if (l.gold) {
-					const std::string g = l.gold > 0 ? fmt::format("+{}", Gold(l.gold)) : Gold(l.gold);
-					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(g.c_str()).x);
-					ImGui::TextColored(l.gold > 0 ? kGreen : kRed, "%s", g.c_str());
-				}
 			}
 			ImGui::EndTable();
 		}
