@@ -646,6 +646,7 @@ namespace Ledger
 			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
 			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
+			KeyRow("Flip", "While placing a good: a quarter turn end over end (press twice to turn it upside down).", v.flipKey);
 			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
 			KeyRow("Workshop bar", "In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back.", v.workshopKey);
 			KeyRow("Bar: left", "The workshop bar: the card to the left.", v.barLeftKey);

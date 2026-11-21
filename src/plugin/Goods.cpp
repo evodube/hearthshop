@@ -183,14 +183,14 @@ namespace Goods
 		Hold(a_ref);
 	}
 
-	RE::TESObjectREFR* PutOut(Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw)
+	RE::TESObjectREFR* PutOut(Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw, float a_tilt)
 	{
 		RE::ExtraDataList* xl = nullptr;
 		auto*              from = StorageWith(a_s, a_item, &xl);
 		if (!from) {
 			return nullptr;
 		}
-		const RE::NiPoint3 rot(0.0f, 0.0f, a_yaw);
+		const RE::NiPoint3 rot(a_tilt, 0.0f, a_yaw);
 		auto               h = from->RemoveItem(a_item, 1, RE::ITEM_REMOVE_REASON::kDropping, xl, nullptr, &a_pos, &rot);
 		auto               ptr = h.get();
 		RE::TESObjectREFR* ref = ptr.get();
@@ -202,7 +202,7 @@ namespace Goods
 				return nullptr;
 			}
 		}
-		World::MoveRef(ref, a_pos, a_yaw);
+		World::MoveRefAngled(ref, a_pos, rot);
 		Placed(a_s, ref);
 		return ref;
 	}
@@ -237,7 +237,7 @@ namespace Goods
 			return;
 		}
 		if (ref && ref->GetBaseObject() && a_s.gaps.size() < 128) {
-			a_s.gaps.push_back({ ref->GetBaseObject()->GetFormID(), ref->GetPosition(), ref->GetAngleZ(), it->on });
+			a_s.gaps.push_back({ ref->GetBaseObject()->GetFormID(), ref->GetPosition(), ref->GetAngleZ(), it->on, ref->GetAngleX() });
 		}
 		a_s.goods.erase(it);
 		g_held.erase(a_id);
@@ -265,7 +265,7 @@ namespace Goods
 		for (std::size_t k = 0; k < a_s.gaps.size() && n < a_most;) {
 			const auto g = a_s.gaps[k];
 			auto*      item = RE::TESForm::LookupByID<RE::TESBoundObject>(g.base);
-			if (item && PutOut(a_s, item, g.pos, g.yaw)) {
+			if (item && PutOut(a_s, item, g.pos, g.yaw, g.tilt)) {
 				a_s.gaps.erase(a_s.gaps.begin() + static_cast<std::ptrdiff_t>(k));
 				++n;
 			} else {

@@ -41,6 +41,8 @@ namespace Placement
 			RE::NiPoint3        heldPos;       // (where it was when looking began, and its turn and height then)
 			float               heldYaw = 0.0f, heldTurn = 0.0f, heldRaise = 0.0f;
 			bool                good = false;   // a good (new from storage, or one put out being moved): small, held still
+			float               tilt = 0.0f;    // a good turned end over end (quarter turns about its own X: the flip key)
+			float               oldTilt = 0.0f;
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
 		};
 		std::optional<Preview> g_preview;
@@ -86,6 +88,33 @@ namespace Placement
 			}
 			const auto* f = Shops::Forms(a_p.kind);
 			return f ? f->outYaw : 0.0f;
+		}
+
+		// a preview put somewhere this frame: turned about the vertical, and (a good) tipped over as flipped
+		void Put(const Preview& a_p, RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw)
+		{
+			if (a_p.good) {
+				World::MoveRefAngled(a_ref, a_pos, RE::NiPoint3(a_p.tilt, 0.0f, a_yaw));
+			} else {
+				World::MoveRef(a_ref, a_pos, a_yaw);
+			}
+		}
+
+		// how far below its origin its lowest point is, tipped over as it is (a flipped good stands on its top)
+		float Bottom(const Preview& a_p)
+		{
+			const auto& bd = a_p.base->boundData;
+			if (!a_p.good || std::fabs(a_p.tilt) < 0.01f) {
+				return static_cast<float>(bd.boundMin.z);
+			}
+			const float c = std::cos(a_p.tilt), s = std::sin(a_p.tilt);
+			float       lo = 1e9f;
+			for (int k = 0; k < 4; ++k) {
+				const float y = (k & 1) ? bd.boundMax.y : bd.boundMin.y;
+				const float z = (k & 2) ? bd.boundMax.z : bd.boundMin.z;
+				lo = (std::min)(lo, y * s + z * c);  // (its z once turned about X)
+			}
+			return lo;
 		}
 
 		// Where the preview goes this frame: along the camera's line, then down to the ground
@@ -145,7 +174,7 @@ namespace Placement
 			}
 			// furniture stands on its model's bottom, not its origin (a display case's is half a metre above its own)
 			if (!building && a_p.base) {
-				a_out.z -= static_cast<float>(a_p.base->boundData.boundMin.z);
+				a_out.z -= Bottom(a_p);
 			}
 			a_out.z += a_p.raise;
 			if (!building && Config::Get().snap) {
@@ -206,7 +235,11 @@ namespace Placement
 						Shops::HideParts(*shop);
 					}
 				} else if (p.purpose == Purpose::Move || p.purpose == Purpose::MoveShop) {
-					World::MoveRef(ref, p.oldPos, p.oldYaw);
+					{
+						auto q = p;
+						q.tilt = p.oldTilt;
+						Put(q, ref, p.oldPos, p.oldYaw);
+					}
 					World::Settle(ref);
 					if (Shops::Shop* gs = nullptr; Goods::IsGood(ref, &gs) && gs) {
 						Goods::Placed(*gs, ref);
@@ -225,13 +258,13 @@ namespace Placement
 				const float yaw = ref->GetAngleZ();
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
-					if (!Goods::PutOut(*s, p.base, p.last, yaw)) {
+					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt)) {
 						World::Notify("There's none of that left in storage");
 					}
 				}
 				return;
 			}
-			World::MoveRef(ref, p.last, ref->GetAngleZ());
+			Put(p, ref, p.last, ref->GetAngleZ());
 			if (auto* b = ref->GetBaseObject(); b && b->Is(RE::FormType::Furniture) && p.purpose != Purpose::Building &&
 				p.purpose != Purpose::MoveShop) {
 				World::Reload(ref);  // (a chair, a bench: loaded properly where it stands, so you can sit on it)
@@ -309,6 +342,9 @@ namespace Placement
 			}
 			p.oldPos = ref->GetPosition();
 			p.oldYaw = ref->GetAngleZ();
+			if (p.good) {
+				p.tilt = p.oldTilt = ref->GetAngleX();
+			}
 			p.turn = p.oldYaw - (player->GetAngleZ() + kPi - DoorOut(p));
 			Display::Clear(ref->GetFormID());
 			if (a_purpose == Purpose::MoveShop) {
@@ -351,7 +387,7 @@ namespace Placement
 			RE::NiPoint3 pos;
 			float        yaw = 0.0f;
 			Aim(p, ref, pos, yaw);
-			World::MoveRef(ref, pos, yaw);
+			Put(p, ref, pos, yaw);
 			p.last = pos;
 		}
 		{
@@ -515,10 +551,11 @@ namespace Placement
 	std::string Hint()
 	{
 		const auto& c = Config::Get();
+		const std::string flip = g_preview && g_preview->good && c.flipKey > 0 ? fmt::format("    {}: flip", Config::KeyName(c.flipKey)) : std::string();
 		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel: further, nearer    Shift + wheel, {} {}: turn    {} {} (hold): up, "
-		                   "down    Middle-click{}: look around",
+		                   "down    Middle-click{}: look around{}",
 			Config::KeyName(c.ledgerKey), Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey), Config::KeyName(c.raiseKey),
-			Config::KeyName(c.lowerKey), c.lookKey > 0 ? fmt::format(" / {}", Config::KeyName(c.lookKey)) : std::string());
+			Config::KeyName(c.lowerKey), c.lookKey > 0 ? fmt::format(" / {}", Config::KeyName(c.lookKey)) : std::string(), flip);
 	}
 
 	void Tick(float a_dt)
@@ -559,7 +596,7 @@ namespace Placement
 			RE::NiPoint3 pos;
 			float        yaw = 0.0f;
 			Aim(*g_preview, ref, pos, yaw);
-			World::MoveRef(ref, pos, yaw);
+			Put(*g_preview, ref, pos, yaw);
 			g_preview->last = pos;
 			ref->SetCollision(false);
 			ref->Enable(false);
@@ -571,7 +608,7 @@ namespace Placement
 			RE::NiPoint3 pos = g_preview->heldPos;
 			pos.z += g_preview->raise - g_preview->heldRaise;
 			const float yaw = g_preview->heldYaw + (g_preview->turn - g_preview->heldTurn);
-			World::MoveRef(ref, pos, yaw);
+			Put(*g_preview, ref, pos, yaw);
 			g_preview->last = pos;
 			g_preview->valid = true;
 			FollowParts(*g_preview, pos, yaw);
@@ -589,7 +626,7 @@ namespace Placement
 		RE::NiPoint3 pos;
 		float        yaw = 0.0f;
 		g_preview->valid = Aim(*g_preview, ref, pos, yaw);
-		World::MoveRef(ref, pos, yaw);
+		Put(*g_preview, ref, pos, yaw);
 		g_preview->last = pos;
 		FollowParts(*g_preview, pos, yaw);
 	}
@@ -605,6 +642,14 @@ namespace Placement
 		const float step = c.rotateStep * kPi / 180.0f;
 		if (c.lookKey > 0 && a_scan == c.lookKey) {
 			ToggleLook();
+			return;
+		}
+		if (g_preview->good && c.flipKey > 0 && a_scan == c.flipKey) {
+			// a quarter turn end over end (twice: upside down)
+			g_preview->tilt = std::fmod(g_preview->tilt + kPi * 0.5f + 0.001f, kPi * 2.0f) - 0.001f;
+			if (g_preview->tilt < 0.0f) {
+				g_preview->tilt = 0.0f;
+			}
 			return;
 		}
 		if (a_scan == c.rotateLeftKey) {

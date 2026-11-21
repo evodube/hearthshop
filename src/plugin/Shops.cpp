@@ -1325,7 +1325,7 @@ namespace Shops
 	// 7: goods put out by hand, and where some sold)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 7)) {
+		if (!a_i->OpenRecord('SHPS', 8)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1408,6 +1408,7 @@ namespace Shops
 				W(a_i, g.pos.z);
 				W(a_i, g.yaw);
 				W(a_i, g.on);
+				W(a_i, g.tilt);  // (version 8)
 			}
 		}
 	}
@@ -1418,7 +1419,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 7) {
+			if (a_version < 1 || a_version > 8) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1518,7 +1519,8 @@ namespace Shops
 					for (std::uint32_t j = 0; ok && j < np; ++j) {
 						Shop::Gap g;
 						RE::FormID base = 0, on = 0;
-						ok = R(a_i, base) && R(a_i, g.pos.x) && R(a_i, g.pos.y) && R(a_i, g.pos.z) && R(a_i, g.yaw) && R(a_i, on);
+						ok = R(a_i, base) && R(a_i, g.pos.x) && R(a_i, g.pos.y) && R(a_i, g.pos.z) && R(a_i, g.yaw) && R(a_i, on) &&
+						     (a_version < 8 || R(a_i, g.tilt));
 						if (ok) {
 							RE::FormID now = 0;
 							g.base = base && a_i->ResolveFormID(base, now) ? now : 0;

@@ -74,6 +74,7 @@ namespace Shops
 			RE::NiPoint3 pos;
 			float        yaw = 0.0f;
 			RE::FormID   on = 0;
+			float        tilt = 0.0f;  // (flipped: turned end over end)
 		};
 		std::vector<Gap> gaps;
 		bool           packed = false;  // picked up: put away, set up again later from the ledger

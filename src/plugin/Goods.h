@@ -22,7 +22,7 @@ namespace Goods
 	bool                            IsGood(const RE::TESObjectREFR* a_ref, Shops::Shop** a_shop = nullptr);
 
 	// put one out: taken from storage (the very thing: its enchantment, its tempering) and set down here
-	RE::TESObjectREFR* PutOut(Shops::Shop& a_shop, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw);
+	RE::TESObjectREFR* PutOut(Shops::Shop& a_shop, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw, float a_tilt = 0.0f);
 	void               Placed(Shops::Shop& a_shop, RE::TESObjectREFR* a_ref);    // (moved: where it stands now)
 	bool               PutAway(Shops::Shop& a_shop, RE::FormID a_ref);           // back into storage
 	void               Sold(Shops::Shop& a_shop, RE::FormID a_ref);              // gone; its place kept for restocking
