@@ -17,18 +17,332 @@
     "Tavern": "Tavern"
   },
   "stalls": {
-    "StallWhiterun": { "model_has": ["whiterun", "stall"] },
-    "StallRiften": { "model_has": ["riften", "stall"] },
-    "StallWinterhold": { "model_has": ["windhelm", "stall"] }
+    "StallWhiterun": {
+      "model_has": [
+        "wrmarketstand02"
+      ]
+    },
+    "StallRiften": {
+      "model_has": [
+        "rtmarketstall01"
+      ]
+    },
+    "StallWinterhold": {
+      "model_has": [
+        "whmarketstall01"
+      ]
+    }
   },
-  "stock_chest_model_has": ["crate"],
+  "stock_chest_model_has": [
+    "chest01\\chest01.nif"
+  ],
   "catalog": {
-    "Shelf": { "types": ["STAT", "FURN"], "model_has_any": ["shelf"], "model_not": ["broken", "ruin", "dwe", "falmer", "lod", "anim"], "as_container": true, "max": 16 },
-    "Display": { "types": ["STAT"], "model_has_any": ["displaycase", "endtable", "sidetable", "nighttable"], "model_not": ["broken", "ruin", "lod"], "as_container": true, "max": 10 },
-    "Counter": { "types": ["STAT"], "model_has_any": ["counter"], "model_not": ["broken", "ruin", "lod"], "as_container": true, "max": 6 },
-    "Table": { "types": ["STAT", "FURN"], "model_has_any": ["table"], "model_not": ["broken", "ruin", "lod", "alchemy", "enchant", "workbench", "endtable", "sidetable", "nighttable", "dwe", "falmer"], "as_container": true, "max": 12 },
-    "Seat": { "types": ["FURN"], "model_has_any": ["chair", "bench", "stool"], "model_not": ["broken", "ruin", "throne", "dwe", "falmer", "lod", "wall", "lean", "dead"], "as_container": false, "max": 14 },
-    "Storage": { "types": ["CONT"], "model_has_any": ["barrel", "crate", "chest", "sack", "cupboard", "dresser", "wardrobe"], "model_not": ["broken", "ruin", "dwe", "falmer", "lod", "boss", "dragon", "anim", "open"], "as_container": true, "max": 12 },
-    "Decor": { "types": ["STAT"], "model_has_any": ["rug", "banner", "tapestry", "mounted", "basket"], "model_not": ["broken", "ruin", "lod", "dwe", "falmer", "tattered"], "as_container": false, "max": 16 }
+    "Shelf": {
+      "types": [
+        "STAT",
+        "FURN"
+      ],
+      "model_has_any": [
+        "shelf"
+      ],
+      "model_not": [
+        "broken",
+        "ruin",
+        "lod",
+        "dungeons",
+        "sovengarde",
+        "invisible",
+        "crafting",
+        "workbench",
+        "stable",
+        "candle",
+        "civilwar",
+        "skyhaven",
+        "blackreach",
+        "highhrothgar",
+        "test",
+        "dwe",
+        "falmer",
+        "snow",
+        "destroyed",
+        "anim",
+        "corner",
+        "balcony",
+        "chestdrawers",
+        "marketdisplay",
+        "landscape",
+        "rock"
+      ],
+      "as_container": true,
+      "max": 16
+    },
+    "Display": {
+      "types": [
+        "STAT"
+      ],
+      "model_has_any": [
+        "displaycase",
+        "endtable",
+        "sidetable",
+        "nighttable",
+        "marketdisplayshelf"
+      ],
+      "model_not": [
+        "broken",
+        "ruin",
+        "lod",
+        "dungeons",
+        "sovengarde",
+        "invisible",
+        "crafting",
+        "workbench",
+        "stable",
+        "candle",
+        "civilwar",
+        "skyhaven",
+        "blackreach",
+        "highhrothgar",
+        "test",
+        "dwe",
+        "falmer",
+        "snow",
+        "destroyed",
+        "anim"
+      ],
+      "as_container": true,
+      "max": 10
+    },
+    "Counter": {
+      "types": [
+        "STAT"
+      ],
+      "model_has_any": [
+        "counter"
+      ],
+      "model_not": [
+        "broken",
+        "ruin",
+        "lod",
+        "dungeons",
+        "sovengarde",
+        "invisible",
+        "crafting",
+        "workbench",
+        "stable",
+        "candle",
+        "civilwar",
+        "skyhaven",
+        "blackreach",
+        "highhrothgar",
+        "test",
+        "dwe",
+        "falmer",
+        "snow",
+        "destroyed",
+        "anim",
+        "hanger"
+      ],
+      "as_container": true,
+      "max": 6
+    },
+    "Table": {
+      "types": [
+        "STAT",
+        "FURN"
+      ],
+      "model_has_any": [
+        "table"
+      ],
+      "model_not": [
+        "broken",
+        "ruin",
+        "lod",
+        "dungeons",
+        "sovengarde",
+        "invisible",
+        "crafting",
+        "workbench",
+        "stable",
+        "candle",
+        "civilwar",
+        "skyhaven",
+        "blackreach",
+        "highhrothgar",
+        "test",
+        "dwe",
+        "falmer",
+        "snow",
+        "destroyed",
+        "anim",
+        "alchemy",
+        "enchant",
+        "endtable",
+        "sidetable",
+        "nighttable",
+        "bench",
+        "cloth",
+        "sov",
+        "stables",
+        "platend",
+        "platstr",
+        "wall",
+        "marker",
+        "writetable",
+        "custom"
+      ],
+      "as_container": true,
+      "max": 12
+    },
+    "Seat": {
+      "types": [
+        "FURN"
+      ],
+      "model_has_any": [
+        "chair",
+        "bench",
+        "stool"
+      ],
+      "model_not": [
+        "broken",
+        "ruin",
+        "lod",
+        "dungeons",
+        "sovengarde",
+        "invisible",
+        "crafting",
+        "workbench",
+        "stable",
+        "candle",
+        "civilwar",
+        "skyhaven",
+        "blackreach",
+        "highhrothgar",
+        "test",
+        "dwe",
+        "falmer",
+        "snow",
+        "destroyed",
+        "anim",
+        "throne",
+        "wall",
+        "lean",
+        "dead",
+        "sov",
+        "table",
+        "wrtemple",
+        "child",
+        "sit"
+      ],
+      "as_container": false,
+      "max": 14
+    },
+    "Storage": {
+      "types": [
+        "CONT"
+      ],
+      "model_has_any": [
+        "barrel",
+        "crate",
+        "chest",
+        "sack",
+        "cupboard",
+        "dresser",
+        "wardrobe"
+      ],
+      "model_not": [
+        "broken",
+        "ruin",
+        "lod",
+        "dungeons",
+        "sovengarde",
+        "invisible",
+        "crafting",
+        "workbench",
+        "stable",
+        "candle",
+        "civilwar",
+        "skyhaven",
+        "blackreach",
+        "highhrothgar",
+        "test",
+        "dwe",
+        "falmer",
+        "snow",
+        "destroyed",
+        "anim",
+        "boss",
+        "dragon",
+        "open",
+        "dead",
+        "desecrated",
+        "nordic",
+        "imperial",
+        "stormcloak",
+        "urn",
+        "sov",
+        "tgbarrel"
+      ],
+      "as_container": true,
+      "max": 12
+    },
+    "Decor": {
+      "types": [
+        "STAT"
+      ],
+      "model_has_any": [
+        "rug",
+        "wallbasket",
+        "mountedantlers",
+        "banner",
+        "dragonskullmounted"
+      ],
+      "model_not": [
+        "broken",
+        "ruin",
+        "lod",
+        "dungeons",
+        "sovengarde",
+        "invisible",
+        "crafting",
+        "workbench",
+        "stable",
+        "candle",
+        "civilwar",
+        "skyhaven",
+        "blackreach",
+        "highhrothgar",
+        "test",
+        "dwe",
+        "falmer",
+        "snow",
+        "destroyed",
+        "anim",
+        "tattered",
+        "whiterunbanner",
+        "giant",
+        "architecture\\farmhouse",
+        "architecture\\solitude",
+        "architecture\\winterhold",
+        "wrbuildings",
+        "wrterrain",
+        "ysgramor",
+        "thalmor",
+        "dbhood",
+        "skuldafn",
+        "anchor",
+        "jovaskr",
+        "colcross"
+      ],
+      "as_container": false,
+      "max": 16
+    }
+  },
+  "buildings": {
+    "GeneralGoods": "WRHouseStores01",
+    "Alchemy": "WRHouseStores02",
+    "Jewelry": "SBitsandPieces",
+    "Clothing": "SRaidiantRaiments",
+    "Blacksmith": "WRHouseBlackSmith01",
+    "Tavern": "WRHouseBanneredMare01"
   }
 }

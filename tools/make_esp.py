@@ -58,17 +58,20 @@ class Ids:
 
 def nice_name(model):
     base = os.path.splitext(model.replace("/", "\\").split("\\")[-1])[0]
-    base = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])", " ", base)
-    base = re.sub(r"\s+0*(\d)", r" \1", base)
-    words = [w for w in base.split() if w.lower() not in ("common", "upper", "noble", "orc", "nord")] or base.split()
-    style = ""
     low = model.lower()
-    for k, v in (("upper", "Fine "), ("noble", "Noble "), ("common", ""), ("orc", "Orcish "), ("riften", "Riften "),
-                 ("solitude", "Solitude "), ("windhelm", "Windhelm "), ("markarth", "Markarth "), ("whiterun", "Whiterun ")):
+    style = ""
+    for k, v in (("upper", "Fine "), ("noble", "Noble "), ("orc", "Orcish "), ("riften", "Riften "), ("solitude", "Solitude "),
+                 ("windhelm", "Windhelm "), ("markarth", "Markarth "), ("whiterun", "Whiterun "), ("farm", "Farmhouse ")):
         if k in low:
             style = v
             break
-    return (style + " ".join(w[:1].upper() + w[1:] for w in words)).strip()
+    base = re.sub(r"^(RT|WR|WH|SMd|SM|S|Mrk)(?=[A-Z])", "", base)
+    base = base.replace("CWal", "Wall").replace("Raound", "Round")
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])", " ", base).split()
+    words = [w for w in words if w.lower() not in ("common", "upper", "noble", "orc", "farm", "wr", "rt", "light", "sn", "snow", "misc")]
+    words = [str(int(w)) if w.isdigit() else w[:1].upper() + w[1:] for w in words]
+    name = (style + " ".join(words)).strip()
+    return name
 
 
 def matches(model, spec):
@@ -188,52 +191,37 @@ def remap_blob(d, remap):
 
 # ---------------------------------------------------------------- building
 
-def find_building(p, cell):
-    """The shop's front door inside (the door whose teleport leads out), the door outside it leads to, and the biggest
-    building standing round that outside door."""
-    inner = None
-    for r in cell.persistent + cell.temporary:
-        if r.tag == "REFR" and r.get("XTEL"):
-            dest = struct.unpack_from("<I", r.get("XTEL"), 0)[0]
-            if dest in p.ref_index and dest not in {x.formid for x in cell.persistent + cell.temporary}:
-                inner = r
-                break
-    if not inner:
-        return None
-    outer = p.ref_index[struct.unpack_from("<I", inner.get("XTEL"), 0)[0]]
-    ox, oy, oz, _, _, orz = ref_pos(outer)
-    world = None
-    for w, r in p.world_refs:
-        if r.formid == outer.formid:
-            world = w
-            break
-    best, best_score = None, 0
-    for w, r in p.world_refs:
-        if w != world:
+def find_building(p, cell, building_edid):
+    """The shop's front door inside (a door whose teleport leads out to the town), the door outside it leads to, and
+    the building it's on (picks.json names it; the copy of it standing nearest that door)."""
+    ids_here = {x.formid for x in cell.persistent + cell.temporary}
+    world_of = {}
+    best = None
+    for inner in cell.persistent + cell.temporary:
+        if inner.tag != "REFR" or not inner.get("XTEL"):
             continue
-        x, y, z, _, _, rz = ref_pos(r)
-        if abs(x - ox) > 1500 or abs(y - oy) > 1500:
+        dest = struct.unpack_from("<I", inner.get("XTEL"), 0)[0]
+        if dest in ids_here or dest not in p.ref_index:
             continue
-        base = p.records.get(base_of(r))
-        if not base or base.tag != "STAT":
-            continue
-        m = base.model.lower()
-        if not m or any(k in m for k in ("clutter", "plants", "landscape", "rocks", "lod", "fx", "effects", "trees", "road")):
-            continue
-        x0, y0, z0, x1, y1, z1 = base.obnd()
-        s = struct.unpack("<f", r.get("XSCL"))[0] if r.get("XSCL") else 1.0
-        vol = (x1 - x0) * (y1 - y0) * (z1 - z0) * s ** 3
-        # the door in its own axes: on or near its footprint
-        c, sn = math.cos(rz), math.sin(rz)
-        dx, dy = ox - x, oy - y
-        lx, ly = dx * c - dy * sn, dx * sn + dy * c
-        if not (x0 * s - 120 <= lx <= x1 * s + 120 and y0 * s - 120 <= ly <= y1 * s + 120):
-            continue
-        if vol > best_score:
-            best, best_score = (r, base, s), vol
-    if not best:
-        return None
-    return inner, outer, best
+        outer = p.ref_index[dest]
+        if not world_of:
+            world_of = {r.formid: w for w, r in p.world_refs}
+        world = world_of.get(outer.formid)
+        if world is None:
+            continue  # leads to another interior (a back room)
+        ox, oy, oz, _, _, _ = ref_pos(outer)
+        for w, r in p.world_refs:
+            if w != world:
+                continue
+            base = p.records.get(base_of(r))
+            if not base or base.tag != "STAT" or base.edid.lower() != building_edid.lower():
+                continue
+            x, y, z, _, _, _ = ref_pos(r)
+            d = math.hypot(x - ox, y - oy)
+            if d < 2000 and (best is None or d < best[0]):
+                s = struct.unpack("<f", r.get("XSCL"))[0] if r.get("XSCL") else 1.0
+                best = (d, inner, outer, (r, base, s))
+    return best[1:] if best else None
 
 
 # ---------------------------------------------------------------- building the plugin
@@ -301,7 +289,7 @@ def build(p, picks, out_esp, out_h):
         remap = {src.rec.formid: cell_id}
         kept_p, kept_t = [], []
         entry_door = None
-        found = find_building(p, src)
+        found = find_building(p, src, picks["buildings"][kind])
         for group, kept in ((src.persistent, kept_p), (src.temporary, kept_t)):
             for r in group:
                 if r.tag == "ACHR":
@@ -318,8 +306,8 @@ def build(p, picks, out_esp, out_h):
                     m = base.model.lower()
                     if base.tag in ("LIGH", "MSTT") and "clutter" not in m:
                         keep = True
-                    elif base.tag == "STAT" and not any(k in m for k in SHELL_NOT):
-                        keep = True
+                    elif base.tag == "STAT" and (not any(k in m for k in SHELL_NOT) or any(k in m for k in ("firepit", "fireplace", "hearth"))):
+                        keep = True  # (a fire pit stays with its fire)
                     elif base.tag == "DOOR":
                         keep = True
                 if keep:
@@ -524,7 +512,7 @@ def list_picks(p, picks):
             near = [x.rec.edid for x in p.cells.values() if any(w.lower() in x.rec.edid.lower() for w in words)][:12]
             print("      similar:", ", ".join(near))
         else:
-            f = find_building(p, c)
+            f = find_building(p, c, picks["buildings"][k])
             print("      building:", f"{f[2][1].edid} {f[2][1].model}" if f else "NOT FOUND")
     print("== stalls")
     for k in STALLS:
