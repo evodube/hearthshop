@@ -676,9 +676,19 @@ namespace Customers
 		g_sinceArrival += a_dt;
 		const bool walkers = !sim::IsStall(shop->kind) || Config::Get().stallWalkers;
 		if (shop->state.open && walkers && !g_blocked) {
-			std::vector<Shops::Stack> stacks;
-			auto        stock = Shops::Stock(*shop, stacks);
-			const float rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale;
+			// (the stock's counted every few seconds, not every frame: it reads every shelf's inventory)
+			static float s_rateAge = 1e9f;
+			static int   s_rateShop = 0;
+			static float s_rate = 0.0f;
+			s_rateAge += a_dt;
+			if (s_rateAge > 3.0f || s_rateShop != sid) {
+				std::vector<Shops::Stack> stacks;
+				auto                      stock = Shops::Stock(*shop, stacks);
+				s_rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale;
+				s_rateAge = 0.0f;
+				s_rateShop = sid;
+			}
+			const float rate = s_rate;
 			g_arrival += rate * static_cast<float>(dh);
 			if (g_arrival >= 1.0f && g_sinceArrival > 8.0f && static_cast<int>(g_visitors.size()) < Config::Get().maxCustomers) {
 				g_arrival -= 1.0f;

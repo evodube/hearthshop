@@ -26,6 +26,8 @@ namespace World
 	RE::TESObjectREFR* Place(RE::TESObjectREFR* a_at, RE::TESBoundObject* a_base, bool a_persist = true);
 	// Move a reference (and its 3D) to a spot and heading
 	void MoveRef(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw);
+	// The same with a tilt (a_angle: x, y, z as the game's references hold them)
+	void MoveRefAngled(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, const RE::NiPoint3& a_angle);
 	// After moving something into its place: reloaded there, collision and all
 	void Settle(RE::TESObjectREFR* a_ref);
 	// Disable and delete a reference we made

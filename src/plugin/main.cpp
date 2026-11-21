@@ -106,7 +106,7 @@ namespace
 		Shops::Tick(dt);
 		Placement::Tick(dt);
 		Customers::Tick(dt);
-		Display::Tick();
+		Display::Tick(dt);
 		Terrain::Tick(dt);
 		Overlay::SetHud(Placement::Active());
 		Ledger::Tick();
@@ -264,6 +264,7 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			Ledger::Register();
 			Shops::OnDataLoaded();
+			Display::Install();
 			Terrain::Install();
 			Overlay::WatchSteamOverlay();
 			InstallUpdateHook();

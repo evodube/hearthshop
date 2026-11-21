@@ -145,9 +145,7 @@ namespace Placement
 		// back to the ledger's Furnish page after placing (or not placing) a piece
 		void BackToLedger(Purpose a_purpose)
 		{
-			if (a_purpose != Purpose::Building && a_purpose != Purpose::MoveShop && Shops::Current()) {
-				SKSE::GetTaskInterface()->AddTask([]() { Ledger::OpenFurnish(); });
-			}
+			(void)a_purpose;  // (it used to open the Furnish page again: you open the ledger when you want it)
 		}
 
 		void Finish(bool a_keep)

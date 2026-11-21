@@ -131,6 +131,22 @@ namespace World
 		}
 	}
 
+	void MoveRefAngled(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, const RE::NiPoint3& a_angle)
+	{
+		if (!a_ref) {
+			return;
+		}
+		a_ref->SetAngle(a_angle);
+		a_ref->SetPosition(a_pos);
+		if (auto* node = a_ref->Get3D()) {
+			a_ref->Update3DPosition(true);
+			node->local.translate = a_pos;
+			node->local.rotate.EulerAnglesToAxesZXY(a_angle.x, a_angle.y, a_angle.z);
+			RE::NiUpdateData ud;
+			node->Update(ud);
+		}
+	}
+
 	void Settle(RE::TESObjectREFR* a_ref)
 	{
 		if (!a_ref) {

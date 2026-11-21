@@ -368,7 +368,7 @@ namespace Shops
 				if (auto* out = World::Place(door, World::XMarker())) {
 					const auto  dp = door->GetPosition();
 					const float oyaw = s.yaw + f->outYaw;
-					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + 4.0f), oyaw);
+					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + DoorSill(a_kind) - f->doorZ + 4.0f), oyaw);
 					s.outside = out->GetFormID();
 				}
 			}
@@ -508,7 +508,7 @@ namespace Shops
 				if (auto* out = World::ByID(a_s.outside)) {
 					const auto  dp = door->GetPosition();
 					const float oyaw = a_s.yaw + f->outYaw;
-					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + 4.0f), oyaw);
+					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + DoorSill(a_s.kind) - f->doorZ + 4.0f), oyaw);
 				}
 			}
 		} else if (const auto* st = StallFormsOf(a_s.kind)) {

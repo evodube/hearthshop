@@ -12,6 +12,7 @@ namespace Display
 		struct Copy
 		{
 			RE::FormID   ref = 0;
+			RE::FormID   base = 0;  // what it's a copy of
 			RE::NiPoint3 pos;
 			RE::NiPoint3 angle;
 			bool         settled = false;
@@ -20,19 +21,54 @@ namespace Display
 		std::map<RE::FormID, std::vector<Copy>> g_copies;  // shelf -> its copies
 		std::set<RE::FormID>                    g_stale;   // copies from an earlier session, removed once they exist
 
-		struct Board
+		// ---- the surfaces of a piece of furniture: probed from above on a grid in its own axes, so any mesh works (a
+		// shelf's boards, a table top, a round table, a counter with a gap)
+		struct Surface
 		{
-			float z = 0;                 // the board's top (world)
-			float x0 = 0, x1 = 0;        // its length, in the shelf's own X (local)
-			float y = 0;                 // where along the depth things sit (local)
-			float room = 1e9f;           // height to the board above
+			float                     z = 0.0f;         // world height of the top
+			int                       nx = 0, ny = 0;   // cells
+			float                     x0 = 0, y0 = 0;   // local corner of cell 0
+			float                     cs = 4.0f;        // cell size
+			std::vector<std::uint8_t> ok;               // the surface is there (at this height)
+			std::vector<float>        room;             // headroom above it (to the next thing of the furniture's)
+			std::vector<std::uint8_t> used;             // taken by a copy
+
+			bool Free(int a_ix, int a_iy, int a_w, int a_d, float a_h) const
+			{
+				if (a_ix < 0 || a_iy < 0 || a_ix + a_w > nx || a_iy + a_d > ny) {
+					return false;
+				}
+				for (int j = a_iy; j < a_iy + a_d; ++j) {
+					for (int i = a_ix; i < a_ix + a_w; ++i) {
+						const int k = j * nx + i;
+						if (!ok[k] || used[k] || room[k] < a_h) {
+							return false;
+						}
+					}
+				}
+				return true;
+			}
+			void Take(int a_ix, int a_iy, int a_w, int a_d)
+			{
+				for (int j = a_iy; j < a_iy + a_d; ++j) {
+					for (int i = a_ix; i < a_ix + a_w; ++i) {
+						used[j * nx + i] = 1;
+					}
+				}
+			}
 		};
 
-		// The shelf's boards: rays straight down at points across its footprint; each hit on the shelf itself is a
-		// surface. Levels found in more than a few columns are boards.
-		std::vector<Board> FindBoards(RE::TESObjectREFR* a_shelf)
+		struct Probed
 		{
-			std::vector<Board> out;
+			RE::NiPoint3         pos;
+			float                yaw = 0.0f;
+			std::vector<Surface> surfaces;
+		};
+		std::map<RE::FormID, Probed> g_probed;  // (the furniture doesn't change shape: probed once where it stands)
+
+		std::vector<Surface> FindSurfaces(RE::TESObjectREFR* a_shelf)
+		{
+			std::vector<Surface> out;
 			auto* base = a_shelf->GetBaseObject();
 			if (!base) {
 				return out;
@@ -48,91 +84,134 @@ namespace Display
 			auto toWorld = [&](float lx, float ly, float lz) {
 				return RE::NiPoint3(origin.x + lx * c + ly * s, origin.y - lx * s + ly * c, origin.z + lz);
 			};
-			// the middle of the depth, a little to the front: where goods are set down
-			const float ly = by0 + (by1 - by0) * 0.55f;
-			const int   cols = std::clamp(static_cast<int>((bx1 - bx0) / 6.0f), 4, 48);
-			struct Level
+			const float cs = std::clamp((std::max)(bx1 - bx0, by1 - by0) / 40.0f, 2.5f, 6.0f);
+			const int   nx = std::clamp(static_cast<int>((bx1 - bx0) / cs), 1, 64);
+			const int   ny = std::clamp(static_cast<int>((by1 - by0) / cs), 1, 64);
+			// every upward face of the furniture under each cell, with the headroom above it
+			struct Face
 			{
-				float z;
-				int   n;
-				float x0, x1;
+				float z, room;
 			};
-			std::vector<Level> levels;
-			for (int i = 0; i < cols; ++i) {
-				const float lx = bx0 + (bx1 - bx0) * (i + 0.5f) / cols;
-				float       top = bz1 + 4.0f;
-				for (int k = 0; k < 12 && top > bz0; ++k) {
-					World::Hit h;
-					const auto from = toWorld(lx, ly, top);
-					const auto to = toWorld(lx, ly, bz0 - 2.0f);
-					if (!World::Ray(from, to, h)) {
-						break;
-					}
-					if (h.ref == a_shelf && h.normal.z > 0.8f) {
-						const float hz = h.point.z;
-						bool        merged = false;
-						for (auto& L : levels) {
-							if (std::fabs(L.z - hz) < 2.5f) {
-								L.z = (L.z * L.n + hz) / (L.n + 1);
-								++L.n;
-								L.x0 = (std::min)(L.x0, lx);
-								L.x1 = (std::max)(L.x1, lx);
-								merged = true;
-								break;
-							}
+			std::vector<std::vector<Face>> cells(static_cast<std::size_t>(nx) * ny);
+			for (int j = 0; j < ny; ++j) {
+				for (int i = 0; i < nx; ++i) {
+					const float lx = bx0 + (i + 0.5f) * cs, ly = by0 + (j + 0.5f) * cs;
+					float       top = bz1 + 4.0f;
+					float       above = 1e9f;  // the last thing of the furniture's the ray went through
+					for (int k = 0; k < 8 && top > bz0; ++k) {
+						World::Hit h;
+						if (!World::Ray(toWorld(lx, ly, top), toWorld(lx, ly, bz0 - 2.0f), h) || h.ref != a_shelf) {
+							break;
 						}
-						if (!merged) {
-							levels.push_back({ hz, 1, lx, lx });
+						if (h.normal.z > 0.8f) {
+							cells[j * nx + i].push_back({ h.point.z, above - h.point.z });
 						}
+						above = h.point.z;
+						top = h.point.z - origin.z - 2.0f;  // on below its thickness
 					}
-					top = h.point.z - origin.z - 3.0f;  // on below the board's thickness
 				}
 			}
-			std::sort(levels.begin(), levels.end(), [](const Level& a, const Level& b) { return a.z < b.z; });
-			for (std::size_t i = 0; i < levels.size(); ++i) {
-				const auto& L = levels[i];
-				if (L.n < (std::max)(2, cols / 5)) {
-					continue;  // a ridge or a bracket, not a board
+			// heights found under many cells are surfaces
+			std::vector<std::pair<float, int>> levels;
+			for (const auto& faces : cells) {
+				for (const auto& f : faces) {
+					bool merged = false;
+					for (auto& [z, n] : levels) {
+						if (std::fabs(z - f.z) < 2.5f) {
+							z = (z * n + f.z) / (n + 1);
+							++n;
+							merged = true;
+							break;
+						}
+					}
+					if (!merged) {
+						levels.push_back({ f.z, 1 });
+					}
 				}
-				Board b;
-				b.z = L.z;
-				b.x0 = L.x0 + 3.0f;
-				b.x1 = L.x1 - 3.0f;
-				b.y = ly;
-				out.push_back(b);
 			}
-			for (std::size_t i = 0; i < out.size(); ++i) {
-				out[i].room = i + 1 < out.size() ? out[i + 1].z - out[i].z - 1.5f : 1e9f;
+			std::sort(levels.begin(), levels.end());
+			for (const auto& [z, n] : levels) {
+				if (n < (std::max)(6, nx * ny / 30)) {
+					continue;  // a ridge, a bracket, a knob
+				}
+				Surface sf;
+				sf.z = z;
+				sf.nx = nx, sf.ny = ny, sf.x0 = bx0, sf.y0 = by0, sf.cs = cs;
+				sf.ok.assign(cells.size(), 0);
+				sf.room.assign(cells.size(), 0.0f);
+				sf.used.assign(cells.size(), 0);
+				for (std::size_t k = 0; k < cells.size(); ++k) {
+					for (const auto& f : cells[k]) {
+						if (std::fabs(f.z - z) < 2.5f) {
+							sf.ok[k] = 1;
+							sf.room[k] = f.room;
+						}
+					}
+				}
+				out.push_back(std::move(sf));
 			}
-			// the bottom one on the floor of a cabinet-less shelf is usually the floor itself: keep it, it's still a board
 			return out;
 		}
 
-		// A copy's size from its base object's bounds (its own axes)
-		void SizeOf(const RE::TESBoundObject* a_item, float& a_w, float& a_h, float& a_zmin)
+		const std::vector<Surface>* SurfacesOf(RE::TESObjectREFR* a_shelf)
 		{
-			const auto& bd = a_item->boundData;
-			a_w = (std::max)(4.0f, static_cast<float>(bd.boundMax.x - bd.boundMin.x));
-			a_h = (std::max)(2.0f, static_cast<float>(bd.boundMax.z - bd.boundMin.z));
-			a_zmin = bd.boundMin.z;
-			// long things (weapons) lie along the board: their longest flat side is their width
-			const float d = static_cast<float>(bd.boundMax.y - bd.boundMin.y);
-			if (d > a_w * 1.5f) {
-				a_w = (std::min)(a_w, d);
+			auto&       p = g_probed[a_shelf->GetFormID()];
+			const auto  pos = a_shelf->GetPosition();
+			const float yaw = a_shelf->GetAngleZ();
+			if (p.surfaces.empty() || p.pos.GetDistance(pos) > 0.5f || std::fabs(p.yaw - yaw) > 0.001f) {
+				p.pos = pos;
+				p.yaw = yaw;
+				p.surfaces = FindSurfaces(a_shelf);
 			}
+			return &p.surfaces;
 		}
 
-		// how many of a stack are worth showing
-		int Shown(const RE::TESBoundObject* a_item, int a_count)
+		// ---- an item as it would lie: its bounds turned (a turn about Z, and tall thin things laid down)
+		struct Pose
 		{
-			switch (a_item->GetFormType()) {
-			case RE::FormType::Weapon:
-			case RE::FormType::Armor:
-			case RE::FormType::Book:
-				return (std::min)(a_count, 2);
-			default:
-				return (std::min)(a_count, 4);
+			RE::NiPoint3 angle;          // its own turn, in the furniture's axes (x: tipped, z: turned)
+			float        ax0, ay0, az0;  // the turned bounds' low corner (relative to its origin)
+			float        w, d, h;        // the turned bounds' size
+		};
+
+		Pose PoseOf(const RE::TESBoundObject* a_item, float a_tip, float a_turn)
+		{
+			const auto&   bd = a_item->boundData;
+			RE::NiMatrix3 m;
+			m.EulerAnglesToAxesZXY(a_tip, 0.0f, a_turn);
+			float lo[3] = { 1e9f, 1e9f, 1e9f }, hi[3] = { -1e9f, -1e9f, -1e9f };
+			for (int k = 0; k < 8; ++k) {
+				const float v[3] = { static_cast<float>((k & 1) ? bd.boundMax.x : bd.boundMin.x),
+					static_cast<float>((k & 2) ? bd.boundMax.y : bd.boundMin.y), static_cast<float>((k & 4) ? bd.boundMax.z : bd.boundMin.z) };
+				for (int r = 0; r < 3; ++r) {
+					const float t = m.entry[r][0] * v[0] + m.entry[r][1] * v[1] + m.entry[r][2] * v[2];
+					lo[r] = (std::min)(lo[r], t);
+					hi[r] = (std::max)(hi[r], t);
+				}
 			}
+			return { RE::NiPoint3(a_tip, 0.0f, a_turn), lo[0], lo[1], lo[2], (std::max)(1.0f, hi[0] - lo[0]), (std::max)(1.0f, hi[1] - lo[1]),
+				(std::max)(1.0f, hi[2] - lo[2]) };
+		}
+
+		// How an item is shown: a few side by side, or a stack (flat things: ingots, books, plates, folded cloth)
+		struct Showing
+		{
+			int  copies = 1;  // side by side (or stacks)
+			int  layers = 1;  // in each stack
+		};
+
+		Showing ShowingOf(const Pose& a_flat, int a_count)
+		{
+			Showing s;
+			const bool flat = a_flat.h <= 14.0f && a_flat.h <= 0.6f * (std::min)(a_flat.w, a_flat.d);
+			const bool small = (std::max)({ a_flat.w, a_flat.d, a_flat.h }) <= 24.0f;
+			if (flat) {
+				s.layers = (std::min)(a_count, 6);
+				s.copies = a_count > 6 ? 2 : 1;
+			} else if (small) {
+				s.copies = (std::min)(a_count, 3);
+			}
+			return s;
 		}
 	}
 
@@ -153,17 +232,19 @@ namespace Display
 		if (!a_shelf) {
 			return;
 		}
-		Clear(a_shelf->GetFormID());
 		if (!a_shelf->Is3DLoaded() || a_shelf->IsDisabled()) {
+			Clear(a_shelf->GetFormID());
 			return;  // laid out when its cell loads
 		}
-		auto boards = FindBoards(a_shelf);
-		if (boards.empty()) {
-			spdlog::info("Display: no boards found on {:08X} ({}), nothing shown", a_shelf->GetFormID(),
+		const auto* probed = SurfacesOf(a_shelf);
+		if (!probed || probed->empty()) {
+			Clear(a_shelf->GetFormID());
+			spdlog::info("Display: no surfaces found on {:08X} ({}), nothing shown", a_shelf->GetFormID(),
 				a_shelf->GetBaseObject() ? a_shelf->GetBaseObject()->GetName() : "?");
 			return;
 		}
-		// what's in it, biggest kinds first (weapons and armour on the low boards, small things up top)
+		auto surfaces = *probed;  // (this layout's copy: what's taken)
+		// what's in it, the biggest first (so they get the room; small things fill in round them)
 		std::vector<std::pair<RE::TESBoundObject*, int>> items;
 		auto* gold = World::Gold();
 		for (auto& [item, data] : a_shelf->GetInventory()) {
@@ -171,45 +252,114 @@ namespace Display
 				items.push_back({ item, data.first });
 			}
 		}
-		std::sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
-			const auto& ba = a.first->boundData;
-			const auto& bb = b.first->boundData;
-			return (ba.boundMax.z - ba.boundMin.z) > (bb.boundMax.z - bb.boundMin.z);
-		});
-		const auto  origin = a_shelf->GetPosition();
-		const float yaw = a_shelf->GetAngleZ();
-		const float s = std::sin(yaw), c = std::cos(yaw);
-		std::size_t bi = 0;
-		float       cursor = boards.empty() ? 0.0f : boards[0].x0;
-		auto&       list = g_copies[a_shelf->GetFormID()];
+		auto area = [](const RE::TESBoundObject* a) {
+			const auto& b = a->boundData;
+			return static_cast<float>(b.boundMax.x - b.boundMin.x) * static_cast<float>(b.boundMax.y - b.boundMin.y);
+		};
+		std::sort(items.begin(), items.end(), [&](const auto& a, const auto& b) { return area(a.first) > area(b.first); });
+
+		constexpr float kPi = 3.14159265f;
+		constexpr float kGap = 1.0f;
+		const auto      origin = a_shelf->GetPosition();
+		const float     yaw = a_shelf->GetAngleZ();
+		const float     sy = std::sin(yaw), cy = std::cos(yaw);
+		struct Want
+		{
+			RE::TESBoundObject* item;
+			RE::NiPoint3        pos, angle;
+		};
+		std::vector<Want> wants;
+		int               shown = 0, skipped = 0;
 		for (const auto& [item, count] : items) {
-			float w = 0, h = 0, zmin = 0;
-			SizeOf(item, w, h, zmin);
-			for (int n = 0; n < Shown(item, count); ++n) {
-				// the next board with room for it
-				while (bi < boards.size() && (cursor + w > boards[bi].x1 || h > boards[bi].room)) {
-					++bi;
-					if (bi < boards.size()) {
-						cursor = boards[bi].x0;
+			const Pose flat = PoseOf(item, 0.0f, 0.0f);
+			// tall thin things (a sword, a staff) lie down
+			const float tip = (flat.h > 1.6f * (std::max)(flat.w, flat.d) && flat.h > 30.0f) ? kPi * 0.5f : 0.0f;
+			// lengthways along the furniture first, then across
+			Pose poses[2] = { PoseOf(item, tip, 0.0f), PoseOf(item, tip, kPi * 0.5f) };
+			if (poses[1].w > poses[0].w) {
+				std::swap(poses[0], poses[1]);
+			}
+			const Showing how = ShowingOf(poses[0], count);
+			bool          placedAny = false;
+			for (int copy = 0; copy < how.copies; ++copy) {
+				bool placed = false;
+				for (auto& sf : surfaces) {
+					for (const auto& pose : poses) {
+						const int   cw = static_cast<int>(std::ceil((pose.w + kGap) / sf.cs));
+						const int   cd = static_cast<int>(std::ceil((pose.d + kGap) / sf.cs));
+						const int   layers = (std::max)(1, how.layers);
+						const float need = pose.h * layers + 0.5f;
+						// back to front, left to right: the first place it fits, all of it on the surface
+						for (int iy = sf.ny - cd; iy >= 0 && !placed; --iy) {
+							for (int ix = 0; ix + cw <= sf.nx && !placed; ++ix) {
+								if (!sf.Free(ix, iy, cw, cd, need)) {
+									continue;
+								}
+								sf.Take(ix, iy, cw, cd);
+								// centred in the cells it takes, by its turned bounds (not its origin)
+								const float lx = sf.x0 + ix * sf.cs + (cw * sf.cs - pose.w) * 0.5f - pose.ax0;
+								const float ly = sf.y0 + iy * sf.cs + (cd * sf.cs - pose.d) * 0.5f - pose.ay0;
+								for (int layer = 0; layer < layers; ++layer) {
+									const RE::NiPoint3 pos(origin.x + lx * cy + ly * sy, origin.y - lx * sy + ly * cy,
+										sf.z - pose.az0 + layer * pose.h + 0.3f);
+									wants.push_back({ item, pos, RE::NiPoint3(pose.angle.x, 0.0f, yaw + pose.angle.z) });
+									++shown;
+								}
+								placed = true;
+							}
+						}
+						if (placed) {
+							break;
+						}
+					}
+					if (placed) {
+						break;
 					}
 				}
-				if (bi >= boards.size()) {
+				placedAny = placedAny || placed;
+				if (!placed) {
+					break;  // no room for another
+				}
+			}
+			skipped += placedAny ? 0 : 1;
+		}
+		if (skipped) {
+			spdlog::info("Display: {:08X}: {} shown, {} kind(s) of item with no room", a_shelf->GetFormID(), shown, skipped);
+		}
+		// what's already standing where it should stays; only the differences are made or taken away (making a copy
+		// loads its model: laying the whole shelf out again each time it was opened and closed was the lag)
+		auto&             list = g_copies[a_shelf->GetFormID()];
+		std::vector<Copy> keep;
+		std::vector<bool> kept(list.size(), false);
+		for (const auto& w : wants) {
+			bool reused = false;
+			for (std::size_t k = 0; k < list.size(); ++k) {
+				const auto& c = list[k];
+				if (!kept[k] && c.base == w.item->GetFormID() && c.pos.GetDistance(w.pos) < 0.5f && std::fabs(c.angle.x - w.angle.x) < 0.01f &&
+					std::fabs(c.angle.z - w.angle.z) < 0.01f && World::ByID(c.ref)) {
+					kept[k] = true;
+					keep.push_back(c);
+					reused = true;
 					break;
 				}
-				const auto& b = boards[bi];
-				const float lx = cursor + w * 0.5f;
-				cursor += w + 1.5f;
-				const RE::NiPoint3 pos(origin.x + lx * c + b.y * s, origin.y - lx * s + b.y * c, b.z - zmin + 0.3f);
-				auto*              copy = World::Place(a_shelf, item, false);
-				if (!copy) {
-					continue;
-				}
-				const RE::NiPoint3 ang(0.0f, 0.0f, yaw);
-				copy->SetActivationBlocked(true);  // can't be taken: the shelf is where they're bought and put back
-				World::MoveRef(copy, pos, yaw);
-				list.push_back({ copy->GetFormID(), pos, ang, false, 0 });
+			}
+			if (reused) {
+				continue;
+			}
+			auto* c = World::Place(a_shelf, w.item, false);
+			if (!c) {
+				continue;
+			}
+			c->SetActivationBlocked(true);  // can't be taken: the furniture is where they're bought and put back
+			World::MoveRefAngled(c, w.pos, w.angle);
+			keep.push_back({ c->GetFormID(), w.item->GetFormID(), w.pos, w.angle, false, 0 });
+		}
+		for (std::size_t k = 0; k < list.size(); ++k) {
+			if (!kept[k]) {
+				World::Remove(World::ByID(list[k].ref));
 			}
 		}
+		list = std::move(keep);
 	}
 
 	void RefreshCell(RE::TESObjectCELL* a_cell)
@@ -251,8 +401,81 @@ namespace Display
 		return false;
 	}
 
-	void Tick()
+	namespace
 	{
+		std::mutex                       g_dirtyMtx;
+		std::map<RE::FormID, float>      g_dirty;  // shelf -> seconds since its contents last changed
+
+		bool IsShelf(RE::FormID a_id)
+		{
+			if (!a_id) {
+				return false;
+			}
+			for (const auto& s : Shops::All()) {
+				if (s.stock == a_id || std::find(s.furniture.begin(), s.furniture.end(), a_id) != s.furniture.end()) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// whatever moves things in or out (the container menu, QuickLoot's take-all, a customer, a script)
+		class ContainerSink final : public RE::BSTEventSink<RE::TESContainerChangedEvent>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* a_e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override
+			{
+				if (a_e) {
+					std::lock_guard lk(g_dirtyMtx);
+					for (const auto id : { a_e->oldContainer, a_e->newContainer }) {
+						if (IsShelf(id)) {
+							g_dirty[id] = 0.0f;
+						}
+					}
+				}
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+	}
+
+	void Install()
+	{
+		if (auto* src = RE::ScriptEventSourceHolder::GetSingleton()) {
+			static ContainerSink s_sink;
+			src->AddEventSink<RE::TESContainerChangedEvent>(&s_sink);
+		}
+	}
+
+	void Tick(float a_dt)
+	{
+		// shelves whose contents changed: laid out again once things settle (a take-all is many changes), and not while
+		// their inventory is open (closing it lays them out)
+		{
+			std::vector<RE::FormID> due;
+			{
+				std::lock_guard lk(g_dirtyMtx);
+				for (auto it = g_dirty.begin(); it != g_dirty.end();) {
+					it->second += a_dt;
+					if (it->second >= 0.25f) {
+						due.push_back(it->first);
+						it = g_dirty.erase(it);
+					} else {
+						++it;
+					}
+				}
+			}
+			auto* ui = RE::UI::GetSingleton();
+			for (const auto id : due) {
+				if (ui && ui->IsMenuOpen(RE::ContainerMenu::MENU_NAME)) {
+					RE::NiPointer<RE::TESObjectREFR> open;
+					RE::LookupReferenceByHandle(RE::ContainerMenu::GetTargetRefHandle(), open);
+					if (open && open->GetFormID() == id) {
+						continue;
+					}
+				}
+				Refresh(World::ByID(id));
+			}
+		}
 		// copies from before the load: gone as soon as the game has them
 		for (auto it = g_stale.begin(); it != g_stale.end();) {
 			if (auto* r = World::ByID(*it)) {
@@ -275,7 +498,7 @@ namespace Display
 				}
 				if (r->Is3DLoaded()) {
 					r->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, false);
-					World::MoveRef(r, c.pos, c.angle.z);
+					World::MoveRefAngled(r, c.pos, c.angle);
 					c.settled = true;
 				}
 			}
