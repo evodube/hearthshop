@@ -68,9 +68,8 @@ jobs:
           foreach ($f in @('CMakeLists.txt', 'vcpkg.json')) { (Get-Item $f).LastWriteTime = $old }
 
       # The build folder from a run with the same CommonLib, CMakeLists.txt and vcpkg.json is already configured (its
-      # libraries installed, CommonLib built): vcpkg and the configure step are skipped, and only changed sources compile.
+      # libraries installed, CommonLib built): vcpkg isn't bootstrapped, configuring is skipped, only changed sources compile.
       - name: Set up vcpkg
-        if: steps.buildcache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
@@ -78,6 +77,11 @@ jobs:
           git init -q "$env:VCPKG_ROOT"
           git -C "$env:VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
           git -C "$env:VCPKG_ROOT" checkout -q FETCH_HEAD
+          if ("${{ steps.buildcache.outputs.cache-hit }}" -eq "true") {
+            # the cached build is configured already: it only needs the toolchain file to be there, and no newer than it
+            Get-ChildItem "$env:VCPKG_ROOT/scripts" -Recurse -File | ForEach-Object { $_.LastWriteTime = Get-Date "2000-01-01" }
+            exit 0
+          }
           # and vcpkg.json's baseline commit, which vcpkg reads its package versions from
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           git -C "$env:VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg $baseline
