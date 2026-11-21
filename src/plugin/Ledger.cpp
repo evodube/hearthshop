@@ -1,5 +1,9 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+//
+// The ledger in the Modern look shared with Hearthsworn and Hearthframe (Theme): a dark glass window with a gold Cinzel
+// title, tabs along the top (each shop, Buy a Shop, Settings at the right), the page on a panel below, key hints at the
+// foot.
 #include "Ledger.h"
 
 #include "Config.h"
@@ -8,25 +12,147 @@
 #include "Overlay.h"
 #include "Placement.h"
 #include "Shops.h"
-#include "Ui.h"
+#include "Theme.h"
 #include "World.h"
+
+#include <imgui_internal.h>
 
 namespace Ledger
 {
 	namespace
 	{
+		using Theme::S;
+
 		constexpr const char* kMenuName = "HearthshopLedger";
 		std::atomic<bool>     g_open{ false };
-		int                   g_page = -1;  // a shop's id, -1 "buy a shop", -2 the settings
-		int                   g_sub = 0;    // a shop's pages: 0 its business, 1 furnishing it
-		int                   g_cat = 0;    // the Furnish page's kind of furniture
-		int                   g_catPage = 0, g_placedPage = 0;
+		int                   g_page = -1;          // a shop's id, -1 Buy a Shop, -2 Settings
+		int                   g_sub = 0;            // a shop's pages: 0 its business, 1 furnishing it
+		int                   g_cat = 0;            // the Furnish page's kind of furniture
 		int*                  g_binding = nullptr;  // a key being changed on the Settings page: the next key pressed
-		std::string           g_flash;      // a line at the foot of the page ("You need 2500 gold")
+		std::string           g_flash;              // a line under the page ("You need 2,500 gold")
 		float                 g_flashFor = 0.0f;
+		RE::FormID            g_confirmRemove = 0;  // "Sure?" on a piece's Remove
 
 		const char* kCatNames[] = { "Shelves", "Displays", "Counters", "Tables", "Seats", "Storage", "Decor" };
 
+		// ------------------------------------------------------------ colours and text (as Hearthsworn)
+		ImU32 Accent() { return Theme::Gold(); }
+		ImU32 Dim() { return Theme::InkSoft(); }
+		const ImVec4 kRed{ 0.90f, 0.47f, 0.40f, 1.0f };
+		const ImVec4 kGreen{ 0.60f, 0.80f, 0.52f, 1.0f };
+
+		ImU32 Fade(ImU32 a_c, float a_alpha)
+		{
+			const float a = static_cast<float>((a_c >> IM_COL32_A_SHIFT) & 0xFF) * std::clamp(a_alpha, 0.0f, 1.0f);
+			return (a_c & ~IM_COL32_A_MASK) | (static_cast<ImU32>(a) << IM_COL32_A_SHIFT);
+		}
+
+		void Strong(const std::string& a_text)
+		{
+			ImGui::PushFont(Theme::Label());
+			ImGui::TextUnformatted(a_text.c_str());
+			ImGui::PopFont();
+		}
+		void Soft(const std::string& a_text) { Theme::TextColoredWrapped(Dim(), a_text.c_str()); }
+
+		std::string Gold(int a_n)
+		{
+			std::string s = std::to_string(std::abs(a_n));
+			for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3) {
+				s.insert(static_cast<std::size_t>(i), ",");
+			}
+			return (a_n < 0 ? "-" : "") + s;
+		}
+
+		void Flash(std::string a_s)
+		{
+			g_flash = std::move(a_s);
+			g_flashFor = 4.0f;
+		}
+
+		// Width of a button as Theme::Button draws it
+		float ButtonW(const char* a_label) { return Theme::ButtonLabelWidth(a_label) + S(44.0f); }
+
+		// a button at the right edge of the current row
+		bool RightButton(const char* a_label, float a_h, bool a_primary = false, bool a_enabled = true, float a_rightPad = 0.0f)
+		{
+			const float w = ButtonW(a_label);
+			ImGui::SameLine(ImGui::GetContentRegionMax().x - w - a_rightPad);
+			if (!a_enabled) {
+				ImGui::BeginDisabled();
+			}
+			const bool r = Theme::Button(a_label, ImVec2(w, a_h), a_primary);
+			if (!a_enabled) {
+				ImGui::EndDisabled();
+			}
+			return r && a_enabled;
+		}
+
+		void Bar(float a_pct, float a_width, ImU32 a_col)
+		{
+			auto*        dl = ImGui::GetWindowDrawList();
+			const ImVec2 a = ImGui::GetCursorScreenPos() + ImVec2(0, S(4.0f));
+			const ImVec2 b = a + ImVec2(a_width, S(8.0f));
+			dl->AddRectFilled(a, b, IM_COL32(255, 255, 255, 18), S(4.0f));
+			dl->AddRectFilled(a, ImVec2(a.x + (b.x - a.x) * std::clamp(a_pct, 0.0f, 1.0f), b.y), a_col, S(4.0f));
+			ImGui::Dummy(ImVec2(a_width, S(16.0f)));
+		}
+
+		// A raised glass card (as Hearthsworn's): dark, a faint light along the top, a hairline (gold when it matters)
+		void Glass(ImDrawList* a_dl, ImVec2 a_a, ImVec2 a_b, bool a_gold)
+		{
+			const float r = (std::min)(S(10.0f), (a_b.x - a_a.x) * 0.5f);
+			for (int i = 3; i >= 1; --i) {
+				const float o = S(3.0f) * static_cast<float>(i);
+				a_dl->AddRectFilled(ImVec2(a_a.x - o * 0.3f, a_a.y + o * 0.6f), ImVec2(a_b.x + o * 0.3f, a_b.y + o), IM_COL32(0, 0, 0, 34), r + o);
+			}
+			a_dl->AddRectFilled(a_a, a_b, IM_COL32(30, 30, 34, 238), r);
+			a_dl->AddRectFilledMultiColor(ImVec2(a_a.x + r * 0.3f, a_a.y + 1.0f), ImVec2(a_b.x - r * 0.3f, a_a.y + S(36.0f)), IM_COL32(255, 255, 255, 12),
+				IM_COL32(255, 255, 255, 12), IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 0));
+			a_dl->AddRect(a_a, a_b, a_gold ? Fade(Accent(), 0.75f) : IM_COL32(255, 255, 255, 30), r, 0, S(a_gold ? 1.4f : 1.0f));
+		}
+
+		// ------------------------------------------------------------ settings rows (as Hearthsworn's)
+		float       g_setColX = 0.0f, g_setColW = 0.0f, g_setRowTop = 0.0f, g_setLeftBottom = 0.0f;
+		const char* g_pendingSection = nullptr;
+
+		bool SetRow(const char* a_label, const char* a_help)
+		{
+			if (g_pendingSection) {
+				ImGui::Dummy(ImVec2(0, S(14.0f)));
+				ImGui::SetCursorPosX(g_setColX);
+				ImGui::BeginChild(g_pendingSection, ImVec2(g_setColW, S(30.0f)), 0, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+				Theme::SectionLabel(g_pendingSection);
+				ImGui::EndChild();
+				g_pendingSection = nullptr;
+			}
+			const float ctlX = g_setColX + g_setColW * 0.58f;
+			g_setRowTop = ImGui::GetCursorPosY() + S(6.0f);
+			ImGui::SetCursorPos(ImVec2(g_setColX, g_setRowTop));
+			ImGui::BeginGroup();
+			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + (ctlX - g_setColX) - S(28.0f));
+			ImGui::TextUnformatted(a_label);
+			if (a_help && *a_help) {
+				Soft(a_help);
+			}
+			ImGui::PopTextWrapPos();
+			ImGui::EndGroup();
+			g_setLeftBottom = ImGui::GetCursorPosY();
+			ImGui::SetCursorPos(ImVec2(ctlX, g_setRowTop + S(4.0f)));
+			ImGui::BeginGroup();
+			return true;
+		}
+
+		void SetRowEnd()
+		{
+			ImGui::EndGroup();
+			ImGui::SetCursorPos(ImVec2(g_setColX, (std::max)(g_setLeftBottom, ImGui::GetCursorPosY()) + S(6.0f)));
+			const ImVec2 q = ImGui::GetCursorScreenPos();
+			ImGui::GetWindowDrawList()->AddLine(q, q + ImVec2(g_setColW, 0), IM_COL32(255, 255, 255, 14), S(1.0f));
+			ImGui::Dummy(ImVec2(g_setColW, S(1.0f)));
+		}
+
+		// ------------------------------------------------------------ the pages
 		const char* KindBlurb(sim::ShopKind a_k)
 		{
 			switch (a_k) {
@@ -47,7 +173,7 @@ namespace Ledger
 		{
 			const int   day = static_cast<int>(a_hours / 24.0) + 1;
 			const float h = static_cast<float>(std::fmod(a_hours, 24.0));
-			const int   hh = static_cast<int>(h), mm = static_cast<int>((h - hh) * 60.0f);
+			const int   hh = static_cast<int>(h), mm = static_cast<int>((h - static_cast<float>(hh)) * 60.0f);
 			return fmt::format("Day {}, {:02}:{:02}", day, hh, mm);
 		}
 
@@ -61,65 +187,64 @@ namespace Ledger
 			return "Famous across the hold";
 		}
 
-		void Flash(std::string a_s)
+		void DrawBuy()
 		{
-			g_flash = std::move(a_s);
-			g_flashFor = 4.0f;
-		}
-
-		// a small inked button: returns true when clicked
-		bool InkButton(const char* a_id, const std::string& a_label, ImVec2 a_pos, bool a_enabled = true, bool a_danger = false)
-		{
-			using namespace Ui;
-			auto*       dl = ImGui::GetWindowDrawList();
-			const float w = Measure(F.bookSCsm, a_label, 0.04f) + S(26);
-			const float h = F.bookSCsm->FontSize + S(10);
-			bool        hov = false;
-			const bool  r = Clicked(a_id, a_pos, ImVec2(a_pos.x + w, a_pos.y + h), &hov, a_enabled);
-			const ImU32 ink = !a_enabled ? Alpha(kInkSoft, 0.45f) : a_danger ? kRubric : hov ? kRubric : kInk;
-			dl->AddRect(a_pos, ImVec2(a_pos.x + w, a_pos.y + h), Alpha(ink, hov ? 0.9f : 0.55f), S(3), 0, S(1.2f));
-			if (hov) {
-				dl->AddRectFilled(a_pos, ImVec2(a_pos.x + w, a_pos.y + h), Alpha(kInk, 0.06f), S(3));
-			}
-			Text(dl, F.bookSCsm, ImVec2(a_pos.x + S(13), a_pos.y + S(5)), ink, a_label, 0.04f);
-			return r;
-		}
-
-		float Line(ImDrawList* a_dl, ImFont* a_f, float a_x, float a_y, ImU32 a_col, const std::string& a_s)
-		{
-			Ui::Text(a_dl, a_f, ImVec2(a_x, a_y), a_col, a_s);
-			return a_y + a_f->FontSize + Ui::S(4);
-		}
-
-		void Rule(ImDrawList* a_dl, float a_x0, float a_x1, float a_y)
-		{
-			a_dl->AddLine(ImVec2(a_x0, a_y), ImVec2(a_x1, a_y), Ui::Alpha(Ui::kInkSoft, 0.35f), Ui::S(1));
-		}
-
-		void DrawBuyPage(ImDrawList* dl, float x, float y, float w)
-		{
-			using namespace Ui;
-			y = Line(dl, F.bookSC, x, y, kInk, "Buy a Shop");
-			Rule(dl, x, x + w, y + S(2));
-			y += S(10);
-			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto*     player = RE::PlayerCharacter::GetSingleton();
 			const int purse = player ? player->GetGoldAmount() : 0;
-			Text(dl, F.bookIt, ImVec2(x, y), kInkSoft, fmt::format("You carry {} gold. A shop is built outdoors, where you look; stalls go anywhere in the open.", purse));
-			y += F.bookIt->FontSize + S(14);
+			Soft(fmt::format("You carry {} gold. A shop is built outdoors, where you look; a stall goes anywhere in the open.", Gold(purse)));
+			ImGui::Dummy(ImVec2(0, S(8.0f)));
 			if (!EspIds::kGenerated) {
-				Para(dl, F.book, x, y, w, kRubric,
-					"Hearthshop.esp hasn't been built into this version yet, so there is nothing to buy. (Tools: make_esp.py, see the README.)");
+				ImGui::TextColored(kRed, "Hearthshop.esp hasn't been built into this version yet.");
 				return;
 			}
+			// cards, two to a row
+			const float gap = S(18.0f);
+			const float avail = ImGui::GetContentRegionAvail().x;
+			const float cw = (avail - gap) * 0.5f, ch = S(132.0f);
+			auto*       dl = ImGui::GetWindowDrawList();
 			for (int k = 0; k < sim::kShopKinds; ++k) {
 				const auto  kind = static_cast<sim::ShopKind>(k);
 				const auto& p = sim::Profile(kind);
 				const bool  taken = Shops::InteriorTaken(kind);
+				if (k == 0) {
+					Theme::SectionLabel("Shops, with a room inside");
+					ImGui::Dummy(ImVec2(0, S(4.0f)));
+				} else if (k == 6) {
+					Theme::SectionLabel("Market stalls");
+					ImGui::Dummy(ImVec2(0, S(4.0f)));
+				}
+				const int    col = (k < 6 ? k : k - 6) % 2;
+				const ImVec2 start = ImGui::GetCursorScreenPos();
+				const ImVec2 a(start.x + static_cast<float>(col) * (cw + gap), start.y);
+				const ImVec2 b = a + ImVec2(cw, ch);
+				const bool   can = !taken && purse >= p.price;
+				Glass(dl, a, b, can);
 				ImGui::PushID(k);
-				Text(dl, F.hand, ImVec2(x, y), taken ? kInkSoft : kInk, sim::KindName(kind));
-				Text(dl, F.book, ImVec2(x + w - S(330), y + S(2)), kInkSoft, fmt::format("{} gold, {} a day", p.price, p.upkeepPerDay));
-				const bool can = !taken && purse >= p.price;
-				if (InkButton("buy", taken ? "Owned" : "Buy", ImVec2(x + w - S(90), y), can)) {
+				// the name and what it's like, at the left
+				ImGui::SetCursorScreenPos(a + ImVec2(S(18.0f), S(14.0f)));
+				ImGui::BeginGroup();
+				ImGui::PushFont(Theme::Label());
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s", sim::KindName(kind));
+				ImGui::PopFont();
+				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cw - S(190.0f));
+				Soft(KindBlurb(kind));
+				ImGui::PopTextWrapPos();
+				ImGui::EndGroup();
+				// the price, and the button, at the right
+				const std::string price = fmt::format("{} gold", Gold(p.price));
+				const std::string upkeep = fmt::format("{} a day", p.upkeepPerDay);
+				ImFont*           lf = Theme::Label();
+				ImFont*           itf = Theme::Italic();
+				dl->AddText(lf, lf->FontSize, ImVec2(b.x - S(18.0f) - lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0, price.c_str()).x, a.y + S(16.0f)), Accent(),
+					price.c_str());
+				dl->AddText(itf, itf->FontSize, ImVec2(b.x - S(18.0f) - itf->CalcTextSizeA(itf->FontSize, FLT_MAX, 0, upkeep.c_str()).x, a.y + S(42.0f)), Dim(),
+					upkeep.c_str());
+				const float bw = ButtonW("Owned");
+				ImGui::SetCursorScreenPos(ImVec2(b.x - S(18.0f) - bw, b.y - S(54.0f)));
+				if (!can) {
+					ImGui::BeginDisabled();
+				}
+				if (Theme::Button(taken ? "Owned" : "Buy", ImVec2(bw, S(38.0f)), true) && can) {
 					std::string why;
 					if (Shops::StartBuying(kind, why)) {
 						Close();
@@ -127,109 +252,75 @@ namespace Ledger
 						Flash(why);
 					}
 				}
-				y += F.hand->FontSize + S(2);
-				Text(dl, F.bookIt, ImVec2(x + S(14), y), kInkSoft, KindBlurb(kind));
-				y += F.bookIt->FontSize + S(10);
+				if (!can) {
+					ImGui::EndDisabled();
+				}
 				ImGui::PopID();
+				// the next row after the right-hand card (or the last of a group)
+				const bool endOfRow = col == 1 || k == 5 || k == sim::kShopKinds - 1;
+				ImGui::SetCursorScreenPos(ImVec2(start.x, endOfRow ? b.y + gap : start.y));
+				if (endOfRow) {
+					ImGui::Dummy(ImVec2(avail, 0));
+				}
 			}
 		}
 
-		void DrawFurnishPage(ImDrawList* dl, Shops::Shop& s, float x, float y, float w, float bottom);
-
-		void DrawSettingsPage(ImDrawList* dl, float x, float y, float w, float bottom);
-
-		void DrawShopPage(ImDrawList* dl, Shops::Shop& s, float x, float y, float w, float bottom)
+		void DrawBusiness(Shops::Shop& s)
 		{
-			using namespace Ui;
 			const bool here = Shops::Current() == &s;
-			Text(dl, F.bookSC, ImVec2(x, y), kInk, s.name);
-			const std::string status = s.state.open ? "Open" : "Closed";
-			Text(dl, F.hand, ImVec2(x + w - S(210), y + S(4)), s.state.open ? kGreenInk : kRubric, status);
-			if (InkButton("openclose", s.state.open ? "Close up" : "Open", ImVec2(x + w - S(110), y + S(2)))) {
-				Shops::SetOpen(s, !s.state.open);
-			}
-			y += F.bookSC->FontSize + S(6);
-			// its two pages
-			{
-				const char* names[2] = { "Business", "Furnish" };
-				float       tx = x;
-				for (int k = 0; k < 2; ++k) {
-					ImGui::PushID(k + 900);
-					bool        hov = false;
-					const float tw = Measure(F.hand, names[k], 0) + S(20);
-					if (Clicked("sub", ImVec2(tx, y), ImVec2(tx + tw, y + F.hand->FontSize + S(4)), &hov)) {
-						g_sub = k;
-					}
-					Text(dl, F.hand, ImVec2(tx + S(10), y), g_sub == k ? kRubric : (hov ? kInk : kInkSoft), names[k]);
-					if (g_sub == k) {
-						dl->AddLine(ImVec2(tx + S(8), y + F.hand->FontSize + S(3)), ImVec2(tx + tw - S(8), y + F.hand->FontSize + S(3)), Alpha(kRubric, 0.7f), S(1.5f));
-					}
-					tx += tw + S(8);
-					ImGui::PopID();
-				}
-				y += F.hand->FontSize + S(8);
-			}
-			Rule(dl, x, x + w, y);
-			y += S(10);
-			if (g_sub == 1) {
-				DrawFurnishPage(dl, s, x, y, w, bottom);
+			if (!ImGui::BeginTable("##biz", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
 				return;
 			}
-			const float col2 = x + w * 0.52f;
-			float       yl = y, yr = y;
-
-			// ---- left: prices, reputation, the till
-			yl = Line(dl, F.bookSCsm, x, yl, kInkSoft, "Prices");
+			ImGui::TableNextColumn();
+			// ---- prices
+			Theme::SectionLabel("Prices");
 			{
 				const float fair = sim::Profile(s.kind).suggestedMarkup;
-				const int   pct = static_cast<int>(std::round(s.state.markup * 100.0f));
-				Text(dl, F.hand, ImVec2(x, yl), kInk, fmt::format("{}% of value", pct));
-				if (InkButton("down", "-", ImVec2(x + S(180), yl))) {
-					s.state.markup = (std::max)(0.5f, s.state.markup - 0.05f);
+				float       pct = s.state.markup * 100.0f;
+				if (Theme::SliderFloat("##markup", &pct, 50.0f, 300.0f, "%.0f%% of value", ImGui::GetContentRegionAvail().x - ButtonW("Fair") - S(12.0f))) {
+					s.state.markup = std::round(pct) / 100.0f;
 				}
-				if (InkButton("up", "+", ImVec2(x + S(222), yl))) {
-					s.state.markup = (std::min)(3.0f, s.state.markup + 0.05f);
-				}
-				if (InkButton("fair", "Fair", ImVec2(x + S(264), yl))) {
+				ImGui::SameLine();
+				if (Theme::Button("Fair", ImVec2(ButtonW("Fair"), 0))) {
 					s.state.markup = fair;
 				}
-				yl += F.hand->FontSize + S(4);
 				const float appeal = sim::PriceAppeal(s.state);
 				const char* word = appeal > 1.4f ? "A bargain: crowds, thin profit" : appeal > 0.95f ? "Fair: the town's price" :
 				                   appeal > 0.5f ? "Dear: fewer will buy" : "Gouging: hardly anyone will buy";
-				yl = Line(dl, F.bookIt, x, yl, kInkSoft, fmt::format("{} (fair is {}%)", word, static_cast<int>(std::round(fair * 100.0f))));
+				Soft(fmt::format("{} (fair is {}%)", word, static_cast<int>(std::round(fair * 100.0f))));
 			}
-			yl += S(8);
-			yl = Line(dl, F.bookSCsm, x, yl, kInkSoft, "Reputation");
-			{
-				const float r = s.state.reputation;
-				const float bw = S(260), bh = S(8);
-				dl->AddRect(ImVec2(x, yl + S(6)), ImVec2(x + bw, yl + S(6) + bh), Alpha(kInk, 0.5f), S(2));
-				dl->AddRectFilled(ImVec2(x + S(1), yl + S(7)), ImVec2(x + S(1) + (bw - S(2)) * r / 100.0f, yl + S(5) + bh), Alpha(kInk, 0.55f), S(2));
-				Text(dl, F.book, ImVec2(x + bw + S(12), yl), kInk, RepWord(r));
-				yl += F.book->FontSize + S(8);
-			}
-			yl += S(6);
-			yl = Line(dl, F.bookSCsm, x, yl, kInkSoft, "The Till");
-			Text(dl, F.hand, ImVec2(x, yl), kInk, fmt::format("{} gold", s.till));
-			if (InkButton("collect", "Collect", ImVec2(x + S(180), yl), here && s.till > 0)) {
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			// ---- reputation
+			Theme::SectionLabel("Reputation");
+			Strong(RepWord(s.state.reputation));
+			Bar(s.state.reputation / 100.0f, ImGui::GetContentRegionAvail().x, Fade(Accent(), 0.85f));
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			// ---- the till
+			Theme::SectionLabel("The Till");
+			ImGui::AlignTextToFramePadding();
+			ImGui::PushFont(Theme::Label());
+			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s gold", Gold(s.till).c_str());
+			ImGui::PopFont();
+			if (RightButton("Collect", S(36.0f), true, here && s.till > 0)) {
 				Shops::Collect(s);
 			}
-			yl += F.hand->FontSize + S(2);
 			if (!here) {
-				yl = Line(dl, F.bookIt, x, yl, kInkSoft, "Go to the shop to empty the till.");
+				Soft("Go to the shop to empty the till.");
 			}
-			yl += S(8);
-			yl = Line(dl, F.bookSCsm, x, yl, kInkSoft, "Trade");
-			yl = Line(dl, F.book, x, yl, kInk, fmt::format("Today: {} sold for {} gold", s.soldToday, s.goldToday));
-			yl = Line(dl, F.book, x, yl, kInk, fmt::format("In all: {} sold for {} gold, {} customers", s.soldTotal, s.goldTotal, s.visitorsTotal));
+			Soft(fmt::format("Rent and taxes: {} gold a day, taken from the till.", sim::Profile(s.kind).upkeepPerDay));
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			// ---- trade
+			Theme::SectionLabel("Trade");
+			ImGui::TextUnformatted(fmt::format("Today: {} sold for {} gold", s.soldToday, Gold(s.goldToday)).c_str());
+			ImGui::TextUnformatted(fmt::format("In all: {} sold for {} gold", s.soldTotal, Gold(s.goldTotal)).c_str());
+			ImGui::TextUnformatted(fmt::format("Customers: {}", s.visitorsTotal).c_str());
 			if (here) {
-				yl = Line(dl, F.book, x, yl, kInk, fmt::format("In the shop now: {}", Customers::InShop()));
+				ImGui::TextUnformatted(fmt::format("In the shop now: {}", Customers::InShop()).c_str());
 			}
-			yl = Line(dl, F.bookIt, x, yl, kInkSoft, fmt::format("Upkeep: {} gold a day, taken from the till", sim::Profile(s.kind).upkeepPerDay));
 
-			// ---- right: the stock, best sellers, the day book
-			yr = Line(dl, F.bookSCsm, col2, yr, kInkSoft, "On the Shelves");
+			ImGui::TableNextColumn();
+			// ---- the shelves
+			Theme::SectionLabel("On the Shelves");
 			{
 				std::vector<Shops::Stack> stacks;
 				const auto                stock = Shops::Stock(s, stacks);
@@ -240,397 +331,403 @@ namespace Ledger
 					total += it.count;
 				}
 				if (total == 0) {
-					yr = Line(dl, F.bookIt, col2, yr, kRubric, "Nothing! Put goods on the shelves: nobody comes to bare ones.");
+					ImGui::TextColored(kRed, "Nothing! Nobody stops at bare shelves.");
+					Soft("Furnish the shop, then put goods in the shelves like any container.");
 				} else {
-					std::string line;
 					for (int c = 0; c < sim::kItemCats; ++c) {
 						if (byCat[c]) {
-							line += fmt::format("{}{} {}", line.empty() ? "" : ",  ", byCat[c], sim::CatName(static_cast<sim::ItemCat>(c)));
+							ImGui::TextUnformatted(sim::CatName(static_cast<sim::ItemCat>(c)));
+							const std::string n = std::to_string(byCat[c]);
+							ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(n.c_str()).x);
+							ImGui::TextUnformatted(n.c_str());
 						}
 					}
-					yr = Para(dl, F.book, col2, yr, w - (col2 - x), kInk, line) + S(2);
-					yr = Line(dl, F.bookIt, col2, yr, kInkSoft,
-						fmt::format("What your customers came for: {}%", static_cast<int>(sim::Variety(s.kind, stock) * 100.0f)));
+					Soft(fmt::format("What your customers came for: {}%", static_cast<int>(sim::Variety(s.kind, stock) * 100.0f)));
 				}
 			}
-			yr += S(8);
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			if (!s.bestSellers.empty()) {
-				yr = Line(dl, F.bookSCsm, col2, yr, kInkSoft, "Best Sellers");
+				Theme::SectionLabel("Best Sellers");
 				std::vector<std::pair<std::string, int>> best(s.bestSellers.begin(), s.bestSellers.end());
 				std::sort(best.begin(), best.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-				for (std::size_t i = 0; i < (std::min)(best.size(), static_cast<std::size_t>(4)); ++i) {
-					yr = Line(dl, F.book, col2, yr, kInk, fmt::format("{}  x{}", best[i].first, best[i].second));
+				for (std::size_t i = 0; i < (std::min)(best.size(), static_cast<std::size_t>(5)); ++i) {
+					ImGui::TextUnformatted(best[i].first.c_str());
+					const std::string n = fmt::format("x{}", best[i].second);
+					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(n.c_str()).x);
+					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s", n.c_str());
 				}
-				yr += S(8);
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
-			yr = Line(dl, F.bookSCsm, col2, yr, kInkSoft, "Day Book");
+			Theme::SectionLabel("Day Book");
+			if (s.log.empty()) {
+				Soft("Nothing yet.");
+			}
+			const float colX = ImGui::GetCursorPosX();
 			for (const auto& l : s.log) {
-				if (yr + F.book->FontSize > bottom) {
-					break;
+				ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(Dim()));
+				ImGui::TextUnformatted(When(l.hours).c_str());
+				ImGui::PopStyleColor();
+				ImGui::SameLine(colX + S(130.0f));
+				ImGui::PushTextWrapPos(ImGui::GetContentRegionMax().x - S(70.0f));
+				ImGui::TextUnformatted(l.text.c_str());
+				ImGui::PopTextWrapPos();
+				if (l.gold) {
+					const std::string g = l.gold > 0 ? fmt::format("+{}", Gold(l.gold)) : Gold(l.gold);
+					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(g.c_str()).x);
+					ImGui::TextColored(l.gold > 0 ? kGreen : kRed, "%s", g.c_str());
 				}
-				Text(dl, F.bookIt, ImVec2(col2, yr + S(1)), kInkSoft, When(l.hours));
-				const std::string g = l.gold > 0 ? fmt::format("  +{}", l.gold) : l.gold < 0 ? fmt::format("  {}", l.gold) : "";
-				Text(dl, F.book, ImVec2(col2 + S(118), yr), kInk, l.text + g);
-				yr += F.book->FontSize + S(2);
 			}
+			ImGui::EndTable();
 		}
 
-		void DrawBook()
+		std::string NameOf(RE::TESObjectREFR* a_r)
 		{
-			using namespace Ui;
-			Ui::LoadArt();
-			auto&       io = ImGui::GetIO();
-			const float W = io.DisplaySize.x, H = io.DisplaySize.y;
-			const ImVec2 size(S(1180), S(780));
-			const ImVec2 pos((W - size.x) * 0.5f, (H - size.y) * 0.5f);
-			if (!BeginArea("##ledger", ImVec2(0, 0), ImVec2(W, H))) {
-				ImGui::End();
-				return;
-			}
-			auto* dl = ImGui::GetWindowDrawList();
-			Vignette(dl, W, H);
-			Sheet(dl, pos, size, 0);
-			const float pad = S(46);
-			// the margin: your shops, then buying one
-			const float mx = pos.x + pad, my = pos.y + pad, mw = S(230);
-			float       y = my;
-			Text(dl, F.bookSC, ImVec2(mx, y), kInk, "Ledger");
-			y += F.bookSC->FontSize + S(10);
-			auto& shops = Shops::All();
-			if (g_page >= 0 && !Shops::ById(g_page)) {
-				g_page = shops.empty() ? -1 : shops.front().id;
-			}
-			for (auto& s : shops) {
-				ImGui::PushID(s.id);
-				bool hov = false;
-				const bool sel = g_page == s.id;
-				if (Clicked("tab", ImVec2(mx - S(8), y - S(2)), ImVec2(mx + mw, y + F.hand->FontSize + S(4)), &hov)) {
-					g_page = s.id;
-				}
-				if (sel || hov) {
-					dl->AddRectFilled(ImVec2(mx - S(8), y - S(2)), ImVec2(mx + mw, y + F.hand->FontSize + S(4)), Alpha(kInk, sel ? 0.09f : 0.05f), S(3));
-				}
-				std::string label = s.name;
-				if (Measure(F.hand, label, 0) > mw - S(16)) {
-					label = sim::KindName(s.kind);
-				}
-				Text(dl, F.hand, ImVec2(mx, y), sel ? kRubric : kInk, label);
-				y += F.hand->FontSize + S(2);
-				Text(dl, F.bookIt, ImVec2(mx + S(10), y), kInkSoft, fmt::format("{}  {} gold in the till", s.state.open ? "open" : "closed", s.till));
-				y += F.bookIt->FontSize + S(8);
-				ImGui::PopID();
-			}
-			{
-				bool       hov = false;
-				const bool sel = g_page == -1;
-				if (Clicked("buytab", ImVec2(mx - S(8), y - S(2)), ImVec2(mx + mw, y + F.hand->FontSize + S(4)), &hov)) {
-					g_page = -1;
-				}
-				Text(dl, F.hand, ImVec2(mx, y), sel ? kRubric : (hov ? kRubric : kInkSoft), "Buy a shop...");
-				y += F.hand->FontSize + S(10);
-			}
-			{
-				bool       hov = false;
-				const bool sel = g_page == -2;
-				if (Clicked("settab", ImVec2(mx - S(8), y - S(2)), ImVec2(mx + mw, y + F.hand->FontSize + S(4)), &hov)) {
-					g_page = -2;
-				}
-				Text(dl, F.hand, ImVec2(mx, y), sel ? kRubric : (hov ? kRubric : kInkSoft), "Settings");
-			}
-			dl->AddLine(ImVec2(mx + mw + S(18), my), ImVec2(mx + mw + S(18), pos.y + size.y - pad), Alpha(kInkSoft, 0.3f), S(1));
-			// the page
-			const float px = mx + mw + S(42), pw = pos.x + size.x - pad - px;
-			const float bottom = pos.y + size.y - pad - S(24);
-			if (g_page == -2) {
-				DrawSettingsPage(dl, px, my, pw, bottom);
-			} else if (auto* s = Shops::ById(g_page)) {
-				DrawShopPage(dl, *s, px, my, pw, bottom);
-			} else {
-				DrawBuyPage(dl, px, my, pw);
-			}
-			if (g_flashFor > 0.0f) {
-				g_flashFor -= io.DeltaTime;
-				TextC(dl, F.hand, pos.x + size.x * 0.5f, pos.y + size.y - pad, kRubric, g_flash);
-			}
-			if (InkButton("close", "Close", ImVec2(pos.x + size.x - pad - S(70), pos.y + size.y - pad + S(4)))) {
-				Close();
-			}
-			ImGui::End();
+			auto*       b = a_r ? a_r->GetBaseObject() : nullptr;
+			const char* n = b ? b->GetName() : nullptr;
+			return n && *n ? n : "Piece";
 		}
 
-		// a row of the settings: label, value, and - / + (or a toggle)
-		bool Stepper(ImDrawList* dl, const char* a_id, float x, float& y, float w, const char* a_label, const std::string& a_value, int& a_dir)
+		void PieceRow(RE::FormID a_id, const std::string& a_label, const std::string& a_detail)
 		{
-			using namespace Ui;
-			ImGui::PushID(a_id);
-			Text(dl, F.book, ImVec2(x, y + S(3)), kInk, a_label);
-			Text(dl, F.hand, ImVec2(x + w - S(250), y), kInk, a_value);
-			a_dir = 0;
-			if (InkButton("m", "-", ImVec2(x + w - S(90), y))) {
-				a_dir = -1;
+			ImGui::PushID(static_cast<int>(a_id));
+			const float h = S(34.0f);
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted(a_label.c_str());
+			if (!a_detail.empty()) {
+				ImGui::SameLine();
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), "%s", a_detail.c_str());
 			}
-			if (InkButton("p", "+", ImVec2(x + w - S(46), y))) {
-				a_dir = 1;
+			const bool  confirm = g_confirmRemove == a_id;
+			const float rw = ButtonW(confirm ? "Sure?" : "Remove");
+			if (RightButton(confirm ? "Sure?" : "Remove", h, confirm)) {
+				if (confirm) {
+					Placement::RemovePiece(a_id);
+					g_confirmRemove = 0;
+				} else {
+					g_confirmRemove = a_id;
+				}
+			}
+			if (RightButton("Move", h, false, true, rw + S(8.0f))) {
+				if (Placement::MovePiece(a_id)) {
+					Close();
+				}
 			}
 			ImGui::PopID();
-			y += F.hand->FontSize + S(8);
-			return a_dir != 0;
 		}
 
-		bool Toggle(ImDrawList* dl, const char* a_id, float x, float& y, float w, const char* a_label, bool& a_v)
+		void DrawFurnish(Shops::Shop& s)
 		{
-			using namespace Ui;
-			ImGui::PushID(a_id);
-			Text(dl, F.book, ImVec2(x, y + S(3)), kInk, a_label);
-			Text(dl, F.hand, ImVec2(x + w - S(250), y), a_v ? kGreenInk : kInkSoft, a_v ? "On" : "Off");
-			const bool r = InkButton("t", a_v ? "Turn off" : "Turn on", ImVec2(x + w - S(110), y));
-			if (r) {
-				a_v = !a_v;
-			}
-			ImGui::PopID();
-			y += F.hand->FontSize + S(8);
-			return r;
-		}
-
-		void KeyRow(ImDrawList* dl, const char* a_id, float x, float& y, float w, const char* a_label, int& a_key)
-		{
-			using namespace Ui;
-			ImGui::PushID(a_id);
-			Text(dl, F.book, ImVec2(x, y + S(3)), kInk, a_label);
-			const bool waiting = g_binding == &a_key;
-			Text(dl, F.hand, ImVec2(x + w - S(250), y), waiting ? kRubric : kInk, waiting ? "Press a key..." : Config::KeyName(a_key));
-			if (InkButton("k", waiting ? "Cancel" : "Change", ImVec2(x + w - S(110), y))) {
-				g_binding = waiting ? nullptr : &a_key;
-			}
-			ImGui::PopID();
-			y += F.hand->FontSize + S(8);
-		}
-
-		void DrawSettingsPage(ImDrawList* dl, float x, float y, float w, float bottom)
-		{
-			using namespace Ui;
-			auto& v = Config::Edit();
-			bool  changed = false;
-			int   d = 0;
-			y = Line(dl, F.bookSC, x, y, kInk, "Settings");
-			Rule(dl, x, x + w, y + S(2));
-			y += S(10);
-			const float half = (w - S(40)) * 0.5f;
-			const float x2 = x + half + S(40);
-			float       yl = y, yr = y;
-
-			yl = Line(dl, F.bookSCsm, x, yl, kInkSoft, "Keys");
-			KeyRow(dl, "kl", x, yl, half, "Open the ledger", v.ledgerKey);
-			KeyRow(dl, "kt1", x, yl, half, "Turn left (placing)", v.rotateLeftKey);
-			KeyRow(dl, "kt2", x, yl, half, "Turn right (placing)", v.rotateRightKey);
-			yl = Line(dl, F.bookIt, x, yl, kInkSoft, "The mouse wheel turns things too; Esc can't be used.");
-			yl += S(10);
-			yl = Line(dl, F.bookSCsm, x, yl, kInkSoft, "Customers");
-			if (Stepper(dl, "mc", x, yl, half, "In the shop at once", std::to_string(v.maxCustomers), d)) {
-				v.maxCustomers = std::clamp(v.maxCustomers + d, 0, 12);
-				changed = true;
-			}
-			if (Stepper(dl, "ar", x, yl, half, "How often they come", fmt::format("x{:.2f}", v.arrivalScale), d)) {
-				v.arrivalScale = std::clamp(v.arrivalScale + d * 0.25f, 0.0f, 5.0f);
-				changed = true;
-			}
-			if (Stepper(dl, "br", x, yl, half, "Time at each shelf", fmt::format("{:.0f} s", v.browseSeconds), d)) {
-				v.browseSeconds = std::clamp(v.browseSeconds + d * 1.0f, 1.0f, 30.0f);
-				changed = true;
-			}
-			if (Stepper(dl, "sr", x, yl, half, "Town radius", fmt::format("{:.0f}", v.searchRadius), d)) {
-				v.searchRadius = std::clamp(v.searchRadius + d * 1000.0f, 1000.0f, 30000.0f);
-				changed = true;
-			}
-			changed |= Toggle(dl, "es", x, yl, half, "Essential people shop too", v.allowEssential);
-			changed |= Toggle(dl, "sw", x, yl, half, "People walk up to stalls", v.stallWalkers);
-
-			yr = Line(dl, F.bookSCsm, x2, yr, kInkSoft, "Trade");
-			if (Stepper(dl, "sg", x2, yr, half, "Gold from each sale", fmt::format("x{:.2f}", v.sellScale), d)) {
-				v.sellScale = std::clamp(v.sellScale + d * 0.25f, 0.25f, 10.0f);
-				changed = true;
-			}
-			changed |= Toggle(dl, "up", x2, yr, half, "Daily rent and taxes", v.upkeep);
-			changed |= Toggle(dl, "to", x2, yr, half, "A note for every sale", v.toasts);
-			yr += S(10);
-			yr = Line(dl, F.bookSCsm, x2, yr, kInkSoft, "Placing things");
-			if (Stepper(dl, "ts", x2, yr, half, "Turn step", fmt::format("{:.0f} degrees", v.rotateStep), d)) {
-				v.rotateStep = std::clamp(v.rotateStep + d * 5.0f, 5.0f, 90.0f);
-				changed = true;
-			}
-			if (Stepper(dl, "fd", x2, yr, half, "Furniture distance", fmt::format("{:.0f}", v.placeDistance), d)) {
-				v.placeDistance = std::clamp(v.placeDistance + d * 20.0f, 100.0f, 800.0f);
-				changed = true;
-			}
-			if (Stepper(dl, "bd", x2, yr, half, "Shop distance", fmt::format("{:.0f}", v.buildDistance), d)) {
-				v.buildDistance = std::clamp(v.buildDistance + d * 100.0f, 300.0f, 3000.0f);
-				changed = true;
-			}
-			changed |= Toggle(dl, "sn", x2, yr, half, "Snap furniture to a grid", v.snap);
-			yr += S(10);
-			yr = Line(dl, F.bookSCsm, x2, yr, kInkSoft, "The ledger");
-			if (Stepper(dl, "ui", x2, yr, half, "Ledger size", fmt::format("{:.2f}", v.uiScale), d)) {
-				v.uiScale = std::clamp(v.uiScale + d * 0.05f, 0.6f, 1.6f);
-				changed = true;
-			}
-			if (Stepper(dl, "ms", x2, yr, half, "Pointer speed", fmt::format("{:.2f}", v.mouseSpeed), d)) {
-				v.mouseSpeed = std::clamp(v.mouseSpeed + d * 0.1f, 0.2f, 3.0f);
-				changed = true;
-			}
-			changed |= Toggle(dl, "lc", x2, yr, half, "Log customers (Hearthshop.log)", v.logCustomers);
-			if (changed) {
-				Config::Save();
-			}
-			Text(dl, F.bookIt, ImVec2(x, bottom - F.bookIt->FontSize), kInkSoft, "Changes are saved to Hearthshop.ini as you make them.");
-		}
-
-		void DrawFurnishPage(ImDrawList* dl, Shops::Shop& s, float x, float y, float w, float bottom)
-		{
-			using namespace Ui;
 			std::string why;
 			if (Shops::Current() != &s) {
-				Para(dl, F.book, x, y, w, kInkSoft, "Go to the shop (inside it, or at your stall) to furnish it.");
+				Soft("Go to the shop (inside it, or at your stall) to furnish it.");
 				return;
 			}
 			if (!Placement::CanFurnish(&why)) {
-				Para(dl, F.book, x, y, w, kRubric, why);
+				ImGui::TextColored(kRed, "%s", why.c_str());
 				return;
 			}
-			const float half = (w - S(40)) * 0.5f;
-			const float x2 = x + half + S(40);
-			// ---- left: the catalog, by kind
-			{
-				float tx = x, ty = y;
-				for (int c = 0; c < static_cast<int>(EspIds::Cat::Count); ++c) {
-					ImGui::PushID(c + 700);
-					bool        hov = false;
-					const float tw = Measure(F.bookSCsm, kCatNames[c], 0.04f) + S(16);
-					if (tx + tw > x + half) {
-						tx = x;
-						ty += F.bookSCsm->FontSize + S(8);
-					}
-					if (Clicked("cat", ImVec2(tx, ty), ImVec2(tx + tw, ty + F.bookSCsm->FontSize + S(4)), &hov)) {
-						g_cat = c;
-						g_catPage = 0;
-					}
-					Text(dl, F.bookSCsm, ImVec2(tx + S(8), ty), g_cat == c ? kRubric : (hov ? kInk : kInkSoft), kCatNames[c], 0.04f);
-					tx += tw;
-					ImGui::PopID();
-				}
-				y = ty + F.bookSCsm->FontSize + S(12);
+			if (Placement::LayoutBlocked()) {
+				ImGui::TextColored(kRed, "Customers can't reach the counter or the shelves from the door. Move something.");
+				ImGui::Dummy(ImVec2(0, S(6.0f)));
 			}
-			const auto  list = Placement::InCategory(g_cat);
-			const float rowH = F.book->FontSize + S(12);
-			const int   perPage = (std::max)(4, static_cast<int>((bottom - y - S(40)) / rowH));
-			const int   pages = (std::max)(1, (static_cast<int>(list.size()) + perPage - 1) / perPage);
-			g_catPage = std::clamp(g_catPage, 0, pages - 1);
-			float ly = y;
-			for (int i = g_catPage * perPage; i < static_cast<int>(list.size()) && i < (g_catPage + 1) * perPage; ++i) {
-				ImGui::PushID(i + 2000);
-				Text(dl, F.book, ImVec2(x, ly + S(3)), kInk, EspIds::kCatalog[list[i]].name);
-				if (InkButton("place", "Place", ImVec2(x + half - S(70), ly))) {
-					if (Placement::PlaceNew(list[i])) {
-						Close();
-					}
-				}
-				ImGui::PopID();
-				ly += rowH;
+			if (!ImGui::BeginTable("##furnish", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
+				return;
 			}
+			ImGui::TableNextColumn();
+			Theme::SectionLabel("Add");
+			const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+			for (int c = 0; c < static_cast<int>(EspIds::Cat::Count); ++c) {
+				if (c && ImGui::GetItemRectMax().x + Theme::ButtonLabelWidth(kCatNames[c]) + S(36.0f) < right) {
+					ImGui::SameLine();
+				}
+				if (Theme::Chip(kCatNames[c], g_cat == c)) {
+					g_cat = c;
+				}
+			}
+			ImGui::Dummy(ImVec2(0, S(8.0f)));
+			const auto list = Placement::InCategory(g_cat);
 			if (list.empty()) {
-				Text(dl, F.bookIt, ImVec2(x, ly), kInkSoft, "Nothing of this kind.");
+				Soft("Nothing of this kind.");
 			}
-			if (pages > 1) {
-				const float py = bottom - S(30);
-				if (InkButton("cprev", "<", ImVec2(x, py), g_catPage > 0)) {
-					--g_catPage;
-				}
-				Text(dl, F.bookIt, ImVec2(x + S(50), py + S(4)), kInkSoft, fmt::format("{} of {}", g_catPage + 1, pages));
-				if (InkButton("cnext", ">", ImVec2(x + S(130), py), g_catPage + 1 < pages)) {
-					++g_catPage;
-				}
-			}
-			dl->AddLine(ImVec2(x + half + S(20), y - S(30)), ImVec2(x + half + S(20), bottom), Alpha(kInkSoft, 0.25f), S(1));
-
-			// ---- right: what's placed
-			float ry = y - F.bookSCsm->FontSize - S(20);
-			auto  pieceRow = [&](RE::FormID a_id, const std::string& a_label, float a_y) {
-				ImGui::PushID(static_cast<int>(a_id));
-				Text(dl, F.book, ImVec2(x2, a_y + S(3)), kInk, a_label);
-				if (InkButton("move", "Move", ImVec2(x2 + half - S(160), a_y))) {
-					if (Placement::MovePiece(a_id)) {
+			for (const int i : list) {
+				ImGui::PushID(i + 5000);
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted(EspIds::kCatalog[i].name);
+				if (RightButton("Place", S(34.0f), true)) {
+					if (Placement::PlaceNew(i)) {
 						Close();
 					}
 				}
-				if (InkButton("rm", "Remove", ImVec2(x2 + half - S(86), a_y), true, true)) {
-					Placement::RemovePiece(a_id);
-				}
 				ImGui::PopID();
-			};
-			auto nameOf = [](RE::TESObjectREFR* a_r) {
-				auto*       b = a_r ? a_r->GetBaseObject() : nullptr;
-				const char* n = b ? b->GetName() : nullptr;
-				return std::string(n && *n ? n : "Piece");
-			};
-			if (const auto looked = Placement::LookedAtWhenOpened(); looked && World::ByID(looked)) {
-				ry = Line(dl, F.bookSCsm, x2, ry, kInkSoft, "You were looking at");
-				pieceRow(looked, nameOf(World::ByID(looked)), ry);
-				ry += rowH + S(6);
 			}
-			ry = Line(dl, F.bookSCsm, x2, ry, kInkSoft, fmt::format("In the shop ({})", s.furniture.size()));
-			auto* player = RE::PlayerCharacter::GetSingleton();
+
+			ImGui::TableNextColumn();
+			if (const auto looked = Placement::LookedAtWhenOpened(); looked && World::ByID(looked)) {
+				Theme::SectionLabel("You were looking at");
+				PieceRow(looked, NameOf(World::ByID(looked)), "");
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
+			}
+			Theme::SectionLabel(fmt::format("In the shop \xC2\xB7 {}", s.furniture.size()).c_str());
+			auto*                   player = RE::PlayerCharacter::GetSingleton();
 			std::vector<RE::FormID> pieces;
 			for (const auto id : s.furniture) {
 				if (World::ByID(id)) {
 					pieces.push_back(id);
 				}
 			}
-			// nearest first
-			if (player) {
+			if (player) {  // nearest first
 				const auto pp = player->GetPosition();
 				std::sort(pieces.begin(), pieces.end(), [&](RE::FormID a, RE::FormID b) {
 					return World::ByID(a)->GetPosition().GetDistance(pp) < World::ByID(b)->GetPosition().GetDistance(pp);
 				});
 			}
-			const int perPage2 = (std::max)(3, static_cast<int>((bottom - ry - S(40)) / rowH));
-			const int pages2 = (std::max)(1, (static_cast<int>(pieces.size()) + perPage2 - 1) / perPage2);
-			g_placedPage = std::clamp(g_placedPage, 0, pages2 - 1);
-			for (int i = g_placedPage * perPage2; i < static_cast<int>(pieces.size()) && i < (g_placedPage + 1) * perPage2; ++i) {
-				auto*       r = World::ByID(pieces[i]);
-				const float dist = player ? r->GetPosition().GetDistance(player->GetPosition()) / 70.0f : 0.0f;  // ~70 units a metre
-				pieceRow(pieces[i], fmt::format("{}  ({:.0f} m)", nameOf(r), dist), ry);
-				ry += rowH;
-			}
 			if (pieces.empty()) {
-				Text(dl, F.bookIt, ImVec2(x2, ry), kInkSoft, "Nothing yet. Place a shelf and a counter to start.");
+				Soft("Nothing yet. Place a shelf and a counter to start.");
 			}
-			if (pages2 > 1) {
-				const float py = bottom - S(30);
-				if (InkButton("pprev", "<", ImVec2(x2, py), g_placedPage > 0)) {
-					--g_placedPage;
+			for (const auto id : pieces) {
+				auto*       r = World::ByID(id);
+				const float m = player ? r->GetPosition().GetDistance(player->GetPosition()) / 70.0f : 0.0f;  // ~70 units a metre
+				PieceRow(id, NameOf(r), fmt::format("{:.0f} m", m));
+			}
+			ImGui::EndTable();
+		}
+
+		void KeyRow(const char* a_label, const char* a_help, int& a_key)
+		{
+			if (!SetRow(a_label, a_help)) {
+				return;
+			}
+			const bool waiting = g_binding == &a_key;
+			ImGui::PushID(a_label);
+			ImGui::AlignTextToFramePadding();
+			const float x0 = ImGui::GetCursorPosX();
+			if (waiting) {
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "Press a key...");
+			} else {
+				ImGui::PushFont(Theme::Label());
+				ImGui::TextUnformatted(Config::KeyName(a_key));
+				ImGui::PopFont();
+			}
+			ImGui::SameLine(x0 + S(150.0f));
+			if (Theme::Button(waiting ? "Cancel" : "Change", ImVec2(ButtonW("Change"), 0))) {
+				g_binding = waiting ? nullptr : &a_key;
+			}
+			ImGui::PopID();
+			SetRowEnd();
+		}
+
+		void DrawSettings()
+		{
+			auto&       v = Config::Edit();
+			bool        c = false;
+			const float avail = ImGui::GetContentRegionAvail().x;
+			g_setColW = (std::min)(avail, S(960.0f));
+			g_setColX = ImGui::GetCursorPosX() + (std::max)(0.0f, (avail - g_setColW) * 0.5f);
+			const float ctlW = g_setColW * 0.40f;
+			auto        sliderF = [&](const char* a_id, float* a_v, float a_min, float a_max, const char* a_fmt) {
+                c |= Theme::SliderFloat(a_id, a_v, a_min, a_max, a_fmt, ctlW);
+                SetRowEnd();
+			};
+			auto toggle = [&](const char* a_id, bool* a_v) {
+				c |= Theme::Toggle(a_id, a_v);
+				SetRowEnd();
+			};
+
+			g_pendingSection = "Keys";
+			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels.", v.ledgerKey);
+			KeyRow("Turn left", "While placing something. The mouse wheel turns things too.", v.rotateLeftKey);
+			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
+
+			g_pendingSection = "Customers";
+			if (SetRow("In the shop at once", "How many people can be inside (or at your stall) at the same time.")) {
+				c |= Theme::SliderInt("##max", &v.maxCustomers, 0, 12, "%d", ctlW);
+				SetRowEnd();
+			}
+			if (SetRow("How often they come", "On top of the shop's own trade: its kind, reputation, prices and stock.")) {
+				sliderF("##arr", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
+			}
+			if (SetRow("Time at each shelf", "How long a customer looks before deciding.")) {
+				sliderF("##browse", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
+			}
+			if (SetRow("Town radius", "How far from the shop's door people are taken from.")) {
+				sliderF("##radius", &v.searchRadius, 1000.0f, 30000.0f, "%.0f");
+			}
+			if (SetRow("Essential people shop too", "Anyone on a quest never does.")) {
+				toggle("##ess", &v.allowEssential);
+			}
+			if (SetRow("People walk up to stalls", "Off: stalls only trade while you're away.")) {
+				toggle("##walk", &v.stallWalkers);
+			}
+
+			g_pendingSection = "Trade";
+			if (SetRow("Gold from each sale", "x the price each sale makes.")) {
+				sliderF("##sell", &v.sellScale, 0.25f, 10.0f, "x%.2f");
+			}
+			if (SetRow("Daily rent and taxes", "Taken from the till each day; short, and the shop's good name suffers.")) {
+				toggle("##upkeep", &v.upkeep);
+			}
+			if (SetRow("A note for every sale", "\"Ysolda bought 2 Sweetrolls (6 gold)\" in the corner while you're there.")) {
+				toggle("##toasts", &v.toasts);
+			}
+
+			g_pendingSection = "Placing things";
+			if (SetRow("Turn step", "Each click of the wheel or the turn keys.")) {
+				sliderF("##step", &v.rotateStep, 5.0f, 90.0f, "%.0f degrees");
+			}
+			if (SetRow("Furniture distance", "How far in front of you a piece appears.")) {
+				sliderF("##fd", &v.placeDistance, 100.0f, 800.0f, "%.0f");
+			}
+			if (SetRow("Shop distance", "How far in front of you a shop or stall appears.")) {
+				sliderF("##bd", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
+			}
+			if (SetRow("Snap furniture to a grid", "8 units and 15 degrees, so pieces line up.")) {
+				toggle("##snap", &v.snap);
+			}
+
+			g_pendingSection = "The ledger";
+			if (SetRow("Interface size", "Ctrl + mouse wheel in the ledger, too.")) {
+				sliderF("##ui", &v.uiScale, 0.6f, 1.6f, "%.2f");
+			}
+			if (SetRow("Pointer speed", "With the mouse in the ledger.")) {
+				sliderF("##ms", &v.mouseSpeed, 0.2f, 3.0f, "%.2f");
+			}
+			if (SetRow("Log customers", "Every customer's comings and goings in Hearthshop.log, for reporting problems.")) {
+				toggle("##logc", &v.logCustomers);
+			}
+			if (c) {
+				Config::Save();
+			}
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			ImGui::SetCursorPosX(g_setColX);
+			Soft("Saved to Hearthshop.ini as you change them. The same settings are in SKSE Menu Framework.");
+		}
+
+		void DrawBook()
+		{
+			auto&         io = ImGui::GetIO();
+			static ImVec2 s_size(0, 0);
+			const ImVec2  want((std::min)(S(1280.0f), io.DisplaySize.x * 0.96f), (std::min)(S(820.0f), io.DisplaySize.y * 0.94f));
+			if (s_size.x != want.x || s_size.y != want.y) {
+				s_size = want;
+				ImGui::SetNextWindowSize(want, ImGuiCond_Always);
+				ImGui::SetNextWindowPos(io.DisplaySize * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+			}
+			// Ctrl + wheel: the interface's size
+			if (io.KeyCtrl && io.MouseWheel != 0.0f) {
+				Config::Edit().uiScale = std::clamp(Config::Get().uiScale + io.MouseWheel * 0.05f, 0.6f, 1.6f);
+				Config::Save();
+			}
+			auto& shops = Shops::All();
+			if (g_page >= 0 && !Shops::ById(g_page)) {
+				g_page = shops.empty() ? -1 : shops.front().id;
+			}
+			Theme::SetBackdrop();
+			const bool visible = Theme::BeginWindow("Hearthshop", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize);
+			if (visible) {
+				auto*             player = RE::PlayerCharacter::GetSingleton();
+				auto*             cur = Shops::ById(g_page);
+				const std::string title = cur ? cur->name : g_page == -2 ? "Settings" : "Shop Ledger";
+				const std::string sub = cur ? fmt::format("{} \xC2\xB7 {} \xC2\xB7 {} gold in the till", sim::KindName(cur->kind),
+												  cur->state.open ? "open" : "closed", Gold(cur->till)) :
+				                              fmt::format("{} shop{} \xC2\xB7 you carry {} gold", shops.size(), shops.size() == 1 ? "" : "s",
+												  Gold(player ? player->GetGoldAmount() : 0));
+				if (Theme::Header(title.c_str(), sub.c_str(), nullptr, 0, true)) {
+					Close();
 				}
-				Text(dl, F.bookIt, ImVec2(x2 + S(50), py + S(4)), kInkSoft, fmt::format("{} of {}", g_placedPage + 1, pages2));
-				if (InkButton("pnext", ">", ImVec2(x2 + S(130), py), g_placedPage + 1 < pages2)) {
-					++g_placedPage;
+				// tabs: each shop, Buy a Shop, and Settings at the right
+				{
+					const float  tabH = S(44.0f);
+					const ImVec2 row = ImGui::GetCursorScreenPos();
+					const float  rowW = ImGui::GetContentRegionAvail().x;
+					float        x = row.x;
+					auto         tab = [&](const char* a_label, int a_page, int a_id) {
+                        ImGui::SetCursorScreenPos(ImVec2(x, row.y));
+                        ImGui::PushID(a_id);
+                        if (Theme::Tab(a_label, g_page == a_page, tabH, -1)) {
+                            g_page = a_page;
+                            g_confirmRemove = 0;
+                        }
+                        ImGui::PopID();
+                        x = ImGui::GetItemRectMax().x + S(22.0f);
+					};
+					for (auto& s : shops) {
+						tab(sim::KindName(s.kind), s.id, 1000 + s.id);
+					}
+					tab("Buy a Shop", -1, 1);
+					const float sw = Theme::ButtonLabelWidth("Settings") + S(8.0f);
+					x = (std::max)(x + S(22.0f), row.x + rowW - sw);
+					tab("Settings", -2, 2);
+					ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + tabH));
+					ImGui::Dummy(ImVec2(rowW, 0));
+				}
+				ImGui::Spacing();
+				// a shop's two pages, and opening and closing it
+				if (cur) {
+					if (Theme::Chip("Business", g_sub == 0)) {
+						g_sub = 0;
+					}
+					ImGui::SameLine();
+					if (Theme::Chip("Furnish", g_sub == 1)) {
+						g_sub = 1;
+					}
+					ImGui::SameLine();
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->state.open ? "Open for business" : "Closed");
+					if (RightButton(cur->state.open ? "Close up" : "Open for business", 0.0f, !cur->state.open)) {
+						Shops::SetOpen(*cur, !cur->state.open);
+					}
+					ImGui::Spacing();
+				}
+				{  // each page opens at its top
+					static int s_seen = -99, s_seenSub = -1;
+					if (s_seen != g_page || s_seenSub != g_sub) {
+						s_seen = g_page;
+						s_seenSub = g_sub;
+						ImGui::SetNextWindowScroll(ImVec2(0.0f, 0.0f));
+					}
+				}
+				if (Theme::BeginParchment("##page", ImVec2(0, -Theme::FooterHeight() - (g_flashFor > 0.0f ? S(30.0f) : 0.0f)), true)) {
+					if (g_page == -2) {
+						DrawSettings();
+					} else if (cur) {
+						if (g_sub == 1) {
+							DrawFurnish(*cur);
+						} else {
+							DrawBusiness(*cur);
+						}
+					} else {
+						DrawBuy();
+					}
+				}
+				Theme::EndParchment();
+				if (g_flashFor > 0.0f) {
+					g_flashFor -= io.DeltaTime;
+					ImGui::TextColored(kRed, "%s", g_flash.c_str());
+				}
+				if (Theme::FooterHeight() > 0.0f) {
+					static std::string key;
+					key = Config::KeyName(Config::Get().ledgerKey);
+					const char* keys[] = { key.c_str(), "Esc", "Ctrl+Wheel" };
+					const char* labels[] = { "Close", "Close", "Interface size" };
+					Theme::KeyHints(keys, labels, 3);
 				}
 			}
-			if (Placement::LayoutBlocked()) {
-				Text(dl, F.hand, ImVec2(x2, bottom - S(60)), kRubric, "Customers can't reach the counter or shelves from the door.");
-			}
+			Theme::EndWindow();
 		}
 
 		// while something is being placed: the keys, at the bottom of the screen
 		void DrawPlacingHud()
 		{
-			using namespace Ui;
-			auto&       io = ImGui::GetIO();
-			const float W = io.DisplaySize.x, H = io.DisplaySize.y;
-			if (!BeginArea("##placing", ImVec2(0, 0), ImVec2(W, H), ImGuiWindowFlags_NoInputs)) {
-				ImGui::End();
-				return;
-			}
-			auto* dl = ImGui::GetWindowDrawList();
-			TextC(dl, F.sans, W * 0.5f, H - S(110), kWhite, Placement::Hint(), 0.02f, 0.8f);
-			ImGui::End();
+			auto&        io = ImGui::GetIO();
+			const auto   hint = Placement::Hint();
+			ImFont*      f = Theme::Label();
+			const float  fs = f->FontSize;
+			const float  tw = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, hint.c_str()).x;
+			const ImVec2 c(io.DisplaySize.x * 0.5f, io.DisplaySize.y - S(110.0f));
+			auto*        dl = ImGui::GetForegroundDrawList();
+			const ImVec2 a(c.x - tw * 0.5f - S(22.0f), c.y - S(10.0f)), b(c.x + tw * 0.5f + S(22.0f), c.y + fs + S(10.0f));
+			Glass(dl, a, b, true);
+			dl->AddText(f, fs, ImVec2(c.x - tw * 0.5f, c.y), Theme::Cream(), hint.c_str());
 		}
 
 		// ---- the menu: pauses the game while the ledger is open
@@ -700,12 +797,13 @@ namespace Ledger
 		}
 		Placement::NoteLookedAt();
 		g_binding = nullptr;
+		g_confirmRemove = 0;
 		if (auto* cur = Shops::Current()) {
 			g_page = cur->id;
 			if (Placement::LookedAtWhenOpened()) {
 				g_sub = 1;  // looking at a piece of furniture: straight to furnishing
 			}
-		} else if (g_page != -1 && !Shops::ById(g_page)) {
+		} else if (g_page >= 0 && !Shops::ById(g_page)) {
 			g_page = Shops::All().empty() ? -1 : Shops::All().front().id;
 		} else if (g_page == -1 && !Shops::All().empty()) {
 			g_page = Shops::All().front().id;
@@ -748,7 +846,35 @@ namespace Ledger
 		}
 	}
 
-	void SetupUi(float a_screenH) { Ui::Setup(a_screenH); }
+	void SetupUi(float a_screenH)
+	{
+		// the Modern look, as Hearthsworn and Hearthframe: Cinzel titles, Inter text (bundled), Georgia if they're missing
+		for (int i = 0; i < Theme::StyleCount(); ++i) {
+			if (std::strcmp(Theme::StyleName(i), "Modern") == 0) {
+				Theme::SetStyle(i);
+			}
+		}
+		Theme::SetTextureFactory([](int a_w, int a_h, const unsigned char* a_px) -> ImTextureID {
+			return reinterpret_cast<ImTextureID>(Overlay::CreateTexture(a_w, a_h, a_px));
+		});
+		char windir[MAX_PATH]{};
+		::GetWindowsDirectoryA(windir, MAX_PATH);
+		const std::string fonts = std::string(windir) + "\\Fonts\\";
+		const std::string regular = fonts + "georgia.ttf", bold = fonts + "georgiab.ttf", italic = fonts + "georgiai.ttf";
+		std::error_code   ec;
+		const std::string own = std::filesystem::absolute("Data\\SKSE\\Plugins\\Hearthshop\\Fonts", ec).string() + "\\";
+		const std::string display = own + "Cinzel-SemiBold.ttf", uiReg = own + "Inter-Regular.ttf", uiSemi = own + "Inter-SemiBold.ttf",
+						  uiItal = own + "Inter-Italic.ttf";
+		Theme::FontFiles files{ regular.c_str(), bold.c_str(), italic.c_str() };
+		files.display = display.c_str();
+		files.uiRegular = uiReg.c_str();
+		files.uiSemiBold = uiSemi.c_str();
+		files.uiItalic = uiItal.c_str();
+		const float scale = (std::max)(1.0f, a_screenH / 1080.0f) * Config::Get().uiScale;
+		Theme::Setup(scale, 18.0f, files);
+		spdlog::info("Interface: look {}, scale {:.2f} ({})", Theme::StyleName(Theme::CurrentStyle()), scale,
+			std::filesystem::exists(uiReg, ec) ? "Inter + Cinzel" : "Georgia - Fonts folder missing");
+	}
 
 	std::vector<std::string> AllNames()
 	{
@@ -777,7 +903,7 @@ namespace Ledger
 					g_binding = nullptr;
 					continue;
 				}
-				if (k == 0x01 || k == Config::Get().ledgerKey || k == 0x0F) {  // Esc, the ledger key, Tab
+				if (k == 0x01 || k == Config::Get().ledgerKey) {  // Esc, or the ledger key
 					Close();
 				}
 			}

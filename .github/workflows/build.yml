@@ -156,11 +156,10 @@ jobs:
         run: |
           $out = "package"
           $p = "$out/Data/SKSE/Plugins/Hearthshop"
-          New-Item -ItemType Directory -Force -Path "$p/Fonts", "$p/UI" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$p/Fonts" | Out-Null
           Copy-Item build/Release/Hearthshop.dll "$out/Data/SKSE/Plugins/"
           Copy-Item Hearthshop.ini "$out/Data/SKSE/Plugins/"
           Copy-Item assets/fonts/* "$p/Fonts/"
-          Copy-Item assets/ui/*.rgba "$p/UI/"
           if (Test-Path Hearthshop.esp) { Copy-Item Hearthshop.esp "$out/Data/" } else { Write-Output "::warning::Hearthshop.esp not built yet (tools/make_esp.py)" }
           Copy-Item LICENSE.txt "$p/"
           Copy-Item assets/download/README.txt "$p/"
