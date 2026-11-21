@@ -53,11 +53,18 @@ namespace Terrain
 
 		float CenterOf(RE::TESObjectLAND::LoadedLandData* a_ld) { return *reinterpret_cast<float*>(&a_ld->unk49C0); }
 
+		// eases in and out (no crease where the slope starts or ends)
 		float Smooth(float a_t)
 		{
 			a_t = std::clamp(a_t, 0.0f, 1.0f);
-			return a_t * a_t * (3.0f - 2.0f * a_t);
+			return a_t * a_t * a_t * (a_t * (a_t * 6.0f - 15.0f) + 10.0f);
 		}
+
+		constexpr float kSlope = 4.0f;       // the blend runs at least this many units out for each unit up or down
+		constexpr float kMaxBlend = 3000.0f;
+
+		// how far out the ground is blended for a change in height: the setting's distance, longer for a big step
+		float BlendFor(float a_blend, float a_dh) { return (std::min)(kMaxBlend, (std::max)(a_blend, std::fabs(a_dh) * kSlope)); }
 
 		// How much of a pad a point of ground takes: 1 under the building, down to 0 a blend's distance away
 		float Weight(const Pad& a_p, float a_x, float a_y, float a_blend)
@@ -81,7 +88,7 @@ namespace Terrain
 		{
 			const float hx = (std::max)(std::fabs(a_p.minX), std::fabs(a_p.maxX));
 			const float hy = (std::max)(std::fabs(a_p.minY), std::fabs(a_p.maxY));
-			return std::sqrt(hx * hx + hy * hy) + a_blend + 2.0f * kStep;
+			return std::sqrt(hx * hx + hy * hy) + (std::max)(a_blend, kMaxBlend) + 2.0f * kStep;
 		}
 
 		bool Touches(const Pad& a_p, float a_blend, int a_cx, int a_cy)
@@ -129,8 +136,9 @@ namespace Terrain
 						float       h = ld->heights[q][n] + mid;
 						const float was = h;
 						for (const auto& p : pads) {
-							if (const float w = Weight(p, wx, wy, blend); w > 0.0f) {
-								h += (p.z - kUnder - h) * w;
+							const float to = p.z - kUnder;
+							if (const float w = Weight(p, wx, wy, BlendFor(blend, to - h)); w > 0.0f) {
+								h += (to - h) * w;
 							}
 						}
 						if (h != was) {

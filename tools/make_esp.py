@@ -348,6 +348,7 @@ def build(p, picks, out_esp, out_h):
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
     dead_doors = []  # door references that led to other cells: given a nameless base (made last, keeping IDs)
+    late_fires = []  # (the room's temporary list, the game's reference, its room's remap): burning fires, made last
     later_entries = []  # (index into more_exits_h, the cell's persistent list, x, y, z, yaw): arrival markers made last
     world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
     navi_entries = []
@@ -422,6 +423,7 @@ def build(p, picks, out_esp, out_h):
         kept_p, kept_t = [], []
         entry_door = None
         exit_refs = []  # (index into more_exits_h, the game's door): the room's other doors to the street
+        out_t_ref = []  # (this room's temporary references, filled below: late additions go in it too)
         found = find_building(p, src, picks["buildings"][kind])
         # fires that sat on clutter that's taken out (a cooking stone, firewood, a spit) would float: they go too
         props = []
@@ -459,6 +461,9 @@ def build(p, picks, out_esp, out_h):
                         keep = True  # (a fire pit stays with its fire)
                     elif base.tag == "DOOR":
                         keep = True
+                if not keep and base is not None and r.tag == "REFR" and "burning" in base.model.lower() and not r.get("XESP"):
+                    # a fire pit's burning logs (they're filed under clutter): kept, made at the end (IDs)
+                    late_fires.append((out_t_ref, r, remap))
                 if keep and base is not None and floats(r, base):
                     keep = False
                     dropped_fires += 1
@@ -468,7 +473,7 @@ def build(p, picks, out_esp, out_h):
                     kept.append(r)
                     if found and r.formid == found[0].formid:
                         entry_door = r
-        out_p, out_t = [], []
+        out_p, out_t = [], out_t_ref
         for src_list, dst in ((kept_p, out_p), (kept_t, out_t)):
             for r in src_list:
                 n = r.copy(remap[r.formid])
@@ -656,6 +661,14 @@ def build(p, picks, out_esp, out_h):
                                                       Sub("DATA", struct.pack("<6f", x, y, z + 2.0, 0.0, 0.0, yaw))]))
         more_exits_h[k][2] = mid
         print(f"{kind}: arriving by its other door at {x:.0f},{y:.0f},{z:.0f}")
+
+    # burning fires the clutter rule had taken out (last: every other form keeps its ID)
+    for tlist, r, rm in late_fires:
+        n = r.copy(ids())
+        n.subs = [s for s in n.subs if s.tag in ("NAME", "DATA", "XSCL", "XEMI", "XLIG")]
+        tlist.append(n)
+    if late_fires:
+        print(f"{len(late_fires)} burning fire(s) kept")
 
     # ---- write
     recs = []

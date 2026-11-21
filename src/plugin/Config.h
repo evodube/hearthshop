@@ -33,7 +33,7 @@ namespace Config
 		float rotateStep = 15.0f;        // degrees a turn (the wheel and the arrow keys)
 		bool  snap = true;               // furniture snaps to 15 degrees and 8 units
 		bool  shapeGround = true;        // the ground meets each shop: level with its doorstep under it, blended out
-		float groundBlend = 256.0f;      // how far round a shop the ground is blended back into the land
+		float groundBlend = 384.0f;      // how far round a shop the ground is blended back into the land
 		bool  settleNow = true;          // reshaping the ground right away: a hop into a small room and back
 
 		// Interface

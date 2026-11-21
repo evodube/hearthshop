@@ -679,7 +679,7 @@ namespace Ledger
 			                                                             "Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) {
 				toggle("##shape", &v.shapeGround);
 			}
-			if (SetRow("Ground blend", "How far around a shop the ground is eased back into the land (256 is about 3.5 m).")) {
+			if (SetRow("Ground blend", "How far around a shop the ground is eased back into the land at least (384 is about 5.5 m); further where it's a big step, for a gentle slope.")) {
 				sliderF("##blend", &v.groundBlend, 128.0f, 3000.0f, "%.0f");
 			}
 			if (SetRow("Settle the ground right away", "After placing, moving or packing a shop: two short loading screens and it's done. Off: it settles the next time the area loads.")) {
@@ -751,13 +751,73 @@ namespace Ledger
 				if (Theme::Header(title.c_str(), sub.c_str(), nullptr, 0, true)) {
 					Close();
 				}
-				// tabs: each shop, Buy a Shop, and Settings at the right
+				// tabs: the shops in a strip of their own (scrolled with the wheel or by dragging it), then Buy a Shop and
+				// Settings fixed at the right
 				{
 					const float  tabH = S(44.0f);
+					const float  gap = S(22.0f);
 					const ImVec2 row = ImGui::GetCursorScreenPos();
 					const float  rowW = ImGui::GetContentRegionAvail().x;
-					float        x = row.x;
-					auto         tab = [&](const char* a_label, int a_page, int a_id) {
+					const float  rightW = Theme::ButtonLabelWidth("Buy a Shop") + Theme::ButtonLabelWidth("Settings") + S(16.0f) + gap * 2.0f;
+					const float  stripW = (std::max)(S(120.0f), rowW - rightW);
+					static bool  s_dragged = false;
+					static int   s_shownPage = 0x7fffffff;  // (the selected shop is scrolled into view when it changes)
+					auto&        io = ImGui::GetIO();
+					if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+						s_dragged = false;
+					}
+					ImGui::SetCursorScreenPos(row);
+					ImGui::BeginChild("##shoptabs", ImVec2(stripW, tabH + S(2.0f)), false,
+						ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
+					{
+						float x = 0.0f;
+						for (auto& sh : shops) {
+							std::string n = sh.name.size() > 24 ? sh.name.substr(0, 22) + "..." : sh.name;
+							if (sh.packed) {
+								n += "  packed";  // (a dim tag)
+							}
+							ImGui::SetCursorPos(ImVec2(x, 0.0f));
+							ImGui::PushID(1000 + sh.id);
+							if (Theme::Tab(n.c_str(), g_page == sh.id, tabH, -1) && !s_dragged) {
+								g_page = sh.id;
+								g_confirmRemove = 0;
+							}
+							if (g_page == sh.id && s_shownPage != g_page) {
+								ImGui::SetScrollHereX(0.5f);
+								s_shownPage = g_page;
+							}
+							ImGui::PopID();
+							x = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetScrollX() + gap;
+						}
+						const bool over = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+						if (over && io.MouseWheel != 0.0f && !io.KeyCtrl) {
+							ImGui::SetScrollX(ImGui::GetScrollX() - io.MouseWheel * S(90.0f));
+						}
+						if (over && ImGui::IsMouseDragging(ImGuiMouseButton_Left, S(6.0f))) {
+							s_dragged = true;
+						}
+						if (s_dragged && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+							ImGui::SetScrollX(ImGui::GetScrollX() - io.MouseDelta.x);
+						}
+						// more off to a side: a dim arrow there
+						const ImVec2 wp = ImGui::GetWindowPos();
+						auto*        dl = ImGui::GetWindowDrawList();
+						const ImU32  dim = IM_COL32(220, 200, 160, 150);
+						const float  my = wp.y + tabH * 0.5f;
+						if (ImGui::GetScrollX() > 1.0f) {
+							dl->AddTriangleFilled(ImVec2(wp.x + S(2.0f), my), ImVec2(wp.x + S(10.0f), my - S(6.0f)), ImVec2(wp.x + S(10.0f), my + S(6.0f)), dim);
+						}
+						if (ImGui::GetScrollX() < ImGui::GetScrollMaxX() - 1.0f) {
+							const float rx = wp.x + stripW;
+							dl->AddTriangleFilled(ImVec2(rx - S(2.0f), my), ImVec2(rx - S(10.0f), my - S(6.0f)), ImVec2(rx - S(10.0f), my + S(6.0f)), dim);
+						}
+					}
+					ImGui::EndChild();
+					if (g_page < 0) {
+						s_shownPage = g_page;
+					}
+					float x = row.x + stripW + gap;
+					auto  tab = [&](const char* a_label, int a_page, int a_id) {
                         ImGui::SetCursorScreenPos(ImVec2(x, row.y));
                         ImGui::PushID(a_id);
                         if (Theme::Tab(a_label, g_page == a_page, tabH, -1)) {
@@ -765,20 +825,11 @@ namespace Ledger
                             g_confirmRemove = 0;
                         }
                         ImGui::PopID();
-                        x = ImGui::GetItemRectMax().x + S(22.0f);
+                        x = ImGui::GetItemRectMax().x + gap;
 					};
-					std::vector<std::string> names;
-					names.reserve(shops.size());
-					for (auto& s : shops) {
-						std::string n = s.name.size() > 28 ? s.name.substr(0, 26) + "..." : s.name;
-						names.push_back(s.packed ? fmt::format("{} (packed)", n) : n);
-					}
-					for (std::size_t i = 0; i < shops.size(); ++i) {
-						tab(names[i].c_str(), shops[i].id, 1000 + shops[i].id);
-					}
 					tab("Buy a Shop", -1, 1);
 					const float sw = Theme::ButtonLabelWidth("Settings") + S(8.0f);
-					x = (std::max)(x + S(22.0f), row.x + rowW - sw);
+					x = (std::max)(x, row.x + rowW - sw);
 					tab("Settings", -2, 2);
 					ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + tabH));
 					ImGui::Dummy(ImVec2(rowW, 0));
