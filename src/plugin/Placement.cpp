@@ -105,6 +105,14 @@ namespace Placement
 			return down.normal.z > (building ? 0.6f : 0.7f);  // not on a wall or a steep slope
 		}
 
+		// back to the ledger's Furnish page after placing (or not placing) a piece
+		void BackToLedger(Purpose a_purpose)
+		{
+			if (a_purpose != Purpose::Building && Shops::Current()) {
+				SKSE::GetTaskInterface()->AddTask([]() { Ledger::OpenFurnish(); });
+			}
+		}
+
 		void Finish(bool a_keep)
 		{
 			if (!g_preview) {
@@ -147,14 +155,6 @@ namespace Placement
 			}
 			if (p.purpose != Purpose::Building && LayoutBlocked()) {
 				World::Notify("Customers can't get from the door to the counter now");
-			}
-		}
-
-		// back to the ledger's Furnish page after placing (or not placing) a piece
-		void BackToLedger(Purpose a_purpose)
-		{
-			if (a_purpose != Purpose::Building && Shops::Current()) {
-				SKSE::GetTaskInterface()->AddTask([]() { Ledger::OpenFurnish(); });
 			}
 		}
 

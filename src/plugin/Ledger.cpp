@@ -136,9 +136,12 @@ namespace Ledger
 
 		void DrawFurnishPage(ImDrawList* dl, Shops::Shop& s, float x, float y, float w, float bottom);
 
+		void DrawSettingsPage(ImDrawList* dl, float x, float y, float w, float bottom);
+
 		void DrawShopPage(ImDrawList* dl, Shops::Shop& s, float x, float y, float w, float bottom)
 		{
 			using namespace Ui;
+			const bool here = Shops::Current() == &s;
 			Text(dl, F.bookSC, ImVec2(x, y), kInk, s.name);
 			const std::string status = s.state.open ? "Open" : "Closed";
 			Text(dl, F.hand, ImVec2(x + w - S(210), y + S(4)), s.state.open ? kGreenInk : kRubric, status);
