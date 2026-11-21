@@ -13,6 +13,7 @@ namespace Config
 		int rotateRightKey = 0xCD; // Right arrow
 		int raiseKey = 0xC8;       // Up arrow (while placing, held): raise
 		int lowerKey = 0xD0;       // Down arrow: lower
+		int lookKey = 0;           // while placing: look around the preview (free camera); middle-click does it too
 
 		// Customers
 		int   maxCustomers = 4;          // in the shop at once

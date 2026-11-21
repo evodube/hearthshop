@@ -3,6 +3,7 @@
 #include "Display.h"
 
 #include "Shops.h"
+#include "Perf.h"
 #include "World.h"
 
 namespace Display
@@ -68,6 +69,7 @@ namespace Display
 
 		std::vector<Surface> FindSurfaces(RE::TESObjectREFR* a_shelf)
 		{
+			Perf::Timed t("probing a shelf's surfaces");
 			std::vector<Surface> out;
 			auto* base = a_shelf->GetBaseObject();
 			if (!base) {
@@ -229,6 +231,7 @@ namespace Display
 
 	void Refresh(RE::TESObjectREFR* a_shelf)
 	{
+		Perf::Timed t("laying out a shelf");
 		if (!a_shelf) {
 			return;
 		}
@@ -364,6 +367,7 @@ namespace Display
 
 	void RefreshCell(RE::TESObjectCELL* a_cell)
 	{
+		Perf::Timed t("laying out every shelf in the room");
 		if (!a_cell) {
 			return;
 		}
@@ -425,6 +429,7 @@ namespace Display
 		public:
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* a_e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override
 			{
+				Perf::Timed t("a container change");
 				if (a_e) {
 					std::lock_guard lk(g_dirtyMtx);
 					for (const auto id : { a_e->oldContainer, a_e->newContainer }) {
@@ -448,6 +453,7 @@ namespace Display
 
 	void Tick(float a_dt)
 	{
+		Perf::Timed t("shelves (each frame)");
 		// shelves whose contents changed: laid out again once things settle (a take-all is many changes), and not while
 		// their inventory is open (closing it lays them out)
 		{

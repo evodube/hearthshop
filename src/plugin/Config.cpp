@@ -72,6 +72,7 @@ namespace Config
 		v.rotateRightKey = Int("Keys", "TurnRight", v.rotateRightKey);
 		v.raiseKey = Int("Keys", "Raise", v.raiseKey);
 		v.lowerKey = Int("Keys", "Lower", v.lowerKey);
+		v.lookKey = Int("Keys", "LookAround", v.lookKey);
 		v.maxCustomers = std::clamp(Int("Customers", "MaxAtOnce", v.maxCustomers), 0, 12);
 		v.arrivalScale = std::clamp(Float("Customers", "ArrivalScale", v.arrivalScale), 0.0f, 5.0f);
 		v.searchRadius = std::clamp(Float("Customers", "SearchRadius", v.searchRadius), 1000.0f, 30000.0f);
@@ -105,6 +106,7 @@ namespace Config
 		PutK("Keys", "TurnRight", v.rotateRightKey);
 		PutK("Keys", "Raise", v.raiseKey);
 		PutK("Keys", "Lower", v.lowerKey);
+		PutK("Keys", "LookAround", v.lookKey);
 		PutI("Customers", "MaxAtOnce", v.maxCustomers);
 		PutF("Customers", "ArrivalScale", v.arrivalScale);
 		PutF("Customers", "SearchRadius", v.searchRadius);

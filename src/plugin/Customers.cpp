@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "EspIds.h"
 #include "Shops.h"
+#include "Perf.h"
 #include "World.h"
 
 namespace Customers
@@ -650,6 +651,7 @@ namespace Customers
 
 	void Tick(float a_dt)
 	{
+		Perf::Timed t("customers (each frame)");
 		auto*      shop = Shops::Current();
 		const int  sid = shop ? shop->id : 0;
 		if (sid != g_lastShop) {

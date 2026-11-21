@@ -18,6 +18,7 @@
 #include "Ledger.h"
 #include "Menu.h"
 #include "Overlay.h"
+#include "Perf.h"
 #include "Placement.h"
 #include "Shops.h"
 #include "Terrain.h"
@@ -103,6 +104,7 @@ namespace
 	void Tick(float a_dt)
 	{
 		const float dt = std::clamp(a_dt, 0.0f, 0.25f);
+		Perf::Timed t("Hearthshop's frame (all of it)");
 		Shops::Tick(dt);
 		Placement::Tick(dt);
 		Customers::Tick(dt);
@@ -171,7 +173,7 @@ namespace
 					using MouseKey = RE::BSWin32MouseDevice::Key;
 					if (code == MouseKey::kWheelUp || code == MouseKey::kWheelDown) {
 						Placement::OnWheel(code == MouseKey::kWheelUp ? 1.0f : -1.0f);
-					} else if (code <= 1) {
+					} else if (code <= 2) {  // left, right, middle
 						Placement::OnMouse(code);
 					}
 				}

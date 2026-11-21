@@ -628,6 +628,7 @@ namespace Ledger
 			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
 			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
+			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
 
 			g_pendingSection = "Customers";
 			if (SetRow("In the shop at once", "How many people can be inside (or at your stall) at the same time.")) {

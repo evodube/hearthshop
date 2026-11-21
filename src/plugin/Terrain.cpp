@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "EspIds.h"
 #include "Shops.h"
+#include "Perf.h"
 #include "World.h"
 
 // How the game keeps a cell's ground (Skyrim SE 1.5.97, read from SkyrimSE.exe):
@@ -94,6 +95,7 @@ namespace Terrain
 		// The heights the game just read, shaped round the shops standing on them
 		void Shape(RE::TESObjectLAND* a_land)
 		{
+			Perf::Timed t("shaping a cell's ground");
 			auto* ld = a_land ? a_land->loadedData : nullptr;
 			auto* cell = a_land ? a_land->parentCell : nullptr;
 			if (!ld || !cell || !cell->IsExteriorCell()) {
@@ -432,6 +434,7 @@ namespace Terrain
 
 	int Refresh()
 	{
+		Perf::Timed t("ground: working out which cells change");
 		if (!g_active) {
 			return 0;
 		}

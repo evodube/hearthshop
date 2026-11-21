@@ -7,6 +7,7 @@
 #include "Display.h"
 #include "Placement.h"
 #include "Terrain.h"
+#include "Perf.h"
 #include "World.h"
 
 namespace Shops
@@ -132,6 +133,7 @@ namespace Shops
 		public:
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESActivateEvent* a_e, RE::BSTEventSource<RE::TESActivateEvent>*) override
 			{
+				Perf::Timed t("an activation");
 				if (!a_e || !a_e->objectActivated || !a_e->actionRef) {
 					return RE::BSEventNotifyControl::kContinue;
 				}
@@ -831,6 +833,7 @@ namespace Shops
 
 	void GoInside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by)
 	{
+		Perf::Timed t("going in");
 		const auto* f = Forms(a_shop.kind);
 		auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
 		// by one of the building's other doors: in by the room's matching one, if it has one
@@ -858,6 +861,7 @@ namespace Shops
 
 	void GoOutside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by)
 	{
+		Perf::Timed t("going out");
 		auto* out = World::ByID(a_shop.outside);
 		// by one of the room's other doors: out by the building's matching one, if it has one
 		const auto exits = MoreExitsOf(a_shop.kind);
@@ -975,6 +979,7 @@ namespace Shops
 			return;
 		}
 		g_tickAcc = 0.0f;
+		Perf::Timed  t("shops (each second: trade while you're away)");
 		const double now = World::Hours();
 		Shop*        cur = nullptr;
 		for (auto& s : g_shops) {

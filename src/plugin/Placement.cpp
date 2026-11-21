@@ -10,6 +10,7 @@
 #include "Overlay.h"
 #include "Shops.h"
 #include "Terrain.h"
+#include "Perf.h"
 #include "World.h"
 
 namespace Placement
@@ -32,6 +33,9 @@ namespace Placement
 			RE::NiPoint3        oldPos;        // a moved piece's, to put back on cancel
 			float               oldYaw = 0.0f;
 			bool                valid = false; // the spot is usable (on the ground, inside the shop)
+			bool                looking = false;  // looking around it: it stays put, the camera's free
+			RE::NiPoint3        heldPos;       // (where it was when looking began, and its turn and height then)
+			float               heldYaw = 0.0f, heldTurn = 0.0f, heldRaise = 0.0f;
 		};
 		std::optional<Preview> g_preview;
 		bool                   g_controlsOff = false;
@@ -148,10 +152,20 @@ namespace Placement
 			(void)a_purpose;  // (it used to open the Furnish page again: you open the ledger when you want it)
 		}
 
+		void FreeCamera(bool a_on)
+		{
+			if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->IsInFreeCameraMode() != a_on) {
+				cam->ToggleFreeCameraMode(false);  // (time runs on)
+			}
+		}
+
 		void Finish(bool a_keep)
 		{
 			if (!g_preview) {
 				return;
+			}
+			if (g_preview->looking) {
+				FreeCamera(false);
 			}
 			auto  p = *g_preview;
 			auto* ref = World::ByID(p.ref);
@@ -421,9 +435,10 @@ namespace Placement
 	std::string Hint()
 	{
 		const auto& c = Config::Get();
-		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel: further, nearer    Shift + wheel, {} {}: turn    {} {} (hold): up, down",
+		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel: further, nearer    Shift + wheel, {} {}: turn    {} {} (hold): up, "
+		                   "down    Middle-click{}: look around",
 			Config::KeyName(c.ledgerKey), Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey), Config::KeyName(c.raiseKey),
-			Config::KeyName(c.lowerKey));
+			Config::KeyName(c.lowerKey), c.lookKey > 0 ? fmt::format(" / {}", Config::KeyName(c.lookKey)) : std::string());
 	}
 
 	void Tick(float a_dt)
@@ -431,6 +446,7 @@ namespace Placement
 		if (!g_preview) {
 			return;
 		}
+		Perf::Timed t("placing (each frame)");
 		// held: up and down (faster for a building), as long as the key is down
 		{
 			const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
@@ -444,6 +460,15 @@ namespace Placement
 			g_preview->raise = std::clamp(g_preview->raise, -1500.0f, 1500.0f);
 		}
 		auto* ref = World::ByID(g_preview->ref);
+		if (ref && g_preview->looking) {
+			// it stays where it is; the arrow keys still turn, raise and lower it
+			RE::NiPoint3 pos = g_preview->heldPos;
+			pos.z += g_preview->raise - g_preview->heldRaise;
+			World::MoveRef(ref, pos, g_preview->heldYaw + (g_preview->turn - g_preview->heldTurn));
+			g_preview->last = pos;
+			g_preview->valid = true;
+			return;
+		}
 		const bool furniture = g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move;
 		if (!ref || (furniture && !Shops::Current())) {
 			Cancel();  // gone, or (furniture) you walked out of the shop
@@ -463,6 +488,10 @@ namespace Placement
 		}
 		const auto& c = Config::Get();
 		const float step = c.rotateStep * kPi / 180.0f;
+		if (c.lookKey > 0 && a_scan == c.lookKey) {
+			ToggleLook();
+			return;
+		}
 		if (a_scan == c.rotateLeftKey) {
 			g_preview->turn -= step;
 		} else if (a_scan == c.rotateRightKey) {
@@ -472,9 +501,37 @@ namespace Placement
 		}
 	}
 
+	void ToggleLook()
+	{
+		if (!g_preview) {
+			return;
+		}
+		auto& p = *g_preview;
+		if (!p.looking) {
+			auto* ref = World::ByID(p.ref);
+			if (!ref) {
+				return;
+			}
+			p.looking = true;
+			p.heldPos = p.last;
+			p.heldYaw = ref->GetAngleZ();
+			p.heldTurn = p.turn;
+			p.heldRaise = p.raise;
+			FreeCamera(true);
+			World::Notify("Looking around: fly with the movement keys and mouse. Click to put it here, middle-click to go back.");
+		} else {
+			p.looking = false;
+			FreeCamera(false);
+		}
+	}
+
 	void OnMouse(int a_button)
 	{
 		if (!g_preview) {
+			return;
+		}
+		if (a_button == 2) {
+			ToggleLook();
 			return;
 		}
 		if (a_button == 0) {
