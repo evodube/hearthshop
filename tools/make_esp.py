@@ -439,7 +439,8 @@ def build(p, picks, out_esp, out_h):
             recs += tops[tag]
     if navi_entries:
         game_navi = (p.by_type.get("NAVI") or [None])[0]
-        navi = Record("NAVI", 0, game_navi.formid if game_navi else NAVI_ID, [Sub("NVER", struct.pack("<I", 12))] + [Sub("NVMI", e) for e in navi_entries])
+        navi = Record("NAVI", 0, game_navi.formid if game_navi else NAVI_ID, [Sub("NVER", struct.pack("<I", 12))] + [Sub("NVMI", e) for e in navi_entries],
+                      version=game_navi.version if game_navi else 44)
         payload += esm.group("NAVI", esm.record_bytes(navi))
         recs.append(navi)
     if cells:

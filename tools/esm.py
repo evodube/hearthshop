@@ -57,8 +57,10 @@ class Record:
         return struct.unpack("<6h", d) if d and len(d) == 12 else (0, 0, 0, 0, 0, 0)
 
     def copy(self, formid=None):
+        # the form version stays the original's: how the game reads some subrecords (MODT's texture hashes, among
+        # others) depends on it
         return Record(self.tag, self.flags & ~COMPRESSED, self.formid if formid is None else formid,
-                      [Sub(s.tag, bytes(s.data)) for s in self.subs], 0, 44, 0)
+                      [Sub(s.tag, bytes(s.data)) for s in self.subs], 0, self.version, 0)
 
 
 def parse_subs(data):
@@ -189,7 +191,7 @@ def zstr(s):
 
 def record_bytes(rec):
     body = b"".join(sub(s.tag, s.data) for s in rec.subs)
-    return rec.tag.encode() + struct.pack("<IIIHHHH", len(body), rec.flags & ~COMPRESSED, rec.formid, 0, 0, 44, 0) + body
+    return rec.tag.encode() + struct.pack("<IIIHHHH", len(body), rec.flags & ~COMPRESSED, rec.formid, 0, 0, rec.version, 0) + body
 
 
 def group(label, payload, gtype=0):
