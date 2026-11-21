@@ -48,7 +48,7 @@ namespace Terrain
 		constexpr float kQuad = 2048.0f;
 		constexpr float kStep = 128.0f;
 		constexpr int   kSide = 17;
-		constexpr float kUnder = 6.0f;  // the ground stays this far below the doorstep (no flicker with the floor)
+		constexpr float kUnder = 3.0f;  // the ground stays this far below the doorstep (no flicker with the floor)
 
 		float CenterOf(RE::TESObjectLAND::LoadedLandData* a_ld) { return *reinterpret_cast<float*>(&a_ld->unk49C0); }
 
@@ -66,7 +66,9 @@ namespace Terrain
 			const float lx = dx * c - dy * s, ly = dx * s + dy * c;  // into the building's axes (Shops' Offset, undone)
 			const float ox = (std::max)({ a_p.minX - lx, 0.0f, lx - a_p.maxX });
 			const float oy = (std::max)({ a_p.minY - ly, 0.0f, ly - a_p.maxY });
-			const float d = std::sqrt(ox * ox + oy * oy);
+			// the ground between two of its points is a straight slope (they're 128 apart): held level for one more point
+			// beyond the shop's outline, so it's right along every wall, then blended
+			const float d = std::sqrt(ox * ox + oy * oy) - kStep;
 			if (d <= 0.0f) {
 				return 1.0f;
 			}
@@ -78,7 +80,7 @@ namespace Terrain
 		{
 			const float hx = (std::max)(std::fabs(a_p.minX), std::fabs(a_p.maxX));
 			const float hy = (std::max)(std::fabs(a_p.minY), std::fabs(a_p.maxY));
-			return std::sqrt(hx * hx + hy * hy) + a_blend + kStep;
+			return std::sqrt(hx * hx + hy * hy) + a_blend + 2.0f * kStep;
 		}
 
 		bool Touches(const Pad& a_p, float a_blend, int a_cx, int a_cy)
