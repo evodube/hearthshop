@@ -160,13 +160,52 @@ namespace World
 		return std::atan2(a_to.x - a_from.x, a_to.y - a_from.y);
 	}
 
+	namespace
+	{
+		// The high part of our forms' IDs as the game gave them: a full plugin's load order index (0xXX000000), or for a
+		// light plugin 0xFE plus its light index (0xFEXXX000). Read off one of our own forms rather than worked out from
+		// the plugin's header, because on 1.5.97 light plugins load through Backported ESL Support, whose numbering
+		// CommonLib's lookup doesn't follow.
+		std::optional<RE::FormID> g_prefix;
+
+		RE::FormID FindPrefix()
+		{
+			auto* dh = RE::TESDataHandler::GetSingleton();
+			if (!dh) {
+				return 0;
+			}
+			for (auto* f : dh->GetFormArray<RE::TESObjectCONT>()) {
+				auto* file = f ? f->GetFile(0) : nullptr;
+				if (!file || _stricmp(std::string(file->GetFilename()).c_str(), EspIds::kPlugin) != 0) {
+					continue;
+				}
+				const RE::FormID id = f->GetFormID();
+				const RE::FormID prefix = (id >> 24) == 0xFE ? (id & 0xFFFFF000) : (id & 0xFF000000);
+				spdlog::info("{} found: its forms are {:08X} and up (from {:08X})", EspIds::kPlugin, prefix, id);
+				return prefix;
+			}
+			// none of ours loaded: the header's numbers, as a last try
+			const RE::FormID viaLookup = dh->LookupFormID(0x800, EspIds::kPlugin);
+			if (viaLookup) {
+				return (viaLookup >> 24) == 0xFE ? (viaLookup & 0xFFFFF000) : (viaLookup & 0xFF000000);
+			}
+			spdlog::error("{} isn't loaded (none of its forms are in the game): enable it in your mod manager", EspIds::kPlugin);
+			return 0;
+		}
+	}
+
 	RE::FormID Ours(RE::FormID a_local)
 	{
 		if (!a_local) {
 			return 0;
 		}
-		auto* dh = RE::TESDataHandler::GetSingleton();
-		return dh ? dh->LookupFormID(a_local, EspIds::kPlugin) : 0;
+		if (!g_prefix) {
+			if (!RE::TESDataHandler::GetSingleton()) {
+				return 0;
+			}
+			g_prefix = FindPrefix();
+		}
+		return *g_prefix ? (*g_prefix | (a_local & 0xFFF)) : 0;
 	}
 
 	bool IsOurs(const RE::TESForm* a_form, RE::FormID a_local) { return a_form && a_local && a_form->GetFormID() == Ours(a_local); }

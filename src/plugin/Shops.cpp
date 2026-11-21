@@ -276,7 +276,9 @@ namespace Shops
 			base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stall));
 		}
 		if (!base) {
-			a_why = "Hearthshop.esp is missing or out of date";
+			a_why = "Hearthshop.esp is missing or out of date (see Hearthshop.log)";
+			spdlog::error("Buying {}: its building ({:08X}) isn't in the game", sim::KindName(a_kind),
+				Forms(a_kind) ? World::Ours(Forms(a_kind)->building) : (StallFormsOf(a_kind) ? World::Ours(StallFormsOf(a_kind)->stall) : 0));
 			return false;
 		}
 		return Placement::Begin(Placement::Purpose::Building, base, a_kind);
@@ -598,9 +600,18 @@ namespace Shops
 		}
 		if (!EspIds::kGenerated) {
 			spdlog::warn("Hearthshop.esp's forms aren't built into this DLL yet (tools/make_esp.py): buying shops is off");
-		} else if (!RE::TESDataHandler::GetSingleton()->LookupLoadedModByName(EspIds::kPlugin) &&
-				   !RE::TESDataHandler::GetSingleton()->LookupLoadedLightModByName(EspIds::kPlugin)) {
-			spdlog::error("{} is not loaded: enable it in your mod manager", EspIds::kPlugin);
+		} else {
+			// finds where the game put our forms (logged), and checks each shop's are there
+			for (int k = 0; k < 6; ++k) {
+				const auto& f = EspIds::kShops[k];
+				const bool  ok = RE::TESForm::LookupByID(World::Ours(f.building)) && RE::TESForm::LookupByID(World::Ours(f.door)) &&
+				                RE::TESForm::LookupByID(World::Ours(f.cell)) && RE::TESForm::LookupByID(World::Ours(f.entry)) &&
+				                RE::TESForm::LookupByID(World::Ours(f.exitDoor));
+				if (!ok) {
+					spdlog::error("{}: some of its forms are missing from {} (building {:08X})", sim::KindName(static_cast<sim::ShopKind>(k)),
+						EspIds::kPlugin, World::Ours(f.building));
+				}
+			}
 		}
 	}
 
