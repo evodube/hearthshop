@@ -273,6 +273,46 @@ namespace Ledger
 				return;
 			}
 			ImGui::TableNextColumn();
+			// ---- its name
+			Theme::SectionLabel("Name");
+			{
+				static int  s_for = -1;
+				static char s_buf[41]{};
+				if (s_for != s.id) {
+					s_for = s.id;
+					std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
+				}
+				ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ButtonW("Rename") - S(12.0f));
+				const bool enter = ImGui::InputTextWithHint("##name", "The shop's name", s_buf, sizeof s_buf, ImGuiInputTextFlags_EnterReturnsTrue);
+				ImGui::SameLine();
+				const bool changed = std::string(s_buf) != s.name;
+				if (!changed) {
+					ImGui::BeginDisabled();
+				}
+				const bool click = Theme::Button("Rename", ImVec2(ButtonW("Rename"), 0), true);
+				if (!changed) {
+					ImGui::EndDisabled();
+				}
+				if ((enter || click) && changed) {
+					std::string n = s_buf;
+					while (!n.empty() && n.back() == ' ') {
+						n.pop_back();
+					}
+					while (!n.empty() && n.front() == ' ') {
+						n.erase(n.begin());
+					}
+					if (n.empty()) {
+						Flash("A shop needs a name");
+						std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
+					} else {
+						Shops::AddLog(s, fmt::format("Renamed from {}", s.name), 0);
+						s.name = n;
+						std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
+					}
+				}
+				Soft("Shown in the ledger, the day book and the notes in the corner.");
+			}
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- prices
 			Theme::SectionLabel("Prices");
 			{
@@ -717,7 +757,8 @@ namespace Ledger
 					std::vector<std::string> names;
 					names.reserve(shops.size());
 					for (auto& s : shops) {
-						names.push_back(s.packed ? fmt::format("{} (packed)", sim::KindName(s.kind)) : std::string(sim::KindName(s.kind)));
+						std::string n = s.name.size() > 28 ? s.name.substr(0, 26) + "..." : s.name;
+						names.push_back(s.packed ? fmt::format("{} (packed)", n) : n);
 					}
 					for (std::size_t i = 0; i < shops.size(); ++i) {
 						tab(names[i].c_str(), shops[i].id, 1000 + shops[i].id);
@@ -971,7 +1012,11 @@ namespace Ledger
 	void DrawUi()
 	{
 		if (g_open) {
+			const bool typing = ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
 			for (const int k : Overlay::TakeKeys()) {
+				if (typing && !g_binding) {
+					continue;  // typing a name: Esc and the ledger key are the text field's (Esc leaves it)
+				}
 				if (g_binding) {
 					// the Settings page waits for a key: Esc gives up, anything else is the new key
 					if (k != 0x01 && k < 0x100) {

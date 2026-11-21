@@ -20,7 +20,8 @@ namespace Overlay
 				MouseMove,
 				MouseButton,
 				Wheel,
-				Key
+				Key,   // an ImGui key (button = the ImGuiKey), for text fields: Backspace, the arrows, Enter
+				Char   // a typed character (button = UTF-16)
 			} kind;
 			float x = 0.0f, y = 0.0f;
 			int   button = 0;
@@ -65,6 +66,54 @@ namespace Overlay
 			std::lock_guard lk(g_inputMtx);
 			if (g_input.size() < 1024) {
 				g_input.push_back(a_m);
+			}
+		}
+
+		// the character a key types with this keyboard layout (as Hearthsworn: names typed in the ledger)
+		wchar_t KeyToChar(std::uint32_t a_dik, bool a_shift, bool a_altGr)
+		{
+			const UINT sc = (a_dik & 0x7F) | ((a_dik & 0x80) ? 0xE000u : 0u);
+			HKL        layout = ::GetKeyboardLayout(::GetWindowThreadProcessId(::GetForegroundWindow(), nullptr));
+			const UINT vk = ::MapVirtualKeyExW(sc, MAPVK_VSC_TO_VK_EX, layout);
+			if (vk == 0) {
+				return 0;
+			}
+			BYTE state[256]{};
+			if (a_shift) {
+				state[VK_SHIFT] = state[VK_LSHIFT] = 0x80;
+			}
+			if (::GetKeyState(VK_CAPITAL) & 1) {
+				state[VK_CAPITAL] = 0x01;
+			}
+			if (a_altGr) {
+				state[VK_CONTROL] = state[VK_LCONTROL] = state[VK_MENU] = state[VK_RMENU] = 0x80;
+			}
+			wchar_t   buf[8]{};
+			const int n = ::ToUnicodeEx(vk, sc, state, buf, 8, 0x4, layout);
+			return (n == 1 && buf[0] >= 0x20 && buf[0] != 0x7F) ? buf[0] : 0;
+		}
+
+		ImGuiKey KeyToImGui(std::uint32_t a_dik)
+		{
+			switch (a_dik) {
+			case 0x01: return ImGuiKey_Escape;
+			case 0x0E: return ImGuiKey_Backspace;
+			case 0x0F: return ImGuiKey_Tab;
+			case 0x1C: return ImGuiKey_Enter;
+			case 0x9C: return ImGuiKey_KeypadEnter;
+			case 0xCB: return ImGuiKey_LeftArrow;
+			case 0xCD: return ImGuiKey_RightArrow;
+			case 0xC8: return ImGuiKey_UpArrow;
+			case 0xD0: return ImGuiKey_DownArrow;
+			case 0xC7: return ImGuiKey_Home;
+			case 0xCF: return ImGuiKey_End;
+			case 0xD3: return ImGuiKey_Delete;
+			case 0x1E: return ImGuiKey_A;
+			case 0x2E: return ImGuiKey_C;
+			case 0x2F: return ImGuiKey_V;
+			case 0x2D: return ImGuiKey_X;
+			case 0x2C: return ImGuiKey_Z;
+			default: return ImGuiKey_None;
 			}
 		}
 
@@ -120,9 +169,28 @@ namespace Overlay
 						std::lock_guard lk(g_inputMtx);
 						g_presses.push_back({ g_mx.load(), g_my.load(), static_cast<int>(code), down, down && g_uiHover.load() });
 					}
-				} else if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard && down) {
-					std::lock_guard lk(g_inputMtx);
-					g_keys.push_back(static_cast<int>(code));
+				} else if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
+					if (const ImGuiKey k = KeyToImGui(code); k != ImGuiKey_None) {
+						InputMsg m{ InputMsg::Kind::Key };
+						m.button = static_cast<int>(k);
+						m.down = down;
+						Push(m);
+					}
+					if (down) {
+						const bool ctrlNow = (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+						const bool altNow = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+						const bool shiftNow = (::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+						const bool altGr = (::GetAsyncKeyState(VK_RMENU) & 0x8000) != 0 || (ctrlNow && altNow);
+						if (!ctrlNow || altGr) {
+							if (const wchar_t c = KeyToChar(code, shiftNow, altGr); c != 0) {
+								InputMsg m{ InputMsg::Kind::Char };
+								m.button = static_cast<int>(c);
+								Push(m);
+							}
+						}
+						std::lock_guard lk(g_inputMtx);
+						g_keys.push_back(static_cast<int>(code));
+					}
 				} else if (e->GetDevice() == RE::INPUT_DEVICE::kGamepad) {
 					using Pad = RE::BSWin32GamepadDevice::Key;
 					g_usingPad = true;
@@ -297,6 +365,14 @@ namespace Overlay
 					break;
 				case InputMsg::Kind::Wheel:
 					io.AddMouseWheelEvent(0.0f, m.y);
+					break;
+				case InputMsg::Kind::Key:
+					io.AddKeyEvent(ImGuiMod_Ctrl, (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0);
+					io.AddKeyEvent(ImGuiMod_Shift, (::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0);
+					io.AddKeyEvent(static_cast<ImGuiKey>(m.button), m.down);
+					break;
+				case InputMsg::Kind::Char:
+					io.AddInputCharacterUTF16(static_cast<ImWchar16>(m.button));
 					break;
 				default:
 					break;
