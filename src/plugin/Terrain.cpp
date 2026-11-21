@@ -191,9 +191,10 @@ namespace Terrain
 				}
 				RE::TESBoundObject* base = nullptr;
 				float               z = s.pos.z + 2.0f;  // a stall stands on the ground
-				if (const auto* f = Shops::Forms(s.kind)) {
+				const auto* f = Shops::Forms(s.kind);
+				if (f) {
 					base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->building));
-					z = s.pos.z + f->doorZ;  // level with the doorstep
+					z = s.pos.z + Shops::DoorSill(s.kind);  // level with the doorstep
 				} else if (const auto* st = Shops::StallFormsOf(s.kind)) {
 					base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stall));
 				}
@@ -206,6 +207,24 @@ namespace Terrain
 				p.yaw = s.yaw;
 				const auto& bd = base->boundData;
 				p.minX = bd.boundMin.x, p.minY = bd.boundMin.y, p.maxX = bd.boundMax.x, p.maxY = bd.boundMax.y;
+				// only as far as the walls: the doors stand in them (the bounds reach out over steps and the roof's
+				// overhang)
+				if (f) {
+					auto clip = [&](float a_x, float a_y, float a_out) {
+						const float ox = std::sin(a_out), oy = std::cos(a_out);
+						if (std::fabs(oy) >= std::fabs(ox)) {
+							(oy > 0 ? p.maxY : p.minY) = oy > 0 ? (std::min)(p.maxY, a_y) : (std::max)(p.minY, a_y);
+						} else {
+							(ox > 0 ? p.maxX : p.minX) = ox > 0 ? (std::min)(p.maxX, a_x) : (std::max)(p.minX, a_x);
+						}
+					};
+					clip(f->doorX, f->doorY, f->outYaw);
+					for (const auto& d : EspIds::kMoreDoors) {
+						if (d.shop != 255 && Shops::Forms(s.kind) == &EspIds::kShops[d.shop]) {
+							clip(d.x, d.y, d.outYaw);
+						}
+					}
+				}
 				p.z = z;
 				out.push_back(p);
 			}

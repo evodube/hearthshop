@@ -237,6 +237,16 @@ namespace Shops
 		return i >= 0 && EspIds::kShops[i].cell ? &EspIds::kShops[i] : nullptr;
 	}
 
+	float DoorSill(sim::ShopKind a_kind)
+	{
+		const auto* f = Forms(a_kind);
+		if (!f) {
+			return 0.0f;
+		}
+		const auto* door = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->door));
+		return f->doorZ + (door ? static_cast<float>(door->boundData.boundMin.z) : 0.0f);
+	}
+
 	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind)
 	{
 		const int i = StallIndex(a_kind);
@@ -870,6 +880,43 @@ namespace Shops
 		}
 	}
 
+	namespace
+	{
+		// Inside, the doors to the street go by where they lead (the worldspace: "Skyrim", "Whiterun"), as the game's do
+		void NameWaysOut(Shop* a_cur)
+		{
+			static RE::FormID s_named = 0;  // the room last named (once per visit)
+			auto*             player = RE::PlayerCharacter::GetSingleton();
+			auto*             cell = player ? player->GetParentCell() : nullptr;
+			const auto*       f = a_cur ? Forms(a_cur->kind) : nullptr;
+			if (!f || !cell || cell->GetFormID() != World::Ours(f->cell)) {
+				s_named = 0;
+				return;
+			}
+			if (s_named == cell->GetFormID()) {
+				return;
+			}
+			auto*       ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(a_cur->worldspace);
+			const char* where = ws && ws->GetName() && *ws->GetName() ? ws->GetName() : "Outside";
+			std::vector<RE::FormID> doors{ World::Ours(f->exitDoor) };
+			for (const auto& e : EspIds::kMoreExits) {
+				if (e.door && e.shop == InteriorIndex(a_cur->kind)) {
+					doors.push_back(World::Ours(e.door));
+				}
+			}
+			int named = 0;
+			for (const auto id : doors) {
+				if (auto* d = World::ByID(id); d && d->Is3DLoaded()) {
+					d->SetDisplayName(RE::BSFixedString(where), true);
+					++named;
+				}
+			}
+			if (named == static_cast<int>(doors.size())) {
+				s_named = cell->GetFormID();
+			}
+		}
+	}
+
 	void Tick(float a_dt)
 	{
 		g_tickAcc += a_dt;
@@ -903,6 +950,7 @@ namespace Shops
 			}
 		}
 		g_current = cur;
+		NameWaysOut(cur);
 	}
 
 	// ---- the co-save: 'SHPS' version 3 (2: the packed flag; 3: the other doors)

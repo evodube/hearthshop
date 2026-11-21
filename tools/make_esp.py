@@ -170,6 +170,39 @@ def parse_nvnm(d):
     return None
 
 
+def navmesh_tris(d):
+    """A navmesh's triangles, as three (x, y, z) points each."""
+    info = parse_nvnm(d) if d else None
+    if not info:
+        return []
+    v = info["verts"]
+    at = 12 + 4 + 4 + len(v) * 12
+    nt = struct.unpack_from("<I", d, at)[0]
+    out = []
+    for k in range(nt):
+        a, b, c = struct.unpack_from("<3H", d, at + 4 + k * 16)
+        out.append((v[a], v[b], v[c]))
+    return out
+
+
+def floor_at(tris, x, y, near_z, reach=400.0):
+    """The navmesh's height at (x, y), on the triangle nearest near_z in height (None: no floor there)."""
+    best = None
+    for a, b, c in tris:
+        den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+        if abs(den) < 1e-6:
+            continue
+        l1 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / den
+        l2 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / den
+        l3 = 1.0 - l1 - l2
+        if min(l1, l2, l3) < -1e-4:
+            continue
+        z = l1 * a[2] + l2 * b[2] + l3 * c[2]
+        if abs(z - near_z) <= reach and (best is None or abs(z - near_z) < abs(best - near_z)):
+            best = z
+    return best
+
+
 def patch_nvnm(d, info, new_cell, remap):
     b = bytearray(d)
     struct.pack_into("<I", b, info["parent_at"], new_cell)
@@ -300,6 +333,7 @@ def build(p, picks, out_esp, out_h):
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
+    dead_doors = []  # door references that led to other cells: given a nameless base (made last, keeping IDs)
     world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
     navi_entries = []
 
@@ -373,6 +407,22 @@ def build(p, picks, out_esp, out_h):
         kept_p, kept_t = [], []
         entry_door = None
         found = find_building(p, src, picks["buildings"][kind])
+        # fires that sat on clutter that's taken out (a cooking stone, firewood, a spit) would float: they go too
+        props = []
+        for r in src.persistent + src.temporary:
+            b = p.records.get(base_of(r)) if r.tag == "REFR" else None
+            m = b.model.lower() if b is not None else ""
+            if any(k in m for k in ("cookingstone", "cookingspit")) or ("firewood" in m and "burning" not in m):
+                props.append(ref_pos(r)[:3])
+
+        def floats(r, b):
+            m = b.model.lower()
+            if "fxfire" not in m and "embers" not in m:
+                return False
+            x, y, z = ref_pos(r)[:3]
+            return any(math.hypot(x - px, y - py) < 60 and -20 < z - pz < 80 for px, py, pz in props)
+
+        dropped_fires = 0
         for group, kept in ((src.persistent, kept_p), (src.temporary, kept_t)):
             for r in group:
                 if r.tag == "ACHR":
@@ -393,6 +443,10 @@ def build(p, picks, out_esp, out_h):
                         keep = True  # (a fire pit stays with its fire)
                     elif base.tag == "DOOR":
                         keep = True
+                if keep and base is not None and floats(r, base):
+                    keep = False
+                    dropped_fires += 1
+                    ids()  # (its ID is used up all the same: every later form keeps its ID)
                 if keep:
                     remap[r.formid] = ids()
                     kept.append(r)
@@ -432,9 +486,10 @@ def build(p, picks, out_esp, out_h):
                     if leads_out(r):
                         # another way out to the street (a back door): it takes you out too
                         more_exits_h.append((KINDS.index(kind), remap[r.formid]))
-                    else:
-                        # the shop's other doors (back rooms, cellars) lead nowhere now: locked for good
-                        n.subs.append(Sub("XLOC", struct.pack("<B3xIB3xII", 255, 0, 0, 0, 0)))
+                    elif r.get("XTEL"):
+                        # it led to another cell (a cellar, upstairs, the owner's house): that's gone, so it's a door
+                        # in the wall now, with no name and so no prompt (its nameless base is made at the end)
+                        dead_doors.append(n)
                 if r is entry_door:
                     n.flags |= PERSISTENT  # the DLL looks it up while the room isn't loaded
                     out_p.append(n)
@@ -451,18 +506,32 @@ def build(p, picks, out_esp, out_h):
             print(f"!! {kind}: no navmesh or no front door in {edid}")
             shops_h.append(None)
             continue
-        cx = sum(v[0] for v in verts) / len(verts)
-        cy = sum(v[1] for v in verts) / len(verts)
+        if dropped_fires:
+            print(f"{kind}: {dropped_fires} fire(s) that sat on clutter taken out")
+        # where you arrive: on the room's floor (its navmesh), straight in from the door. A door faces along its own
+        # X axis (the models are thin that way): the side of it the navmesh is on is in.
+        tris = []
+        for r in out_t + out_p:
+            if r.tag == "NAVM":
+                tris += navmesh_tris(r.get("NVNM"))
         dx_, dy_, dz_, _, _, drz = ref_pos(entry_door)
         best = None
-        for sign in (1, -1):
-            fx, fy = math.sin(drz) * sign, math.cos(drz) * sign
-            px, py = dx_ + fx * 96, dy_ + fy * 96
-            d = (px - cx) ** 2 + (py - cy) ** 2
-            if best is None or d < best[0]:
-                best = (d, px, py, math.atan2(fx, fy))
-        _, ex, ey, eyaw = best
-        floor = min((v for v in verts if math.hypot(v[0] - ex, v[1] - ey) < 200), key=lambda v: abs(v[2] - dz_), default=(0, 0, dz_))[2]
+        for dist in (80, 96, 64, 128, 48, 160, 200, 256, 320, 400):
+            for sign in (1, -1):
+                fx, fy = math.cos(drz) * sign, -math.sin(drz) * sign
+                px, py = dx_ + fx * dist, dy_ + fy * dist
+                z = floor_at(tris, px, py, dz_)
+                if z is not None:
+                    best = (px, py, z, math.atan2(fx, fy))
+                    break
+            if best:
+                break
+        if not best:
+            print(f"!! {kind}: no floor found inside the front door")
+            shops_h.append(None)
+            continue
+        ex, ey, floor, eyaw = best
+        print(f"{kind}: you arrive at {ex:.0f},{ey:.0f},{floor:.0f} (from the door at {dx_:.0f},{dy_:.0f},{dz_:.0f})")
         entry_id = ids()
         entry = Record("REFR", PERSISTENT, entry_id, [Sub("EDID", zstr(f"HS_{kind}Entry")), Sub("NAME", struct.pack("<I", XMARKER_HEADING)),
                                                       Sub("DATA", struct.pack("<6f", ex, ey, floor + 2.0, 0.0, 0.0, eyaw))])
@@ -510,9 +579,11 @@ def build(p, picks, out_esp, out_h):
                 ddx, ddy = ox - bx, oy - by
                 rx, ry, rz_ = ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, oz - bz
                 ryaw = orz - brz
-                # out is away from the building's middle
-                fwd = (math.sin(ryaw), math.cos(ryaw))
-                ro = ryaw if (rx - mx) * fwd[0] + (ry - my) * fwd[1] >= 0 else ryaw + math.pi
+                # out: along the door's X axis (the way a door faces), away from the building's middle; as a heading
+                fx, fy = math.cos(ryaw), -math.sin(ryaw)
+                if (rx - mx) * fx + (ry - my) * fy < 0:
+                    fx, fy = -fx, -fy
+                ro = math.atan2(fx, fy)
                 return rx, ry, rz_, ryaw, ro
 
             dxo, dyo, dzo, dyaw, oyaw = rel(outer)
@@ -544,6 +615,26 @@ def build(p, picks, out_esp, out_h):
         mark = Record("REFR", PERSISTENT, settle_marker, [Sub("EDID", zstr("HS_SettleMarker")), Sub("NAME", struct.pack("<I", XMARKER_HEADING)),
                                                          Sub("DATA", struct.pack("<6f", 0, 0, 24, 0, 0, 0))])
         cells.append((room, [mark], [floor]))
+
+    # nameless copies of the dead-end doors' bases (after everything else: every other form keeps its ID)
+    nameless = {}
+    for n in dead_doors:
+        b = base_of(n)
+        if b not in nameless:
+            rec = p.records.get(b)
+            if not rec:
+                continue
+            c = rec.copy(ids())
+            c.subs = [s for s in c.subs if s.tag not in ("FULL", "VMAD")]
+            for s in c.subs:
+                if s.tag == "EDID":
+                    s.data = zstr(f"HS_NoWay_{rec.edid}")
+            tops["DOOR"].append(c)
+            nameless[b] = c.formid
+        for s in n.subs:
+            if s.tag == "NAME":
+                s.data = struct.pack("<I", nameless[b])
+    print(f"{len(dead_doors)} door(s) that led to other cells: no prompt now ({len(nameless)} nameless base(s))")
 
     # ---- write
     recs = []

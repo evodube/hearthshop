@@ -129,7 +129,7 @@ namespace Placement
 					const RE::NiPoint3 door(a_out.x + f->doorX * c + f->doorY * s, a_out.y - f->doorX * s + f->doorY * c, a_out.z);
 					World::Hit dh;
 					if (World::Ray(door + RE::NiPoint3(0, 0, 2000.0f), door - RE::NiPoint3(0, 0, 3000.0f), dh, a_ref)) {
-						a_out.z = dh.point.z - f->doorZ;
+						a_out.z = dh.point.z - Shops::DoorSill(a_p.kind);
 					}
 				}
 			}
@@ -266,7 +266,11 @@ namespace Placement
 			}
 		}
 		p.ref = ref->GetFormID();
-		ref->SetCollision(false);  // a preview doesn't push you about
+		// a preview has no collision (it doesn't push you or anyone about, and things don't land on it): the flag is
+		// only read as its model loads, so it's loaded again now; putting it down (Settle) gives it back
+		ref->SetCollision(false);
+		ref->Disable();
+		ref->Enable(false);
 		// straight to where it goes (before its 3D is in, so it never shows up on top of you)
 		{
 			RE::NiPoint3 pos;

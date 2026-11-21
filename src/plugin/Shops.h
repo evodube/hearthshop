@@ -102,6 +102,9 @@ namespace Shops
 	// Which room a cell is (an interior shop's), or null
 	Shop*                    ByCell(const RE::TESObjectCELL* a_cell);
 	const EspIds::ShopForms* Forms(sim::ShopKind a_kind);  // an interior kind's room, or null
+	// The front door's sill (its bottom edge: the doorstep), relative to the building's origin. A door's own origin is
+	// higher up the door (its model reaches below it)
+	float DoorSill(sim::ShopKind a_kind);
 	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind);
 
 	void OnDataLoaded();
