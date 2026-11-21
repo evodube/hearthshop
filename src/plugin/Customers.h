@@ -20,7 +20,7 @@ namespace Customers
 	void LayoutChanged();             // furniture moved: the walk grid is sampled again
 	int  InShop();
 	bool LayoutBlocked();             // no way from the door to the counter (or the shelves) on the last sampling
-	const sim::WalkGrid* Grid();      // the current shop's (for the edit mode's check and the debug view)
+	const sim::WalkGrid* Grid();      // the current shop's (for the Furnish page's check and the debug view)
 	bool                 IsCustomer(const RE::Actor* a_actor);
 
 	void Save(SKSE::SerializationInterface* a_intfc);

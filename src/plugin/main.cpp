@@ -16,7 +16,6 @@
 #include "Customers.h"
 #include "Display.h"
 #include "Ledger.h"
-#include "Menu.h"
 #include "Overlay.h"
 #include "Placement.h"
 #include "Shops.h"
@@ -106,7 +105,7 @@ namespace
 		Placement::Tick(dt);
 		Customers::Tick(dt);
 		Display::Tick();
-		Overlay::SetHud(Placement::Editing());
+		Overlay::SetHud(Placement::Active());
 	}
 
 	void SafeTick(float a_dt)
@@ -159,13 +158,10 @@ namespace
 				}
 				const auto code = static_cast<int>(btn->GetIDCode());
 				if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
-					const auto& c = Config::Get();
-					if (code == c.ledgerKey) {
+					if (Placement::Active()) {
+						Placement::OnKey(code);  // turning it, or the ledger key / Esc to give up
+					} else if (code == Config::Get().ledgerKey) {
 						Ledger::Toggle();
-					} else if (code == c.editKey) {
-						Placement::SetEditing(!Placement::Editing());
-					} else {
-						Placement::OnKey(code);
 					}
 				} else if (e->GetDevice() == RE::INPUT_DEVICE::kMouse) {
 					using MouseKey = RE::BSWin32MouseDevice::Key;
@@ -248,7 +244,7 @@ namespace
 
 	void RevertCb(SKSE::SerializationInterface* a_i)
 	{
-		Placement::SetEditing(false);
+		Placement::Cancel();
 		Shops::Revert(a_i);
 		Display::Revert();
 		Customers::Revert();
@@ -257,9 +253,6 @@ namespace
 	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
 	{
 		switch (a_msg->type) {
-		case SKSE::MessagingInterface::kPostLoad:
-			Menu::Register();
-			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			Ledger::Register();
 			Shops::OnDataLoaded();

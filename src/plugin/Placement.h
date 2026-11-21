@@ -5,8 +5,8 @@
 #include "../sim/Economy.h"
 
 // Putting things down: a preview of the thing follows where you look (on the ground in front of you), the mouse wheel
-// or the arrow keys turn it, left-click puts it down, right-click cancels. Used for buying a shop or a stall, and for
-// arranging the furniture (edit mode: add a piece from the catalog, move the one you look at, take it away).
+// or the arrow keys turn it, left-click puts it down, right-click (or the ledger key) cancels. Used for buying a shop or
+// a stall, and for furnishing it from the ledger: a new piece from the catalog, or one already there picked up to move.
 namespace Placement
 {
 	enum class Purpose
@@ -20,18 +20,20 @@ namespace Placement
 	bool Active();
 	void Cancel();
 
-	// Edit mode: inside your shop (or at your stall), arranging it
-	bool Editing();
-	void SetEditing(bool a_on);
-	int  Category();      // the catalog's category in the edit panel
-	int  Choice();        // and the piece picked in it
-	std::vector<int> InCategory(int a_cat);  // catalog indices
-	RE::TESObjectREFR* LookedAt();          // the piece of ours under the crosshair, in edit mode
-	std::string        Hint();              // what the keys do right now
-	bool               LayoutBlocked();     // the last check found no way from the door to the counter
+	// Furnishing, from the ledger's Furnish page (inside your shop, or at your stall)
+	bool                     CanFurnish(std::string* a_why = nullptr);
+	std::vector<int>         InCategory(int a_cat);            // catalog indices
+	RE::TESBoundObject*      CatalogBase(int a_index);
+	bool                     PlaceNew(int a_catalog);          // a new piece from the catalog
+	bool                     MovePiece(RE::FormID a_ref);      // pick up a placed piece
+	void                     RemovePiece(RE::FormID a_ref);    // take it away (what's on it goes in your pack)
+	RE::FormID               LookedAtWhenOpened();             // the piece under the crosshair when the ledger opened
+	void                     NoteLookedAt();                   // (called as the ledger opens)
+	std::string              Hint();                           // the keys while something is being placed
+	bool                     LayoutBlocked();                  // the last check found no way from the door to the counter
 
 	void Tick(float a_dt);
-	void OnKey(int a_scan);          // gameplay keys (edit mode, placing)
+	void OnKey(int a_scan);          // gameplay keys while placing
 	void OnMouse(int a_button);      // 0 left, 1 right
 	void OnWheel(float a_dir);
 }

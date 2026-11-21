@@ -8,12 +8,9 @@ namespace Config
 	struct Values
 	{
 		// Keys (DirectInput scan codes)
-		int ledgerKey = 0x42;     // F8: the shop ledger, anywhere
-		int editKey = 0x43;       // F9: arrange the furniture (inside your shop, or at your stall)
+		int ledgerKey = 0x42;     // F8: the shop ledger, anywhere (and, while placing something, never mind)
 		int rotateLeftKey = 0xCB;  // Left arrow (while placing): turn; the mouse wheel turns too
 		int rotateRightKey = 0xCD; // Right arrow
-		int removeKey = 0xD3;     // Delete: take away the piece you're looking at (edit mode)
-		int moveKey = 0x22;       // G: pick up the piece you're looking at to move it (edit mode)
 
 		// Customers
 		int   maxCustomers = 4;          // in the shop at once
@@ -39,7 +36,7 @@ namespace Config
 		bool  toasts = true;             // "Ulfberth bought 2 Iron Daggers"
 
 		// Diagnostics
-		bool debugGrid = false;          // show the customers' walk grid in edit mode
+		bool debugGrid = false;          // show the customers' walk grid on the Furnish page
 		bool logInput = false;
 		bool logCustomers = false;
 	};

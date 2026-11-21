@@ -68,11 +68,8 @@ namespace Config
 	{
 		Values v;
 		v.ledgerKey = Int("Keys", "Ledger", v.ledgerKey);
-		v.editKey = Int("Keys", "Arrange", v.editKey);
 		v.rotateLeftKey = Int("Keys", "TurnLeft", v.rotateLeftKey);
 		v.rotateRightKey = Int("Keys", "TurnRight", v.rotateRightKey);
-		v.removeKey = Int("Keys", "Remove", v.removeKey);
-		v.moveKey = Int("Keys", "Move", v.moveKey);
 		v.maxCustomers = std::clamp(Int("Customers", "MaxAtOnce", v.maxCustomers), 0, 12);
 		v.arrivalScale = std::clamp(Float("Customers", "ArrivalScale", v.arrivalScale), 0.0f, 5.0f);
 		v.searchRadius = std::clamp(Float("Customers", "SearchRadius", v.searchRadius), 1000.0f, 30000.0f);
@@ -92,18 +89,15 @@ namespace Config
 		v.logInput = Bool("Debug", "LogInput", v.logInput);
 		v.logCustomers = Bool("Debug", "LogCustomers", v.logCustomers);
 		g_values = v;
-		spdlog::info("Settings loaded: ledger {}, arrange {}, up to {} customers", KeyName(v.ledgerKey), KeyName(v.editKey), v.maxCustomers);
+		spdlog::info("Settings loaded: ledger {}, up to {} customers", KeyName(v.ledgerKey), v.maxCustomers);
 	}
 
 	void Save()
 	{
 		const auto& v = g_values;
 		PutK("Keys", "Ledger", v.ledgerKey);
-		PutK("Keys", "Arrange", v.editKey);
 		PutK("Keys", "TurnLeft", v.rotateLeftKey);
 		PutK("Keys", "TurnRight", v.rotateRightKey);
-		PutK("Keys", "Remove", v.removeKey);
-		PutK("Keys", "Move", v.moveKey);
 		PutI("Customers", "MaxAtOnce", v.maxCustomers);
 		PutF("Customers", "ArrivalScale", v.arrivalScale);
 		PutF("Customers", "SearchRadius", v.searchRadius);
@@ -126,36 +120,22 @@ namespace Config
 
 	const char* KeyName(int a_scan)
 	{
-		switch (a_scan) {
-		case 0x01: return "Esc";
-		case 0x0F: return "Tab";
-		case 0x10: return "Q";
-		case 0x12: return "E";
-		case 0x13: return "R";
-		case 0x22: return "G";
-		case 0x26: return "L";
-		case 0x3B: return "F1";
-		case 0x3C: return "F2";
-		case 0x3D: return "F3";
-		case 0x3E: return "F4";
-		case 0x3F: return "F5";
-		case 0x40: return "F6";
-		case 0x41: return "F7";
-		case 0x42: return "F8";
-		case 0x43: return "F9";
-		case 0x44: return "F10";
-		case 0x57: return "F11";
-		case 0x58: return "F12";
-		case 0xC8: return "Up";
-		case 0xD0: return "Down";
-		case 0xCB: return "Left";
-		case 0xCD: return "Right";
-		case 0xD3: return "Delete";
-		case 0xD2: return "Insert";
-		case 0xC7: return "Home";
-		case 0xCF: return "End";
-		case 0x1C: return "Enter";
-		default: return "?";
-		}
+		// DirectInput scan codes, as a keyboard has them
+		static const std::map<int, const char*> kNames = { { 0x01, "Esc" }, { 0x02, "1" }, { 0x03, "2" }, { 0x04, "3" }, { 0x05, "4" },
+			{ 0x06, "5" }, { 0x07, "6" }, { 0x08, "7" }, { 0x09, "8" }, { 0x0A, "9" }, { 0x0B, "0" }, { 0x0C, "-" }, { 0x0D, "=" },
+			{ 0x0E, "Backspace" }, { 0x0F, "Tab" }, { 0x10, "Q" }, { 0x11, "W" }, { 0x12, "E" }, { 0x13, "R" }, { 0x14, "T" }, { 0x15, "Y" },
+			{ 0x16, "U" }, { 0x17, "I" }, { 0x18, "O" }, { 0x19, "P" }, { 0x1A, "[" }, { 0x1B, "]" }, { 0x1C, "Enter" }, { 0x1D, "Left Ctrl" },
+			{ 0x1E, "A" }, { 0x1F, "S" }, { 0x20, "D" }, { 0x21, "F" }, { 0x22, "G" }, { 0x23, "H" }, { 0x24, "J" }, { 0x25, "K" }, { 0x26, "L" },
+			{ 0x27, ";" }, { 0x28, "'" }, { 0x29, "`" }, { 0x2A, "Left Shift" }, { 0x2B, "\\" }, { 0x2C, "Z" }, { 0x2D, "X" }, { 0x2E, "C" },
+			{ 0x2F, "V" }, { 0x30, "B" }, { 0x31, "N" }, { 0x32, "M" }, { 0x33, "," }, { 0x34, "." }, { 0x35, "/" }, { 0x36, "Right Shift" },
+			{ 0x37, "Num *" }, { 0x38, "Left Alt" }, { 0x39, "Space" }, { 0x3A, "Caps Lock" }, { 0x3B, "F1" }, { 0x3C, "F2" }, { 0x3D, "F3" },
+			{ 0x3E, "F4" }, { 0x3F, "F5" }, { 0x40, "F6" }, { 0x41, "F7" }, { 0x42, "F8" }, { 0x43, "F9" }, { 0x44, "F10" }, { 0x45, "Num Lock" },
+			{ 0x46, "Scroll Lock" }, { 0x47, "Num 7" }, { 0x48, "Num 8" }, { 0x49, "Num 9" }, { 0x4A, "Num -" }, { 0x4B, "Num 4" }, { 0x4C, "Num 5" },
+			{ 0x4D, "Num 6" }, { 0x4E, "Num +" }, { 0x4F, "Num 1" }, { 0x50, "Num 2" }, { 0x51, "Num 3" }, { 0x52, "Num 0" }, { 0x53, "Num ." },
+			{ 0x57, "F11" }, { 0x58, "F12" }, { 0x9C, "Num Enter" }, { 0x9D, "Right Ctrl" }, { 0xB5, "Num /" }, { 0xB8, "Right Alt" },
+			{ 0xC7, "Home" }, { 0xC8, "Up" }, { 0xC9, "Page Up" }, { 0xCB, "Left" }, { 0xCD, "Right" }, { 0xCF, "End" }, { 0xD0, "Down" },
+			{ 0xD1, "Page Down" }, { 0xD2, "Insert" }, { 0xD3, "Delete" } };
+		const auto it = kNames.find(a_scan);
+		return it != kNames.end() ? it->second : "?";
 	}
 }

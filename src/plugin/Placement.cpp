@@ -6,6 +6,8 @@
 #include "Customers.h"
 #include "Display.h"
 #include "EspIds.h"
+#include "Ledger.h"
+#include "Overlay.h"
 #include "Shops.h"
 #include "World.h"
 
@@ -26,14 +28,12 @@ namespace Placement
 			bool                valid = false; // the spot is usable (on the ground, inside the shop)
 		};
 		std::optional<Preview> g_preview;
-		bool                   g_editing = false;
-		int                    g_cat = 0;
-		int                    g_choice = 0;
 		bool                   g_controlsOff = false;
+		RE::FormID             g_lookedAt = 0;
 
 		constexpr float kPi = 3.14159265f;
 
-		RE::TESBoundObject* CatalogBase(int a_i)
+		RE::TESBoundObject* CatalogBaseOf(int a_i)
 		{
 			if (a_i < 0 || a_i >= static_cast<int>(std::size(EspIds::kCatalog))) {
 				return nullptr;
@@ -114,6 +114,8 @@ namespace Placement
 			auto* ref = World::ByID(p.ref);
 			g_preview.reset();
 			Controls(false);
+			Overlay::SetHud(false);
+			BackToLedger(p.purpose);
 			if (!ref) {
 				return;
 			}
@@ -148,37 +150,20 @@ namespace Placement
 			}
 		}
 
+		// back to the ledger's Furnish page after placing (or not placing) a piece
+		void BackToLedger(Purpose a_purpose)
+		{
+			if (a_purpose != Purpose::Building && Shops::Current()) {
+				SKSE::GetTaskInterface()->AddTask([]() { Ledger::OpenFurnish(); });
+			}
+		}
+
 		bool OwnedPiece(const RE::TESObjectREFR* a_ref)
 		{
 			auto* s = Shops::Current();
 			return s && a_ref && std::find(s->furniture.begin(), s->furniture.end(), a_ref->GetFormID()) != s->furniture.end();
 		}
 
-		void RemovePiece(RE::TESObjectREFR* a_ref)
-		{
-			auto* s = Shops::Current();
-			auto* player = RE::PlayerCharacter::GetSingleton();
-			if (!s || !a_ref || !player) {
-				return;
-			}
-			// what's on it comes back to you
-			if (auto* base = a_ref->GetBaseObject(); base && base->Is(RE::FormType::Container)) {
-				int moved = 0;
-				for (auto& [item, data] : a_ref->GetInventory()) {
-					if (item && data.first > 0) {
-						a_ref->RemoveItem(item, data.first, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
-						moved += data.first;
-					}
-				}
-				if (moved > 0) {
-					World::Notify(fmt::format("{} item{} from it put in your pack", moved, moved == 1 ? "" : "s"));
-				}
-			}
-			Display::Clear(a_ref->GetFormID());
-			s->furniture.erase(std::remove(s->furniture.begin(), s->furniture.end(), a_ref->GetFormID()), s->furniture.end());
-			World::Remove(a_ref);
-			Customers::LayoutChanged();
-		}
 	}
 
 	bool Begin(Purpose a_purpose, RE::TESBoundObject* a_base, sim::ShopKind a_kind, int a_catalog, RE::FormID a_moving)
@@ -211,6 +196,7 @@ namespace Placement
 		p.ref = ref->GetFormID();
 		g_preview = p;
 		Controls(true);
+		Overlay::SetHud(true);  // the keys, at the bottom of the screen
 		World::Notify(a_purpose == Purpose::Building ? "Look where it should stand. Click to build, right-click to cancel." :
 		                                               "Click to put it down, right-click to cancel. The wheel turns it.");
 		return true;
@@ -219,86 +205,126 @@ namespace Placement
 	bool Active() { return g_preview.has_value(); }
 	void Cancel() { Finish(false); }
 
-	bool Editing() { return g_editing; }
-
-	void SetEditing(bool a_on)
+	bool CanFurnish(std::string* a_why)
 	{
-		if (a_on && !Shops::Current()) {
-			World::Notify("Stand in your shop (or at your stall) to arrange it");
-			return;
+		auto fail = [&](const char* a_s) {
+			if (a_why) {
+				*a_why = a_s;
+			}
+			return false;
+		};
+		if (!EspIds::kGenerated) {
+			return fail("Hearthshop.esp hasn't been built for this version yet");
 		}
-		if (a_on && !EspIds::kGenerated) {
-			World::Notify("Hearthshop.esp hasn't been built for this version yet");
-			return;
+		if (!Shops::Current()) {
+			return fail("Stand in your shop (or at your stall) to furnish it");
 		}
-		if (!a_on) {
-			Cancel();
+		if (g_preview) {
+			return fail("You're already placing something");
 		}
-		g_editing = a_on;
-		if (a_on) {
-			Customers::LayoutChanged();
-			World::Notify(fmt::format("Arranging the shop. {} again when you're done.", Config::KeyName(Config::Get().editKey)));
-		}
+		return true;
 	}
 
-	int Category() { return g_cat; }
-	int Choice() { return g_choice; }
+	RE::TESBoundObject* CatalogBase(int a_index) { return CatalogBaseOf(a_index); }
 
 	std::vector<int> InCategory(int a_cat)
 	{
 		std::vector<int> out;
 		for (int i = 0; i < static_cast<int>(std::size(EspIds::kCatalog)); ++i) {
-			if (EspIds::kCatalog[i].id && static_cast<int>(EspIds::kCatalog[i].cat) == a_cat && CatalogBase(i)) {
+			if (EspIds::kCatalog[i].id && static_cast<int>(EspIds::kCatalog[i].cat) == a_cat && CatalogBaseOf(i)) {
 				out.push_back(i);
 			}
 		}
 		return out;
 	}
 
-	RE::TESObjectREFR* LookedAt()
+	bool PlaceNew(int a_catalog)
 	{
+		auto* s = Shops::Current();
+		auto* base = CatalogBaseOf(a_catalog);
+		if (!CanFurnish() || !s || !base) {
+			return false;
+		}
+		return Begin(Purpose::Furniture, base, s->kind, a_catalog);
+	}
+
+	bool MovePiece(RE::FormID a_ref)
+	{
+		auto* s = Shops::Current();
+		auto* r = World::ByID(a_ref);
+		if (!CanFurnish() || !s || !r || !OwnedPiece(r)) {
+			return false;
+		}
+		return Begin(Purpose::Move, r->GetBaseObject(), s->kind, -1, a_ref);
+	}
+
+	void RemovePiece(RE::FormID a_id)
+	{
+		auto* s = Shops::Current();
+		auto* a_ref = World::ByID(a_id);
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!s || !a_ref || !player || !OwnedPiece(a_ref)) {
+			return;
+		}
+		// what's in it comes back to you
+		if (auto* base = a_ref->GetBaseObject(); base && base->Is(RE::FormType::Container)) {
+			int moved = 0;
+			for (auto& [item, data] : a_ref->GetInventory()) {
+				if (item && data.first > 0) {
+					a_ref->RemoveItem(item, data.first, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
+					moved += data.first;
+				}
+			}
+			if (moved > 0) {
+				World::Notify(fmt::format("{} item{} from it put in your pack", moved, moved == 1 ? "" : "s"));
+			}
+		}
+		Display::Clear(a_id);
+		s->furniture.erase(std::remove(s->furniture.begin(), s->furniture.end(), a_id), s->furniture.end());
+		World::Remove(a_ref);
+		if (g_lookedAt == a_id) {
+			g_lookedAt = 0;
+		}
+		Customers::LayoutChanged();
+	}
+
+	void NoteLookedAt()
+	{
+		g_lookedAt = 0;
 		auto* pick = RE::CrosshairPickData::GetSingleton();
 		if (!pick) {
-			return nullptr;
+			return;
 		}
 		auto  ptr = pick->GetActiveTarget().get();
 		auto* r = ptr.get();
-		if (!r) {
-			return nullptr;
-		}
 		RE::FormID shelf = 0;
-		if (Display::IsCopy(r, &shelf)) {
+		if (r && Display::IsCopy(r, &shelf)) {
 			r = World::ByID(shelf);  // a copy on a shelf: the shelf
 		}
-		return OwnedPiece(r) ? r : nullptr;
+		if (r && OwnedPiece(r)) {
+			g_lookedAt = r->GetFormID();
+		}
 	}
+
+	RE::FormID LookedAtWhenOpened() { return g_lookedAt; }
 
 	bool LayoutBlocked() { return Customers::LayoutBlocked(); }
 
 	std::string Hint()
 	{
 		const auto& c = Config::Get();
-		if (g_preview) {
-			return fmt::format("Click: put it down    Right-click: cancel    Wheel / {} {}: turn", Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey));
-		}
-		if (LookedAt()) {
-			return fmt::format("{}: move it    {}: take it away    Enter: add the chosen piece", Config::KeyName(c.moveKey), Config::KeyName(c.removeKey));
-		}
-		return fmt::format("Up / Down: choose    Left / Right: kind    Enter: add it    {}: done", Config::KeyName(c.editKey));
+		return fmt::format("Click: put it down    Right-click or {}: cancel    Wheel / {} {}: turn", Config::KeyName(c.ledgerKey),
+			Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey));
 	}
 
 	void Tick(float)
 	{
-		if (g_editing && !Shops::Current()) {
-			SetEditing(false);  // walked out
-		}
 		if (!g_preview) {
 			return;
 		}
 		auto* ref = World::ByID(g_preview->ref);
-		if (!ref) {
-			g_preview.reset();
-			Controls(false);
+		if (!ref || (g_preview->purpose != Purpose::Building && !Shops::Current())) {
+			Cancel();  // gone, or you walked out of the shop
 			return;
 		}
 		RE::NiPoint3 pos;
@@ -309,59 +335,17 @@ namespace Placement
 
 	void OnKey(int a_scan)
 	{
+		if (!g_preview) {
+			return;
+		}
 		const auto& c = Config::Get();
-		if (g_preview) {
-			const float step = c.rotateStep * kPi / 180.0f;
-			if (a_scan == c.rotateLeftKey) {
-				g_preview->turn -= step;
-			} else if (a_scan == c.rotateRightKey) {
-				g_preview->turn += step;
-			} else if (a_scan == 0x01) {  // Esc
-				Cancel();
-			}
-			return;
-		}
-		if (!g_editing) {
-			return;
-		}
-		const int cats = static_cast<int>(EspIds::Cat::Count);
-		auto      list = InCategory(g_cat);
-		switch (a_scan) {
-		case 0xC8:  // Up
-			g_choice = list.empty() ? 0 : (g_choice + static_cast<int>(list.size()) - 1) % static_cast<int>(list.size());
-			break;
-		case 0xD0:  // Down
-			g_choice = list.empty() ? 0 : (g_choice + 1) % static_cast<int>(list.size());
-			break;
-		case 0xCB:  // Left
-			g_cat = (g_cat + cats - 1) % cats;
-			g_choice = 0;
-			break;
-		case 0xCD:  // Right
-			g_cat = (g_cat + 1) % cats;
-			g_choice = 0;
-			break;
-		case 0x1C:  // Enter
-			if (!list.empty()) {
-				const int i = list[std::clamp(g_choice, 0, static_cast<int>(list.size()) - 1)];
-				if (auto* s = Shops::Current()) {
-					Begin(Purpose::Furniture, CatalogBase(i), s->kind, i);
-				}
-			}
-			break;
-		default:
-			if (a_scan == c.moveKey) {
-				if (auto* r = LookedAt()) {
-					if (auto* s = Shops::Current()) {
-						Begin(Purpose::Move, r->GetBaseObject(), s->kind, -1, r->GetFormID());
-					}
-				}
-			} else if (a_scan == c.removeKey) {
-				if (auto* r = LookedAt()) {
-					RemovePiece(r);
-				}
-			}
-			break;
+		const float step = c.rotateStep * kPi / 180.0f;
+		if (a_scan == c.rotateLeftKey) {
+			g_preview->turn -= step;
+		} else if (a_scan == c.rotateRightKey) {
+			g_preview->turn += step;
+		} else if (a_scan == 0x01 || a_scan == c.ledgerKey) {  // Esc, or the ledger key: never mind
+			Cancel();
 		}
 	}
 

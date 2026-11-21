@@ -11,8 +11,9 @@ One DLL for SE 1.5.97, AE 1.6.x and 1.7.x, Steam and GOG. No VR.
   floors, beams, lights, navmesh), empty, for you to furnish. One of each.
 - **Three market stalls** (Whiterun, Riften and Winterhold styles), as many as you like, with a stock chest whose
   goods are laid out on the stall.
-- **Full furnishing** (F9 inside your shop or at your stall): shelves, displays, counters, tables, seats, storage and
-  decor from a catalog of the game's own meshes. Add, move (G), turn (wheel or arrows), take away (Delete).
+- **Full furnishing** from the ledger's Furnish page (inside your shop or at your stall): shelves, displays, counters,
+  tables, seats, storage and decor from a catalog of the game's own meshes. Place, move, turn (wheel or arrows) and
+  remove; open the ledger while looking at a piece to go straight to it.
 - **Shelves show what's in them**: every shelf, display, counter and table is a container. Put goods in like any
   container; copies are laid out on its boards (found by sampling the shelf's own collision, so any mesh works) and
   can't be taken or knocked off.
@@ -20,7 +21,7 @@ One DLL for SE 1.5.97, AE 1.6.x and 1.7.x, Steam and GOG. No VR.
   (taken from the street out of sight; the door swings open as they enter), walk round the shelves, buy what takes
   their fancy, pay at the counter and go back to where they were. At a stall they walk up from the street.
 - **Trade while you're away**: simulated hour by hour from the shop's kind, reputation, prices, stock and town.
-- **The ledger** (F8): buy shops, open and close, set prices (with the town's fair price), see reputation, empty the
+- **The ledger** (F8), the one menu and the one key: buy shops, furnish them, change settings and keys, open and close, set prices (with the town's fair price), see reputation, empty the
   till (at the shop), stock by kind, best sellers and the day book. Rent and taxes come out of the till daily.
 
 Later: employees, events (thieves, big orders, rivals, festivals), expansion and chains, per-item prices,
@@ -31,8 +32,8 @@ auto-restock rules.
 Skyrim's navmesh is baked into a cell and can't change at runtime, so moved furniture would leave NPCs walking into
 it. Hearthshop samples the room's floor (one ray down per 24-unit cell) into its own walk grid every time the layout
 changes, and customers walk the grid's path one straight leg at a time (`Actor.PathToReference` to a marker), stand
-in front of a piece rather than in it, and get nudged out of sight if they ever stick. Edit mode warns when the
-layout leaves no way from the door to the counter or the shelves.
+in front of a piece rather than in it, and get nudged out of sight if they ever stick. The Furnish page warns
+when the layout leaves no way from the door to the counter or the shelves.
 
 ## Layout
 
@@ -42,8 +43,8 @@ src/plugin/    the SKSE plugin
   Shops        what you own, the door, trade while you're away, the co-save
   Customers    the people who come in, the walk grid sampling
   Display      laying a container's goods out on it
-  Placement    putting things down, edit mode
-  Ledger       the ledger (ImGui, parchment) and the edit panel
+  Placement    putting things down (shops, stalls, furniture)
+  Ledger       the ledger (ImGui, parchment): business, furnishing, settings
   Overlay, Ui  the ImGui layer and its look (from Hearthcooking)
 tools/         make_esp.py builds Hearthshop.esp and src/plugin/EspIds.h from Skyrim.esm (picks.json says what)
 ```
