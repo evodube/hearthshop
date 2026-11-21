@@ -130,44 +130,41 @@ namespace Terrain
 				float       lo = ld->heightExtents.x, hi = ld->heightExtents.y;
 				for (int q = 0; q < 4; ++q) {
 					const float qx = cx * kCell + (q & 1) * kQuad, qy = cy * kCell + (q >> 1) * kQuad;
-					bool        any = false;
 					for (int n = 0; n < kSide * kSide; ++n) {
 						const float wx = qx + (n % kSide) * kStep, wy = qy + (n / kSide) * kStep;
 						float       h = ld->heights[q][n] + mid;
 						const float was = h;
+						// the slope there, from the game's own normal (so the light only changes where the ground does,
+						// and the same on both sides of every quadrant's and cell's edge)
+						auto&       nrm = ld->normals[q][n];
+						const float nz0 = (std::max)(1.0f, static_cast<float>(nrm.z));
+						float       gx = -static_cast<float>(nrm.x) / nz0, gy = -static_cast<float>(nrm.y) / nz0;
 						for (const auto& p : pads) {
 							const float to = p.z - kUnder;
-							if (const float w = Weight(p, wx, wy, BlendFor(blend, to - h)); w > 0.0f) {
-								h += (to - h) * w;
+							const float bl = BlendFor(blend, to - h);
+							const float w = Weight(p, wx, wy, bl);
+							if (w <= 0.0f) {
+								continue;
 							}
+							// h' = h + (to - h) w: its slope is the old one eased away, plus the pad's own rise
+							constexpr float e = 8.0f;
+							const float     dwx = (Weight(p, wx + e, wy, bl) - Weight(p, wx - e, wy, bl)) / (2.0f * e);
+							const float     dwy = (Weight(p, wx, wy + e, bl) - Weight(p, wx, wy - e, bl)) / (2.0f * e);
+							gx = gx * (1.0f - w) + (to - h) * dwx;
+							gy = gy * (1.0f - w) + (to - h) * dwy;
+							h += (to - h) * w;
 						}
-						if (h != was) {
-							ld->heights[q][n] = h - mid;
-							lo = (std::min)(lo, h);
-							hi = (std::max)(hi, h);
-							any = true;
+						if (h == was) {
+							continue;  // (untouched: its height and its light are the game's)
 						}
-					}
-					if (!any) {
-						continue;
-					}
-					changed = true;
-					// the light on it: normals from the new slope (within the quadrant; one-sided at its edges)
-					auto H = [&](int r, int c) { return ld->heights[q][std::clamp(r, 0, kSide - 1) * kSide + std::clamp(c, 0, kSide - 1)]; };
-					for (int r = 0; r < kSide; ++r) {
-						for (int c = 0; c < kSide; ++c) {
-							const float sx = (c > 0 && c < kSide - 1) ? 2.0f * kStep : kStep;
-							const float sy = (r > 0 && r < kSide - 1) ? 2.0f * kStep : kStep;
-							float       nx = -(H(r, c + 1) - H(r, c - 1)) / sx;
-							float       ny = -(H(r + 1, c) - H(r - 1, c)) / sy;
-							float       nz = 1.0f;
-							const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
-							nx /= len, ny /= len, nz /= len;
-							auto& out = ld->normals[q][r * kSide + c];
-							out.x = static_cast<std::int8_t>(std::lround(nx * 127.0f));
-							out.y = static_cast<std::int8_t>(std::lround(ny * 127.0f));
-							out.z = static_cast<std::int8_t>(std::lround(nz * 127.0f));
-						}
+						ld->heights[q][n] = h - mid;
+						lo = (std::min)(lo, h);
+						hi = (std::max)(hi, h);
+						changed = true;
+						const float len = std::sqrt(gx * gx + gy * gy + 1.0f);
+						nrm.x = static_cast<std::int8_t>(std::lround(-gx / len * 127.0f));
+						nrm.y = static_cast<std::int8_t>(std::lround(-gy / len * 127.0f));
+						nrm.z = static_cast<std::int8_t>(std::lround(1.0f / len * 127.0f));
 					}
 				}
 				ld->heightExtents.x = lo;

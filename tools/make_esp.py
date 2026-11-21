@@ -57,6 +57,7 @@ class Ids:
         self.next = FIRST
         self.block = None      # (end, pinned IDs): IDs taken from a shop's own block of the plugin
         self.overflow = OVERFLOW
+        self.pinned = set()    # IDs kept for particular forms (never handed out in turn)
 
     def __call__(self):
         if self.block:
@@ -67,6 +68,8 @@ class Ids:
                 v = self.overflow  # (a room bigger than its block: the rest at the end)
                 self.overflow += 1
                 return OWN | v
+        while not self.block and self.next in self.pinned:
+            self.next += 1
         v = self.next
         self.next += 1
         return OWN | v
@@ -224,13 +227,30 @@ def floor_at(tris, x, y, near_z, reach=400.0):
     return best
 
 
+DOOR_RECORDS = {}  # (filled by build: the door bases, to tell which way each faces)
+
+
+def door_facing(door, yaw):
+    """The way a door faces, in world terms (a unit vector, either side): along its thinnest side (most doors' models
+    are thin along X, a farmhouse's along Y)."""
+    b = DOOR_RECORDS.get(base_of(door))
+    along_y = False
+    if b is not None:
+        x0, y0, _, x1, y1, _ = b.obnd()
+        along_y = (y1 - y0) < (x1 - x0)
+    if along_y:
+        return math.sin(yaw), math.cos(yaw)
+    return math.cos(yaw), -math.sin(yaw)
+
+
 def arrival(tris, door):
     """Where you arrive coming in by a door: on the room's floor (its navmesh), straight in from it, facing in. A door
     faces along its own X axis (the models are thin that way): the side of it the navmesh is on is in."""
     dx, dy, dz, _, _, drz = ref_pos(door)
+    ux, uy = door_facing(door, drz)
     for dist in (80, 96, 64, 128, 48, 160, 200, 256, 320, 400):
         for sign in (1, -1):
-            fx, fy = math.cos(drz) * sign, -math.sin(drz) * sign
+            fx, fy = ux * sign, uy * sign
             px, py = dx + fx * dist, dy + fy * dist
             z = floor_at(tris, px, py, dz)
             if z is not None:
@@ -363,7 +383,12 @@ def building_doors(p, bref, bbase):
 # ---------------------------------------------------------------- building the plugin
 
 def build(p, picks, out_esp, out_h):
+    DOOR_RECORDS.update({r.formid: r for r in p.by_type.get("DOOR", [])})
     ids = Ids()
+    # forms that must keep the ID they were first given (in a released build) are pinned: the rest step round them
+    for e in picks.get("late_catalog", []):
+        if e.get("id"):
+            ids.pinned.add(int(e["id"], 16))
     tops = {"STAT": [], "DOOR": [], "CONT": [], "NAVI": []}
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
@@ -374,8 +399,8 @@ def build(p, picks, out_esp, out_h):
     world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
     navi_entries = []
 
-    def new_cont(edid, name, model_rec):
-        rid = ids()
+    def new_cont(edid, name, model_rec, fixed=None):
+        rid = OWN | fixed if fixed else ids()
         subs = [Sub("EDID", zstr(edid)), Sub("OBND", model_rec.get("OBND")), Sub("FULL", zstr(name)),
                 Sub("MODL", model_rec.get("MODL"))]
         subs.append(Sub("DATA", struct.pack("<Bf", 0, 0.0)))
@@ -624,8 +649,8 @@ def build(p, picks, out_esp, out_h):
                 ddx, ddy = ox - bx, oy - by
                 rx, ry, rz_ = ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, oz - bz
                 ryaw = orz - brz
-                # out: along the door's X axis (the way a door faces), away from the building's middle; as a heading
-                fx, fy = math.cos(ryaw), -math.sin(ryaw)
+                # out: the way the door faces, away from the building's middle; as a heading
+                fx, fy = door_facing(door, ryaw)
                 if (rx - mx) * fx + (ry - my) * fy < 0:
                     fx, fy = -fx, -fy
                 ro = math.atan2(fx, fy)
@@ -713,7 +738,7 @@ def build(p, picks, out_esp, out_h):
         if not r or not r.model:
             print(f"!! late catalog: {e['edid']} not found")
             continue
-        rid = new_cont(f"HS_Late{k:02}", e["name"], r)
+        rid = new_cont(f"HS_Late{k:02}", e["name"], r, int(e["id"], 16) if e.get("id") else None)
         catalog_h.append((rid, False, e["cat"], e["name"]))
         print(f"catalog: {e['name']} ({r.model})")
 
