@@ -22,7 +22,8 @@
 	{
 		std::uint8_t  shop = 255;
 		std::uint32_t base = 0;  // a Skyrim.esm form ID
-		float         x = 0, y = 0, yaw = 0;  // relative to the building; it stands on the shop's ground (the doorstep's level)
+		float         x = 0, y = 0, yaw = 0;  // relative to the building
+		float         z = 0;                  // up from the building's origin, as the game has it (a forge's height by its smithy)
 	};
 	// Another door from a shop's room to the street
 	struct MoreExit

@@ -724,7 +724,7 @@ namespace Customers
 					why = "passers-by are off for stalls (Settings)";
 				} else {
 					why = fmt::format("open: {} thing(s) for sale, about {:.1f} customer(s) an hour", stock.size(),
-						sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale);
+						(std::max)(sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()), 3.0f) * Config::Get().arrivalScale);
 				}
 				if (why != s_why) {
 					s_why = why;
@@ -742,6 +742,9 @@ namespace Customers
 				std::vector<Shops::Stack> stacks;
 				auto                      stock = Shops::Stock(*shop, stacks);
 				s_rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale;
+				if (s_rate > 0.0f && !stock.empty()) {
+					s_rate = (std::max)(s_rate, 3.0f * Config::Get().arrivalScale);  // one thing out is enough: someone stops by
+				}
 				s_rateAge = 0.0f;
 				s_rateShop = sid;
 			}

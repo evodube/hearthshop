@@ -32,7 +32,8 @@ namespace EspIds
 	{
 		std::uint8_t  shop = 255;
 		std::uint32_t base = 0;  // a Skyrim.esm form ID
-		float         x = 0, y = 0, yaw = 0;  // relative to the building; it stands on the shop's ground (the doorstep's level)
+		float         x = 0, y = 0, yaw = 0;  // relative to the building
+		float         z = 0;                  // up from the building's origin, as the game has it (a forge's height by its smithy)
 	};
 	// Another door from a shop's room to the street
 	struct MoreExit
@@ -92,10 +93,10 @@ namespace EspIds
 	};
 	// working furniture round a shop's building (the game's own: a smithy's forge, workbench...), on its ground
 	inline constexpr ShopExtra kShopExtras[] = {
-		{ 4, 0x000BF9E1, 435.3f, -114.2f, -0.7854f },  // Blacksmith: CraftingBlackSmithForgeWR
-		{ 4, 0x000D932F, 115.9f, -356.4f, -1.5708f },  // Blacksmith: CraftingBlacksmithArmorWorkbench
-		{ 4, 0x0006E9C2, 364.0f, -456.0f, 0.7854f },  // Blacksmith: CraftingBlacksmithSharpeningWheel
-		{ 4, 0x000727A1, 351.5f, -297.9f, -1.3090f },  // Blacksmith: CraftingTanningRackMarker
+		{ 4, 0x000BF9E1, 435.3f, -114.2f, -0.7854f, -198.3f },  // Blacksmith: CraftingBlackSmithForgeWR
+		{ 4, 0x000D932F, 115.9f, -356.4f, -1.5708f, -196.9f },  // Blacksmith: CraftingBlacksmithArmorWorkbench
+		{ 4, 0x0006E9C2, 364.0f, -456.0f, 0.7854f, -198.0f },  // Blacksmith: CraftingBlacksmithSharpeningWheel
+		{ 4, 0x000727A1, 351.5f, -297.9f, -1.3090f, -196.9f },  // Blacksmith: CraftingTanningRackMarker
 	};
 	// the rooms' other doors to the street: each takes you out too
 	inline constexpr MoreExit kMoreExits[] = {

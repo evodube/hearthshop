@@ -676,14 +676,14 @@ def build(p, picks, out_esp, out_h):
                         ex, ey, ez, _, _, erz = ref_pos(r)
                         d = math.hypot(ex - bx, ey - by)
                         if d < 1200 and (best is None or d < best[0]):
-                            best = (d, b, ex, ey, erz)
+                            best = (d, b, ex, ey, erz, ez)
                     if not best:
                         print(f"!! {kind}: {edid} not found by its building")
                         continue
-                    _, b, ex, ey, erz = best
+                    _, b, ex, ey, erz, ez = best
                     ddx, ddy = ex - bx, ey - by
-                    extras_h.append((KINDS.index(kind), b.formid, ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, erz - brz, edid))
-                    print(f"    with {edid} at {extras_h[-1][2]:.0f},{extras_h[-1][3]:.0f}")
+                    extras_h.append((KINDS.index(kind), b.formid, ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, erz - brz, edid, ez - bz))
+                    print(f"    with {edid} at {extras_h[-1][2]:.0f},{extras_h[-1][3]:.0f}, {ez - bz:.0f} up from the building's origin (its door {dzo:.0f})")
             print(f"{kind}: {edid} -> building {bbase.edid} ({bbase.model}), door at {dxo:.0f},{dyo:.0f},{dzo:.0f}")
             for d in building_doors(p, bref, bbase):
                 if d is outer:
@@ -837,8 +837,8 @@ def build(p, picks, out_esp, out_h):
     L.append("\t};")
     L.append("\t// working furniture round a shop's building (the game's own: a smithy's forge, workbench...), on its ground")
     L.append("\tinline constexpr ShopExtra kShopExtras[] = {")
-    for k, b, x, y, yaw, edid in extras_h:
-        L.append(f"\t\t{{ {k}, 0x{b:08X}, {x:.1f}f, {y:.1f}f, {yaw:.4f}f }},  // {KINDS[k]}: {edid}")
+    for k, b, x, y, yaw, edid, z in extras_h:
+        L.append(f"\t\t{{ {k}, 0x{b:08X}, {x:.1f}f, {y:.1f}f, {yaw:.4f}f, {z:.1f}f }},  // {KINDS[k]}: {edid}")
     if not extras_h:
         L.append("\t\t{ 255 },")
     L.append("\t};")

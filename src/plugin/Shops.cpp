@@ -463,7 +463,7 @@ namespace Shops
 				auto* r = base ? World::Place(a_building, base) : nullptr;
 				a_s.extras.push_back(r ? r->GetFormID() : 0);
 			}
-			const float ground = DoorSill(a_s.kind) - 3.0f;
+			const float ground = DoorSill(a_s.kind) - 3.0f;  // (on the shop's ground: the game's own forge stands lower, by the street)
 			for (std::size_t k = 0; k < spots.size(); ++k) {
 				auto* r = World::ByID(a_s.extras[k]);
 				if (!r) {
