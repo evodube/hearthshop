@@ -479,6 +479,46 @@ namespace Shops
 		}
 	}
 
+	void PreviewParts(Shop& a_s, const RE::NiPoint3& a_pos, float a_yaw, bool a_show)
+	{
+		auto put = [&](RE::FormID a_id, float a_x, float a_y, float a_z, float a_dyaw) {
+			auto* r = World::ByID(a_id);
+			if (!r) {
+				return;
+			}
+			if (r->IsDisabled()) {
+				if (!a_show) {
+					return;
+				}
+				r->Enable(false);
+			}
+			World::MoveRef(r, Offset(a_pos, a_yaw, a_x, a_y, a_z), a_yaw + a_dyaw);
+		};
+		if (const auto* f = Forms(a_s.kind)) {
+			put(a_s.door, f->doorX, f->doorY, f->doorZ, f->doorYaw);
+			const auto spots = MoreDoorsOf(a_s.kind);
+			for (std::size_t k = 0; k < spots.size() && k < a_s.moreDoors.size(); ++k) {
+				put(a_s.moreDoors[k], spots[k]->x, spots[k]->y, spots[k]->z, spots[k]->yaw);
+			}
+		} else if (const auto* st = StallFormsOf(a_s.kind)) {
+			put(a_s.stock, st->stockX, st->stockY, st->stockZ, st->stockYaw);
+		}
+	}
+
+	void HideParts(Shop& a_s)
+	{
+		for (const auto id : { a_s.door, a_s.stock }) {
+			if (auto* r = World::ByID(id)) {
+				r->Disable();
+			}
+		}
+		for (const auto id : a_s.moreDoors) {
+			if (auto* r = World::ByID(id)) {
+				r->Disable();
+			}
+		}
+	}
+
 	void Moved(Shop& a_s)
 	{
 		auto* b = World::ByID(a_s.building);

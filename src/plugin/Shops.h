@@ -76,6 +76,10 @@ namespace Shops
 	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building);
 	// The building was moved: its door, the marker outside and a stall's chest go where they belong on it
 	void Moved(Shop& a_shop);
+	// While it's being moved: its doors (and a stall's goods chest) shown where they'll be with the building at a_pos,
+	// a_yaw (put properly by Moved when it's put down); a_show: brought out if packed away
+	void PreviewParts(Shop& a_shop, const RE::NiPoint3& a_pos, float a_yaw, bool a_show);
+	void HideParts(Shop& a_shop);  // (setting up a packed shop given up: its doors away again)
 	// The front door goes by the shop's name ("Open <name>")
 	void NameDoor(const Shop& a_shop);
 	// After a load: every shop's pieces put back where they belong (and reloaded flat), for saves from builds that

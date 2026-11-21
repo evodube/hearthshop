@@ -158,6 +158,17 @@ namespace Placement
 			(void)a_purpose;  // (it used to open the Furnish page again: you open the ledger when you want it)
 		}
 
+		// a shop being moved: its doors (a stall's chest) go with it
+		void FollowParts(const Preview& a_p, const RE::NiPoint3& a_pos, float a_yaw)
+		{
+			if (a_p.purpose != Purpose::MoveShop) {
+				return;
+			}
+			if (auto* shop = Shops::ById(a_p.shopId)) {
+				Shops::PreviewParts(*shop, a_pos, a_yaw, true);
+			}
+		}
+
 		void FreeCamera(bool a_on)
 		{
 			if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->IsInFreeCameraMode() != a_on) {
@@ -183,12 +194,19 @@ namespace Placement
 				return;
 			}
 			if (!a_keep) {
+				auto* shop = p.purpose == Purpose::MoveShop ? Shops::ById(p.shopId) : nullptr;
 				if (p.fresh) {
 					ref->Disable();  // still packed
+					if (shop) {
+						Shops::HideParts(*shop);
+					}
 				} else if (p.purpose == Purpose::Move || p.purpose == Purpose::MoveShop) {
 					World::MoveRef(ref, p.oldPos, p.oldYaw);
 					World::Settle(ref);
 					Display::Refresh(ref);
+					if (shop) {
+						Shops::Moved(*shop);  // (its doors back where they were)
+					}
 				} else {
 					World::Remove(ref);
 				}
@@ -492,9 +510,11 @@ namespace Placement
 			// it stays where it is; the arrow keys still turn, raise and lower it
 			RE::NiPoint3 pos = g_preview->heldPos;
 			pos.z += g_preview->raise - g_preview->heldRaise;
-			World::MoveRef(ref, pos, g_preview->heldYaw + (g_preview->turn - g_preview->heldTurn));
+			const float yaw = g_preview->heldYaw + (g_preview->turn - g_preview->heldTurn);
+			World::MoveRef(ref, pos, yaw);
 			g_preview->last = pos;
 			g_preview->valid = true;
+			FollowParts(*g_preview, pos, yaw);
 			return;
 		}
 		const bool furniture = g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move;
@@ -507,6 +527,7 @@ namespace Placement
 		g_preview->valid = Aim(*g_preview, ref, pos, yaw);
 		World::MoveRef(ref, pos, yaw);
 		g_preview->last = pos;
+		FollowParts(*g_preview, pos, yaw);
 	}
 
 	void ToggleLook();
