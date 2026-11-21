@@ -198,8 +198,8 @@ namespace Terrain
 		{
 			std::vector<Pad> out;
 			for (const auto& s : Shops::All()) {
-				if (s.packed || !s.worldspace) {
-					continue;
+				if (s.packed || !s.worldspace || sim::IsStall(s.kind)) {
+					continue;  // (market stalls stand on the ground as it is)
 				}
 				RE::TESBoundObject* base = nullptr;
 				float               z = s.pos.z + 2.0f;  // a stall stands on the ground
