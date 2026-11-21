@@ -319,7 +319,7 @@ namespace Terrain
 				Refresh();
 			}
 		}
-		// pending lands: once their cell is out of play (loaded, not attached), their data is dropped to be read again
+		// pending lands: once their cell is out of play (loaded, unattached), their data is dropped to be read again
 		static float s_poll = 0.0f;
 		if ((s_poll += a_dt) < 0.5f || g_pending.empty()) {
 			return;
@@ -332,7 +332,7 @@ namespace Terrain
 				it = g_pending.erase(it);  // (read fresh, and shaped, when it's loaded)
 				continue;
 			}
-			if (cell->cellState.get() != RE::TESObjectCELL::CellState::kLoaded) {
+			if (cell->cellState.get() != RE::TESObjectCELL::CellState::kUnattached) {
 				++it;  // in play, or on its way in or out: later
 				continue;
 			}
