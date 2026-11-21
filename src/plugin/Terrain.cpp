@@ -17,25 +17,25 @@
 //   from the same heights) and puts them in the world.
 //   18333 is the other way: the collision out of the world, the meshes off, loadedData freed (cell detach does this).
 //
-// So: a hook on the one call to 18332 changes the heights it read before anything is built from them. Ground that's
-// loaded and out of date is dropped with 18333 once its cell is out of play (buffered, not attached), so the game
-// reads it again (shaped) when it comes back. Ground in play is never rebuilt: the game builds land collision on
-// worker threads within its cell loading, and doing that outside it hung the game.
+// So: a hook on the one call to 18332 changes the heights it read before anything is built from them. That's all
+// Hearthshop ever does to the ground: it never unloads or rebuilds it itself (rebuilding ground in play hung the
+// game; dropping a buffered cell's ground crashed it on the way back, as the grid re-attaches buffered cells' ground
+// from what's in memory, 15724). Out-of-date ground is read again when the game loads its cell fresh: after a game
+// is loaded, once the cell has left the cell buffer, or right away with a hop into a small room and back, the buffer
+// purged meanwhile (TES::PurgeBufferedCells, the console's pcb) so the cells come back loaded fresh.
 //
 // None of it is looked up by address: the game's code is searched when the game starts, so it works on any version
 // built the same way (checked against 1.5.97 and 1.7.104, where these functions are the same instruction for
 // instruction). The read is the only call in the game followed by "movzx ebp, al; or dword ptr [rdi+28h], 8" (setting
-// the land's loaded flag); just before it, "mov rcx, rdi; call" makes the data, and that function's first call is the
-// unload (which clears that flag and frees loadedData). LoadVertices is the function the read is in.
+// the land's loaded flag), just after "mov rcx, rdi; call (makes the data); mov rcx, rdi". LoadVertices is the
+// function the read is in.
 namespace Terrain
 {
 	namespace
 	{
 		using ReadFn = bool (*)(RE::TESObjectLAND*);
-		using UnloadFn = bool (*)(RE::TESObjectLAND*);
 		using LoadFn = bool (*)(RE::TESObjectLAND*, bool, bool);
 		ReadFn   g_read = nullptr;
-		UnloadFn g_unload = nullptr;
 		LoadFn   g_load = nullptr;
 		bool     g_active = false;
 
@@ -181,33 +181,6 @@ namespace Terrain
 			return ok;
 		}
 
-		std::uintptr_t CallTarget(std::uintptr_t a_call)
-		{
-			return a_call + 5 + *reinterpret_cast<const std::int32_t*>(a_call + 1);
-		}
-
-		bool Has(const std::uint8_t* a_at, std::size_t a_len, std::initializer_list<std::uint8_t> a_bytes)
-		{
-			const std::vector<std::uint8_t> want(a_bytes);
-			for (std::size_t i = 0; i + want.size() <= a_len; ++i) {
-				if (std::memcmp(a_at + i, want.data(), want.size()) == 0) {
-					return true;
-				}
-			}
-			return false;
-		}
-
-		// (no C++ objects here: SEH)
-		bool SafeUnload(RE::TESObjectLAND* a_land)
-		{
-			__try {
-				g_unload(a_land);  // read again (and shaped) when the cell is next loaded
-				return true;
-			} __except (EXCEPTION_EXECUTE_HANDLER) {
-				return false;
-			}
-		}
-
 		// From the shops' own records (not their buildings, which may not be loaded yet as a game loads)
 		std::vector<Pad> PadsFromShops()
 		{
@@ -239,10 +212,6 @@ namespace Terrain
 			return out;
 		}
 
-		// Lands whose ground is out of date (a shop came, went or moved), waiting until they're out of play to be
-		// read again: ground in play is never touched (its collision is built by the game's cell loading, on worker
-		// threads, and pulling it out from under the running world can hang the game)
-		std::set<RE::FormID> g_pending;
 	}
 
 	bool Install()
@@ -267,23 +236,6 @@ namespace Terrain
 			spdlog::warn("Ground shaping: the game's land loading isn't as expected on this version ({} matches); off", hits);
 			return false;
 		}
-		const std::uintptr_t make = CallTarget(site - 8);
-		// its first call: the unload (and dword ptr [rsi+28h], ~8 ... mov qword ptr [rsi+40h], 0)
-		std::uintptr_t unload = 0;
-		for (std::uintptr_t p = make; p < make + 0x80; ++p) {
-			if (*reinterpret_cast<const std::uint8_t*>(p) == 0xE8) {
-				const auto t = CallTarget(p);
-				if (t >= text.address() && t < text.address() + size) {
-					unload = t;
-					break;
-				}
-			}
-		}
-		const auto* u = reinterpret_cast<const std::uint8_t*>(unload);
-		if (!unload || !Has(u, 0x50, { 0x83, 0x66, 0x28, 0xF7 }) || !Has(u, 0x80, { 0x48, 0xC7, 0x46, 0x40, 0x00, 0x00, 0x00, 0x00 })) {
-			spdlog::warn("Ground shaping: the land unload wasn't found on this version; off");
-			return false;
-		}
 		// LoadVertices: the function the read is in
 		DWORD64 imageBase = 0;
 		const auto* rf = ::RtlLookupFunctionEntry(static_cast<DWORD64>(site), &imageBase, nullptr);
@@ -292,12 +244,11 @@ namespace Terrain
 			return false;
 		}
 		g_load = reinterpret_cast<LoadFn>(imageBase + rf->BeginAddress);
-		g_unload = reinterpret_cast<UnloadFn>(unload);
 		g_read = reinterpret_cast<ReadFn>(SKSE::GetTrampoline().write_call<5>(site, &ReadHook));
 		g_active = true;
 		const auto base = REL::Module::get().base();
-		spdlog::info("Ground shaping: on (LoadVertices {:X}, read at +{:X}, unload {:X})", imageBase + rf->BeginAddress - base,
-			site - (imageBase + rf->BeginAddress), unload - base);
+		spdlog::info("Ground shaping: on (LoadVertices {:X}, read at +{:X})", imageBase + rf->BeginAddress - base,
+			site - (imageBase + rf->BeginAddress));
 		return true;
 	}
 
@@ -317,32 +268,12 @@ namespace Terrain
 		float        g_hopTime = 0.0f;
 		RE::FormID   g_backMarker = 0;
 		RE::NiPoint3 g_backAngle;
+		bool         g_purged = false;
 
 		void ResetHop()
 		{
 			g_hop = Hop::kIdle;
 			g_backMarker = 0;
-		}
-
-		void DropPending(bool a_all)
-		{
-			for (auto it = g_pending.begin(); it != g_pending.end();) {
-				auto* land = RE::TESForm::LookupByID<RE::TESObjectLAND>(*it);
-				auto* cell = land ? land->parentCell : nullptr;
-				if (!land || !cell || !land->loadedData) {
-					it = g_pending.erase(it);  // (read fresh, and shaped, when it's loaded)
-					continue;
-				}
-				if (cell->cellState.get() != RE::TESObjectCELL::CellState::kUnattached) {
-					++it;  // in play, or on its way in or out: later
-					continue;
-				}
-				if (!SafeUnload(land)) {
-					spdlog::error("Ground shaping: dropping cell {:08X}'s ground failed", cell->GetFormID());
-				}
-				it = g_pending.erase(it);
-			}
-			(void)a_all;
 		}
 
 		void HopTick(float a_dt)
@@ -372,6 +303,7 @@ namespace Terrain
 					spdlog::info("Ground shaping: a moment away while the ground is read again");
 					g_hop = Hop::kAway;
 					g_hopTime = 0.0f;
+					g_purged = false;
 					player->MoveTo(room);
 					return;
 				}
@@ -385,9 +317,16 @@ namespace Terrain
 						}
 						return;
 					}
-					DropPending(true);
-					if (!g_pending.empty() && g_hopTime < 3.0f) {
-						return;  // (the cells outside still letting go)
+					if (g_hopTime < 0.3f) {
+						return;  // (settled in)
+					}
+					if (!g_purged) {
+						// the cells outside are buffered now: unloaded for good, so they come back loaded fresh
+						g_purged = true;
+						if (auto* tes = RE::TES::GetSingleton()) {
+							tes->PurgeBufferedCells();
+						}
+						return;
 					}
 					auto* back = World::ByID(g_backMarker);
 					if (!back) {
@@ -452,13 +391,6 @@ namespace Terrain
 				Refresh();
 			}
 		}
-		// pending lands: once their cell is out of play (loaded, unattached), their data is dropped to be read again
-		static float s_poll = 0.0f;
-		if ((s_poll += a_dt) < 0.5f || g_pending.empty()) {
-			return;
-		}
-		s_poll = 0.0f;
-		DropPending(false);
 	}
 
 	namespace
@@ -469,7 +401,6 @@ namespace Terrain
 	void Clear()
 	{
 		ResetHop();
-		g_pending.clear();
 		{
 			std::lock_guard lk(g_padsMtx);
 			g_pads.clear();
@@ -512,12 +443,11 @@ namespace Terrain
 				was = g_shaped.contains(land->GetFormID());
 			}
 			if (needs || was) {
-				g_pending.insert(land->GetFormID());
-				inPlay += cell->IsAttached() ? 1 : 0;
+				++inPlay;  // loaded with ground that's now out of date (attached or buffered)
 			}
 		}
-		if (!g_pending.empty()) {
-			spdlog::info("Ground shaping: {} shop pad(s); {} cell(s) to be read again ({} in play now)", pads.size(), g_pending.size(), inPlay);
+		if (inPlay) {
+			spdlog::info("Ground shaping: {} shop pad(s); {} loaded cell(s) out of date until they're loaded fresh", pads.size(), inPlay);
 		}
 		return inPlay;
 	}
