@@ -34,6 +34,8 @@ namespace Placement
 			float               oldYaw = 0.0f;
 			bool                valid = false; // the spot is usable (on the ground, inside the shop)
 			bool                looking = false;  // looking around it: it stays put, the camera's free
+			bool                arriving = false; // a packed shop on its way over (hidden until it's in your cell)
+			float               age = 0.0f;       // seconds since placing began (a click in the first moment isn't one)
 			RE::NiPoint3        heldPos;       // (where it was when looking began, and its turn and height then)
 			float               heldYaw = 0.0f, heldTurn = 0.0f, heldRaise = 0.0f;
 		};
@@ -256,9 +258,9 @@ namespace Placement
 				p.shopId = static_cast<int>(a_catalog);  // (the shop's id comes in the catalog slot)
 			}
 			if (auto* shop = a_purpose == Purpose::MoveShop ? Shops::ById(p.shopId) : nullptr; shop && shop->packed) {
-				// set up from packed: brought over to you, starting 10 m ahead
+				// set up from packed: brought over to you hidden, and shown (as a preview, 10 m ahead) once it's here
 				p.fresh = true;
-				ref->Enable(false);
+				p.arriving = true;
 				ref->MoveTo(player);
 				p.push = 0.0f;
 				p.turn = 0.0f;
@@ -282,7 +284,9 @@ namespace Placement
 		// only read as its model loads, so it's loaded again now; putting it down (Settle) gives it back
 		ref->SetCollision(false);
 		ref->Disable();
-		ref->Enable(false);
+		if (!p.arriving) {
+			ref->Enable(false);
+		}
 		// straight to where it goes (before its 3D is in, so it never shows up on top of you)
 		{
 			RE::NiPoint3 pos;
@@ -447,6 +451,7 @@ namespace Placement
 			return;
 		}
 		Perf::Timed t("placing (each frame)");
+		g_preview->age += a_dt;
 		// held: up and down (faster for a building), as long as the key is down
 		{
 			const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
@@ -460,6 +465,25 @@ namespace Placement
 			g_preview->raise = std::clamp(g_preview->raise, -1500.0f, 1500.0f);
 		}
 		auto* ref = World::ByID(g_preview->ref);
+		if (ref && g_preview->arriving) {
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!player || ref->GetParentCell() != player->GetParentCell()) {
+				if (g_preview->age > 10.0f) {
+					World::Notify("It couldn't be brought here");
+					Cancel();
+				}
+				return;  // (still on its way)
+			}
+			RE::NiPoint3 pos;
+			float        yaw = 0.0f;
+			Aim(*g_preview, ref, pos, yaw);
+			World::MoveRef(ref, pos, yaw);
+			g_preview->last = pos;
+			ref->SetCollision(false);
+			ref->Enable(false);
+			g_preview->arriving = false;
+			return;
+		}
 		if (ref && g_preview->looking) {
 			// it stays where it is; the arrow keys still turn, raise and lower it
 			RE::NiPoint3 pos = g_preview->heldPos;
@@ -537,6 +561,9 @@ namespace Placement
 			return;
 		}
 		if (a_button == 0) {
+			if (g_preview->age < 0.3f || g_preview->arriving) {
+				return;  // (the click that started it, or it isn't here yet)
+			}
 			if (!g_preview->valid) {
 				World::Notify("It won't stand there");
 				return;
