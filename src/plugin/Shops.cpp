@@ -430,6 +430,15 @@ namespace Shops
 			}
 			auto*       base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->door));
 			const auto  spots = MoreDoorsOf(a_s.kind);
+			// a building with fewer doorways than it had (its building changed): the extra doors go
+			while (a_s.moreDoors.size() > spots.size()) {
+				World::Remove(World::ByID(a_s.moreDoors.back()));
+				a_s.moreDoors.pop_back();
+			}
+			while (a_s.moreOutside.size() > spots.size()) {
+				World::Remove(World::ByID(a_s.moreOutside.back()));
+				a_s.moreOutside.pop_back();
+			}
 			while (base && a_s.moreDoors.size() < spots.size()) {
 				auto* d = World::Place(a_building, base);
 				if (!d) {

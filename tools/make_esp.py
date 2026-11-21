@@ -39,6 +39,7 @@ XMARKER_HEADING = 0x00000034
 SETTLE_FLOOR = 0x000D06CF  # WRIntCastleFloorWoodMid01Quad: something to stand on in the waiting room
 NAVI_ID = 0x00012FB4
 FIRST = 0x800
+OVERFLOW = 0xD00   # forms that don't fit their shop's block (and after everything added last)
 OWN = 0x01000000   # (one master: Skyrim.esm)
 PERSISTENT = 0x400
 
@@ -54,11 +55,31 @@ class Ids:
 
     def __init__(self):
         self.next = FIRST
+        self.block = None      # (end, pinned IDs): IDs taken from a shop's own block of the plugin
+        self.overflow = OVERFLOW
 
     def __call__(self):
+        if self.block:
+            end, pinned = self.block
+            while self.next < end and self.next in pinned:
+                self.next += 1
+            if self.next >= end:
+                v = self.overflow  # (a room bigger than its block: the rest at the end)
+                self.overflow += 1
+                return OWN | v
         v = self.next
         self.next += 1
         return OWN | v
+
+    def begin_block(self, start, end, pinned):
+        """A shop's forms come from its block (as they did when the plugin was first made), so changing one shop's room
+        leaves every other form's ID where it was: saves hold references to them (buildings, doors, rooms)."""
+        self.next = start
+        self.block = (end, set(pinned))
+
+    def end_block(self, end):
+        self.next = end
+        self.block = None
 
 
 def nice_name(model):
@@ -361,8 +382,8 @@ def build(p, picks, out_esp, out_h):
         tops["CONT"].append(Record("CONT", 0, rid, subs))
         return rid
 
-    def copy_base(rec, edid):
-        r = rec.copy(ids())
+    def copy_base(rec, edid, fixed=None):
+        r = rec.copy(OWN | fixed if fixed else ids())
         # (the game's names are string IDs into its strings files, meaningless in this unlocalized plugin)
         r.subs = [s for s in r.subs if s.tag not in ("FULL", "VMAD")]
         for s in r.subs:
@@ -404,7 +425,14 @@ def build(p, picks, out_esp, out_h):
         print(f"stall {key}: {r.edid} {r.model}")
 
     # ---- interiors
+    blocks = picks.get("id_blocks", {})
+    blk = None
     for kind in KINDS:
+        if blk:
+            ids.end_block(int(blk["end"], 16))  # (a room that was skipped)
+        blk = blocks.get(kind)
+        if blk:
+            ids.begin_block(int(blk["start"], 16), int(blk["end"], 16), [int(blk["building"], 16), int(blk["door"], 16)])
         edid = picks["interiors"][kind]
         src = find_cell(p, edid)
         if not src:
@@ -583,9 +611,9 @@ def build(p, picks, out_esp, out_h):
         dxo = dyo = dzo = dyaw = oyaw = 0.0
         if found:
             _, outer, (bref, bbase, bscale) = found
-            building_id = copy_base(bbase, f"HS_{kind}Building")
+            building_id = copy_base(bbase, f"HS_{kind}Building", int(blk["building"], 16) if blk else None)
             door_base = p.records.get(base_of(outer))
-            door_id = copy_base(door_base, f"HS_{kind}Door") if door_base else 0
+            door_id = copy_base(door_base, f"HS_{kind}Door", int(blk["door"], 16) if blk else None) if door_base else 0
             bx, by, bz, _, _, brz = ref_pos(bref)
             c_, s_ = math.cos(brz), math.sin(brz)
             x0b, y0b, _, x1b, y1b, _ = bbase.obnd()
@@ -614,6 +642,13 @@ def build(p, picks, out_esp, out_h):
             print(f"!! {kind}: the building outside wasn't found")
         door_in = remap[entry_door.formid]
         shops_h.append((building_id, door_id, dxo, dyo, dzo, dyaw, oyaw, cell_id, entry_id, door_in, x0, y0, x1, y1, floor))
+        if blk:
+            ids.end_block(int(blk["end"], 16))
+            blk = None
+
+    if blk:
+        ids.end_block(int(blk["end"], 16))
+        blk = None
 
     # ---- a small room to wait in for a moment while the ground outside is read again (added last: every other
     # form keeps its ID)

@@ -66,17 +66,16 @@ namespace EspIds
 	};
 
 	inline constexpr ShopForms kShops[6] = {
-		{ 0x8B9, 0x8BA, 270.5f, 296.2f, -201.8f, -3.0978f, 1.6146f, 0x839, 0x8B8, 0x83E, -632.0f, -636.0f, 376.0f, 578.6f, 68.5f },  // GeneralGoods
-		{ 0x93F, 0x940, -232.0f, -0.0f, -69.4f, 0.0000f, -1.5708f, 0x8BB, 0x93E, 0x8C0, -652.0f, -636.0f, 380.0f, 636.0f, 66.0f },  // Alchemy
-		{ 0xA24, 0xA25, -22.3f, 396.0f, 58.6f, -4.7124f, -0.0000f, 0x941, 0xA23, 0x945, -690.2f, -1483.8f, 709.6f, -308.4f, -0.0f },  // Jewelry
-		{ 0xAFD, 0xAFE, -14.7f, -382.7f, -226.0f, -1.5655f, -3.1363f, 0xA26, 0xAFC, 0xA2A, -655.7f, -1514.0f, 716.2f, -294.4f, 0.0f },  // Clothing
+		{ 0x8B9, 0x8BA, -128.0f, 168.0f, -133.5f, 1.5143f, -0.0565f, 0x839, 0x87E, 0x83B, -632.3f, -391.7f, 328.5f, 379.0f, 52.2f },  // GeneralGoods
+		{ 0x93F, 0x940, -232.0f, -0.0f, -69.4f, 0.0000f, -1.5708f, 0x8BB, 0x91E, 0x8C1, -865.0f, -1470.6f, 360.5f, -222.6f, 71.9f },  // Alchemy
+		{ 0xA24, 0xA25, -22.3f, 396.0f, 58.6f, -4.7124f, -0.0000f, 0x941, 0xA23, 0x947, -888.8f, -649.5f, 847.2f, 950.5f, 74.3f },  // Jewelry
+		{ 0xAFD, 0xAFE, -14.7f, -382.7f, -226.0f, -1.5655f, -3.1363f, 0xA26, 0xACF, 0xA2C, -1068.0f, -841.5f, 628.0f, 454.5f, 72.0f },  // Clothing
 		{ 0xB66, 0xB67, -72.9f, -239.9f, -100.5f, -1.5708f, -3.1416f, 0xAFF, 0xB65, 0xB04, -444.0f, -516.0f, 316.0f, 628.6f, 70.7f },  // Blacksmith
 		{ 0xC53, 0xC54, 176.0f, -320.0f, 186.5f, -1.5708f, 3.1416f, 0xB68, 0xC52, 0xB78, -1485.1f, -1156.0f, 685.1f, 628.3f, 76.0f },  // Tavern
 	};
 	// the buildings' other doorways: each gets a door that takes you in too
 	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
 	inline constexpr MoreDoor kMoreDoors[] = {
-		{ 0, 60.1f, -450.6f, -201.4f, -2.5991f, 2.1133f },  // GeneralGoods
 		{ 1, 192.0f, -224.0f, -69.5f, -1.5708f, -3.1416f },  // Alchemy
 		{ 2, -17.5f, -446.4f, 64.0f, -1.5708f, -3.1416f },  // Jewelry
 		{ 3, -8.0f, 484.5f, -233.7f, 1.5835f, 0.0127f },  // Clothing
@@ -85,10 +84,11 @@ namespace EspIds
 	};
 	// the rooms' other doors to the street: each takes you out too
 	inline constexpr MoreExit kMoreExits[] = {
-		{ 0, 0x83F, 0xC58 },  // GeneralGoods
-		{ 1, 0x8C1, 0xC59 },  // Alchemy
-		{ 4, 0xB05, 0xC5A },  // Blacksmith
-		{ 5, 0xB79, 0xC5B },  // Tavern
+		{ 1, 0x8C2, 0xC58 },  // Alchemy
+		{ 2, 0x946, 0xC59 },  // Jewelry
+		{ 3, 0xA2D, 0xC5A },  // Clothing
+		{ 4, 0xB05, 0xC5B },  // Blacksmith
+		{ 5, 0xB79, 0xC5C },  // Tavern
 	};
 	inline constexpr StallForms kStalls[3] = {
 		{ 0x836, 0x835, 0.0f, -64.2f, 0.0f, 0.0000f, 117.5f, 105.0f },  // StallWhiterun

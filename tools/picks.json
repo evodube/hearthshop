@@ -1,10 +1,10 @@
 {
   "_comment": "What make_esp.py takes from Skyrim.esm. Interiors: a vanilla shop whose shell (walls, floors, beams, lights, room markers and navmesh) is copied into a room of Hearthshop's own; its furniture and clutter stay behind. The building outside is the one that shop has in the game, found from its front door. Stalls and the catalog are picked by editor ID or by mesh path. Run with --list to see what matches.",
   "interiors": {
-    "GeneralGoods": "WhiterunBelethorsGeneralGoods",
-    "Alchemy": "WhiterunArcadiasCauldron",
-    "Jewelry": "SolitudeBitsAndPieces",
-    "Clothing": "SolitudeRadiantRaiment",
+    "GeneralGoods": "WhiterunCarlottaValentiasHouse",
+    "Alchemy": "WhiterunDrunkenHuntsman",
+    "Jewelry": "WhiterunHouseBattleBorn",
+    "Clothing": "WhiterunHouseGrayMane",
     "Blacksmith": "WhiterunWarmaidens",
     "Tavern": "WhiterunBanneredMare"
   },
@@ -338,11 +338,49 @@
     }
   },
   "buildings": {
-    "GeneralGoods": "WRHouseWind04",
+    "GeneralGoods": "WRHouseWind01",
     "Alchemy": "WRHouse02",
     "Jewelry": "WRHouseWind02",
     "Clothing": "WRHouseWind03",
     "Blacksmith": "WRHouseBlackSmith01",
     "Tavern": "WRHouseBanneredMare01"
+  },
+  "id_blocks": {
+    "GeneralGoods": {
+      "start": "839",
+      "end": "8BB",
+      "building": "8B9",
+      "door": "8BA"
+    },
+    "Alchemy": {
+      "start": "8BB",
+      "end": "941",
+      "building": "93F",
+      "door": "940"
+    },
+    "Jewelry": {
+      "start": "941",
+      "end": "A26",
+      "building": "A24",
+      "door": "A25"
+    },
+    "Clothing": {
+      "start": "A26",
+      "end": "AFF",
+      "building": "AFD",
+      "door": "AFE"
+    },
+    "Blacksmith": {
+      "start": "AFF",
+      "end": "B68",
+      "building": "B66",
+      "door": "B67"
+    },
+    "Tavern": {
+      "start": "B68",
+      "end": "C55",
+      "building": "C53",
+      "door": "C54"
+    }
   }
 }
