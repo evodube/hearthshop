@@ -22,7 +22,12 @@ namespace Placement
 			RE::TESBoundObject* base = nullptr;
 			sim::ShopKind       kind = sim::ShopKind::GeneralGoods;
 			int                 catalog = -1;
+			int                 shopId = 0;    // MoveShop
+			bool                fresh = false; // MoveShop: a packed shop being set up (cancel packs it again)
 			float               turn = 0.0f;   // added to the facing (radians)
+			float               raise = 0.0f;  // up (+) or down from the ground (units)
+			float               push = 0.0f;   // further away (+) or nearer (Shift + wheel)
+			RE::NiPoint3        last;          // where it was last frame (if the ground can't be found, it stays there)
 			RE::NiPoint3        oldPos;        // a moved piece's, to put back on cancel
 			float               oldYaw = 0.0f;
 			bool                valid = false; // the spot is usable (on the ground, inside the shop)
@@ -63,6 +68,9 @@ namespace Placement
 		float Snap(float a_v, float a_step) { return std::round(a_v / a_step) * a_step; }
 
 		// Where the preview goes this frame: along the camera's line, then down to the ground
+		// Where the preview goes this frame. A shop or stall: straight ahead of you, its near side Config's distance away
+		// (10 m), on the ground there. Furniture: where you look, on what's there. Both flat (only ever turned about the
+		// vertical), raised or lowered by the player, pushed nearer or further with Shift + wheel.
 		bool Aim(const Preview& a_p, RE::TESObjectREFR* a_ref, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
@@ -70,45 +78,51 @@ namespace Placement
 			if (!player || !World::Camera(cp, cd)) {
 				return false;
 			}
-			const bool  building = a_p.purpose == Purpose::Building;
-			const float dist = building ? Config::Get().buildDistance : Config::Get().placeDistance;
-			World::Hit  h;
-			RE::NiPoint3 at = cp + cd * dist;
-			if (World::Ray(cp, at, h, a_ref)) {
-				at = h.point - cd * 4.0f;
-			}
-			// keep a building away from the player (it's big): at least most of the distance out, flat along the ground
-			if (building) {
-				RE::NiPoint3 flat(cd.x, cd.y, 0.0f);
-				if (flat.Length() > 0.01f) {
-					flat = flat / flat.Length();
-				}
-				const float d = World::Dist2D(player->GetPosition(), at);
-				if (d < dist * 0.7f) {
-					at = player->GetPosition() + flat * (dist * 0.7f);
-					at.z = player->GetPosition().z + 200.0f;
-				}
-			}
-			World::Hit down;
-			if (!World::Ray(at + RE::NiPoint3(0, 0, 150.0f), at - RE::NiPoint3(0, 0, 3000.0f), down, a_ref)) {
-				return false;
-			}
-			a_out = down.point;
-			// facing: furniture turns with you (its front toward you); a building's front faces you too
+			const bool  building = a_p.purpose == Purpose::Building || a_p.purpose == Purpose::MoveShop;
 			const float py = player->GetAngleZ();
-			a_yaw = py + kPi + a_p.turn;
+			a_yaw = py + kPi + a_p.turn;  // its front toward you
+			RE::NiPoint3 at;
+			if (building) {
+				// the half of its footprint toward you, so it never stands on you: the bounds' biggest half size
+				float half = 600.0f;
+				if (a_p.base) {
+					const auto& bd = a_p.base->boundData;
+					half = (std::max)({ std::fabs(static_cast<float>(bd.boundMin.x)), std::fabs(static_cast<float>(bd.boundMax.x)),
+						std::fabs(static_cast<float>(bd.boundMin.y)), std::fabs(static_cast<float>(bd.boundMax.y)) });
+				}
+				const float  d = (std::max)(200.0f, Config::Get().buildDistance + half + a_p.push);
+				RE::NiPoint3 flat(std::sin(py), std::cos(py), 0.0f);  // the way you face
+				at = player->GetPosition() + flat * d;
+				at.z = player->GetPosition().z;
+			} else {
+				const float  dist = (std::max)(60.0f, Config::Get().placeDistance + a_p.push);
+				World::Hit   h;
+				at = cp + cd * dist;
+				if (World::Ray(cp, at, h, a_ref)) {
+					at = h.point - cd * 4.0f;
+				}
+			}
+			// the ground under it (from well above, so a hillside or a floor above the player is found too)
+			World::Hit down;
+			const float up = building ? 2000.0f : 150.0f;
+			if (World::Ray(at + RE::NiPoint3(0, 0, up), at - RE::NiPoint3(0, 0, 3000.0f), down, a_ref)) {
+				a_out = down.point;
+			} else {
+				a_out = at;
+			}
+			a_out.z += a_p.raise;
 			if (!building && Config::Get().snap) {
 				a_out.x = Snap(a_out.x, 8.0f);
 				a_out.y = Snap(a_out.y, 8.0f);
 				a_yaw = Snap(a_yaw, kPi / 12.0f);
 			}
-			return down.normal.z > (building ? 0.6f : 0.7f);  // not on a wall or a steep slope
+			return true;  // anywhere you put it: raise or lower it to sit right
 		}
 
 		// back to the ledger's Furnish page after placing (or not placing) a piece
 		void BackToLedger(Purpose a_purpose)
 		{
-			if (a_purpose != Purpose::Building && Shops::Current()) {
+			if (a_purpose != Purpose::Building && a_purpose != Purpose::MoveShop && Shops::Current()) {
 				SKSE::GetTaskInterface()->AddTask([]() { Ledger::OpenFurnish(); });
 			}
 		}
@@ -128,14 +142,19 @@ namespace Placement
 				return;
 			}
 			if (!a_keep) {
-				if (p.purpose == Purpose::Move) {
+				if (p.fresh) {
+					ref->Disable();  // still packed
+				} else if (p.purpose == Purpose::Move || p.purpose == Purpose::MoveShop) {
 					World::MoveRef(ref, p.oldPos, p.oldYaw);
+					World::Settle(ref);
 					Display::Refresh(ref);
 				} else {
 					World::Remove(ref);
 				}
 				return;
 			}
+			World::MoveRef(ref, p.last, ref->GetAngleZ());
+			World::Settle(ref);  // reloaded where it stands, its collision with it
 			switch (p.purpose) {
 			case Purpose::Building:
 				Shops::Founded(p.kind, ref);
@@ -152,8 +171,17 @@ namespace Placement
 				Display::Refresh(ref);
 				Customers::LayoutChanged();
 				break;
+			case Purpose::MoveShop:
+				if (auto* shop = Shops::ById(p.shopId)) {
+					if (p.fresh) {
+						Shops::Unpacked(*shop);
+					} else {
+						Shops::Moved(*shop);
+					}
+				}
+				break;
 			}
-			if (p.purpose != Purpose::Building && LayoutBlocked()) {
+			if (p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop && LayoutBlocked()) {
 				World::Notify("Customers can't get from the door to the counter now");
 			}
 		}
@@ -178,7 +206,7 @@ namespace Placement
 		p.kind = a_kind;
 		p.catalog = a_catalog;
 		RE::TESObjectREFR* ref = nullptr;
-		if (a_purpose == Purpose::Move) {
+		if (a_purpose == Purpose::Move || a_purpose == Purpose::MoveShop) {
 			ref = World::ByID(a_moving);
 			if (!ref) {
 				return false;
@@ -187,6 +215,25 @@ namespace Placement
 			p.oldYaw = ref->GetAngleZ();
 			p.turn = p.oldYaw - (player->GetAngleZ() + kPi);
 			Display::Clear(ref->GetFormID());
+			if (a_purpose == Purpose::MoveShop) {
+				p.shopId = static_cast<int>(a_catalog);  // (the shop's id comes in the catalog slot)
+			}
+			if (auto* shop = a_purpose == Purpose::MoveShop ? Shops::ById(p.shopId) : nullptr; shop && shop->packed) {
+				// set up from packed: brought over to you, starting 10 m ahead
+				p.fresh = true;
+				ref->Enable(false);
+				ref->MoveTo(player);
+				p.push = 0.0f;
+				p.turn = 0.0f;
+			} else if (a_purpose == Purpose::MoveShop) {
+				// held where it is now: starting at 10 m in front would jump it
+				const float d = World::Dist2D(player->GetPosition(), p.oldPos);
+				float       half = 600.0f;
+				const auto& bd = a_base->boundData;
+				half = (std::max)({ std::fabs(static_cast<float>(bd.boundMin.x)), std::fabs(static_cast<float>(bd.boundMax.x)),
+					std::fabs(static_cast<float>(bd.boundMin.y)), std::fabs(static_cast<float>(bd.boundMax.y)) });
+				p.push = d - Config::Get().buildDistance - half;
+			}
 		} else {
 			ref = World::Place(player, a_base, true);
 			if (!ref) {
@@ -194,11 +241,20 @@ namespace Placement
 			}
 		}
 		p.ref = ref->GetFormID();
+		ref->SetCollision(false);  // a preview doesn't push you about
+		// straight to where it goes (before its 3D is in, so it never shows up on top of you)
+		{
+			RE::NiPoint3 pos;
+			float        yaw = 0.0f;
+			Aim(p, ref, pos, yaw);
+			World::MoveRef(ref, pos, yaw);
+			p.last = pos;
+		}
 		g_preview = p;
 		Controls(true);
 		Overlay::SetHud(true);  // the keys, at the bottom of the screen
-		World::Notify(a_purpose == Purpose::Building ? "Look where it should stand. Click to build, right-click to cancel." :
-		                                               "Click to put it down, right-click to cancel. The wheel turns it.");
+		World::Notify(a_purpose == Purpose::Building ? "Turn to where it should stand. Click to build, right-click to cancel." :
+		                                               "Click to put it down, right-click to cancel.");
 		return true;
 	}
 
@@ -246,6 +302,31 @@ namespace Placement
 			return false;
 		}
 		return Begin(Purpose::Furniture, base, s->kind, a_catalog);
+	}
+
+	bool MoveShop(int a_shopId)
+	{
+		auto* s = Shops::ById(a_shopId);
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		auto* b = s ? World::ByID(s->building) : nullptr;
+		if (!s || !b || !player || g_preview) {
+			return false;
+		}
+		if (s->packed) {
+			auto* cell = player->GetParentCell();
+			if (!cell || !cell->IsExteriorCell()) {
+				World::Notify("A shop has to be set up outdoors");
+				return false;
+			}
+			return Begin(Purpose::MoveShop, b->GetBaseObject(), s->kind, a_shopId, s->building);
+		}
+		auto* ws = player->GetWorldspace();
+		if (!ws || ws->GetFormID() != s->worldspace || World::Dist2D(player->GetPosition(), b->GetPosition()) > 6000.0f) {
+			World::Notify("Go to the shop (outside it) to move it");
+			return false;
+		}
+		Customers::SendAllHome();
+		return Begin(Purpose::MoveShop, b->GetBaseObject(), s->kind, a_shopId, s->building);
 	}
 
 	bool MovePiece(RE::FormID a_ref)
@@ -313,14 +394,26 @@ namespace Placement
 	std::string Hint()
 	{
 		const auto& c = Config::Get();
-		return fmt::format("Click: put it down    Right-click or {}: cancel    Wheel / {} {}: turn", Config::KeyName(c.ledgerKey),
-			Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey));
+		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel, {} {}: turn    {} {} (hold): up, down    Shift + wheel: nearer, further",
+			Config::KeyName(c.ledgerKey), Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey), Config::KeyName(c.raiseKey),
+			Config::KeyName(c.lowerKey));
 	}
 
-	void Tick(float)
+	void Tick(float a_dt)
 	{
 		if (!g_preview) {
 			return;
+		}
+		// held: up and down (faster for a building), as long as the key is down
+		{
+			const float speed = g_preview->purpose == Purpose::Building ? 160.0f : 60.0f;
+			if (Config::IsHeld(Config::Get().raiseKey)) {
+				g_preview->raise += speed * a_dt;
+			}
+			if (Config::IsHeld(Config::Get().lowerKey)) {
+				g_preview->raise -= speed * a_dt;
+			}
+			g_preview->raise = std::clamp(g_preview->raise, -1500.0f, 1500.0f);
 		}
 		auto* ref = World::ByID(g_preview->ref);
 		if (!ref || (g_preview->purpose != Purpose::Building && !Shops::Current())) {
@@ -331,6 +424,7 @@ namespace Placement
 		float        yaw = 0.0f;
 		g_preview->valid = Aim(*g_preview, ref, pos, yaw);
 		World::MoveRef(ref, pos, yaw);
+		g_preview->last = pos;
 	}
 
 	void OnKey(int a_scan)
@@ -380,8 +474,14 @@ namespace Placement
 
 	void OnWheel(float a_dir)
 	{
-		if (g_preview) {
-			g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * Config::Get().rotateStep * kPi / 180.0f;
+		if (!g_preview) {
+			return;
 		}
+		if ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) {  // Shift + wheel: further, nearer
+			const float step = g_preview->purpose == Purpose::Building ? 100.0f : 20.0f;
+			g_preview->push = std::clamp(g_preview->push + (a_dir > 0 ? step : -step), -2000.0f, 3000.0f);
+			return;
+		}
+		g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * Config::Get().rotateStep * kPi / 180.0f;
 	}
 }

@@ -11,6 +11,8 @@ namespace Config
 		int ledgerKey = 0x41;     // F7: the shop ledger, anywhere (and, while placing something, never mind); 0 = unbound
 		int rotateLeftKey = 0xCB;  // Left arrow (while placing): turn; the mouse wheel turns too
 		int rotateRightKey = 0xCD; // Right arrow
+		int raiseKey = 0xC8;       // Up arrow (while placing, held): raise
+		int lowerKey = 0xD0;       // Down arrow: lower
 
 		// Customers
 		int   maxCustomers = 4;          // in the shop at once
@@ -26,7 +28,7 @@ namespace Config
 
 		// Placement
 		float placeDistance = 260.0f;    // furniture, in front of you
-		float buildDistance = 900.0f;    // shops and stalls
+		float buildDistance = 700.0f;    // shops and stalls: their near side, in front of you (700 = 10 m)
 		float rotateStep = 15.0f;        // degrees a turn (the wheel and the arrow keys)
 		bool  snap = true;               // furniture snaps to 15 degrees and 8 units
 
@@ -51,5 +53,6 @@ namespace Config
 	// Binding a key from a menu that doesn't hand us the keyboard (SKSE Menu Framework's): the keyboard read directly.
 	// Call every frame while waiting; returns a DirectInput scan code when a key goes down, 0x01 for Esc, -1 for none yet.
 	int PollKeyPress();
+	bool IsHeld(int a_scan);  // a key held down right now (a DirectInput scan code)
 	void ResetKeyPoll();  // (when the wait starts: keys already held don't count)
 }

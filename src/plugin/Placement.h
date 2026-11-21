@@ -13,7 +13,8 @@ namespace Placement
 	{
 		Building,   // a shop front or a stall, being bought
 		Furniture,  // a new piece from the catalog
-		Move        // a piece already there, picked up
+		Move,       // a piece already there, picked up
+		MoveShop    // a shop's building or a stall, picked up (its door, or its chest, follows)
 	};
 
 	bool Begin(Purpose a_purpose, RE::TESBoundObject* a_base, sim::ShopKind a_kind, int a_catalog = -1, RE::FormID a_moving = 0);
@@ -26,6 +27,7 @@ namespace Placement
 	RE::TESBoundObject*      CatalogBase(int a_index);
 	bool                     PlaceNew(int a_catalog);          // a new piece from the catalog
 	bool                     MovePiece(RE::FormID a_ref);      // pick up a placed piece
+	bool                     MoveShop(int a_shopId);           // pick up a shop (outdoors, within sight of it)
 	void                     RemovePiece(RE::FormID a_ref);    // take it away (what's on it goes in your pack)
 	RE::FormID               LookedAtWhenOpened();             // the piece under the crosshair when the ledger opened
 	void                     NoteLookedAt();                   // (called as the ledger opens)

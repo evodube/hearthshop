@@ -118,8 +118,28 @@ namespace World
 		if (!a_ref) {
 			return;
 		}
+		// flat: only turned about the vertical (a reference placed at the player starts with the player's pitch)
 		a_ref->SetAngle(RE::NiPoint3(0.0f, 0.0f, a_yaw));
 		a_ref->SetPosition(a_pos);
+		// the 3D follows the data for most things, but not for statics (a building, a shelf): set it ourselves
+		if (auto* node = a_ref->Get3D()) {
+			a_ref->Update3DPosition(true);
+			node->local.translate = a_pos;
+			node->local.rotate.EulerAnglesToAxesZXY(0.0f, 0.0f, a_yaw);
+			RE::NiUpdateData ud;
+			node->Update(ud);
+		}
+	}
+
+	void Settle(RE::TESObjectREFR* a_ref)
+	{
+		if (!a_ref) {
+			return;
+		}
+		// reloaded where it now is, so its collision is there too (a static's collision doesn't move with its 3D)
+		a_ref->SetCollision(true);
+		a_ref->Disable();
+		a_ref->Enable(false);
 	}
 
 	void Remove(RE::TESObjectREFR* a_ref)

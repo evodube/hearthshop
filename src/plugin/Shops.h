@@ -47,6 +47,7 @@ namespace Shops
 		int            lastUpkeepDay = -1;
 		int            awayVisitors = 0, awayGold = 0;  // since the player was last here (told when they come back)
 		bool           present = false;
+		bool           packed = false;  // picked up: put away, set up again later from the ledger
 	};
 
 	// The shop the player is in (inside its room, or within reach of its stall), or null
@@ -61,6 +62,14 @@ namespace Shops
 	bool StartBuying(sim::ShopKind a_kind, std::string& a_why);
 	// Called by placement when the building is put down
 	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building);
+	// The building was moved: its door, the marker outside and a stall's chest go where they belong on it
+	void Moved(Shop& a_shop);
+	// After a load: every shop's pieces put back where they belong (and reloaded flat), for saves from builds that
+	// left them where they were first put down
+	void Repair();
+	// Picked up (everything kept, nothing traded, no rent) and set up again
+	bool Pack(Shop& a_shop, std::string& a_why);
+	void Unpacked(Shop& a_shop);
 
 	// Everything on a shop's shelves, as the economy sees it (and how to find each stack again)
 	struct Stack

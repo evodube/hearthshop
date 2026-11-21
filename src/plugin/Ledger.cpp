@@ -318,6 +318,38 @@ namespace Ledger
 			if (here) {
 				ImGui::TextUnformatted(fmt::format("In the shop now: {}", Customers::InShop()).c_str());
 			}
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			Theme::SectionLabel(sim::IsStall(s.kind) ? "The Stall" : "The Building");
+			if (s.packed) {
+				Soft("Packed away: no trade and no rent until it's set up again. Everything in it is kept.");
+				if (Theme::Button("Set it up here", ImVec2(0, S(38.0f)), true)) {
+					if (Placement::MoveShop(s.id)) {
+						Close();
+					}
+				}
+			} else {
+				Soft(sim::IsStall(s.kind) ? "Move it now, or pick it up to set up somewhere else later: its goods go with it." :
+				                            "Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it.");
+				if (Theme::Button("Move it", ImVec2(0, S(38.0f)))) {
+					if (Placement::MoveShop(s.id)) {
+						Close();
+					}
+				}
+				ImGui::SameLine();
+				static int s_confirmPack = 0;
+				const bool confirm = s_confirmPack == s.id;
+				if (Theme::Button(confirm ? "Sure? Pick it up" : "Pick it up", ImVec2(0, S(38.0f)), confirm)) {
+					if (confirm) {
+						std::string why;
+						if (!Shops::Pack(s, why)) {
+							Flash(why);
+						}
+						s_confirmPack = 0;
+					} else {
+						s_confirmPack = s.id;
+					}
+				}
+			}
 
 			ImGui::TableNextColumn();
 			// ---- the shelves
@@ -552,6 +584,8 @@ namespace Ledger
 			                          "SKSE Menu Framework (Hearthshop > Settings).", v.ledgerKey);
 			KeyRow("Turn left", "While placing something. The mouse wheel turns things too.", v.rotateLeftKey);
 			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
+			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
+			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
 
 			g_pendingSection = "Customers";
 			if (SetRow("In the shop at once", "How many people can be inside (or at your stall) at the same time.")) {
@@ -592,7 +626,7 @@ namespace Ledger
 			if (SetRow("Furniture distance", "How far in front of you a piece appears.")) {
 				sliderF("##fd", &v.placeDistance, 100.0f, 800.0f, "%.0f");
 			}
-			if (SetRow("Shop distance", "How far in front of you a shop or stall appears.")) {
+			if (SetRow("Shop distance", "How far in front of you a shop or stall appears (its near side; 700 is 10 m). Shift + wheel while placing, too.")) {
 				sliderF("##bd", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
 			}
 			if (SetRow("Snap furniture to a grid", "8 units and 15 degrees, so pieces line up.")) {
@@ -680,8 +714,13 @@ namespace Ledger
                         ImGui::PopID();
                         x = ImGui::GetItemRectMax().x + S(22.0f);
 					};
+					std::vector<std::string> names;
+					names.reserve(shops.size());
 					for (auto& s : shops) {
-						tab(sim::KindName(s.kind), s.id, 1000 + s.id);
+						names.push_back(s.packed ? fmt::format("{} (packed)", sim::KindName(s.kind)) : std::string(sim::KindName(s.kind)));
+					}
+					for (std::size_t i = 0; i < shops.size(); ++i) {
+						tab(names[i].c_str(), shops[i].id, 1000 + shops[i].id);
 					}
 					tab("Buy a Shop", -1, 1);
 					const float sw = Theme::ButtonLabelWidth("Settings") + S(8.0f);
@@ -702,8 +741,8 @@ namespace Ledger
 					}
 					ImGui::SameLine();
 					ImGui::AlignTextToFramePadding();
-					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->state.open ? "Open for business" : "Closed");
-					if (RightButton(cur->state.open ? "Close up" : "Open for business", 0.0f, !cur->state.open)) {
+					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->packed ? "Packed away" : cur->state.open ? "Open for business" : "Closed");
+					if (!cur->packed && RightButton(cur->state.open ? "Close up" : "Open for business", 0.0f, !cur->state.open)) {
 						Shops::SetOpen(*cur, !cur->state.open);
 					}
 					ImGui::Spacing();

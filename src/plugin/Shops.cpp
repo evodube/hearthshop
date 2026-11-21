@@ -87,7 +87,7 @@ namespace Shops
 		bool IsPresent(const Shop& a_s)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
-			if (!player) {
+			if (!player || a_s.packed) {
 				return false;
 			}
 			if (!sim::IsStall(a_s.kind)) {
@@ -138,9 +138,29 @@ namespace Shops
 				if (!who || !who->IsPlayerRef()) {
 					return RE::BSEventNotifyControl::kContinue;
 				}
+				auto* ref = a_e->objectActivated.get();
+				auto* base = ref->GetBaseObject();
 				Shop* s = nullptr;
 				bool  inside = false;
-				if (IsShopDoor(a_e->objectActivated.get(), &s, inside) && s) {
+				bool  ours = IsShopDoor(ref, &s, inside);
+				if (!ours && base && base->Is(RE::FormType::Door)) {
+					// a door where one of our shops' doors stands (an older save's, or one the game swapped): that one
+					for (auto& shop : g_shops) {
+						auto* d = World::ByID(shop.door);
+						auto* ws = ref->GetWorldspace();
+						if (d && ws && ws->GetFormID() == shop.worldspace && d->GetPosition().GetDistance(ref->GetPosition()) < 250.0f) {
+							s = &shop;
+							inside = false;
+							ours = true;
+							break;
+						}
+					}
+				}
+				if (base && base->Is(RE::FormType::Door)) {
+					spdlog::info("Door {:08X} (base {:08X}) used: {}", ref->GetFormID(), base->GetFormID(),
+						ours && s ? fmt::format("{}'s {} door", s->name, inside ? "inside" : "front") : std::string("not a shop's"));
+				}
+				if (ours && s) {
 					const int id = s->id;
 					// next frame: the activation finishes first (the door's swing)
 					SKSE::GetTaskInterface()->AddTask([id, inside]() {
@@ -316,10 +336,16 @@ namespace Shops
 		s.lastUpkeepDay = Day(now);
 		if (const auto* f = Forms(a_kind)) {
 			auto* doorBase = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->door));
+			if (!doorBase) {
+				spdlog::error("{}: its door's base ({:08X}) isn't in the game", sim::KindName(a_kind), World::Ours(f->door));
+			}
 			if (auto* door = World::Place(a_building, doorBase)) {
 				const float dyaw = s.yaw + f->doorYaw;
 				World::MoveRef(door, Offset(s.pos, s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
+				World::Settle(door);
 				s.door = door->GetFormID();
+				spdlog::info("{}: front door {:08X} at {:.0f},{:.0f},{:.0f}", sim::KindName(a_kind), s.door, door->GetPosition().x, door->GetPosition().y,
+					door->GetPosition().z);
 				// the street in front of the door, facing out: where you come out
 				if (auto* out = World::Place(door, World::XMarker())) {
 					const auto  dp = door->GetPosition();
@@ -332,6 +358,7 @@ namespace Shops
 			auto* stockBase = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stock));
 			if (auto* chest = World::Place(a_building, stockBase)) {
 				World::MoveRef(chest, Offset(s.pos, s.yaw, st->stockX, st->stockY, st->stockZ), s.yaw + st->stockYaw);
+				World::Settle(chest);
 				s.stock = chest->GetFormID();
 			}
 		}
@@ -339,6 +366,137 @@ namespace Shops
 		spdlog::info("Founded shop {} ({}) at {:.0f},{:.0f},{:.0f}", s.id, sim::KindName(a_kind), s.pos.x, s.pos.y, s.pos.z);
 		World::Notify(fmt::format("{} is yours. Open it for business in the ledger.", s.name), "UIQuestComplete");
 		g_shops.push_back(std::move(s));
+	}
+
+	void Moved(Shop& a_s)
+	{
+		auto* b = World::ByID(a_s.building);
+		if (!b) {
+			return;
+		}
+		const RE::NiPoint3 oldPos = a_s.pos;
+		const float        oldYaw = a_s.yaw;
+		a_s.pos = b->GetPosition();
+		a_s.yaw = b->GetAngleZ();
+		if (auto* ws = b->GetWorldspace()) {
+			a_s.worldspace = ws->GetFormID();
+		}
+		// a stall's furniture stands round it: it keeps its place relative to the stall
+		if (sim::IsStall(a_s.kind)) {
+			const float so = std::sin(oldYaw), co = std::cos(oldYaw);
+			for (const auto id : a_s.furniture) {
+				auto* r = World::ByID(id);
+				if (!r) {
+					continue;
+				}
+				const auto  p = r->GetPosition();
+				const float dx = p.x - oldPos.x, dy = p.y - oldPos.y;
+				const float lx = dx * co - dy * so, ly = dx * so + dy * co;  // into the stall's old axes
+				const float lyaw = r->GetAngleZ() - oldYaw;
+				if (r->IsDisabled()) {
+					r->Enable(false);
+				}
+				if (r->GetWorldspace() != b->GetWorldspace() || r->GetParentCell() != b->GetParentCell()) {
+					r->MoveTo(b);
+				}
+				World::MoveRef(r, Offset(a_s.pos, a_s.yaw, lx, ly, p.z - oldPos.z), a_s.yaw + lyaw);
+				World::Settle(r);
+				Display::Refresh(r);
+			}
+		}
+		// its pieces brought over to the building first (it may have been set up somewhere else entirely)
+		for (const auto id : { a_s.door, a_s.outside, a_s.stock }) {
+			if (auto* r = World::ByID(id)) {
+				if (r->IsDisabled()) {
+					r->Enable(false);
+				}
+				if (r->GetParentCell() != b->GetParentCell() || r->GetWorldspace() != b->GetWorldspace()) {
+					r->MoveTo(b);
+				}
+			}
+		}
+		if (const auto* f = Forms(a_s.kind)) {
+			const float dyaw = a_s.yaw + f->doorYaw;
+			if (auto* door = World::ByID(a_s.door)) {
+				World::MoveRef(door, Offset(a_s.pos, a_s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
+				World::Settle(door);
+				if (auto* out = World::ByID(a_s.outside)) {
+					const auto  dp = door->GetPosition();
+					const float oyaw = a_s.yaw + f->outYaw;
+					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + 4.0f), oyaw);
+				}
+			}
+		} else if (const auto* st = StallFormsOf(a_s.kind)) {
+			if (auto* chest = World::ByID(a_s.stock)) {
+				World::MoveRef(chest, Offset(a_s.pos, a_s.yaw, st->stockX, st->stockY, st->stockZ), a_s.yaw + st->stockYaw);
+				World::Settle(chest);
+				Display::Refresh(chest);
+			}
+		}
+		spdlog::info("{} moved to {:.0f},{:.0f},{:.0f}", a_s.name, a_s.pos.x, a_s.pos.y, a_s.pos.z);
+	}
+
+	bool Pack(Shop& a_s, std::string& a_why)
+	{
+		if (a_s.packed) {
+			return true;
+		}
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (const auto* f = Forms(a_s.kind); f && player && player->GetParentCell() && player->GetParentCell()->GetFormID() == World::Ours(f->cell)) {
+			a_why = "Step outside first";
+			return false;
+		}
+		if (a_s.state.open) {
+			SetOpen(a_s, false);
+		}
+		if (Current() == &a_s) {
+			Customers::SendAllHome();
+		}
+		if (a_s.stock) {
+			Display::Clear(a_s.stock);
+		}
+		if (sim::IsStall(a_s.kind)) {
+			for (const auto id : a_s.furniture) {  // what stood round the stall goes with it
+				Display::Clear(id);
+				if (auto* r = World::ByID(id)) {
+					r->Disable();
+				}
+			}
+		}
+		for (const auto id : { a_s.building, a_s.door, a_s.outside, a_s.stock }) {
+			if (auto* r = World::ByID(id)) {
+				r->Disable();
+			}
+		}
+		a_s.packed = true;
+		a_s.present = false;
+		AddLog(a_s, "Picked up and put away", 0);
+		World::Notify(fmt::format("{} is packed away. Set it up again from the ledger.", a_s.name));
+		spdlog::info("{} packed away", a_s.name);
+		return true;
+	}
+
+	void Unpacked(Shop& a_s)
+	{
+		a_s.packed = false;
+		a_s.lastSim = World::Hours();
+		a_s.lastUpkeepDay = static_cast<int>(std::floor(a_s.lastSim / 24.0));
+		Moved(a_s);
+		AddLog(a_s, "Set up again", 0);
+		spdlog::info("{} set up again", a_s.name);
+	}
+
+	void Repair()
+	{
+		for (auto& s : g_shops) {
+			auto* b = World::ByID(s.building);
+			if (!b || s.packed) {
+				continue;
+			}
+			World::MoveRef(b, b->GetPosition(), b->GetAngleZ());  // flat
+			World::Settle(b);
+			Moved(s);
+		}
 	}
 
 	sim::ItemCat CatOf(const RE::TESBoundObject* a_item)
@@ -483,6 +641,11 @@ namespace Shops
 	void CatchUp(Shop& a_shop, bool a_report)
 	{
 		const double now = World::Hours();
+		if (a_shop.packed) {  // put away: no trade, no rent
+			a_shop.lastSim = now;
+			a_shop.lastUpkeepDay = Day(now);
+			return;
+		}
 		ChargeUpkeep(a_shop, now);
 		if (a_shop.lastSim <= 0.0 || now < a_shop.lastSim) {
 			a_shop.lastSim = now;
@@ -548,9 +711,13 @@ namespace Shops
 		auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
 		if (!entry || !a_who) {
 			if (a_who && a_who->IsPlayerRef()) {
+				spdlog::error("{}: no way in: the arrival marker {:08X} isn't in the game", a_shop.name, f ? World::Ours(f->entry) : 0);
 				World::Notify("The door is stuck (Hearthshop.esp is missing or out of date)");
 			}
 			return;
+		}
+		if (a_who->IsPlayerRef()) {
+			spdlog::info("{}: going in (to {:08X})", a_shop.name, entry->GetFormID());
 		}
 		a_who->MoveTo(entry);
 	}
@@ -562,9 +729,11 @@ namespace Shops
 			out = World::ByID(a_shop.door);
 		}
 		if (!out || !a_who) {
+			spdlog::error("{}: no way out: its front door and the marker outside are gone", a_shop.name);
 			return;
 		}
 		if (a_who->IsPlayerRef()) {
+			spdlog::info("{}: going out (to {:08X})", a_shop.name, out->GetFormID());
 			Customers::SendAllHome();
 		}
 		a_who->MoveTo(out);
@@ -653,7 +822,7 @@ namespace Shops
 	// ---- the co-save: 'SHPS' version 1
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 1)) {
+		if (!a_i->OpenRecord('SHPS', 2)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -678,7 +847,7 @@ namespace Shops
 			W(a_i, s.state.markup);
 			W(a_i, s.state.reputation);
 			W(a_i, s.state.wealth);
-			W(a_i, static_cast<std::uint8_t>(s.state.open ? 1 : 0));
+			W(a_i, static_cast<std::uint8_t>((s.state.open ? 1 : 0) | (s.packed ? 2 : 0)));
 			W(a_i, s.till);
 			W(a_i, s.lastSim);
 			W(a_i, s.lastUpkeepDay);
@@ -708,7 +877,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version != 1) {
+			if (a_version != 1 && a_version != 2) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -755,7 +924,8 @@ namespace Shops
 				}
 				s.kind = static_cast<sim::ShopKind>((std::min)(static_cast<int>(kind), sim::kShopKinds - 1));
 				s.state.kind = s.kind;
-				s.state.open = open != 0;
+				s.state.open = (open & 1) != 0;
+				s.packed = (open & 2) != 0;
 				g_shops.push_back(std::move(s));
 			}
 		}

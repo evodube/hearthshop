@@ -274,6 +274,8 @@ namespace
 			}
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
+			SKSE::GetTaskInterface()->AddTask([]() { Shops::Repair(); });
+			[[fallthrough]];
 		case SKSE::MessagingInterface::kNewGame:
 			{
 				static bool s_input = false;

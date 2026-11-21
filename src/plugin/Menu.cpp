@@ -72,7 +72,9 @@ namespace Menu
 			Hint(v.ledgerKey > 0 ? "Opens as soon as you close this menu." : "Unbound: open the ledger from here (it opens when you close this menu).");
 			c |= KeyRow("Turn left (placing)", v.rotateLeftKey);
 			c |= KeyRow("Turn right (placing)", v.rotateRightKey);
-			Hint("The mouse wheel turns things too.");
+			c |= KeyRow("Raise (placing, held)", v.raiseKey);
+			c |= KeyRow("Lower (placing, held)", v.lowerKey);
+			Hint("The mouse wheel turns things too; Shift + wheel moves them nearer or further.");
 			UI::SeparatorText("Customers");
 			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);
 			c |= UI::SliderFloat("How often they come", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");

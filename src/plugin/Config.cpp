@@ -70,6 +70,8 @@ namespace Config
 		v.ledgerKey = Int("Keys", "Ledger", v.ledgerKey);
 		v.rotateLeftKey = Int("Keys", "TurnLeft", v.rotateLeftKey);
 		v.rotateRightKey = Int("Keys", "TurnRight", v.rotateRightKey);
+		v.raiseKey = Int("Keys", "Raise", v.raiseKey);
+		v.lowerKey = Int("Keys", "Lower", v.lowerKey);
 		v.maxCustomers = std::clamp(Int("Customers", "MaxAtOnce", v.maxCustomers), 0, 12);
 		v.arrivalScale = std::clamp(Float("Customers", "ArrivalScale", v.arrivalScale), 0.0f, 5.0f);
 		v.searchRadius = std::clamp(Float("Customers", "SearchRadius", v.searchRadius), 1000.0f, 30000.0f);
@@ -98,6 +100,8 @@ namespace Config
 		PutK("Keys", "Ledger", v.ledgerKey);
 		PutK("Keys", "TurnLeft", v.rotateLeftKey);
 		PutK("Keys", "TurnRight", v.rotateRightKey);
+		PutK("Keys", "Raise", v.raiseKey);
+		PutK("Keys", "Lower", v.lowerKey);
 		PutI("Customers", "MaxAtOnce", v.maxCustomers);
 		PutF("Customers", "ArrivalScale", v.arrivalScale);
 		PutF("Customers", "SearchRadius", v.searchRadius);
@@ -218,5 +222,29 @@ namespace Config
 			found = code;
 		}
 		return found;
+	}
+
+	bool IsHeld(int a_scan)
+	{
+		if (a_scan <= 0) {
+			return false;
+		}
+		UINT vk = 0;
+		switch (a_scan) {  // the keys that share scan codes with the number pad
+		case 0xC8: vk = VK_UP; break;
+		case 0xD0: vk = VK_DOWN; break;
+		case 0xCB: vk = VK_LEFT; break;
+		case 0xCD: vk = VK_RIGHT; break;
+		case 0xD2: vk = VK_INSERT; break;
+		case 0xD3: vk = VK_DELETE; break;
+		case 0xC7: vk = VK_HOME; break;
+		case 0xCF: vk = VK_END; break;
+		case 0xC9: vk = VK_PRIOR; break;
+		case 0xD1: vk = VK_NEXT; break;
+		default:
+			vk = ::MapVirtualKeyA(static_cast<UINT>((a_scan & 0x7F) | ((a_scan & 0x80) ? 0xE000 : 0)), MAPVK_VSC_TO_VK_EX);
+			break;
+		}
+		return vk && (::GetAsyncKeyState(static_cast<int>(vk)) & 0x8000) != 0;
 	}
 }
