@@ -50,6 +50,11 @@ namespace sim
 	};
 	inline constexpr int kItemCats = static_cast<int>(ItemCat::Count);
 	const char* CatName(ItemCat a_c);
+	// What a shop deals in: a smithy arms and armour (and ore), an apothecary potions, poisons and ingredients, a
+	// jeweller jewellery and gems, a clothier clothes, a tavern food and drink; a general store and the market stalls
+	// anything
+	bool        Sells(ShopKind a_k, ItemCat a_c);
+	const char* TradeName(ShopKind a_k);  // "arms and armour", ...
 
 	enum class CustomerKind : std::uint8_t
 	{

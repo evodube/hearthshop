@@ -235,9 +235,9 @@ namespace Display
 		if (!a_shelf) {
 			return;
 		}
-		if (!a_shelf->Is3DLoaded() || a_shelf->IsDisabled()) {
+		if (!a_shelf->Is3DLoaded() || a_shelf->IsDisabled() || !Shops::ForSale(a_shelf)) {
 			Clear(a_shelf->GetFormID());
-			return;  // laid out when its cell loads
+			return;  // laid out when its cell loads (storage never is)
 		}
 		const auto* probed = SurfacesOf(a_shelf);
 		if (!probed || probed->empty()) {
@@ -249,9 +249,17 @@ namespace Display
 		auto surfaces = *probed;  // (this layout's copy: what's taken)
 		// what's in it, the biggest first (so they get the room; small things fill in round them)
 		std::vector<std::pair<RE::TESBoundObject*, int>> items;
-		auto* gold = World::Gold();
+		auto*       gold = World::Gold();
+		const auto* owner = [&]() -> const Shops::Shop* {
+			for (const auto& s : Shops::All()) {
+				if (s.stock == a_shelf->GetFormID() || std::find(s.furniture.begin(), s.furniture.end(), a_shelf->GetFormID()) != s.furniture.end()) {
+					return &s;
+				}
+			}
+			return nullptr;
+		}();
 		for (auto& [item, data] : a_shelf->GetInventory()) {
-			if (item && item != gold && data.first > 0) {
+			if (item && item != gold && data.first > 0 && (!owner || sim::Sells(owner->kind, Shops::CatOf(item)))) {
 				items.push_back({ item, data.first });
 			}
 		}
@@ -410,6 +418,25 @@ namespace Display
 		std::mutex                       g_dirtyMtx;
 		std::map<RE::FormID, float>      g_dirty;  // shelf -> seconds since its contents last changed
 
+		void ReturnIfNotSold(RE::FormID a_shelf, RE::FormID a_item, int a_count)
+		{
+			auto* shelf = World::ByID(a_shelf);
+			auto* item = RE::TESForm::LookupByID<RE::TESBoundObject>(a_item);
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!shelf || !item || !player || !Shops::ForSale(shelf)) {
+				return;
+			}
+			for (const auto& s : Shops::All()) {
+				const bool ours = s.stock == a_shelf || std::find(s.furniture.begin(), s.furniture.end(), a_shelf) != s.furniture.end();
+				if (!ours || sim::Sells(s.kind, Shops::CatOf(item))) {
+					continue;
+				}
+				shelf->RemoveItem(item, a_count, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
+				World::Notify(fmt::format("{} deals in {}: {} is back in your pack", s.name, sim::TradeName(s.kind), item->GetName()));
+				return;
+			}
+		}
+
 		bool IsShelf(RE::FormID a_id)
 		{
 			if (!a_id) {
@@ -436,6 +463,12 @@ namespace Display
 						if (IsShelf(id)) {
 							g_dirty[id] = 0.0f;
 						}
+					}
+					// the player put something on a shelf the shop doesn't deal in: it comes back
+					if (a_e->oldContainer == 0x14 && IsShelf(a_e->newContainer) && a_e->baseObj && a_e->itemCount > 0) {
+						const RE::FormID shelf = a_e->newContainer, item = a_e->baseObj;
+						const int        n = a_e->itemCount;
+						SKSE::GetTaskInterface()->AddTask([shelf, item, n]() { ReturnIfNotSold(shelf, item, n); });
 					}
 				}
 				return RE::BSEventNotifyControl::kContinue;

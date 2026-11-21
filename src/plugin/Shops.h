@@ -105,6 +105,9 @@ namespace Shops
 	// Which room a cell is (an interior shop's), or null
 	Shop*                    ByCell(const RE::TESObjectCELL* a_cell);
 	const EspIds::ShopForms* Forms(sim::ShopKind a_kind);  // an interior kind's room, or null
+	// A container of the shop's that's for sale (a shelf, a display, a table, a counter, a stall's goods), not storage
+	// (chests, barrels: back stock, any goods, not shown or sold)
+	bool ForSale(const RE::TESObjectREFR* a_ref);
 	// The front door's sill (its bottom edge: the doorstep), relative to the building's origin. A door's own origin is
 	// higher up the door (its model reaches below it)
 	float DoorSill(sim::ShopKind a_kind);

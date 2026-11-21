@@ -82,6 +82,43 @@ namespace sim
 		return i >= 0 && i < kShopKinds ? names[i] : "Shop";
 	}
 
+	bool Sells(ShopKind a_k, ItemCat a_c)
+	{
+		using C = ItemCat;
+		switch (a_k) {
+		case ShopKind::Blacksmith:
+			return a_c == C::Weapon || a_c == C::Armor || a_c == C::OreIngot;
+		case ShopKind::Alchemy:
+			return a_c == C::Potion || a_c == C::Poison || a_c == C::Ingredient;
+		case ShopKind::Jewelry:
+			return a_c == C::Jewelry;
+		case ShopKind::Clothing:
+			return a_c == C::Clothing;
+		case ShopKind::Tavern:
+			return a_c == C::Food || a_c == C::Drink;
+		default:
+			return true;  // a general store, the market stalls
+		}
+	}
+
+	const char* TradeName(ShopKind a_k)
+	{
+		switch (a_k) {
+		case ShopKind::Blacksmith:
+			return "arms, armour and ore";
+		case ShopKind::Alchemy:
+			return "potions, poisons and ingredients";
+		case ShopKind::Jewelry:
+			return "jewellery and gems";
+		case ShopKind::Clothing:
+			return "clothes";
+		case ShopKind::Tavern:
+			return "food and drink";
+		default:
+			return "anything";
+		}
+	}
+
 	const char* CatName(ItemCat a_c)
 	{
 		static const char* names[kItemCats] = { "Weapons", "Armor", "Clothing", "Jewelry", "Potions", "Poisons", "Ingredients", "Food",

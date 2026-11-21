@@ -690,6 +690,21 @@ namespace Shops
 		}
 	}
 
+	bool ForSale(const RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		if (!base || !base->Is(RE::FormType::Container)) {
+			return false;
+		}
+		for (const auto& e : EspIds::kCatalog) {
+			const RE::FormID id = e.vanilla ? e.id : World::Ours(e.id);
+			if (e.id && id == base->GetFormID()) {
+				return e.cat != EspIds::Cat::Storage;
+			}
+		}
+		return true;  // (a stall's goods chest)
+	}
+
 	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks)
 	{
 		a_stacks.clear();
@@ -705,12 +720,12 @@ namespace Shops
 		for (const auto id : shelves) {
 			auto* ref = World::ByID(id);
 			auto* base = ref ? ref->GetBaseObject() : nullptr;
-			if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled()) {
+			if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled() || !ForSale(ref)) {
 				continue;
 			}
 			for (auto& [item, data] : ref->GetInventory()) {
 				const auto count = data.first;
-				if (!item || item == gold || count <= 0 || (data.second && data.second->IsQuestObject())) {
+				if (!item || item == gold || count <= 0 || (data.second && data.second->IsQuestObject()) || !sim::Sells(a_shop.kind, CatOf(item))) {
 					continue;
 				}
 				sim::StockItem s;
