@@ -4,8 +4,14 @@ name: build
 # dist branch when the workflow is run by hand (Actions > build > Run workflow) or a commit message says [dist].
 on:
   push:
+    paths-ignore: ['**.md', '.gitignore']   # notes alone don't need a build
   pull_request:
   workflow_dispatch:
+
+# a newer push makes an older run on the same branch pointless
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write   # the plugin job pushes its logs (ci-logs) and, when run by hand, the package (dist)
@@ -31,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true   # CommonLibSSE-NG only: its own submodule (OpenVR) is for VR builds, which this isn't
 
       - name: Restore vcpkg binary cache
         uses: actions/cache@v4
@@ -46,28 +52,37 @@ jobs:
         run: echo "sha=$(git -C extern/CommonLibSSE-NG rev-parse HEAD)" >> $env:GITHUB_OUTPUT
 
       - name: Restore build folder
+        id: buildcache
         uses: actions/cache@v4
         with:
           path: build
           key: build-v1-${{ steps.clib.outputs.sha }}-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
           restore-keys: build-v1-${{ steps.clib.outputs.sha }}-
 
-      - name: Date CommonLib's sources back
+      - name: Date CommonLib's sources and the CMake files back
         shell: pwsh
         run: |
           $old = Get-Date "2000-01-01"
           Get-ChildItem extern -Recurse -File | ForEach-Object { $_.LastWriteTime = $old }
+          # and the files CMake watches: a fresh checkout's new dates would make the cached build configure itself again
+          foreach ($f in @('CMakeLists.txt', 'vcpkg.json')) { (Get-Item $f).LastWriteTime = $old }
 
+      # The build folder from a run with the same CommonLib, CMakeLists.txt and vcpkg.json is already configured (its
+      # libraries installed, CommonLib built): vcpkg and the configure step are skipped, and only changed sources compile.
       - name: Set up vcpkg
+        if: steps.buildcache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
-          git clone https://github.com/microsoft/vcpkg "$env:VCPKG_ROOT"
-          git -C "$env:VCPKG_ROOT" checkout $env:VCPKG_COMMIT
+          # just the one commit, not the whole history
+          git init -q "$env:VCPKG_ROOT"
+          git -C "$env:VCPKG_ROOT" fetch -q --depth 1 https://github.com/microsoft/vcpkg $env:VCPKG_COMMIT
+          git -C "$env:VCPKG_ROOT" checkout -q FETCH_HEAD
           & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
 
       - name: Configure
         id: configure
+        if: steps.buildcache.outputs.cache-hit != 'true'
         continue-on-error: true
         shell: pwsh
         run: |
@@ -80,7 +95,7 @@ jobs:
 
       - name: Build
         id: build
-        if: steps.configure.outcome == 'success'
+        if: steps.configure.outcome != 'failure'
         continue-on-error: true
         shell: pwsh
         run: |
@@ -104,7 +119,7 @@ jobs:
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-logs
 
       - name: Fail if configure or build failed
-        if: steps.configure.outcome != 'success' || steps.build.outcome != 'success'
+        if: steps.configure.outcome == 'failure' || steps.build.outcome != 'success'
         shell: pwsh
         run: exit 1
 
