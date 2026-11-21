@@ -20,6 +20,7 @@
 #include "Overlay.h"
 #include "Perf.h"
 #include "Placement.h"
+#include "Workshop.h"
 #include "Shops.h"
 #include "Staff.h"
 #include "Terrain.h"
@@ -108,6 +109,7 @@ namespace
 		Perf::Timed t("Hearthshop's frame (all of it)");
 		Shops::Tick(dt);
 		Placement::Tick(dt);
+		Workshop::Tick(dt);
 		Customers::Tick(dt);
 		Display::Tick(dt);
 		Staff::Tick(dt);
@@ -166,8 +168,12 @@ namespace
 				}
 				const auto code = static_cast<int>(btn->GetIDCode());
 				if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
-					if (Placement::Active()) {
+					if (Workshop::OnKey(code)) {
+						// (the workshop bar's)
+					} else if (Placement::Active()) {
 						Placement::OnKey(code);  // turning it, or the ledger key / Esc to give up
+					} else if (Config::Get().workshopKey > 0 && code == Config::Get().workshopKey) {
+						Workshop::Open();
 					} else if (Config::Get().ledgerKey > 0 && code == Config::Get().ledgerKey) {
 						Ledger::Toggle();
 					}
@@ -176,7 +182,9 @@ namespace
 					if (code == MouseKey::kWheelUp || code == MouseKey::kWheelDown) {
 						Placement::OnWheel(code == MouseKey::kWheelUp ? 1.0f : -1.0f);
 					} else if (code <= 2) {  // left, right, middle
-						Placement::OnMouse(code);
+						if (!Workshop::OnMouse(code)) {
+							Placement::OnMouse(code);
+						}
 					}
 				}
 			}
@@ -207,6 +215,10 @@ namespace
 					r->PlayAnimation("Open", "Close");
 				}
 				SKSE::GetTaskInterface()->AddTask([id]() {
+					if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id); Workshop::IsMannequin(r)) {
+						Workshop::Dressed(id);  // it wears what was put in it
+						return;
+					}
 					if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) {
 						for (const auto& s : Shops::All()) {
 							if (id == s.stock || std::find(s.furniture.begin(), s.furniture.end(), id) != s.furniture.end()) {
@@ -258,6 +270,7 @@ namespace
 
 	void RevertCb(SKSE::SerializationInterface* a_i)
 	{
+		Workshop::Close();
 		Placement::Cancel();
 		Staff::Forget();
 		Shops::Revert(a_i);

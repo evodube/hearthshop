@@ -8,6 +8,7 @@
 #include "Staff.h"
 #include "Perf.h"
 #include "World.h"
+#include "Workshop.h"
 
 namespace Customers
 {
@@ -271,6 +272,9 @@ namespace Customers
 				return false;
 			}
 			if (!Config::Get().allowEssential && a_a->IsEssential()) {
+				return false;
+			}
+			if (Workshop::IsMannequin(a_a)) {
 				return false;
 			}
 			auto* race = a_a->GetRace();

@@ -1,0 +1,349 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Workshop.h"
+
+#include "Config.h"
+#include "Display.h"
+#include "EspIds.h"
+#include "Ledger.h"
+#include "Overlay.h"
+#include "Placement.h"
+#include "Shops.h"
+#include "World.h"
+
+namespace Workshop
+{
+	namespace
+	{
+		constexpr RE::FormID kMannequin = 0x00089A85;  // Skyrim.esm: PlayerHouseMannequin
+
+		View g_v;
+		bool g_wasPlacing = false;
+		bool g_controlsOff = false;
+		bool g_fromBar = false;  // the piece being placed was taken out of the bar (put down: another comes out? no: back to the bar)
+
+		void Sound(const char* a_s) { RE::PlaySound(a_s); }
+
+		// while the bar is up the clicks, the wheel and the activate key are its own (no swinging, no opening shelves)
+		void Controls(bool a_off)
+		{
+			auto* cm = RE::ControlMap::GetSingleton();
+			if (!cm) {
+				return;
+			}
+			using F = RE::ControlMap::UEFlag;
+			if (a_off) {
+				cm->ToggleControls(F::kFighting, false, false);
+				cm->ToggleControls(F::kActivate, false, false);
+				cm->ToggleControls(F::kWheelZoom, false, false);
+			} else if (g_controlsOff) {
+				cm->ToggleControls(F::kFighting, true, false);
+				cm->ToggleControls(F::kActivate, true, false);
+				cm->ToggleControls(F::kWheelZoom, true, false);
+			}
+			g_controlsOff = a_off;
+		}
+
+		void Groups()
+		{
+			g_v.groups.clear();
+			for (int c = 0; c < static_cast<int>(EspIds::Cat::Count); ++c) {
+				if (!Placement::InCategory(c).empty()) {
+					g_v.groups.push_back(c);
+				}
+			}
+			g_v.group = std::clamp(g_v.group, 0, (std::max)(0, static_cast<int>(g_v.groups.size()) - 1));
+		}
+
+		void Pieces()
+		{
+			g_v.pieces.clear();
+			if (g_v.group < static_cast<int>(g_v.groups.size())) {
+				g_v.pieces = Placement::InCategory(g_v.groups[g_v.group]);
+			}
+			g_v.piece = std::clamp(g_v.piece, 0, (std::max)(0, static_cast<int>(g_v.pieces.size()) - 1));
+		}
+
+		bool Owned(const RE::TESObjectREFR* a_r)
+		{
+			auto* s = Shops::Current();
+			return s && a_r && std::find(s->furniture.begin(), s->furniture.end(), a_r->GetFormID()) != s->furniture.end();
+		}
+
+		// the piece of yours you're looking at: under the crosshair, or (if the game isn't picking anything with
+		// activation off) along your line of sight
+		RE::FormID Aimed()
+		{
+			RE::TESObjectREFR* r = nullptr;
+			if (auto* pick = RE::CrosshairPickData::GetSingleton()) {
+				r = pick->GetActiveTarget().get().get();
+			}
+			if (!r) {
+				RE::NiPoint3 cp, cd;
+				World::Hit   h;
+				if (World::Camera(cp, cd) && World::Ray(cp, cp + cd * 700.0f, h, RE::PlayerCharacter::GetSingleton())) {
+					r = h.ref;
+				}
+			}
+			RE::FormID shelf = 0;
+			if (r && Display::IsCopy(r, &shelf)) {
+				r = World::ByID(shelf);  // a copy on a shelf: the shelf
+			}
+			return Owned(r) ? r->GetFormID() : 0;
+		}
+
+		template <class... Args>
+		bool Call(RE::Actor* a_actor, const char* a_fn, Args... a_args)
+		{
+			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+			if (!policy || !a_actor) {
+				return false;
+			}
+			const auto handle = policy->GetHandleForObject(RE::Actor::FORMTYPE, a_actor);
+			if (handle == policy->EmptyHandle()) {
+				return false;
+			}
+			auto*                                                    args = RE::MakeFunctionArguments(std::move(a_args)...);
+			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+			return vm->DispatchMethodCall2(handle, "Actor", a_fn, args, none);
+		}
+
+		void TakeOut()
+		{
+			if (g_v.piece >= static_cast<int>(g_v.pieces.size())) {
+				return;
+			}
+			if (Placement::PlaceNew(g_v.pieces[g_v.piece])) {
+				g_fromBar = true;
+				Sound("UIMenuOK");
+			}
+		}
+	}
+
+	bool        IsOpen() { return g_v.open; }
+	const View& Get() { return g_v; }
+
+	void Open()
+	{
+		if (g_v.open) {
+			return;
+		}
+		std::string why;
+		if (!Placement::CanFurnish(&why)) {
+			World::Notify(why);
+			return;
+		}
+		g_v.open = true;
+		g_v.level = 0;
+		g_v.target = 0;
+		g_v.confirmRemove = false;
+		Groups();
+		Controls(true);
+		Overlay::SetHud(true);
+		Sound("UIMenuOpen");
+	}
+
+	void Close()
+	{
+		if (!g_v.open) {
+			return;
+		}
+		g_v.open = false;
+		if (Placement::Active()) {
+			Placement::Cancel();
+		}
+		Controls(false);
+		Overlay::SetHud(false);
+		Sound("UIMenuCancel");
+	}
+
+	void Toggle() { g_v.open ? Close() : Open(); }
+
+	bool OnKey(int a_scan)
+	{
+		if (!g_v.open) {
+			return false;
+		}
+		const auto& c = Config::Get();
+		if (c.workshopKey > 0 && a_scan == c.workshopKey) {
+			Close();
+			return true;
+		}
+		if (Placement::Active()) {
+			return false;  // turning, raising, cancelling it: as ever
+		}
+		auto* cm = RE::ControlMap::GetSingleton();
+		const int activate = cm ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) : 0x12;
+		switch (a_scan) {
+		case 0xCB:  // Left
+		case 0xCD:  // Right
+			{
+				const int d = a_scan == 0xCD ? 1 : -1;
+				int&      i = g_v.level == 0 ? g_v.group : g_v.piece;
+				const int n = static_cast<int>(g_v.level == 0 ? g_v.groups.size() : g_v.pieces.size());
+				if (n > 0 && i + d >= 0 && i + d < n) {
+					i += d;
+					Sound("UIMenuFocus");
+				}
+				return true;
+			}
+		case 0xC8:  // Up: into the group, or the piece out
+			if (g_v.level == 0) {
+				if (!g_v.groups.empty()) {
+					g_v.level = 1;
+					g_v.piece = 0;
+					Pieces();
+					Sound("UIMenuOK");
+				}
+			} else {
+				TakeOut();
+			}
+			return true;
+		case 0xD0:  // Down, Backspace: back
+		case 0x0E:
+			if (g_v.level == 1) {
+				g_v.level = 0;
+				Sound("UIMenuCancel");
+			}
+			return true;
+		case 0x1C:  // Enter: dress the mannequin you're looking at, or as Up
+		case 0x9C:
+			if (g_v.target && g_v.mannequin) {
+				Dress(World::ByID(g_v.target));
+			} else {
+				return OnKey(0xC8);
+			}
+			return true;
+		case 0xD3:  // Delete: put the piece you're looking at away (twice)
+			if (g_v.target) {
+				if (g_v.confirmRemove) {
+					Placement::RemovePiece(g_v.target);
+					g_v.target = 0;
+					g_v.confirmRemove = false;
+					Sound("UIMenuCancel");
+				} else {
+					g_v.confirmRemove = true;
+				}
+			}
+			return true;
+		default:
+			if (a_scan == activate && g_v.target) {
+				if (Placement::MovePiece(g_v.target)) {  // picked up: put it down where it goes
+					g_fromBar = true;
+					Sound("UIMenuOK");
+				}
+				return true;
+			}
+			return false;
+		}
+	}
+
+	bool OnMouse(int a_button)
+	{
+		if (!g_v.open || Placement::Active()) {
+			return false;  // (placing: click puts it down, right-click puts it back)
+		}
+		if (a_button == 0) {
+			OnKey(0xC8);  // as Up
+			return true;
+		}
+		if (a_button == 1) {
+			if (g_v.level == 1) {
+				g_v.level = 0;
+				Sound("UIMenuCancel");
+			} else {
+				Close();
+			}
+			return true;
+		}
+		return a_button == 2;
+	}
+
+	void Tick(float)
+	{
+		if (!g_v.open) {
+			return;
+		}
+		if (!Shops::Current() || Ledger::IsOpen()) {
+			Close();  // out of the shop, or the ledger's up
+			return;
+		}
+		const bool placing = Placement::Active();
+		if (g_wasPlacing && !placing) {
+			g_fromBar = false;  // put down, or put back: the bar again, as it was
+			Groups();
+			if (g_v.level == 1) {
+				Pieces();
+			}
+		}
+		g_wasPlacing = placing;
+		Controls(true);        // (placing gives them back when it's done)
+		Overlay::SetHud(true);
+		if (!placing) {
+			const RE::FormID t = Aimed();
+			if (t != g_v.target) {
+				g_v.target = t;
+				g_v.confirmRemove = false;
+				g_v.mannequin = IsMannequin(World::ByID(t));
+			}
+		}
+	}
+
+	// ---- mannequins
+	bool IsMannequin(const RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		return base && base->GetFormID() == kMannequin;
+	}
+
+	void Dress(RE::TESObjectREFR* a_m)
+	{
+		auto* a = a_m ? a_m->As<RE::Actor>() : nullptr;
+		if (!a || !IsMannequin(a)) {
+			return;
+		}
+		if (g_v.open) {
+			Close();  // (the bar's controls back while you're in its inventory)
+		}
+		Call(a, "OpenInventory", true);
+	}
+
+	void Dressed(RE::FormID a_id)
+	{
+		auto* r = World::ByID(a_id);
+		auto* a = r ? r->As<RE::Actor>() : nullptr;
+		auto* eq = RE::ActorEquipManager::GetSingleton();
+		if (!a || !eq || !IsMannequin(a)) {
+			return;
+		}
+		int worn = 0;
+		for (auto& [item, data] : a->GetInventory()) {
+			if (!item || data.first <= 0 || !item->Is(RE::FormType::Armor)) {
+				continue;
+			}
+			if (data.second && data.second->IsWorn()) {
+				++worn;
+				continue;
+			}
+			eq->EquipObject(a, item, nullptr, 1, nullptr, false, true, false, true);
+			++worn;
+		}
+		spdlog::info("Mannequin {:08X}: wearing {} thing(s)", a_id, worn);
+	}
+
+	void Placed(RE::TESObjectREFR* a_ref)
+	{
+		if (!IsMannequin(a_ref)) {
+			return;
+		}
+		// where the game sends it back to (its 'editor location'): here, not where it first appeared
+		if (auto* sp = a_ref->extraList.GetByType<RE::ExtraStartingPosition>()) {
+			sp->startPosition.pos = a_ref->GetPosition();
+			sp->startPosition.rot = RE::NiPoint3(0.0f, 0.0f, a_ref->GetAngleZ());
+		}
+		if (auto* a = a_ref->As<RE::Actor>()) {
+			a->EvaluatePackage(true, false);
+		}
+	}
+}

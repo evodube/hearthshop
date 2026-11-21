@@ -16,6 +16,7 @@
 #include "Terrain.h"
 #include "Theme.h"
 #include "World.h"
+#include "Workshop.h"
 
 #include <imgui_internal.h>
 
@@ -29,7 +30,6 @@ namespace Ledger
 		std::atomic<bool>     g_open{ false };
 		int                   g_page = -1;          // a shop's id, -1 Buy a Shop, -2 Settings
 		int                   g_sub = 0;            // a shop's pages: 0 its business, 1 furnishing it
-		int                   g_cat = 0;            // the Furnish page's kind of furniture
 		int*                  g_binding = nullptr;  // a key being changed on the Settings page: the next key pressed
 		std::string           g_flash;              // a line under the page ("You need 2,500 gold")
 		float                 g_flashFor = 0.0f;
@@ -538,30 +538,18 @@ namespace Ledger
 			}
 			ImGui::TableNextColumn();
 			Theme::SectionLabel("Add");
-			const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-			for (int c = 0; c < static_cast<int>(EspIds::Cat::Count); ++c) {
-				if (c && ImGui::GetItemRectMax().x + Theme::ButtonLabelWidth(kCatNames[c]) + S(36.0f) < right) {
-					ImGui::SameLine();
+			{
+				const auto& k = Config::Get();
+				Soft(k.workshopKey > 0 ?
+				         fmt::format("Press {} in your shop for the workshop bar: cards along the bottom of the screen while you walk about. "
+							 "Left / Right pick, Up opens a group or takes the piece out, click puts it down. Look at a piece and press your "
+							 "activate key to pick it up, Delete to put it away.", Config::KeyName(k.workshopKey)).c_str() :
+				         "The workshop bar: cards along the bottom of the screen while you walk about (give it a key in Settings).");
+				ImGui::Dummy(ImVec2(0, S(6.0f)));
+				if (Theme::Button("Open the workshop bar", ImVec2(ButtonW("Open the workshop bar"), 0), true)) {
+					Close();
+					Workshop::Open();
 				}
-				if (Theme::Chip(kCatNames[c], g_cat == c)) {
-					g_cat = c;
-				}
-			}
-			ImGui::Dummy(ImVec2(0, S(8.0f)));
-			const auto list = Placement::InCategory(g_cat);
-			if (list.empty()) {
-				Soft("Nothing of this kind.");
-			}
-			for (const int i : list) {
-				ImGui::PushID(i + 5000);
-				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted(EspIds::kCatalog[i].name);
-				if (RightButton("Place", S(34.0f), true)) {
-					if (Placement::PlaceNew(i)) {
-						Close();
-					}
-				}
-				ImGui::PopID();
 			}
 
 			ImGui::TableNextColumn();
@@ -657,6 +645,7 @@ namespace Ledger
 			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
 			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
+			KeyRow("Workshop bar", "In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back.", v.workshopKey);
 
 			g_pendingSection = "Customers";
 			if (SetRow("In the shop at once", "How many people can be inside (or at your stall) at the same time.")) {
@@ -945,6 +934,95 @@ namespace Ledger
 			dl->AddText(f, fs, ImVec2(c.x - tw * 0.5f, c.y), Theme::Cream(), hint.c_str());
 		}
 
+		// ---- the workshop bar: a strip of cards along the bottom of the screen, the picked one in the middle
+		void DrawWorkshopBar()
+		{
+			if (auto* ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused()) {
+				return;  // (a menu's up over it)
+			}
+			const auto& v = Workshop::Get();
+			auto&       io = ImGui::GetIO();
+			auto*       dl = ImGui::GetForegroundDrawList();
+			ImFont*     lf = Theme::Label();
+			ImFont*     bf = Theme::Body();
+			const float lfs = lf->FontSize, bfs = bf->FontSize;
+			const float cw = S(176.0f), ch = S(74.0f), gap = S(10.0f);
+			const float cy = io.DisplaySize.y - S(150.0f);
+			const float mid = io.DisplaySize.x * 0.5f;
+			auto centred = [&](ImFont* a_f, float a_fs, float a_y, ImU32 a_col, const std::string& a_t) {
+				const float w = a_f->CalcTextSizeA(a_fs, FLT_MAX, 0.0f, a_t.c_str()).x;
+				dl->AddText(a_f, a_fs, ImVec2(mid - w * 0.5f, a_y), a_col, a_t.c_str());
+			};
+			// what's being shown: the groups, or the pieces in one
+			std::vector<std::string> names;
+			int                      sel = 0;
+			if (v.level == 0) {
+				for (const int c : v.groups) {
+					names.emplace_back(c < static_cast<int>(std::size(kCatNames)) ? kCatNames[c] : "Other");
+				}
+				sel = v.group;
+			} else {
+				for (const int i : v.pieces) {
+					names.emplace_back(EspIds::kCatalog[i].name);
+				}
+				sel = v.piece;
+			}
+			// the title above the cards
+			{
+				std::string title = "Workshop";
+				if (v.level == 1 && v.group < static_cast<int>(v.groups.size())) {
+					title += std::string("  \xE2\x80\xBA  ") + kCatNames[v.groups[v.group]];
+				}
+				if (!names.empty()) {
+					title += fmt::format("    {} / {}", sel + 1, names.size());
+				}
+				centred(lf, lfs, cy - lfs - S(14.0f), Theme::Gold(), title);
+			}
+			// the cards: as many either side as fit
+			const int fit = (std::max)(1, static_cast<int>((io.DisplaySize.x * 0.8f) / (cw + gap)) / 2);
+			for (int k = -fit; k <= fit; ++k) {
+				const int i = sel + k;
+				if (i < 0 || i >= static_cast<int>(names.size())) {
+					continue;
+				}
+				const float  x = mid + k * (cw + gap) - cw * 0.5f;
+				const ImVec2 a(x, cy), b(x + cw, cy + ch);
+				const bool   on = k == 0;
+				Glass(dl, a, b, on);
+				if (!on) {
+					dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 70), S(10.0f));
+				}
+				// the name, wrapped to the card
+				const float  wrap = cw - S(20.0f);
+				const ImVec2 ts = bf->CalcTextSizeA(bfs, FLT_MAX, wrap, names[i].c_str());
+				const float  ty = cy + (std::max)(S(8.0f), (ch - ts.y) * 0.5f);
+				dl->AddText(bf, bfs, ImVec2(x + (cw - (std::min)(ts.x, wrap)) * 0.5f, ty), on ? Theme::Cream() : Theme::InkSoft(), names[i].c_str(),
+					nullptr, wrap);
+			}
+			if (names.empty()) {
+				centred(bf, bfs, cy + S(24.0f), Theme::Cream(), "Nothing to put in this shop");
+			}
+			// what you're looking at, and the keys
+			float y = cy + ch + S(14.0f);
+			auto* cm = RE::ControlMap::GetSingleton();
+			const int act = cm ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) : 0x12;
+			if (v.target) {
+				auto*       r = World::ByID(v.target);
+				std::string t = fmt::format("{}:  {} pick up    {}", r ? NameOf(r) : std::string("This"), Config::KeyName(act),
+					v.confirmRemove ? "Delete again: put it away (what's in it to your pack)" : "Delete: put away");
+				if (v.mannequin) {
+					t += "    Enter: dress";
+				}
+				centred(lf, lfs, y, Theme::Gold(), t);
+				y += lfs + S(6.0f);
+			}
+			const std::string keys = v.level == 0 ?
+			                             fmt::format("Left / Right: pick    Up or click: open    Right-click / {}: close", Config::KeyName(Config::Get().workshopKey)) :
+			                             fmt::format("Left / Right: pick    Up or click: take it out    Down or right-click: back    {}: close",
+											 Config::KeyName(Config::Get().workshopKey));
+			centred(bf, bfs * 0.9f, y, Theme::Cream(), keys);
+		}
+
 		// ---- the menu: pauses the game while the ledger is open
 		class LedgerMenu : public RE::IMenu
 		{
@@ -1143,6 +1221,8 @@ namespace Ledger
 		}
 		if (Placement::Active()) {
 			DrawPlacingHud();
+		} else if (Workshop::IsOpen()) {
+			DrawWorkshopBar();
 		}
 	}
 }

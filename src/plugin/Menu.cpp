@@ -75,6 +75,7 @@ namespace Menu
 			c |= KeyRow("Raise (placing, held)", v.raiseKey);
 			c |= KeyRow("Lower (placing, held)", v.lowerKey);
 			c |= KeyRow("Look around (placing)", v.lookKey);
+			c |= KeyRow("Workshop bar (in your shop)", v.workshopKey);
 			Hint("While placing, the mouse wheel moves things further or nearer; Shift + wheel turns them.");
 			UI::SeparatorText("Customers");
 			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);

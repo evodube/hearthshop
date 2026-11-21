@@ -10,6 +10,7 @@
 #include "Terrain.h"
 #include "Perf.h"
 #include "World.h"
+#include "Workshop.h"
 
 namespace Shops
 {
@@ -146,6 +147,15 @@ namespace Shops
 				}
 				auto* ref = a_e->objectActivated.get();
 				auto* base = ref->GetBaseObject();
+				if (Workshop::IsMannequin(ref)) {
+					for (auto& shop : g_shops) {
+						if (std::find(shop.furniture.begin(), shop.furniture.end(), ref->GetFormID()) != shop.furniture.end()) {
+							SKSE::GetTaskInterface()->AddTask([id = ref->GetFormID()]() { Workshop::Dress(World::ByID(id)); });
+							break;
+						}
+					}
+					return RE::BSEventNotifyControl::kContinue;
+				}
 				Shop* s = nullptr;
 				bool  inside = false;
 				bool  ours = IsShopDoor(ref, &s, inside);

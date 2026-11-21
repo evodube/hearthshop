@@ -197,5 +197,6 @@ namespace EspIds
 		{ 0x000B9FD2, true, Cat::Decor, "Wall Basket Hex 2" },
 		{ 0x00000C61, false, Cat::Display, "Display Case" },
 		{ 0x00000C62, false, Cat::Display, "Dagger Case" },
+		{ 0x00089A85, true, Cat::Display, "Mannequin" },
 	};
 }

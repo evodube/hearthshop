@@ -1,0 +1,39 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#pragma once
+
+// The workshop bar: furnishing your shop from a strip of cards along the bottom of the screen while the game plays on
+// (as Fallout 4's workshop). Left / Right pick, Up opens a group or takes out the piece picked (to place it as ever:
+// click to put it down), Down goes back. Aimed at a piece already there: the activate key picks it up, Delete puts it
+// away (twice), Enter dresses a mannequin.
+namespace Workshop
+{
+	struct View
+	{
+		bool                    open = false;
+		int                     level = 0;    // 0 the groups, 1 the pieces in one
+		int                     group = 0;    // index into groups
+		int                     piece = 0;    // index into pieces
+		std::vector<int>        groups;       // EspIds::Cat values with something in them
+		std::vector<int>        pieces;       // catalog indices in the open group
+		RE::FormID              target = 0;   // a piece of yours under the crosshair
+		bool                    confirmRemove = false;
+		bool                    mannequin = false;  // the target is a mannequin
+	};
+
+	bool        IsOpen();
+	void        Open();
+	void        Close();
+	void        Toggle();
+	const View& Get();
+
+	bool OnKey(int a_scan);     // true: the bar used it
+	bool OnMouse(int a_button); // true: the bar used it
+	void Tick(float a_dt);
+
+	// mannequins: the game's own (Skyrim.esm), dressed in what's put in them
+	bool IsMannequin(const RE::TESObjectREFR* a_ref);
+	void Dress(RE::TESObjectREFR* a_mannequin);         // its inventory, to put clothes in
+	void Dressed(RE::FormID a_mannequin);               // (its inventory closed: it wears what's in it)
+	void Placed(RE::TESObjectREFR* a_ref);              // (a piece put down: a mannequin stays where it's put)
+}

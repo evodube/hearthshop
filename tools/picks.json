@@ -395,6 +395,11 @@
       "name": "Dagger Case",
       "cat": "Display",
       "id": "C62"
+    },
+    {
+      "vanilla_id": "089A85",
+      "name": "Mannequin",
+      "cat": "Display"
     }
   ],
   "extras": {

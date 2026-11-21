@@ -14,6 +14,7 @@ namespace Config
 		int raiseKey = 0xC8;       // Up arrow (while placing, held): raise
 		int lowerKey = 0xD0;       // Down arrow: lower
 		int lookKey = 0;           // while placing: look around the preview (free camera); middle-click does it too
+		int workshopKey = 0x30;    // B: the workshop bar, in your shop (furnishing it); 0 = unbound
 
 		// Customers
 		int   maxCustomers = 4;          // in the shop at once

@@ -758,6 +758,11 @@ def build(p, picks, out_esp, out_h):
     # display cases (Breezehome, the Hearthfire houses use them too): Hearthshop's own containers wearing their meshes
     by_edid = {r.edid: r for t in ("ACTI", "STAT", "CONT") for r in p.by_type.get(t, [])}
     for k, e in enumerate(picks.get("late_catalog", [])):
+        if e.get("vanilla_id"):
+            # the game's own form, used as it is (a mannequin: an actor, with its scripts)
+            catalog_h.append((int(e["vanilla_id"], 16), True, e["cat"], e["name"]))
+            print(f"catalog: {e['name']} (Skyrim.esm {e['vanilla_id']})")
+            continue
         r = by_edid.get(e["edid"])
         if not r or not r.model:
             print(f"!! late catalog: {e['edid']} not found")

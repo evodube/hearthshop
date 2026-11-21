@@ -7,6 +7,7 @@
 #include "Shops.h"
 #include "Perf.h"
 #include "World.h"
+#include "Workshop.h"
 
 namespace Staff
 {
@@ -389,7 +390,8 @@ namespace Staff
 			auto  ptr = h.get();
 			auto* a = ptr.get();
 			if (!a || a->IsPlayerRef() || a->IsDead() || a->IsChild() || a->IsPlayerTeammate() || a->IsCommandedActor() || a->IsInCombat() ||
-				a->IsGuard() || a->IsDisabled() || a->IsHostileToActor(player) || IsHired(a) || Customers::IsCustomer(a) || Customers::BusyWithQuest(a)) {
+				a->IsGuard() || a->IsDisabled() || a->IsHostileToActor(player) || IsHired(a) || Customers::IsCustomer(a) || Customers::BusyWithQuest(a) ||
+				Workshop::IsMannequin(a)) {
 				continue;
 			}
 			auto* race = a->GetRace();

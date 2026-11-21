@@ -12,6 +12,7 @@
 #include "Terrain.h"
 #include "Perf.h"
 #include "World.h"
+#include "Workshop.h"
 
 namespace Placement
 {
@@ -220,6 +221,7 @@ namespace Placement
 				Terrain::AfterChange(Terrain::Refresh());
 				break;
 			case Purpose::Furniture:
+				Workshop::Placed(ref);
 				if (auto* s = Shops::Current()) {
 					s->furniture.push_back(ref->GetFormID());
 					spdlog::info("Furniture: {} added to {} ({} pieces)", p.base && p.base->GetName() ? p.base->GetName() : "?", s->name,
@@ -228,6 +230,7 @@ namespace Placement
 				Customers::LayoutChanged();
 				break;
 			case Purpose::Move:
+				Workshop::Placed(ref);
 				Display::Refresh(ref);
 				Customers::LayoutChanged();
 				break;
@@ -316,6 +319,14 @@ namespace Placement
 			Aim(p, ref, pos, yaw);
 			World::MoveRef(ref, pos, yaw);
 			p.last = pos;
+		}
+		{
+			const char* model = nullptr;
+			if (auto* m = a_base->As<RE::TESModel>()) {
+				model = m->GetModel();
+			}
+			spdlog::info("Placing: {:08X} ({}) as {:08X}, model {}", a_base->GetFormID(), a_base->GetName() ? a_base->GetName() : "?",
+				ref->GetFormID(), model && *model ? model : "(none)");
 		}
 		g_preview = p;
 		Controls(true);
@@ -415,7 +426,7 @@ namespace Placement
 			return;
 		}
 		// what's in it comes back to you
-		if (auto* base = a_ref->GetBaseObject(); base && base->Is(RE::FormType::Container)) {
+		if (auto* base = a_ref->GetBaseObject(); base && (base->Is(RE::FormType::Container) || a_ref->As<RE::Actor>())) {  // (a mannequin's clothes too)
 			int moved = 0;
 			for (auto& [item, data] : a_ref->GetInventory()) {
 				if (item && data.first > 0) {
@@ -474,6 +485,12 @@ namespace Placement
 		}
 		Perf::Timed t("placing (each frame)");
 		g_preview->age += a_dt;
+		if (g_preview->age - a_dt < 2.0f && g_preview->age >= 2.0f && !g_preview->arriving) {
+			if (auto* r = World::ByID(g_preview->ref); r && !r->Get3D()) {
+				spdlog::warn("Placing: {:08X}'s model hasn't loaded after 2 s", r->GetFormID());
+				World::Notify("Its model didn't load (see Hearthshop.log)");
+			}
+		}
 		// held: up and down (faster for a building), as long as the key is down
 		{
 			const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
