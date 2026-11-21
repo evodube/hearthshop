@@ -84,6 +84,10 @@ namespace Menu
 			c |= UI::Checkbox("Essential people shop too", &v.allowEssential);
 			Hint("Anyone on a quest never does.");
 			c |= UI::Checkbox("People walk up to stalls", &v.stallWalkers);
+			{
+				const char* whoNames[] = { "Everyone", "Women only", "Men only" };
+				c |= UI::Combo("Who comes in", &v.customerSex, whoNames, 3);
+			}
 			UI::SeparatorText("Trade");
 			c |= UI::SliderFloat("Gold from each sale", &v.sellScale, 0.25f, 10.0f, "x%.2f");
 			c |= UI::Checkbox("Daily rent and taxes", &v.upkeep);

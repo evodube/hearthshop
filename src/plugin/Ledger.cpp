@@ -705,6 +705,19 @@ namespace Ledger
 			if (SetRow("People walk up to stalls", "Off: stalls only trade while you're away.")) {
 				toggle("##walk", &v.stallWalkers);
 			}
+			if (SetRow("Who comes in", "Everyone, only women, or only men (the trade while you're away is the same).")) {
+				const char* whoNames[] = { "Everyone", "Women", "Men" };
+				for (int i = 0; i < 3; ++i) {
+					if (i) {
+						ImGui::SameLine();
+					}
+					if (Theme::Chip(whoNames[i], v.customerSex == i)) {
+						v.customerSex = i;
+						c = true;
+					}
+				}
+				SetRowEnd();
+			}
 
 			g_pendingSection = "Trade";
 			if (SetRow("Gold from each sale", "x the price each sale makes.")) {

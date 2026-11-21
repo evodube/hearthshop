@@ -79,6 +79,7 @@ namespace Config
 		v.allowEssential = Bool("Customers", "AllowEssential", v.allowEssential);
 		v.stallWalkers = Bool("Customers", "StallWalkers", v.stallWalkers);
 		v.browseSeconds = std::clamp(Float("Customers", "BrowseSeconds", v.browseSeconds), 1.0f, 30.0f);
+		v.customerSex = std::clamp(Int("Customers", "Who", v.customerSex), 0, 2);
 		v.sellScale = std::clamp(Float("Economy", "SellScale", v.sellScale), 0.1f, 10.0f);
 		v.upkeep = Bool("Economy", "Upkeep", v.upkeep);
 		v.placeDistance = std::clamp(Float("Placement", "FurnitureDistance", v.placeDistance), 100.0f, 800.0f);
@@ -113,6 +114,7 @@ namespace Config
 		PutB("Customers", "AllowEssential", v.allowEssential);
 		PutB("Customers", "StallWalkers", v.stallWalkers);
 		PutF("Customers", "BrowseSeconds", v.browseSeconds);
+		PutI("Customers", "Who", v.customerSex);
 		PutF("Economy", "SellScale", v.sellScale);
 		PutB("Economy", "Upkeep", v.upkeep);
 		PutF("Placement", "FurnitureDistance", v.placeDistance);

@@ -277,6 +277,13 @@ namespace Customers
 			if (!race || !race->HasKeywordString("ActorTypeNPC")) {
 				return false;
 			}
+			if (const int who = Config::Get().customerSex; who != 0) {
+				auto* npc = a_a->GetActorBase();
+				const bool female = npc && npc->GetSex() == RE::SEX::kFemale;
+				if ((who == 1) != female) {
+					return false;  // (Settings: women only, or men only)
+				}
+			}
 			if (auto* player = RE::PlayerCharacter::GetSingleton(); player && a_a->IsHostileToActor(player)) {
 				return false;
 			}

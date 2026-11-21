@@ -21,6 +21,7 @@ namespace Config
 		float searchRadius = 6000.0f;    // how far around the shop's door people are picked from (game units)
 		bool  allowEssential = true;     // essential NPCs can shop (those in a quest never are)
 		bool  stallWalkers = true;       // people walk up to your market stalls
+		int   customerSex = 0;           // who comes in: 0 everyone, 1 women, 2 men
 		float browseSeconds = 6.0f;      // at each shelf
 
 		// Economy

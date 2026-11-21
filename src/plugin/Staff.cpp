@@ -384,7 +384,7 @@ namespace Staff
 		if (!player || !pl || static_cast<int>(a_shop.hires.size()) >= kMaxHires) {
 			return out;
 		}
-		std::vector<std::pair<float, RE::Actor*>> near;
+		std::vector<std::pair<float, RE::Actor*>> close;
 		for (auto& h : pl->highActorHandles) {
 			auto  ptr = h.get();
 			auto* a = ptr.get();
@@ -398,11 +398,11 @@ namespace Staff
 			}
 			const float d = a->GetPosition().GetDistance(player->GetPosition());
 			if (a->GetParentCell() == player->GetParentCell() || d < 2500.0f) {
-				near.push_back({ d, a });
+				close.push_back({ d, a });
 			}
 		}
-		std::sort(near.begin(), near.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
-		for (const auto& [d, a] : near) {
+		std::sort(close.begin(), close.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+		for (const auto& [d, a] : close) {
 			if (out.size() >= 8) {
 				break;
 			}
