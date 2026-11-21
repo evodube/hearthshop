@@ -204,11 +204,11 @@ namespace Display
 		{
 			Showing s;
 			const bool flat = a_flat.h <= 14.0f && a_flat.h <= 0.6f * (std::min)(a_flat.w, a_flat.d);
-			const bool small = (std::max)({ a_flat.w, a_flat.d, a_flat.h }) <= 24.0f;
+			const bool little = (std::max)({ a_flat.w, a_flat.d, a_flat.h }) <= 24.0f;
 			if (flat) {
 				s.layers = (std::min)(a_count, 6);
 				s.copies = a_count > 6 ? 2 : 1;
-			} else if (small) {
+			} else if (little) {
 				s.copies = (std::min)(a_count, 3);
 			}
 			return s;
