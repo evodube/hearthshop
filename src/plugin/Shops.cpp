@@ -742,7 +742,7 @@ namespace Shops
 					spdlog::error("Shops: the co-save's shop {} is cut short; what was read is kept", k);
 					break;
 				}
-				s.kind = static_cast<sim::ShopKind>((std::min)<int>(kind, sim::kShopKinds - 1));
+				s.kind = static_cast<sim::ShopKind>((std::min)(static_cast<int>(kind), sim::kShopKinds - 1));
 				s.state.kind = s.kind;
 				s.state.open = open != 0;
 				g_shops.push_back(std::move(s));

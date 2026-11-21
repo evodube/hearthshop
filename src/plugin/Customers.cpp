@@ -300,11 +300,11 @@ namespace Customers
 						continue;
 					}
 					auto* ws = a->GetWorldspace();
-					const bool near = ws && ws->GetFormID() == a_s.worldspace && World::Dist2D(a->GetPosition(), a_s.pos) < r;
-					if ((a_mustBeNear || sim::IsStall(a_s.kind)) && !near) {
+					const bool isNear = ws && ws->GetFormID() == a_s.worldspace && World::Dist2D(a->GetPosition(), a_s.pos) < r;
+					if ((a_mustBeNear || sim::IsStall(a_s.kind)) && !isNear) {
 						continue;
 					}
-					if (!near) {
+					if (!isNear) {
 						continue;
 					}
 					if (sim::IsStall(a_s.kind) && (a->Get3D() == nullptr || World::InView(a->GetPosition(), 400.0f))) {
@@ -320,6 +320,19 @@ namespace Customers
 			consider(pl->middleHighActorHandles, true);
 			consider(pl->middleLowActorHandles, true);
 			consider(pl->lowActorHandles, true);
+			// and the town's persistent people, who are kept in the worldspace's persistent cell wherever they are
+			if (!sim::IsStall(a_s.kind)) {
+				auto* ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(a_s.worldspace);
+				if (auto* pc = ws ? ws->persistentCell : nullptr) {
+					pc->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+						auto* a = a_ref ? a_ref->As<RE::Actor>() : nullptr;
+						if (a && World::Dist2D(a->GetPosition(), a_s.pos) < r && std::find(pool.begin(), pool.end(), a) == pool.end() && Eligible(a)) {
+							pool.push_back(a);
+						}
+						return RE::BSContainer::ForEachResult::kContinue;
+					});
+				}
+			}
 			if (pool.empty()) {
 				return nullptr;
 			}
