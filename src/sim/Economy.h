@@ -113,7 +113,10 @@ namespace sim
 		float    reputation = 25.0f;  // 0..100
 		float    wealth = 1.0f;       // the town: 0.6 poor (Winterhold) .. 1.4 rich (Solitude)
 		bool     open = false;
+		int      staff = 0;           // hired hands (0..2): more trade (they serve while you're away, keep it stocked)
 	};
+	// Within its hours (the profile's open to close, at this hour of the day)
+	bool InHours(ShopKind a_k, float a_hour);
 
 	// A fair price for one, at a markup (never under 1 gold)
 	int PriceOf(int a_value, float a_markup);

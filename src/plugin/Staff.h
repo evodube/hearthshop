@@ -1,0 +1,37 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#pragma once
+
+namespace Shops
+{
+	struct Shop;
+}
+
+// Hired hands: up to two per shop, anyone from the town who isn't busy with a quest. Paid a daily wage from the
+// till (two days unpaid and they quit). They keep the shop's hours (open in the morning, shut at night), serve while
+// you're away (more trade), and while you're in the shop and it's open they're at work: behind the counter, and now
+// and then carrying goods from storage (a chest, a barrel) to the shelves. Out of hours, or once you leave, they go
+// back to their own lives.
+namespace Staff
+{
+	constexpr int kMaxHires = 2;
+
+	struct Candidate
+	{
+		RE::FormID  actor = 0;
+		std::string name;
+		int         wage = 0;
+	};
+	std::vector<Candidate> Candidates(const Shops::Shop& a_shop);  // people near you who'd take the work
+	int                    WageFor(const RE::Actor* a_actor);
+	bool                   Hire(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why);
+	void                   LetGo(Shops::Shop& a_shop, RE::FormID a_actor);
+	bool                   IsHired(const RE::Actor* a_actor);
+	std::string            NameOf(RE::FormID a_actor);
+
+	void Tick(float a_dt);
+	void SendAllHome();  // leaving the shop, saving: nobody's left at work
+	void Forget();       // another game is being loaded
+	// Away: their work between your visits (goods from storage onto the shelves); a_hours: game hours since the last
+	void WorkAway(Shops::Shop& a_shop, double a_hours);
+}

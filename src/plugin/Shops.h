@@ -50,6 +50,15 @@ namespace Shops
 		int            lastUpkeepDay = -1;
 		int            awayVisitors = 0, awayGold = 0;  // since the player was last here (told when they come back)
 		bool           present = false;
+		// hired hands (up to 2): paid from the till each day, keep the hours, serve and restock
+		struct Hire
+		{
+			RE::FormID actor = 0;
+			int        wage = 10;     // gold a day
+			int        lastPaidDay = -1;
+			int        unpaid = 0;    // days in a row they weren't paid (2: they quit)
+		};
+		std::vector<Hire> hires;
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 	};
 

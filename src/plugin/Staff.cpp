@@ -1,0 +1,529 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Staff.h"
+
+#include "Customers.h"
+#include "EspIds.h"
+#include "Shops.h"
+#include "Perf.h"
+#include "World.h"
+
+namespace Staff
+{
+	namespace
+	{
+		// ---- calling the actor's Papyrus functions (walking somewhere, standing still)
+		template <class... Args>
+		bool Call(RE::Actor* a_actor, const char* a_fn, Args... a_args)
+		{
+			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+			if (!policy || !a_actor) {
+				return false;
+			}
+			const auto handle = policy->GetHandleForObject(RE::Actor::FORMTYPE, a_actor);
+			if (handle == policy->EmptyHandle()) {
+				return false;
+			}
+			auto*                                                    args = RE::MakeFunctionArguments(std::move(a_args)...);
+			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+			return vm->DispatchMethodCall2(handle, "Actor", a_fn, args, none);
+		}
+
+		void WalkTo(RE::Actor* a_a, RE::TESObjectREFR* a_to)
+		{
+			Call(a_a, "SetDontMove", false);
+			Call(a_a, "PathToReference", static_cast<RE::TESObjectREFR*>(a_to), 0.0f);  // walking
+		}
+
+		void StandStill(RE::Actor* a_a, bool a_still) { Call(a_a, "SetDontMove", a_still); }
+
+		// ---- the shop's furniture by what it's for
+		const EspIds::CatalogEntry* EntryOf(const RE::TESObjectREFR* a_ref)
+		{
+			const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return nullptr;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
+					return &e;
+				}
+			}
+			return nullptr;
+		}
+
+		RE::TESObjectREFR* FirstOf(const Shops::Shop& a_s, EspIds::Cat a_cat)
+		{
+			for (const auto id : a_s.furniture) {
+				auto* r = World::ByID(id);
+				if (const auto* e = EntryOf(r); r && e && e->cat == a_cat) {
+					return r;
+				}
+			}
+			return nullptr;
+		}
+
+		// storage with something the shop sells in it
+		RE::TESObjectREFR* StorageWithGoods(const Shops::Shop& a_s)
+		{
+			for (const auto id : a_s.furniture) {
+				auto* r = World::ByID(id);
+				const auto* e = EntryOf(r);
+				if (!r || !e || e->cat != EspIds::Cat::Storage) {
+					continue;
+				}
+				for (auto& [item, data] : r->GetInventory()) {
+					if (item && data.first > 0 && item != World::Gold() && sim::Sells(a_s.kind, Shops::CatOf(item)) &&
+						!(data.second && data.second->IsQuestObject())) {
+						return r;
+					}
+				}
+			}
+			return nullptr;
+		}
+
+		// the display that's emptiest (where goods are wanted most)
+		RE::TESObjectREFR* EmptiestShelf(const Shops::Shop& a_s)
+		{
+			RE::TESObjectREFR* best = nullptr;
+			int                least = INT_MAX;
+			std::vector<RE::FormID> ids = a_s.furniture;
+			if (a_s.stock) {
+				ids.push_back(a_s.stock);
+			}
+			for (const auto id : ids) {
+				auto* r = World::ByID(id);
+				if (!r || !Shops::ForSale(r)) {
+					continue;
+				}
+				int n = 0;
+				for (auto& [item, data] : r->GetInventory()) {
+					n += item ? (std::max)(0, data.first) : 0;
+				}
+				if (n < least) {
+					least = n;
+					best = r;
+				}
+			}
+			return best;
+		}
+
+		// a load of goods from storage to a shelf: up to a dozen things, the shop's trade only
+		int Carry(const Shops::Shop& a_s, RE::TESObjectREFR* a_from, RE::TESObjectREFR* a_to, int a_most)
+		{
+			if (!a_from || !a_to) {
+				return 0;
+			}
+			int moved = 0;
+			std::vector<std::pair<RE::TESBoundObject*, int>> take;
+			for (auto& [item, data] : a_from->GetInventory()) {
+				if (moved >= a_most) {
+					break;
+				}
+				if (!item || data.first <= 0 || item == World::Gold() || !sim::Sells(a_s.kind, Shops::CatOf(item)) ||
+					(data.second && data.second->IsQuestObject())) {
+					continue;
+				}
+				const int n = (std::min)(data.first, a_most - moved);
+				take.push_back({ item, n });
+				moved += n;
+			}
+			for (const auto& [item, n] : take) {
+				a_from->RemoveItem(item, n, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, a_to);
+			}
+			return moved;
+		}
+
+		// ---- at work (while you're in the shop and it's open)
+		enum class Job
+		{
+			ToPost,     // walking to where they stand
+			AtPost,     // standing there (the counter)
+			ToStorage,  // fetching goods
+			ToShelf     // putting them out
+		};
+		struct Work
+		{
+			RE::FormID actor = 0;
+			int        shop = 0;
+			int        index = 0;      // 0: the counter; 1: the shelves
+			RE::FormID home = 0;       // where they were (a marker), to go back to
+			Job        job = Job::ToPost;
+			RE::FormID target = 0;
+			RE::FormID from = 0;       // the storage the goods come from
+			float      age = 0.0f;     // seconds on this job
+			float      untilRestock = 20.0f;
+		};
+		std::vector<Work> g_work;
+		float             g_clock = 0.0f;
+		std::mt19937      g_rng{ std::random_device{}() };
+
+		RE::Actor* ActorOf(RE::FormID a_id) { return RE::TESForm::LookupByID<RE::Actor>(a_id); }
+
+		void Release(Work& a_w)
+		{
+			auto* a = ActorOf(a_w.actor);
+			if (a) {
+				StandStill(a, false);
+				if (auto* home = World::ByID(a_w.home)) {
+					a->MoveTo(home);
+				} else if (a_w.home == 0 && a->GetParentCell() && a->GetParentCell()->IsInteriorCell()) {
+					Call(a, "MoveToMyEditLocation");  // (nowhere noted: back where the game keeps them)
+				}
+				a->EvaluatePackage(true, false);
+			}
+			World::Remove(World::ByID(a_w.home));
+			a_w.home = 0;
+		}
+
+		RE::TESObjectREFR* PostOf(const Shops::Shop& a_s, int a_index)
+		{
+			if (a_index == 0) {
+				if (auto* c = FirstOf(a_s, EspIds::Cat::Counter)) {
+					return c;
+				}
+			}
+			if (auto* shelf = EmptiestShelf(a_s)) {
+				return shelf;
+			}
+			const auto* f = Shops::Forms(a_s.kind);
+			return f ? World::ByID(World::Ours(f->entry)) : nullptr;
+		}
+
+		bool Near(RE::Actor* a_a, RE::TESObjectREFR* a_r, float a_d)
+		{
+			return a_a && a_r && a_a->GetParentCell() == a_r->GetParentCell() && a_a->GetPosition().GetDistance(a_r->GetPosition()) < a_d;
+		}
+
+		void Begin(Shops::Shop& a_s, int a_index, RE::Actor* a_a)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
+			if (!entry || !a_a) {
+				return;
+			}
+			Work w;
+			w.actor = a_a->GetFormID();
+			w.shop = a_s.id;
+			w.index = a_index;
+			w.untilRestock = 15.0f + 10.0f * a_index;
+			if (a_a->GetParentCell() != entry->GetParentCell()) {
+				if (auto* home = World::Place(a_a, World::XMarker(), true)) {
+					w.home = home->GetFormID();
+				}
+				a_a->MoveTo(entry);  // (they came in to work)
+			}
+			if (auto* post = PostOf(a_s, a_index)) {
+				w.target = post->GetFormID();
+				WalkTo(a_a, post);
+			}
+			w.job = Job::ToPost;
+			g_work.push_back(w);
+		}
+
+		// one hire's work this frame; false: they're done here
+		bool Update(Work& a_w, Shops::Shop& a_s, float a_dt)
+		{
+			auto* a = ActorOf(a_w.actor);
+			if (!a || a->IsDead() || a->IsInCombat()) {
+				return false;
+			}
+			a_w.age += a_dt;
+			auto* target = World::ByID(a_w.target);
+			switch (a_w.job) {
+			case Job::ToPost:
+				if (!target || Near(a, target, 170.0f) || a_w.age > 25.0f) {
+					if (target && !Near(a, target, 400.0f)) {
+						a->MoveTo(target);  // (stuck: there now)
+					}
+					StandStill(a, true);
+					a_w.job = Job::AtPost;
+					a_w.age = 0.0f;
+				}
+				break;
+			case Job::AtPost:
+				a_w.untilRestock -= a_dt;
+				if (a_w.untilRestock <= 0.0f && (a_w.index == 1 || a_s.hires.size() == 1)) {
+					a_w.untilRestock = 45.0f + static_cast<float>(g_rng() % 30);
+					if (auto* storage = StorageWithGoods(a_s)) {
+						a_w.from = storage->GetFormID();
+						a_w.target = storage->GetFormID();
+						a_w.job = Job::ToStorage;
+						a_w.age = 0.0f;
+						WalkTo(a, storage);
+					}
+				}
+				break;
+			case Job::ToStorage:
+				if (!target || Near(a, target, 170.0f) || a_w.age > 25.0f) {
+					auto* shelf = EmptiestShelf(a_s);
+					if (!shelf) {
+						a_w.job = Job::ToPost;
+						break;
+					}
+					a_w.target = shelf->GetFormID();
+					a_w.job = Job::ToShelf;
+					a_w.age = 0.0f;
+					WalkTo(a, shelf);
+				}
+				break;
+			case Job::ToShelf:
+				if (!target || Near(a, target, 170.0f) || a_w.age > 25.0f) {
+					const int n = Carry(a_s, World::ByID(a_w.from), target, 12);
+					if (n > 0) {
+						Shops::AddLog(a_s, fmt::format("{} put {} thing{} out on the shelves", NameOf(a_w.actor), n, n == 1 ? "" : "s"), 0);
+					}
+					if (auto* post = PostOf(a_s, a_w.index)) {
+						a_w.target = post->GetFormID();
+						WalkTo(a, post);
+					}
+					a_w.job = Job::ToPost;
+					a_w.age = 0.0f;
+				}
+				break;
+			}
+			return true;
+		}
+
+		// ---- the hours and the wages (every few seconds, all shops)
+		int Day(double a_hours) { return static_cast<int>(std::floor(a_hours / 24.0)); }
+
+		void Books()
+		{
+			const double now = World::Hours();
+			const float  hour = World::HourOfDay();
+			for (auto& s : Shops::All()) {
+				s.state.staff = static_cast<int>(s.hires.size());
+				if (s.hires.empty() || s.packed) {
+					continue;
+				}
+				// the hours: open in the morning, shut at night
+				const bool in = sim::InHours(s.kind, hour);
+				if (in && !s.state.open) {
+					Shops::SetOpen(s, true);
+					Shops::AddLog(s, fmt::format("{} opened up", NameOf(s.hires.front().actor)), 0);
+				} else if (!in && s.state.open) {
+					Shops::SetOpen(s, false);
+					Shops::AddLog(s, fmt::format("{} shut up shop for the night", NameOf(s.hires.front().actor)), 0);
+				}
+				// the wages, from the till; two days unpaid and they're gone
+				const int today = Day(now);
+				for (auto it = s.hires.begin(); it != s.hires.end();) {
+					if (it->lastPaidDay < 0) {
+						it->lastPaidDay = today;
+					}
+					bool quit = false;
+					while (it->lastPaidDay < today && !quit) {
+						++it->lastPaidDay;
+						if (s.till >= it->wage) {
+							s.till -= it->wage;
+							it->unpaid = 0;
+							Shops::AddLog(s, fmt::format("{}'s wage", NameOf(it->actor)), -it->wage);
+						} else {
+							++it->unpaid;
+							Shops::AddLog(s, fmt::format("{} went unpaid (the till was short)", NameOf(it->actor)), 0);
+							quit = it->unpaid >= 2;
+						}
+					}
+					if (quit) {
+						World::Notify(fmt::format("{} quit {}: two days without pay", NameOf(it->actor), s.name));
+						Shops::AddLog(s, fmt::format("{} quit, unpaid", NameOf(it->actor)), 0);
+						const RE::FormID gone = it->actor;
+						for (auto w = g_work.begin(); w != g_work.end();) {
+							if (w->actor == gone) {
+								Release(*w);
+								w = g_work.erase(w);
+							} else {
+								++w;
+							}
+						}
+						it = s.hires.erase(it);
+					} else {
+						++it;
+					}
+				}
+				s.state.staff = static_cast<int>(s.hires.size());
+			}
+		}
+	}
+
+	int WageFor(const RE::Actor* a_actor)
+	{
+		const int level = a_actor ? a_actor->GetLevel() : 1;
+		return std::clamp(10 + level / 2, 10, 50);
+	}
+
+	std::string NameOf(RE::FormID a_actor)
+	{
+		auto*       a = ActorOf(a_actor);
+		const char* n = a ? a->GetDisplayFullName() : nullptr;
+		return n && *n ? n : "Your hand";
+	}
+
+	bool IsHired(const RE::Actor* a_actor)
+	{
+		if (!a_actor) {
+			return false;
+		}
+		for (const auto& s : Shops::All()) {
+			for (const auto& h : s.hires) {
+				if (h.actor == a_actor->GetFormID()) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	std::vector<Candidate> Candidates(const Shops::Shop& a_shop)
+	{
+		std::vector<Candidate> out;
+		auto*                  player = RE::PlayerCharacter::GetSingleton();
+		auto*                  pl = RE::ProcessLists::GetSingleton();
+		if (!player || !pl || static_cast<int>(a_shop.hires.size()) >= kMaxHires) {
+			return out;
+		}
+		std::vector<std::pair<float, RE::Actor*>> near;
+		for (auto& h : pl->highActorHandles) {
+			auto  ptr = h.get();
+			auto* a = ptr.get();
+			if (!a || a->IsPlayerRef() || a->IsDead() || a->IsChild() || a->IsPlayerTeammate() || a->IsCommandedActor() || a->IsInCombat() ||
+				a->IsGuard() || a->IsDisabled() || a->IsHostileToActor(player) || IsHired(a) || Customers::IsCustomer(a) || Customers::BusyWithQuest(a)) {
+				continue;
+			}
+			auto* race = a->GetRace();
+			if (!race || !race->HasKeywordString("ActorTypeNPC")) {
+				continue;
+			}
+			const float d = a->GetPosition().GetDistance(player->GetPosition());
+			if (a->GetParentCell() == player->GetParentCell() || d < 2500.0f) {
+				near.push_back({ d, a });
+			}
+		}
+		std::sort(near.begin(), near.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+		for (const auto& [d, a] : near) {
+			if (out.size() >= 8) {
+				break;
+			}
+			const char* n = a->GetDisplayFullName();
+			out.push_back({ a->GetFormID(), n && *n ? n : "Someone", WageFor(a) });
+		}
+		return out;
+	}
+
+	bool Hire(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why)
+	{
+		auto* a = ActorOf(a_actor);
+		if (!a) {
+			a_why = "They're not here";
+			return false;
+		}
+		if (static_cast<int>(a_shop.hires.size()) >= kMaxHires) {
+			a_why = "Two hands is all a shop needs";
+			return false;
+		}
+		if (IsHired(a)) {
+			a_why = "They already work for you";
+			return false;
+		}
+		Shops::Shop::Hire h;
+		h.actor = a_actor;
+		h.wage = WageFor(a);
+		h.lastPaidDay = Day(World::Hours());
+		a_shop.hires.push_back(h);
+		a_shop.state.staff = static_cast<int>(a_shop.hires.size());
+		Shops::AddLog(a_shop, fmt::format("Took on {} at {} gold a day", NameOf(a_actor), h.wage), 0);
+		World::Notify(fmt::format("{} works for {} now ({} gold a day)", NameOf(a_actor), a_shop.name, h.wage));
+		return true;
+	}
+
+	void LetGo(Shops::Shop& a_shop, RE::FormID a_actor)
+	{
+		for (auto w = g_work.begin(); w != g_work.end();) {
+			if (w->actor == a_actor) {
+				Release(*w);
+				w = g_work.erase(w);
+			} else {
+				++w;
+			}
+		}
+		const auto before = a_shop.hires.size();
+		std::erase_if(a_shop.hires, [&](const Shops::Shop::Hire& h) { return h.actor == a_actor; });
+		if (a_shop.hires.size() != before) {
+			Shops::AddLog(a_shop, fmt::format("Let {} go", NameOf(a_actor)), 0);
+		}
+		a_shop.state.staff = static_cast<int>(a_shop.hires.size());
+	}
+
+	void Forget() { g_work.clear(); }
+
+	void SendAllHome()
+	{
+		for (auto& w : g_work) {
+			Release(w);
+		}
+		g_work.clear();
+	}
+
+	void WorkAway(Shops::Shop& a_shop, double a_hours)
+	{
+		if (a_shop.hires.empty() || a_hours <= 0.0) {
+			return;
+		}
+		// about a load an hour each, onto the emptiest shelf
+		int loads = static_cast<int>(std::floor(a_hours * static_cast<double>(a_shop.hires.size())));
+		loads = (std::min)(loads, 24);
+		int moved = 0;
+		for (int i = 0; i < loads; ++i) {
+			auto* from = StorageWithGoods(a_shop);
+			auto* to = EmptiestShelf(a_shop);
+			if (!from || !to) {
+				break;
+			}
+			const int n = Carry(a_shop, from, to, 12);
+			if (n <= 0) {
+				break;
+			}
+			moved += n;
+		}
+		if (moved > 0) {
+			Shops::AddLog(a_shop, fmt::format("Your hands put {} thing{} out on the shelves", moved, moved == 1 ? "" : "s"), 0);
+		}
+	}
+
+	void Tick(float a_dt)
+	{
+		Perf::Timed t("hired hands (each frame)");
+		g_clock += a_dt;
+		if (g_clock >= 5.0f) {
+			g_clock = 0.0f;
+			Books();
+		}
+		// at work: while you're in the shop, it's open and it's their hours
+		auto* cur = Shops::Current();
+		const bool working = cur && !sim::IsStall(cur->kind) && cur->state.open && !cur->packed;
+		for (auto w = g_work.begin(); w != g_work.end();) {
+			const bool keep = working && w->shop == cur->id &&
+			                  std::any_of(cur->hires.begin(), cur->hires.end(), [&](const auto& h) { return h.actor == w->actor; });
+			if (!keep || !Update(*w, *cur, a_dt)) {
+				Release(*w);
+				w = g_work.erase(w);
+			} else {
+				++w;
+			}
+		}
+		if (!working) {
+			return;
+		}
+		for (int i = 0; i < static_cast<int>(cur->hires.size()); ++i) {
+			const RE::FormID id = cur->hires[i].actor;
+			if (std::none_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == id; })) {
+				auto* a = ActorOf(id);
+				if (a && !a->IsDead() && !a->IsInCombat()) {
+					Begin(*cur, i, a);
+				}
+			}
+		}
+	}
+}

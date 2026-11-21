@@ -6,6 +6,7 @@
 #include "Customers.h"
 #include "Display.h"
 #include "Placement.h"
+#include "Staff.h"
 #include "Terrain.h"
 #include "Perf.h"
 #include "World.h"
@@ -792,6 +793,7 @@ namespace Shops
 			a_shop.lastSim = now;  // the real customers are the trade while you're here
 			return;
 		}
+		Staff::WorkAway(a_shop, now - a_shop.lastSim);  // (goods out of storage onto the shelves first)
 		std::vector<Stack> stacks;
 		auto               stock = Stock(a_shop, stacks);
 		auto               r = sim::SimulateAway(a_shop.state, stock, a_shop.lastSim, now, g_rng);
@@ -1033,10 +1035,10 @@ namespace Shops
 		NameWaysOut(cur);
 	}
 
-	// ---- the co-save: 'SHPS' version 4 (2: the packed flag; 3: the other doors; 4: their markers outside)
+	// ---- the co-save: 'SHPS' version 5 (2: the packed flag; 3: the other doors; 4: their markers outside; 5: hires)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 4)) {
+		if (!a_i->OpenRecord('SHPS', 5)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1092,6 +1094,14 @@ namespace Shops
 			for (const auto m : s.moreOutside) {
 				W(a_i, m);
 			}
+			// version 5
+			W(a_i, static_cast<std::uint32_t>(s.hires.size()));
+			for (const auto& h : s.hires) {
+				W(a_i, h.actor);
+				W(a_i, h.wage);
+				W(a_i, h.lastPaidDay);
+				W(a_i, h.unpaid);
+			}
 		}
 	}
 
@@ -1101,7 +1111,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 4) {
+			if (a_version < 1 || a_version > 5) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1162,6 +1172,17 @@ namespace Shops
 						}
 					}
 				}
+				std::uint32_t nh = 0;
+				if (ok && a_version >= 5 && (ok = R(a_i, nh) && nh <= 2)) {
+					for (std::uint32_t j = 0; ok && j < nh; ++j) {
+						Shop::Hire h;
+						ok = RF(a_i, h.actor) && R(a_i, h.wage) && R(a_i, h.lastPaidDay) && R(a_i, h.unpaid);
+						if (ok && h.actor) {
+							s.hires.push_back(h);
+						}
+					}
+				}
+				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {
 					spdlog::error("Shops: the co-save's shop {} is cut short; what was read is kept", k);
 					break;

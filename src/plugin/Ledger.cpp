@@ -12,6 +12,7 @@
 #include "Overlay.h"
 #include "Placement.h"
 #include "Shops.h"
+#include "Staff.h"
 #include "Terrain.h"
 #include "Theme.h"
 #include "World.h"
@@ -354,11 +355,65 @@ namespace Ledger
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- trade
 			Theme::SectionLabel("Trade");
+			Soft(fmt::format("Deals in {}.", sim::TradeName(s.kind)));
 			ImGui::TextUnformatted(fmt::format("Today: {} sold for {} gold", s.soldToday, Gold(s.goldToday)).c_str());
 			ImGui::TextUnformatted(fmt::format("In all: {} sold for {} gold", s.soldTotal, Gold(s.goldTotal)).c_str());
 			ImGui::TextUnformatted(fmt::format("Customers: {}", s.visitorsTotal).c_str());
 			if (here) {
 				ImGui::TextUnformatted(fmt::format("In the shop now: {}", Customers::InShop()).c_str());
+			}
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			// ---- hired hands
+			Theme::SectionLabel("Hired Hands");
+			if (s.hires.empty()) {
+				Soft("Nobody yet. A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the "
+				     "counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till.");
+			}
+			for (const auto& h : std::vector<Shops::Shop::Hire>(s.hires)) {
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextUnformatted(fmt::format("{}  -  {} gold a day{}", Staff::NameOf(h.actor), h.wage, h.unpaid ? "  (owed a day's pay)" : "").c_str());
+				ImGui::SameLine();
+				ImGui::PushID(static_cast<int>(h.actor));
+				static RE::FormID s_confirmGo = 0;
+				const bool        sure = s_confirmGo == h.actor;
+				if (Theme::Button(sure ? "Sure? Let go" : "Let go", ImVec2(0, S(30.0f)), sure)) {
+					if (sure) {
+						Staff::LetGo(s, h.actor);
+						s_confirmGo = 0;
+					} else {
+						s_confirmGo = h.actor;
+					}
+				}
+				ImGui::PopID();
+			}
+			if (static_cast<int>(s.hires.size()) < Staff::kMaxHires && !s.packed) {
+				static double s_listAt = -1.0;
+				static int    s_listShop = 0;
+				static std::vector<Staff::Candidate> s_list;
+				if (s_listShop != s.id || ImGui::GetTime() - s_listAt > 2.0) {
+					s_list = Staff::Candidates(s);
+					s_listAt = ImGui::GetTime();
+					s_listShop = s.id;
+				}
+				if (s_list.empty()) {
+					Soft("Nobody near you to take on: hire someone where they are (people not on a quest, not guards).");
+				} else {
+					Soft("Near you:");
+					for (const auto& c : s_list) {
+						ImGui::PushID(static_cast<int>(c.actor) + 7);
+						ImGui::AlignTextToFramePadding();
+						ImGui::TextUnformatted(fmt::format("{}  -  {} gold a day", c.name, c.wage).c_str());
+						ImGui::SameLine();
+						if (Theme::Button("Hire", ImVec2(0, S(30.0f)), true)) {
+							std::string why;
+							if (!Staff::Hire(s, c.actor, why)) {
+								Flash(why);
+							}
+							s_listAt = -1.0;
+						}
+						ImGui::PopID();
+					}
+				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			Theme::SectionLabel(sim::IsStall(s.kind) ? "The Stall" : "The Building");

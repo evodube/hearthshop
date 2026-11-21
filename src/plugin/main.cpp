@@ -21,6 +21,7 @@
 #include "Perf.h"
 #include "Placement.h"
 #include "Shops.h"
+#include "Staff.h"
 #include "Terrain.h"
 
 // One DLL for every version: CommonLibSSE-NG built for SE and AE, every game address taken from Address Library by
@@ -109,6 +110,7 @@ namespace
 		Placement::Tick(dt);
 		Customers::Tick(dt);
 		Display::Tick(dt);
+		Staff::Tick(dt);
 		Terrain::Tick(dt);
 		Overlay::SetHud(Placement::Active());
 		Ledger::Tick();
@@ -251,6 +253,7 @@ namespace
 	void RevertCb(SKSE::SerializationInterface* a_i)
 	{
 		Placement::Cancel();
+		Staff::Forget();
 		Shops::Revert(a_i);
 		Terrain::Clear();
 		Display::Revert();

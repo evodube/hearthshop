@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "EspIds.h"
 #include "Shops.h"
+#include "Staff.h"
 #include "Perf.h"
 #include "World.h"
 
@@ -279,7 +280,7 @@ namespace Customers
 			if (auto* player = RE::PlayerCharacter::GetSingleton(); player && a_a->IsHostileToActor(player)) {
 				return false;
 			}
-			if (g_recent.count(a_a->GetFormID()) || IsCustomer(a_a) || OnQuest(a_a)) {
+			if (g_recent.count(a_a->GetFormID()) || IsCustomer(a_a) || OnQuest(a_a) || Staff::IsHired(a_a)) {
 				return false;
 			}
 			return true;
@@ -405,7 +406,7 @@ namespace Customers
 			for (const auto id : a_s.furniture) {
 				auto* r = World::ByID(id);
 				auto* base = r ? r->GetBaseObject() : nullptr;
-				if (base && base->Is(RE::FormType::Container) && !IsCounter(r) && !r->GetInventory().empty()) {
+				if (base && base->Is(RE::FormType::Container) && !IsCounter(r) && Shops::ForSale(r) && !r->GetInventory().empty()) {
 					shelves.push_back(id);
 				}
 			}
@@ -622,6 +623,8 @@ namespace Customers
 			}
 		}
 	}
+
+	bool BusyWithQuest(RE::Actor* a_actor) { return a_actor && OnQuest(a_actor); }
 
 	bool IsCustomer(const RE::Actor* a_actor)
 	{

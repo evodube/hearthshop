@@ -177,6 +177,8 @@ namespace sim
 		return want > 0.0f ? have / want : 0.0f;
 	}
 
+	bool InHours(ShopKind a_k, float a_hour) { return OpenAt(Profile(a_k), a_hour) > 0.0f; }
+
 	float ArrivalsPerHour(const ShopState& a_shop, const std::vector<StockItem>& a_stock, float a_hour)
 	{
 		if (!a_shop.open) {
@@ -198,7 +200,8 @@ namespace sim
 		const float variety = 0.4f + 0.6f * Variety(a_shop.kind, a_stock);
 		const float fullness = (std::min)(1.0f, 0.5f + total / 60.0f);
 		const float price = std::sqrt(PriceAppeal(a_shop));  // the price is half word of mouth, half what's in the window
-		return p.trafficPerHour * time * rep * variety * fullness * price * std::clamp(a_shop.wealth, 0.4f, 1.6f);
+		const float staff = 1.0f + 0.35f * std::clamp(a_shop.staff, 0, 2);
+		return p.trafficPerHour * time * rep * variety * fullness * price * std::clamp(a_shop.wealth, 0.4f, 1.6f) * staff;
 	}
 
 	CustomerKind RollKind(const ShopState& a_shop, std::mt19937& a_rng)
