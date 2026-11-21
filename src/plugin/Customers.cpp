@@ -702,6 +702,36 @@ namespace Customers
 		g_lastHours = now;
 		g_sinceArrival += a_dt;
 		const bool walkers = !sim::IsStall(shop->kind) || Config::Get().stallWalkers;
+		// why nobody's coming (logged when it changes, for reports)
+		{
+			static std::string s_why;
+			static float       s_whyAge = 1e9f;
+			s_whyAge += a_dt;
+			if (s_whyAge > 5.0f) {
+				s_whyAge = 0.0f;
+				std::vector<Shops::Stack> stacks;
+				const auto                stock = Shops::Stock(*shop, stacks);
+				std::string               why;
+				if (!shop->state.open) {
+					why = "closed (open it in the ledger)";
+				} else if (!sim::InHours(shop->kind, World::HourOfDay())) {
+					why = fmt::format("outside its hours (it's {:.0f}:00)", World::HourOfDay());
+				} else if (stock.empty()) {
+					why = "nothing for sale (put goods out from the workshop bar's Goods)";
+				} else if (g_blocked) {
+					why = "no way from the door to the counter";
+				} else if (!walkers) {
+					why = "passers-by are off for stalls (Settings)";
+				} else {
+					why = fmt::format("open: {} thing(s) for sale, about {:.1f} customer(s) an hour", stock.size(),
+						sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale);
+				}
+				if (why != s_why) {
+					s_why = why;
+					spdlog::info("Customers at {}: {}", shop->name, why);
+				}
+			}
+		}
 		if (shop->state.open && walkers && !g_blocked) {
 			// (the stock's counted every few seconds, not every frame: it reads every shelf's inventory)
 			static float s_rateAge = 1e9f;
