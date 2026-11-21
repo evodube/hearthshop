@@ -1,5 +1,5 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
-// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt), see LICENSE.txt.
 #pragma once
 
 // Small things about the game world the rest uses: rays, the camera, placing and removing references, the time.
