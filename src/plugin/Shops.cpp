@@ -913,6 +913,45 @@ namespace Shops
 		}
 	}
 
+	namespace
+	{
+		// Every door of the shop's, outside and in, shut (the one you used swung open, and nobody's left to close it)
+		void ShutDoors(const Shop& a_s)
+		{
+			std::vector<RE::FormID> doors{ a_s.door };
+			doors.insert(doors.end(), a_s.moreDoors.begin(), a_s.moreDoors.end());
+			if (const auto* f = Forms(a_s.kind)) {
+				doors.push_back(World::Ours(f->exitDoor));
+				for (const auto& e : EspIds::kMoreExits) {
+					if (e.door && e.shop == InteriorIndex(a_s.kind)) {
+						doors.push_back(World::Ours(e.door));
+					}
+				}
+			}
+			for (const auto id : doors) {
+				if (auto* d = World::ByID(id); d && d->Is3DLoaded()) {
+					RE::BGSOpenCloseForm::SetOpenState(d, false, true);  // (at once)
+				}
+			}
+		}
+
+		void ShutDoorsSoon(int a_shopId)
+		{
+			// now (the side you're leaving), and again once you're through (the side you arrive at, once it's loaded)
+			if (auto* s = ById(a_shopId)) {
+				ShutDoors(*s);
+			}
+			std::thread([a_shopId]() {
+				std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+				SKSE::GetTaskInterface()->AddTask([a_shopId]() {
+					if (auto* s = ById(a_shopId)) {
+						ShutDoors(*s);
+					}
+				});
+			}).detach();
+		}
+	}
+
 	void GoInside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by)
 	{
 		Perf::Timed t("going in");
@@ -939,6 +978,9 @@ namespace Shops
 			spdlog::info("{}: going in (to {:08X})", a_shop.name, entry->GetFormID());
 		}
 		a_who->MoveTo(entry);
+		if (a_who->IsPlayerRef()) {
+			ShutDoorsSoon(a_shop.id);
+		}
 	}
 
 	void GoOutside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by)
@@ -966,6 +1008,9 @@ namespace Shops
 			Customers::SendAllHome();
 		}
 		a_who->MoveTo(out);
+		if (a_who->IsPlayerRef()) {
+			ShutDoorsSoon(a_shop.id);
+		}
 	}
 
 	bool IsShopDoor(const RE::TESObjectREFR* a_ref, Shop** a_shop, bool& a_inside)
