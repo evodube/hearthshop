@@ -600,8 +600,23 @@ namespace Ledger
 			}
 
 			g_pendingSection = "The ledger";
-			if (SetRow("Interface size", "Ctrl + mouse wheel in the ledger, too.")) {
-				sliderF("##ui", &v.uiScale, 0.6f, 1.6f, "%.2f");
+			if (SetRow("Interface size", "Takes effect when you let go of the slider. Ctrl + mouse wheel in the ledger, too.")) {
+				// held while dragging and applied on letting go: changing it live rebuilt the fonts and the window under
+				// the pointer mid-drag, and the slider chased its own value
+				static float s_pending = -1.0f;
+				if (s_pending < 0.0f) {
+					s_pending = v.uiScale;
+				}
+				Theme::SliderFloat("##ui", &s_pending, 0.6f, 1.6f, "%.2f", ctlW);
+				const bool active = ImGui::IsItemActive();
+				if (ImGui::IsItemDeactivatedAfterEdit() && std::fabs(s_pending - v.uiScale) > 0.001f) {
+					v.uiScale = s_pending;
+					c = true;
+				}
+				if (!active) {
+					s_pending = v.uiScale;  // (follows Ctrl + wheel and the other menu)
+				}
+				SetRowEnd();
 			}
 			if (SetRow("Pointer speed", "With the mouse in the ledger.")) {
 				sliderF("##ms", &v.mouseSpeed, 0.2f, 3.0f, "%.2f");

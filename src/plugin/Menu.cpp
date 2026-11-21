@@ -91,7 +91,20 @@ namespace Menu
 			c |= UI::SliderFloat("Shop distance", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
 			c |= UI::Checkbox("Snap furniture to a grid", &v.snap);
 			UI::SeparatorText("The ledger");
-			c |= UI::SliderFloat("Ledger size", &v.uiScale, 0.6f, 1.6f, "%.2f");
+			{
+				static float s_pending = -1.0f;  // applied on letting go (as the ledger's own slider)
+				if (s_pending < 0.0f) {
+					s_pending = v.uiScale;
+				}
+				UI::SliderFloat("Ledger size", &s_pending, 0.6f, 1.6f, "%.2f");
+				if (UI::IsItemDeactivatedAfterEdit()) {
+					v.uiScale = s_pending;
+					c = true;
+				} else if (!UI::IsItemActive()) {
+					s_pending = v.uiScale;
+				}
+				Hint("Takes effect when you let go of the slider.");
+			}
 			c |= UI::SliderFloat("Pointer speed", &v.mouseSpeed, 0.2f, 3.0f, "%.2f");
 			c |= UI::Checkbox("Log customers (Hearthshop.log)", &v.logCustomers);
 			if (c) {
