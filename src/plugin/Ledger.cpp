@@ -622,7 +622,7 @@ namespace Ledger
 			g_pendingSection = "Keys";
 			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
 			                          "SKSE Menu Framework (Hearthshop > Settings).", v.ledgerKey);
-			KeyRow("Turn left", "While placing something. The mouse wheel turns things too.", v.rotateLeftKey);
+			KeyRow("Turn left", "While placing something. Shift + mouse wheel turns things too.", v.rotateLeftKey);
 			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
 			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
@@ -660,13 +660,13 @@ namespace Ledger
 			}
 
 			g_pendingSection = "Placing things";
-			if (SetRow("Turn step", "Each click of the wheel or the turn keys.")) {
+			if (SetRow("Turn step", "Each click of Shift + wheel or the turn keys.")) {
 				sliderF("##step", &v.rotateStep, 5.0f, 90.0f, "%.0f degrees");
 			}
 			if (SetRow("Furniture distance", "How far in front of you a piece appears.")) {
 				sliderF("##fd", &v.placeDistance, 100.0f, 800.0f, "%.0f");
 			}
-			if (SetRow("Shop distance", "How far in front of you a shop or stall appears (its near side; 700 is 10 m). Shift + wheel while placing, too.")) {
+			if (SetRow("Shop distance", "How far in front of you a shop or stall appears (its near side; 700 is 10 m). The mouse wheel while placing, too.")) {
 				sliderF("##bd", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
 			}
 			if (SetRow("Snap furniture to a grid", "8 units and 15 degrees, so pieces line up.")) {

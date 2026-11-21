@@ -26,7 +26,7 @@ namespace Placement
 			bool                fresh = false; // MoveShop: a packed shop being set up (cancel packs it again)
 			float               turn = 0.0f;   // added to the facing (radians)
 			float               raise = 0.0f;  // up (+) or down from the ground (units)
-			float               push = 0.0f;   // further away (+) or nearer (Shift + wheel)
+			float               push = 0.0f;   // further away (+) or nearer (the wheel)
 			RE::NiPoint3        last;          // where it was last frame (if the ground can't be found, it stays there)
 			RE::NiPoint3        oldPos;        // a moved piece's, to put back on cancel
 			float               oldYaw = 0.0f;
@@ -70,7 +70,7 @@ namespace Placement
 		// Where the preview goes this frame: along the camera's line, then down to the ground
 		// Where the preview goes this frame. A shop or stall: straight ahead of you, its near side Config's distance away
 		// (10 m), on the ground there. Furniture: where you look, on what's there. Both flat (only ever turned about the
-		// vertical), raised or lowered by the player, pushed nearer or further with Shift + wheel.
+		// vertical), raised or lowered by the player, pushed nearer or further with the wheel.
 		bool Aim(const Preview& a_p, RE::TESObjectREFR* a_ref, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
@@ -406,7 +406,7 @@ namespace Placement
 	std::string Hint()
 	{
 		const auto& c = Config::Get();
-		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel, {} {}: turn    {} {} (hold): up, down    Shift + wheel: nearer, further",
+		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel: further, nearer    Shift + wheel, {} {}: turn    {} {} (hold): up, down",
 			Config::KeyName(c.ledgerKey), Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey), Config::KeyName(c.raiseKey),
 			Config::KeyName(c.lowerKey));
 	}
@@ -489,11 +489,12 @@ namespace Placement
 		if (!g_preview) {
 			return;
 		}
-		if ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) {  // Shift + wheel: further, nearer
-			const float step = g_preview->purpose == Purpose::Building ? 100.0f : 20.0f;
-			g_preview->push = std::clamp(g_preview->push + (a_dir > 0 ? step : -step), -2000.0f, 3000.0f);
+		if ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) {  // Shift + wheel: turn
+			g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * Config::Get().rotateStep * kPi / 180.0f;
 			return;
 		}
-		g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * Config::Get().rotateStep * kPi / 180.0f;
+		// the wheel: further (up), nearer (down)
+		const float step = g_preview->purpose == Purpose::Building ? 100.0f : 20.0f;
+		g_preview->push = std::clamp(g_preview->push + (a_dir > 0 ? step : -step), -2000.0f, 3000.0f);
 	}
 }

@@ -12,7 +12,7 @@ One DLL for SE 1.5.97, AE 1.6.x and 1.7.x, Steam and GOG. No VR.
 - **Three market stalls** (Whiterun, Riften and Winterhold styles), as many as you like, with a stock chest whose
   goods are laid out on the stall.
 - **Full furnishing** from the ledger's Furnish page (inside your shop or at your stall): shelves, displays, counters,
-  tables, seats, storage and decor from a catalog of the game's own meshes. Place, move, turn (wheel or arrows) and
+  tables, seats, storage and decor from a catalog of the game's own meshes. Place, move, turn (Shift + wheel or arrows), push further or nearer (wheel) and
   remove; open the ledger while looking at a piece to go straight to it.
 - **Shelves show what's in them**: every shelf, display, counter and table is a container. Put goods in like any
   container; copies are laid out on its boards (found by sampling the shelf's own collision, so any mesh works) and

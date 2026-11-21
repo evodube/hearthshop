@@ -74,7 +74,7 @@ namespace Menu
 			c |= KeyRow("Turn right (placing)", v.rotateRightKey);
 			c |= KeyRow("Raise (placing, held)", v.raiseKey);
 			c |= KeyRow("Lower (placing, held)", v.lowerKey);
-			Hint("The mouse wheel turns things too; Shift + wheel moves them nearer or further.");
+			Hint("While placing, the mouse wheel moves things further or nearer; Shift + wheel turns them.");
 			UI::SeparatorText("Customers");
 			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);
 			c |= UI::SliderFloat("How often they come", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
