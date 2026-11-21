@@ -19,13 +19,23 @@
 //
 // So: a hook on the one call to 18332 changes the heights it read before anything is built from them; and to change
 // ground that's loaded, 18333 then LoadVertices again, as a cell's unload and load would.
+//
+// None of it is looked up by address: the game's code is searched when the game starts, so it works on any version
+// built the same way (checked against 1.5.97 and 1.7.104, where these functions are the same instruction for
+// instruction). The read is the only call in the game followed by "movzx ebp, al; or dword ptr [rdi+28h], 8" (setting
+// the land's loaded flag); just before it, "mov rcx, rdi; call" makes the data, and that function's first call is the
+// unload (which clears that flag and frees loadedData). LoadVertices is the function the read is in.
 namespace Terrain
 {
 	namespace
 	{
 		using ReadFn = bool (*)(RE::TESObjectLAND*);
-		ReadFn g_read = nullptr;
-		bool   g_active = false;
+		using UnloadFn = bool (*)(RE::TESObjectLAND*);
+		using LoadFn = bool (*)(RE::TESObjectLAND*, bool, bool);
+		ReadFn   g_read = nullptr;
+		UnloadFn g_unload = nullptr;
+		LoadFn   g_load = nullptr;
+		bool     g_active = false;
 
 		std::mutex               g_padsMtx;  // (lands may be read off the main thread)
 		std::vector<Pad>         g_pads;
@@ -169,20 +179,29 @@ namespace Terrain
 			return ok;
 		}
 
-		void UnloadData(RE::TESObjectLAND* a_land)
+		std::uintptr_t CallTarget(std::uintptr_t a_call)
 		{
-			using func_t = bool (*)(RE::TESObjectLAND*);
-			static REL::Relocation<func_t> func{ REL::ID(18333) };
-			func(a_land);
+			return a_call + 5 + *reinterpret_cast<const std::int32_t*>(a_call + 1);
+		}
+
+		bool Has(const std::uint8_t* a_at, std::size_t a_len, std::initializer_list<std::uint8_t> a_bytes)
+		{
+			const std::vector<std::uint8_t> want(a_bytes);
+			for (std::size_t i = 0; i + want.size() <= a_len; ++i) {
+				if (std::memcmp(a_at + i, want.data(), want.size()) == 0) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		// (no C++ objects here: SEH)
 		bool SafeReload(RE::TESObjectLAND* a_land, bool a_attached)
 		{
 			__try {
-				UnloadData(a_land);
+				g_unload(a_land);
 				if (a_attached) {
-					a_land->LoadVertices(true, true);  // read (and shaped) again, its mesh and collision rebuilt
+					g_load(a_land, true, true);  // read (and shaped) again, its mesh and collision rebuilt
 				}
 				return true;
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -221,28 +240,57 @@ namespace Terrain
 
 	bool Install()
 	{
-		if (!REL::Module::IsSE()) {
-			spdlog::info("Ground shaping: not on this game version yet (Skyrim SE 1.5.97 only)");
-			return false;
-		}
-		// the call to 18332 in LoadVertices: E8 ?? ?? ?? ??, then movzx ebp, al; or dword ptr [rdi+28h], 8
-		REL::Relocation<std::uintptr_t> fn{ RELOCATION_ID(18331, 18747) };
-		const auto*                     b = reinterpret_cast<const std::uint8_t*>(fn.address());
-		static constexpr std::uint8_t   kAfter[] = { 0x0F, 0xB6, 0xE8, 0x83, 0x4F, 0x28, 0x08 };
-		std::uintptr_t                  site = 0;
-		for (std::size_t i = 0; i + 12 < 0x180; ++i) {
-			if (b[i] == 0xE8 && std::memcmp(b + i + 5, kAfter, sizeof kAfter) == 0) {
-				site = fn.address() + i;
-				break;
+		// the read: the one call followed by movzx ebp, al; or dword ptr [rdi+28h], 8
+		const auto&                   text = REL::Module::get().segment(REL::Segment::textx);
+		const auto*                   code = reinterpret_cast<const std::uint8_t*>(text.address());
+		const std::size_t             size = text.size();
+		static constexpr std::uint8_t kAfter[] = { 0x0F, 0xB6, 0xE8, 0x83, 0x4F, 0x28, 0x08 };
+		std::uintptr_t                site = 0;
+		int                           hits = 0;
+		for (std::size_t i = 11; i + 5 + sizeof kAfter <= size; ++i) {
+			if (code[i] == 0xE8 && code[i + 5] == 0x0F && std::memcmp(code + i + 5, kAfter, sizeof kAfter) == 0) {
+				site = text.address() + i;
+				++hits;
 			}
 		}
-		if (!site) {
-			spdlog::warn("Ground shaping: the land reading call wasn't where expected; off");
+		const auto* at = reinterpret_cast<const std::uint8_t*>(site);
+		// just before it: mov rcx, rdi; call (makes the data); mov rcx, rdi; (the read)
+		static constexpr std::uint8_t kRcxRdi[] = { 0x48, 0x8B, 0xCF };
+		if (hits != 1 || std::memcmp(at - 3, kRcxRdi, 3) != 0 || at[-8] != 0xE8 || std::memcmp(at - 11, kRcxRdi, 3) != 0) {
+			spdlog::warn("Ground shaping: the game's land loading isn't as expected on this version ({} matches); off", hits);
 			return false;
 		}
+		const std::uintptr_t make = CallTarget(site - 8);
+		// its first call: the unload (and dword ptr [rsi+28h], ~8 ... mov qword ptr [rsi+40h], 0)
+		std::uintptr_t unload = 0;
+		for (std::uintptr_t p = make; p < make + 0x80; ++p) {
+			if (*reinterpret_cast<const std::uint8_t*>(p) == 0xE8) {
+				const auto t = CallTarget(p);
+				if (t >= text.address() && t < text.address() + size) {
+					unload = t;
+					break;
+				}
+			}
+		}
+		const auto* u = reinterpret_cast<const std::uint8_t*>(unload);
+		if (!unload || !Has(u, 0x50, { 0x83, 0x66, 0x28, 0xF7 }) || !Has(u, 0x80, { 0x48, 0xC7, 0x46, 0x40, 0x00, 0x00, 0x00, 0x00 })) {
+			spdlog::warn("Ground shaping: the land unload wasn't found on this version; off");
+			return false;
+		}
+		// LoadVertices: the function the read is in
+		DWORD64 imageBase = 0;
+		const auto* rf = ::RtlLookupFunctionEntry(static_cast<DWORD64>(site), &imageBase, nullptr);
+		if (!rf) {
+			spdlog::warn("Ground shaping: LoadVertices' start wasn't found; off");
+			return false;
+		}
+		g_load = reinterpret_cast<LoadFn>(imageBase + rf->BeginAddress);
+		g_unload = reinterpret_cast<UnloadFn>(unload);
 		g_read = reinterpret_cast<ReadFn>(SKSE::GetTrampoline().write_call<5>(site, &ReadHook));
 		g_active = true;
-		spdlog::info("Ground shaping: hooked (LoadVertices+{:X})", site - fn.address());
+		const auto base = REL::Module::get().base();
+		spdlog::info("Ground shaping: on (LoadVertices {:X}, read at +{:X}, unload {:X})", imageBase + rf->BeginAddress - base,
+			site - (imageBase + rf->BeginAddress), unload - base);
 		return true;
 	}
 

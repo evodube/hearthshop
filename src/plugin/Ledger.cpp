@@ -675,7 +675,7 @@ namespace Ledger
 				toggle("##snap", &v.snap);
 			}
 			if (SetRow("Shape the ground to shops", Terrain::Active() ? "Under a shop the ground is level with its doorstep, and blends into the land around it: no floating, no hill through the floor." :
-			                                                             "Not on this game version yet (Skyrim SE 1.5.97 only).")) {
+			                                                             "Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) {
 				toggle("##shape", &v.shapeGround);
 			}
 			if (SetRow("Ground blend", "How far around a shop the ground is eased back into the land (600 is about 8.5 m).")) {

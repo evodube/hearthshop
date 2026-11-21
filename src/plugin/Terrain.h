@@ -5,7 +5,8 @@
 // The ground meets each shop: under the building it's level with the doorstep, and it blends back into the hills
 // around it. Done to the game's own height grid as a cell's ground is read from the plugins, before its mesh and
 // collision are built from it, so what you see and what you walk on agree. Nothing is saved: the shape follows from
-// where the shops stand, every time a cell loads. (Skyrim SE 1.5.97; off on other versions until checked there.)
+// where the shops stand, every time a cell loads. The game's functions for it are found in its code at start-up
+// (any version built like 1.5.97 and 1.7.104; off, and said so in the log, if they aren't found).
 namespace Terrain
 {
 	// One flat pad: a building's footprint (in its own axes) at a height, blended out over Config's distance
