@@ -667,6 +667,7 @@ def build(p, picks, out_esp, out_h):
             want = picks.get("extras", {}).get(kind, [])
             if want:
                 bw = next((w for w, r in p.world_refs if r is bref), None)
+                fx_after = []  # (after the furniture: a shop's extras are matched to these in order)
                 for edid in want:
                     best = None
                     for w, r in p.world_refs:
@@ -682,8 +683,20 @@ def build(p, picks, out_esp, out_h):
                         continue
                     _, b, ex, ey, erz, ez = best
                     ddx, ddy = ex - bx, ey - by
-                    extras_h.append((KINDS.index(kind), b.formid, ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, erz - brz, edid, ez - bz))
-                    print(f"    with {edid} at {extras_h[-1][2]:.0f},{extras_h[-1][3]:.0f}, {ez - bz:.0f} up from the building's origin (its door {dzo:.0f})")
+                    lx, ly, lyaw = ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, erz - brz
+                    extras_h.append((KINDS.index(kind), b.formid, lx, ly, lyaw, edid, 0.0))  # (on the shop's ground)
+                    print(f"    with {edid} at {lx:.0f},{ly:.0f} (the game's stands {ez - bz:.0f} up from the building's origin; its door {dzo:.0f})")
+                    # what goes with it, placed by it (a forge's embers and fire light, on its coal bed)
+                    for fx in picks.get("extras_fx", {}).get(edid, []):
+                        fb = next((r for r in p.records.values() if r.edid == fx["edid"]), None)
+                        if not fb:
+                            print(f"!! {fx['edid']} not found")
+                            continue
+                        cy, sy = math.cos(lyaw), math.sin(lyaw)
+                        ox, oy = fx["x"], fx["y"]  # (in the forge's own frame)
+                        fx_after.append((KINDS.index(kind), fb.formid, lx + ox * cy + oy * sy, ly - ox * sy + oy * cy, lyaw, fx["edid"], float(fx["z"])))
+                        print(f"      and {fx['edid']} at {fx_after[-1][2]:.0f},{fx_after[-1][3]:.0f}, {fx['z']} up")
+                extras_h.extend(fx_after)
             print(f"{kind}: {edid} -> building {bbase.edid} ({bbase.model}), door at {dxo:.0f},{dyo:.0f},{dzo:.0f}")
             for d in building_doors(p, bref, bbase):
                 if d is outer:

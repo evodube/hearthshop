@@ -161,6 +161,24 @@ namespace World
 		a_ref->Enable(false);
 	}
 
+	void Reload(RE::TESObjectREFR* a_ref)
+	{
+		if (!a_ref) {
+			return;
+		}
+		a_ref->SetCollision(true);
+		a_ref->Disable();
+		const RE::FormID id = a_ref->GetFormID();
+		std::thread([id]() {
+			std::this_thread::sleep_for(std::chrono::milliseconds(400));
+			SKSE::GetTaskInterface()->AddTask([id]() {
+				if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id); r && r->IsDisabled()) {
+					r->Enable(false);
+				}
+			});
+		}).detach();
+	}
+
 	void Remove(RE::TESObjectREFR* a_ref)
 	{
 		if (!a_ref) {

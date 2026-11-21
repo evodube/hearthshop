@@ -475,8 +475,8 @@ namespace Shops
 				if (r->GetParentCell() != a_building->GetParentCell() || r->GetWorldspace() != a_building->GetWorldspace()) {
 					r->MoveTo(a_building);
 				}
-				World::MoveRef(r, Offset(a_s.pos, a_s.yaw, spots[k]->x, spots[k]->y, ground), a_s.yaw + spots[k]->yaw);
-				World::Settle(r);
+				World::MoveRef(r, Offset(a_s.pos, a_s.yaw, spots[k]->x, spots[k]->y, ground + spots[k]->z), a_s.yaw + spots[k]->yaw);
+				World::Reload(r);  // (a real reload where it stands: the forge's trough water is registered here, not where it appeared)
 			}
 		}
 
@@ -625,7 +625,7 @@ namespace Shops
 			}
 			const auto ex = ExtrasOf(a_s.kind);
 			for (std::size_t k = 0; k < ex.size() && k < a_s.extras.size(); ++k) {
-				put(a_s.extras[k], ex[k]->x, ex[k]->y, DoorSill(a_s.kind) - 3.0f, ex[k]->yaw);
+				put(a_s.extras[k], ex[k]->x, ex[k]->y, DoorSill(a_s.kind) - 3.0f + ex[k]->z, ex[k]->yaw);
 			}
 		} else if (const auto* st = StallFormsOf(a_s.kind)) {
 			put(a_s.stock, st->stockX, st->stockY, st->stockZ, st->stockYaw);

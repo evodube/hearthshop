@@ -425,5 +425,21 @@
   "catalog_hide": [
     "Rolled",
     "Whiterun Dragon"
-  ]
+  ],
+  "extras_fx": {
+    "CraftingBlackSmithForgeWR": [
+      {
+        "edid": "FXfireWithEmbersOut",
+        "x": -6,
+        "y": 170,
+        "z": 52
+      },
+      {
+        "edid": "LightForgeFire01",
+        "x": -16,
+        "y": 171,
+        "z": 74
+      }
+    ]
+  }
 }

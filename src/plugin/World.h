@@ -30,6 +30,9 @@ namespace World
 	void MoveRefAngled(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, const RE::NiPoint3& a_angle);
 	// After moving something into its place: reloaded there, collision and all
 	void Settle(RE::TESObjectREFR* a_ref);
+	// Loaded again properly where it now stands: off now, on a moment later (switched off and on in one frame, the
+	// game keeps what it had: water registered where the model first loaded, which then draws as a solid block)
+	void Reload(RE::TESObjectREFR* a_ref);
 	// Disable and delete a reference we made
 	void Remove(RE::TESObjectREFR* a_ref);
 
