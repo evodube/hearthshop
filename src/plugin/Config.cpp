@@ -84,6 +84,8 @@ namespace Config
 		v.buildDistance = std::clamp(Float("Placement", "ShopDistance", v.buildDistance), 300.0f, 3000.0f);
 		v.rotateStep = std::clamp(Float("Placement", "TurnStep", v.rotateStep), 1.0f, 90.0f);
 		v.snap = Bool("Placement", "Snap", v.snap);
+		v.shapeGround = Bool("Placement", "ShapeGround", v.shapeGround);
+		v.groundBlend = std::clamp(Float("Placement", "GroundBlend", v.groundBlend), 128.0f, 3000.0f);
 		v.uiScale = std::clamp(Float("Interface", "UiScale", v.uiScale), 0.6f, 1.6f);
 		v.mouseSpeed = std::clamp(Float("Interface", "MouseSpeed", v.mouseSpeed), 0.2f, 3.0f);
 		v.toasts = Bool("Interface", "SaleToasts", v.toasts);
@@ -114,6 +116,8 @@ namespace Config
 		PutF("Placement", "ShopDistance", v.buildDistance);
 		PutF("Placement", "TurnStep", v.rotateStep);
 		PutB("Placement", "Snap", v.snap);
+		PutB("Placement", "ShapeGround", v.shapeGround);
+		PutF("Placement", "GroundBlend", v.groundBlend);
 		PutF("Interface", "UiScale", v.uiScale);
 		PutF("Interface", "MouseSpeed", v.mouseSpeed);
 		PutB("Interface", "SaleToasts", v.toasts);

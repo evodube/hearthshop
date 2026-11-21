@@ -9,6 +9,7 @@
 #include "Ledger.h"
 #include "Overlay.h"
 #include "Shops.h"
+#include "Terrain.h"
 #include "World.h"
 
 namespace Placement
@@ -180,6 +181,7 @@ namespace Placement
 			switch (p.purpose) {
 			case Purpose::Building:
 				Shops::Founded(p.kind, ref);
+				Terrain::Refresh();
 				break;
 			case Purpose::Furniture:
 				if (auto* s = Shops::Current()) {
@@ -201,6 +203,7 @@ namespace Placement
 						Shops::Moved(*shop);
 					}
 				}
+				Terrain::Refresh();  // the ground meets it where it stands now (and goes back where it was)
 				break;
 			}
 			if (p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop && LayoutBlocked()) {

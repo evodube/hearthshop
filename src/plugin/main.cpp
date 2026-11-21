@@ -20,6 +20,7 @@
 #include "Overlay.h"
 #include "Placement.h"
 #include "Shops.h"
+#include "Terrain.h"
 
 // One DLL for every version: CommonLibSSE-NG built for SE and AE, every game address taken from Address Library by
 // ID, and the plugin declared version-independent, so it loads on 1.5.97, every 1.6 release and 1.7.x, Steam and GOG.
@@ -106,6 +107,7 @@ namespace
 		Placement::Tick(dt);
 		Customers::Tick(dt);
 		Display::Tick();
+		Terrain::Tick(dt);
 		Overlay::SetHud(Placement::Active());
 		Ledger::Tick();
 	}
@@ -248,6 +250,7 @@ namespace
 	{
 		Placement::Cancel();
 		Shops::Revert(a_i);
+		Terrain::Clear();
 		Display::Revert();
 		Customers::Revert();
 	}
@@ -261,6 +264,7 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			Ledger::Register();
 			Shops::OnDataLoaded();
+			Terrain::Install();
 			Overlay::WatchSteamOverlay();
 			InstallUpdateHook();
 			if (auto* ui = RE::UI::GetSingleton()) {
@@ -305,7 +309,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 	SetupLog();
 	spdlog::info("Hearthshop {} loaded", SKSE::PluginDeclaration::GetSingleton()->GetVersion().string("."sv));
 	LogEnvironment();
-	SKSE::AllocTrampoline(64);
+	SKSE::AllocTrampoline(128);
 	Config::Load();
 	if (auto* ser = SKSE::GetSerializationInterface()) {
 		ser->SetUniqueID('HSHP');

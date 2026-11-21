@@ -12,6 +12,7 @@
 #include "Overlay.h"
 #include "Placement.h"
 #include "Shops.h"
+#include "Terrain.h"
 #include "Theme.h"
 #include "World.h"
 
@@ -672,6 +673,13 @@ namespace Ledger
 			}
 			if (SetRow("Snap furniture to a grid", "8 units and 15 degrees, so pieces line up.")) {
 				toggle("##snap", &v.snap);
+			}
+			if (SetRow("Shape the ground to shops", Terrain::Active() ? "Under a shop the ground is level with its doorstep, and blends into the land around it: no floating, no hill through the floor." :
+			                                                             "Not on this game version yet (Skyrim SE 1.5.97 only).")) {
+				toggle("##shape", &v.shapeGround);
+			}
+			if (SetRow("Ground blend", "How far around a shop the ground is eased back into the land (600 is about 8.5 m).")) {
+				sliderF("##blend", &v.groundBlend, 128.0f, 3000.0f, "%.0f");
 			}
 
 			g_pendingSection = "The ledger";
