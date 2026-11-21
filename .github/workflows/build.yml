@@ -57,7 +57,9 @@ jobs:
         with:
           path: build
           key: build-v3-${{ steps.clib.outputs.sha }}-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
-          restore-keys: build-v3-${{ steps.clib.outputs.sha }}-
+          restore-keys: |
+            build-v3-${{ steps.clib.outputs.sha }}-
+            build-v2-${{ steps.clib.outputs.sha }}-
 
       - name: Date CommonLib's sources and the CMake files back
         shell: pwsh
