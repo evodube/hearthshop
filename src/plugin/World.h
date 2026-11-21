@@ -1,0 +1,48 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#pragma once
+
+// Small things about the game world the rest uses: rays, the camera, placing and removing references, the time.
+namespace World
+{
+	struct Hit
+	{
+		RE::NiPoint3   point;
+		RE::NiPoint3   normal;
+		RE::TESObjectREFR* ref = nullptr;  // what was hit, if it's a reference
+		float          fraction = 1.0f;
+	};
+
+	// A ray through the player's cell's physics (game units). a_ignore: a reference to look past (the preview being placed).
+	bool Ray(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, Hit& a_hit, const RE::TESObjectREFR* a_ignore = nullptr);
+
+	// The camera: where it is and where it looks (unit vector)
+	bool Camera(RE::NiPoint3& a_pos, RE::NiPoint3& a_dir);
+
+	// Could the player see this point right now (in front of the camera, nothing in the way)
+	bool InView(const RE::NiPoint3& a_p, float a_maxDist = 6000.0f);
+
+	// Place a base object at a reference (persistent, so it stays in the save); null on failure
+	RE::TESObjectREFR* Place(RE::TESObjectREFR* a_at, RE::TESBoundObject* a_base, bool a_persist = true);
+	// Move a reference (and its 3D) to a spot and heading
+	void MoveRef(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw);
+	// Disable and delete a reference we made
+	void Remove(RE::TESObjectREFR* a_ref);
+
+	RE::TESObjectREFR* ByID(RE::FormID a_id);
+	RE::TESBoundObject* Gold();
+	RE::TESBoundObject* XMarker();
+
+	// The game's clock: hours since the game began, and the hour of the day
+	double Hours();
+	float  HourOfDay();
+
+	float Dist2D(const RE::NiPoint3& a_a, const RE::NiPoint3& a_b);
+	float Yaw(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to);  // heading to face a point (game convention)
+
+	// The local form ID of one of ours (Hearthshop.esp, light or full), or 0
+	RE::FormID Ours(RE::FormID a_local);
+	bool       IsOurs(const RE::TESForm* a_form, RE::FormID a_local);
+
+	void Notify(const std::string& a_text, const char* a_sound = nullptr);
+}

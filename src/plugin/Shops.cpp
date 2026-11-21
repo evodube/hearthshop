@@ -1,0 +1,760 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Shops.h"
+
+#include "Config.h"
+#include "Customers.h"
+#include "Display.h"
+#include "Placement.h"
+#include "World.h"
+
+namespace Shops
+{
+	namespace
+	{
+		std::vector<Shop> g_shops;
+		int               g_nextId = 1;
+		std::mt19937      g_rng{ std::random_device{}() };
+		float             g_tickAcc = 0.0f;
+		Shop*             g_current = nullptr;
+
+		constexpr float kStallReach = 2500.0f;  // within this of your stall, you're "at" it
+
+		int InteriorIndex(sim::ShopKind a_k)
+		{
+			const int i = static_cast<int>(a_k);
+			return i >= 0 && i < 6 ? i : -1;
+		}
+		int StallIndex(sim::ShopKind a_k)
+		{
+			const int i = static_cast<int>(a_k) - 6;
+			return i >= 0 && i < 3 ? i : -1;
+		}
+
+		// A point on a building, given in the building's own axes
+		RE::NiPoint3 Offset(const RE::NiPoint3& a_pos, float a_yaw, float a_x, float a_y, float a_z)
+		{
+			const float s = std::sin(a_yaw), c = std::cos(a_yaw);
+			return RE::NiPoint3(a_pos.x + a_x * c + a_y * s, a_pos.y - a_x * s + a_y * c, a_pos.z + a_z);
+		}
+
+		std::string PlayerName()
+		{
+			auto* p = RE::PlayerCharacter::GetSingleton();
+			const char* n = p ? p->GetName() : nullptr;
+			return n && *n ? n : "Your";
+		}
+
+		int Day(double a_hours) { return static_cast<int>(std::floor(a_hours / 24.0)); }
+
+		void RollDay(Shop& a_s, double a_now)
+		{
+			const int d = Day(a_now);
+			if (a_s.dayOfToday != d) {
+				a_s.dayOfToday = d;
+				a_s.soldToday = 0;
+				a_s.goldToday = 0;
+			}
+		}
+
+		void ChargeUpkeep(Shop& a_s, double a_now)
+		{
+			const int d = Day(a_now);
+			if (a_s.lastUpkeepDay < 0) {
+				a_s.lastUpkeepDay = d;
+				return;
+			}
+			if (d <= a_s.lastUpkeepDay) {
+				return;
+			}
+			const int days = (std::min)(d - a_s.lastUpkeepDay, 60);
+			a_s.lastUpkeepDay = d;
+			if (!Config::Get().upkeep) {
+				return;
+			}
+			const int owed = days * sim::Profile(a_s.kind).upkeepPerDay;
+			const int paid = (std::min)(owed, a_s.till);
+			a_s.till -= paid;
+			if (paid < owed) {
+				// short: the tax man takes it out of the shop's good name
+				a_s.state.reputation = sim::ClampRep(a_s.state.reputation - 2.0f * days);
+				AddLog(a_s, fmt::format("Rent and taxes: {} of {} gold paid; the collector was not pleased", paid, owed), -paid);
+			} else {
+				AddLog(a_s, fmt::format("Rent and taxes for {} day{}", days, days == 1 ? "" : "s"), -paid);
+			}
+		}
+
+		bool IsPresent(const Shop& a_s)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!player) {
+				return false;
+			}
+			if (!sim::IsStall(a_s.kind)) {
+				const auto* f = Forms(a_s.kind);
+				auto*       cell = player->GetParentCell();
+				return f && cell && cell->GetFormID() == World::Ours(f->cell);
+			}
+			auto* ws = player->GetWorldspace();
+			return ws && ws->GetFormID() == a_s.worldspace && World::Dist2D(player->GetPosition(), a_s.pos) < kStallReach;
+		}
+
+		// the town a shop stands in, for its customers' purses: by the worldspace's hold and the town's name
+		float WealthAt(const RE::NiPoint3& a_pos, RE::TESWorldSpace* a_ws)
+		{
+			(void)a_pos;
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto* loc = player ? player->GetCurrentLocation() : nullptr;
+			std::string name = loc && loc->GetName() ? loc->GetName() : "";
+			const std::pair<const char*, float> kTowns[] = { { "Solitude", 1.4f }, { "Whiterun", 1.15f }, { "Markarth", 1.2f }, { "Windhelm", 1.05f },
+				{ "Riften", 0.95f }, { "Falkreath", 0.85f }, { "Morthal", 0.8f }, { "Dawnstar", 0.8f }, { "Winterhold", 0.65f },
+				{ "Riverwood", 0.8f }, { "Rorikstead", 0.75f }, { "Ivarstead", 0.75f }, { "Dragon Bridge", 0.7f }, { "Raven Rock", 0.75f } };
+			for (const auto& [t, w] : kTowns) {
+				if (name.find(t) != std::string::npos) {
+					return w;
+				}
+			}
+			return a_ws && a_ws->GetFormID() == 0x0000003C ? 0.7f : 0.8f;  // Tamriel's wilds, or somewhere else
+		}
+
+		// what a sale is called in the ledger: "2 Iron Daggers"
+		std::string Named(const RE::TESBoundObject* a_item, int a_n)
+		{
+			const char* n = a_item ? a_item->GetName() : nullptr;
+			std::string s = n && *n ? n : "goods";
+			return a_n > 1 ? fmt::format("{} {}", a_n, s) : s;
+		}
+
+		// ---- the door: the player goes through when they use it
+		class ActivateSink final : public RE::BSTEventSink<RE::TESActivateEvent>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(const RE::TESActivateEvent* a_e, RE::BSTEventSource<RE::TESActivateEvent>*) override
+			{
+				if (!a_e || !a_e->objectActivated || !a_e->actionRef) {
+					return RE::BSEventNotifyControl::kContinue;
+				}
+				auto* who = a_e->actionRef->As<RE::Actor>();
+				if (!who || !who->IsPlayerRef()) {
+					return RE::BSEventNotifyControl::kContinue;
+				}
+				Shop* s = nullptr;
+				bool  inside = false;
+				if (IsShopDoor(a_e->objectActivated.get(), &s, inside) && s) {
+					const int id = s->id;
+					// next frame: the activation finishes first (the door's swing)
+					SKSE::GetTaskInterface()->AddTask([id, inside]() {
+						auto* shop = ById(id);
+						auto* player = RE::PlayerCharacter::GetSingleton();
+						if (shop && player) {
+							if (inside) {
+								GoOutside(*shop, player);
+							} else {
+								GoInside(*shop, player);
+							}
+						}
+					});
+				}
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+
+		// ---- the co-save
+		template <class T>
+		bool W(SKSE::SerializationInterface* a_i, const T& a_v)
+		{
+			return a_i->WriteRecordData(&a_v, sizeof(T));
+		}
+		template <class T>
+		bool R(SKSE::SerializationInterface* a_i, T& a_v)
+		{
+			return a_i->ReadRecordData(&a_v, sizeof(T)) == sizeof(T);
+		}
+		bool WS(SKSE::SerializationInterface* a_i, const std::string& a_s)
+		{
+			const std::uint32_t n = static_cast<std::uint32_t>(a_s.size());
+			return W(a_i, n) && (n == 0 || a_i->WriteRecordData(a_s.data(), n));
+		}
+		bool RS(SKSE::SerializationInterface* a_i, std::string& a_s)
+		{
+			std::uint32_t n = 0;
+			if (!R(a_i, n) || n > 4096) {
+				return false;
+			}
+			a_s.resize(n);
+			return n == 0 || a_i->ReadRecordData(a_s.data(), n) == n;
+		}
+		bool RF(SKSE::SerializationInterface* a_i, RE::FormID& a_id)
+		{
+			RE::FormID old = 0;
+			if (!R(a_i, old)) {
+				return false;
+			}
+			RE::FormID now = 0;
+			a_id = old && a_i->ResolveFormID(old, now) ? now : 0;
+			return true;
+		}
+	}
+
+	std::vector<Shop>& All() { return g_shops; }
+
+	Shop* ById(int a_id)
+	{
+		for (auto& s : g_shops) {
+			if (s.id == a_id) {
+				return &s;
+			}
+		}
+		return nullptr;
+	}
+
+	Shop* Current() { return g_current; }
+
+	const EspIds::ShopForms* Forms(sim::ShopKind a_kind)
+	{
+		const int i = InteriorIndex(a_kind);
+		return i >= 0 && EspIds::kShops[i].cell ? &EspIds::kShops[i] : nullptr;
+	}
+
+	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind)
+	{
+		const int i = StallIndex(a_kind);
+		return i >= 0 && EspIds::kStalls[i].stall ? &EspIds::kStalls[i] : nullptr;
+	}
+
+	Shop* ByCell(const RE::TESObjectCELL* a_cell)
+	{
+		if (!a_cell) {
+			return nullptr;
+		}
+		for (auto& s : g_shops) {
+			const auto* f = Forms(s.kind);
+			if (f && a_cell->GetFormID() == World::Ours(f->cell)) {
+				return &s;
+			}
+		}
+		return nullptr;
+	}
+
+	bool InteriorTaken(sim::ShopKind a_kind)
+	{
+		if (sim::IsStall(a_kind)) {
+			return false;
+		}
+		return std::any_of(g_shops.begin(), g_shops.end(), [&](const Shop& s) { return s.kind == a_kind; });
+	}
+
+	int Price(sim::ShopKind a_kind) { return sim::Profile(a_kind).price; }
+
+	bool StartBuying(sim::ShopKind a_kind, std::string& a_why)
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player) {
+			return false;
+		}
+		if (!EspIds::kGenerated) {
+			a_why = "Hearthshop.esp hasn't been built for this version yet";
+			return false;
+		}
+		if (InteriorTaken(a_kind)) {
+			a_why = "You already own this kind of shop";
+			return false;
+		}
+		auto* cell = player->GetParentCell();
+		if (!cell || !cell->IsExteriorCell()) {
+			a_why = "A shop has to be built outdoors";
+			return false;
+		}
+		if (player->GetGoldAmount() < Price(a_kind)) {
+			a_why = fmt::format("You need {} gold", Price(a_kind));
+			return false;
+		}
+		RE::TESBoundObject* base = nullptr;
+		if (const auto* f = Forms(a_kind)) {
+			base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->building));
+		} else if (const auto* st = StallFormsOf(a_kind)) {
+			base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stall));
+		}
+		if (!base) {
+			a_why = "Hearthshop.esp is missing or out of date";
+			return false;
+		}
+		return Placement::Begin(Placement::Purpose::Building, base, a_kind);
+	}
+
+	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building)
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player || !a_building) {
+			return;
+		}
+		const int price = Price(a_kind);
+		if (player->GetGoldAmount() < price) {
+			World::Notify("You can't afford it after all");
+			World::Remove(a_building);
+			return;
+		}
+		player->RemoveItem(World::Gold(), price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		Shop s;
+		s.id = g_nextId++;
+		s.kind = a_kind;
+		s.name = sim::IsStall(a_kind) ? fmt::format("{}'s Stall", PlayerName()) : fmt::format("{}'s {}", PlayerName(), sim::KindName(a_kind));
+		s.building = a_building->GetFormID();
+		s.pos = a_building->GetPosition();
+		s.yaw = a_building->GetAngleZ();
+		auto* ws = a_building->GetWorldspace();
+		s.worldspace = ws ? ws->GetFormID() : 0;
+		s.state.kind = a_kind;
+		s.state.markup = sim::Profile(a_kind).suggestedMarkup;
+		s.state.reputation = 25.0f;
+		s.state.wealth = WealthAt(s.pos, ws);
+		s.state.open = false;
+		const double now = World::Hours();
+		s.lastSim = now;
+		s.lastUpkeepDay = Day(now);
+		if (const auto* f = Forms(a_kind)) {
+			auto* doorBase = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->door));
+			if (auto* door = World::Place(a_building, doorBase)) {
+				const float dyaw = s.yaw + f->doorYaw;
+				World::MoveRef(door, Offset(s.pos, s.yaw, f->doorX, f->doorY, f->doorZ), dyaw);
+				s.door = door->GetFormID();
+				// the street in front of the door, facing out: where you come out
+				if (auto* out = World::Place(door, World::XMarker())) {
+					const auto  dp = door->GetPosition();
+					const float oyaw = s.yaw + f->outYaw;
+					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + 4.0f), oyaw);
+					s.outside = out->GetFormID();
+				}
+			}
+		} else if (const auto* st = StallFormsOf(a_kind)) {
+			auto* stockBase = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stock));
+			if (auto* chest = World::Place(a_building, stockBase)) {
+				World::MoveRef(chest, Offset(s.pos, s.yaw, st->stockX, st->stockY, st->stockZ), s.yaw + st->stockYaw);
+				s.stock = chest->GetFormID();
+			}
+		}
+		AddLog(s, fmt::format("Bought for {} gold", price), -price);
+		spdlog::info("Founded shop {} ({}) at {:.0f},{:.0f},{:.0f}", s.id, sim::KindName(a_kind), s.pos.x, s.pos.y, s.pos.z);
+		World::Notify(fmt::format("{} is yours. Open it for business in the ledger.", s.name), "UIQuestComplete");
+		g_shops.push_back(std::move(s));
+	}
+
+	sim::ItemCat CatOf(const RE::TESBoundObject* a_item)
+	{
+		using C = sim::ItemCat;
+		if (!a_item) {
+			return C::Misc;
+		}
+		auto kw = [&](std::string_view a_k) {
+			const auto* f = a_item->As<RE::BGSKeywordForm>();
+			return f && f->HasKeywordString(a_k);
+		};
+		switch (a_item->GetFormType()) {
+		case RE::FormType::Weapon:
+		case RE::FormType::Ammo:
+			return C::Weapon;
+		case RE::FormType::Armor:
+			{
+				const auto* a = a_item->As<RE::TESObjectARMO>();
+				if (kw("VendorItemJewelry") || (a && (a->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kRing) ||
+															a->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kAmulet) ||
+															a->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kCirclet)))) {
+					return C::Jewelry;
+				}
+				if (kw("VendorItemClothing") || (a && a->IsClothing())) {
+					return C::Clothing;
+				}
+				return C::Armor;
+			}
+		case RE::FormType::AlchemyItem:
+			{
+				const auto* al = a_item->As<RE::AlchemyItem>();
+				if (al && al->IsPoison()) {
+					return C::Poison;
+				}
+				if (al && al->IsFood()) {
+					// drink: the game has no flag for it, but its keywords and names say so
+					std::string n = a_item->GetName() ? a_item->GetName() : "";
+					for (auto& ch : n) {
+						ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+					}
+					for (const char* d : { "mead", "ale", "wine", "brandy", "sujamma", "flin", "shein", "mazte", "matze", "milk", "tea", "juice", "rum", "skooma" }) {
+						if (n.find(d) != std::string::npos) {
+							return C::Drink;
+						}
+					}
+					return C::Food;
+				}
+				return C::Potion;
+			}
+		case RE::FormType::Ingredient:
+			return C::Ingredient;
+		case RE::FormType::Book:
+			return C::Book;
+		case RE::FormType::Scroll:
+			return C::Scroll;
+		case RE::FormType::SoulGem:
+			return C::SoulGem;
+		case RE::FormType::Misc:
+			if (kw("VendorItemOreIngot")) {
+				return C::OreIngot;
+			}
+			if (kw("VendorItemGem") || kw("VendorItemJewelry")) {
+				return C::Jewelry;
+			}
+			if (kw("VendorItemFood") || kw("VendorItemFoodRaw")) {
+				return C::Food;
+			}
+			return C::Misc;
+		default:
+			return C::Misc;
+		}
+	}
+
+	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks)
+	{
+		a_stacks.clear();
+		std::vector<sim::StockItem> out;
+		std::vector<RE::FormID>     shelves;
+		if (a_shop.stock) {
+			shelves.push_back(a_shop.stock);
+		}
+		for (const auto id : a_shop.furniture) {
+			shelves.push_back(id);
+		}
+		auto* gold = World::Gold();
+		for (const auto id : shelves) {
+			auto* ref = World::ByID(id);
+			auto* base = ref ? ref->GetBaseObject() : nullptr;
+			if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled()) {
+				continue;
+			}
+			for (auto& [item, data] : ref->GetInventory()) {
+				const auto count = data.first;
+				if (!item || item == gold || count <= 0 || (data.second && data.second->IsQuestObject())) {
+					continue;
+				}
+				sim::StockItem s;
+				s.key = static_cast<std::uint32_t>(a_stacks.size());
+				s.cat = CatOf(item);
+				s.value = (std::max)(1, item->GetGoldValue());
+				s.count = count;
+				out.push_back(s);
+				a_stacks.push_back({ id, item, count });
+			}
+		}
+		return out;
+	}
+
+	void AddLog(Shop& a_shop, std::string a_text, int a_gold)
+	{
+		a_shop.log.push_front({ World::Hours(), std::move(a_text), a_gold });
+		while (a_shop.log.size() > 60) {
+			a_shop.log.pop_back();
+		}
+	}
+
+	void Sold(Shop& a_shop, const Stack& a_stack, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast)
+	{
+		auto* shelf = World::ByID(a_stack.shelf);
+		if (!shelf || !a_stack.item || a_count <= 0) {
+			return;
+		}
+		shelf->RemoveItem(a_stack.item, a_count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		const int gold = (std::max)(1, static_cast<int>(std::round(a_gold * Config::Get().sellScale)));
+		a_shop.till += gold;
+		RollDay(a_shop, World::Hours());
+		a_shop.soldToday += a_count;
+		a_shop.goldToday += gold;
+		a_shop.soldTotal += a_count;
+		a_shop.goldTotal += gold;
+		const char* iname = a_stack.item->GetName();
+		a_shop.bestSellers[iname && *iname ? iname : "goods"] += a_count;
+		const std::string who = a_buyer && *a_buyer ? std::string(a_buyer) : std::string("A ") + sim::CustomerName(a_who);
+		AddLog(a_shop, fmt::format("{} bought {}", who, Named(a_stack.item, a_count)), gold);
+		if (a_toast && Config::Get().toasts) {
+			World::Notify(fmt::format("{} bought {} ({} gold)", who, Named(a_stack.item, a_count), gold), "ITMGoldUp");
+		}
+		Display::Refresh(shelf);
+	}
+
+	void CatchUp(Shop& a_shop, bool a_report)
+	{
+		const double now = World::Hours();
+		ChargeUpkeep(a_shop, now);
+		if (a_shop.lastSim <= 0.0 || now < a_shop.lastSim) {
+			a_shop.lastSim = now;
+			return;
+		}
+		if (now - a_shop.lastSim < 0.25) {
+			return;
+		}
+		if (a_shop.present) {
+			a_shop.lastSim = now;  // the real customers are the trade while you're here
+			return;
+		}
+		std::vector<Stack> stacks;
+		auto               stock = Stock(a_shop, stacks);
+		auto               r = sim::SimulateAway(a_shop.state, stock, a_shop.lastSim, now, g_rng);
+		a_shop.lastSim = now;
+		for (const auto& sale : r.sales) {
+			if (sale.key < stacks.size()) {
+				Sold(a_shop, stacks[sale.key], sale.count, sale.gold, sale.who, nullptr, false);
+			}
+		}
+		a_shop.state.reputation = sim::ClampRep(a_shop.state.reputation + r.repDelta);
+		a_shop.visitorsTotal += r.visitors;
+		a_shop.awayVisitors += r.visitors;
+		int gold = 0;
+		for (const auto& sale : r.sales) {
+			gold += sale.gold;
+		}
+		a_shop.awayGold += gold;
+		if (a_report && a_shop.awayVisitors > 0) {
+			World::Notify(fmt::format("{}: {} customers while you were away, {} gold in the till", a_shop.name, a_shop.awayVisitors, a_shop.till));
+			a_shop.awayVisitors = 0;
+			a_shop.awayGold = 0;
+		}
+	}
+
+	void Collect(Shop& a_shop)
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player || a_shop.till <= 0) {
+			return;
+		}
+		player->AddObjectToContainer(World::Gold(), nullptr, a_shop.till, nullptr);
+		AddLog(a_shop, fmt::format("You took {} gold from the till", a_shop.till), 0);
+		World::Notify(fmt::format("{} gold collected", a_shop.till), "ITMGoldUp");
+		a_shop.till = 0;
+	}
+
+	void SetOpen(Shop& a_shop, bool a_open)
+	{
+		if (a_shop.state.open == a_open) {
+			return;
+		}
+		CatchUp(a_shop, false);  // the time before counts as it was
+		a_shop.state.open = a_open;
+		AddLog(a_shop, a_open ? "Opened for business" : "Closed up", 0);
+		World::Notify(fmt::format("{} is {}", a_shop.name, a_open ? "open for business" : "closed"));
+	}
+
+	void GoInside(Shop& a_shop, RE::Actor* a_who)
+	{
+		const auto* f = Forms(a_shop.kind);
+		auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
+		if (!entry || !a_who) {
+			if (a_who && a_who->IsPlayerRef()) {
+				World::Notify("The door is stuck (Hearthshop.esp is missing or out of date)");
+			}
+			return;
+		}
+		a_who->MoveTo(entry);
+	}
+
+	void GoOutside(Shop& a_shop, RE::Actor* a_who)
+	{
+		auto* out = World::ByID(a_shop.outside);
+		if (!out) {
+			out = World::ByID(a_shop.door);
+		}
+		if (!out || !a_who) {
+			return;
+		}
+		if (a_who->IsPlayerRef()) {
+			Customers::SendAllHome();
+		}
+		a_who->MoveTo(out);
+	}
+
+	bool IsShopDoor(const RE::TESObjectREFR* a_ref, Shop** a_shop, bool& a_inside)
+	{
+		if (!a_ref) {
+			return false;
+		}
+		const auto id = a_ref->GetFormID();
+		for (auto& s : g_shops) {
+			if (s.door && id == s.door) {
+				*a_shop = &s;
+				a_inside = false;
+				return true;
+			}
+			const auto* f = Forms(s.kind);
+			if (f && f->exitDoor && id == World::Ours(f->exitDoor)) {
+				*a_shop = &s;
+				a_inside = true;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void OnDataLoaded()
+	{
+		if (auto* src = RE::ScriptEventSourceHolder::GetSingleton()) {
+			static ActivateSink s_sink;
+			src->AddEventSink<RE::TESActivateEvent>(&s_sink);
+		}
+		if (!EspIds::kGenerated) {
+			spdlog::warn("Hearthshop.esp's forms aren't built into this DLL yet (tools/make_esp.py): buying shops is off");
+		} else if (!RE::TESDataHandler::GetSingleton()->LookupLoadedModByName(EspIds::kPlugin) &&
+				   !RE::TESDataHandler::GetSingleton()->LookupLoadedLightModByName(EspIds::kPlugin)) {
+			spdlog::error("{} is not loaded: enable it in your mod manager", EspIds::kPlugin);
+		}
+	}
+
+	void Tick(float a_dt)
+	{
+		g_tickAcc += a_dt;
+		if (g_tickAcc < 1.0f) {
+			return;
+		}
+		g_tickAcc = 0.0f;
+		const double now = World::Hours();
+		Shop*        cur = nullptr;
+		for (auto& s : g_shops) {
+			RollDay(s, now);
+			const bool here = IsPresent(s);
+			if (here && !s.present) {
+				// coming back: what happened while you were away, then the shelves laid out
+				s.present = false;
+				CatchUp(s, true);
+				s.present = true;
+				if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+					Display::RefreshCell(player->GetParentCell());
+				}
+			} else if (!here && s.present) {
+				s.present = false;
+				s.lastSim = now;
+			}
+			if (here) {
+				cur = &s;
+				ChargeUpkeep(s, now);
+				s.lastSim = now;
+			} else if (now - s.lastSim >= 1.0) {
+				CatchUp(s, false);
+			}
+		}
+		g_current = cur;
+	}
+
+	// ---- the co-save: 'SHPS' version 1
+	void Save(SKSE::SerializationInterface* a_i)
+	{
+		if (!a_i->OpenRecord('SHPS', 1)) {
+			return;
+		}
+		W(a_i, g_nextId);
+		W(a_i, static_cast<std::uint32_t>(g_shops.size()));
+		for (const auto& s : g_shops) {
+			W(a_i, s.id);
+			W(a_i, static_cast<std::uint8_t>(s.kind));
+			WS(a_i, s.name);
+			W(a_i, s.building);
+			W(a_i, s.door);
+			W(a_i, s.outside);
+			W(a_i, s.stock);
+			W(a_i, s.worldspace);
+			W(a_i, s.pos.x);
+			W(a_i, s.pos.y);
+			W(a_i, s.pos.z);
+			W(a_i, s.yaw);
+			W(a_i, static_cast<std::uint32_t>(s.furniture.size()));
+			for (const auto f : s.furniture) {
+				W(a_i, f);
+			}
+			W(a_i, s.state.markup);
+			W(a_i, s.state.reputation);
+			W(a_i, s.state.wealth);
+			W(a_i, static_cast<std::uint8_t>(s.state.open ? 1 : 0));
+			W(a_i, s.till);
+			W(a_i, s.lastSim);
+			W(a_i, s.lastUpkeepDay);
+			W(a_i, s.soldToday);
+			W(a_i, s.goldToday);
+			W(a_i, s.dayOfToday);
+			W(a_i, s.soldTotal);
+			W(a_i, s.goldTotal);
+			W(a_i, s.visitorsTotal);
+			W(a_i, static_cast<std::uint32_t>(s.bestSellers.size()));
+			for (const auto& [n, c] : s.bestSellers) {
+				WS(a_i, n);
+				W(a_i, c);
+			}
+			W(a_i, static_cast<std::uint32_t>(s.log.size()));
+			for (const auto& l : s.log) {
+				W(a_i, l.hours);
+				WS(a_i, l.text);
+				W(a_i, l.gold);
+			}
+		}
+	}
+
+	void LoadRecord(SKSE::SerializationInterface* a_i, std::uint32_t a_version)
+	{
+		g_shops.clear();
+		g_nextId = 1;
+		g_current = nullptr;
+		{
+			if (a_version != 1) {
+				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
+				return;
+			}
+			std::uint32_t n = 0;
+			if (!R(a_i, g_nextId) || !R(a_i, n) || n > 1000) {
+				return;
+			}
+			for (std::uint32_t k = 0; k < n; ++k) {
+				Shop         s;
+				std::uint8_t kind = 0, open = 0;
+				std::uint32_t nf = 0, nb = 0, nl = 0;
+				bool ok = R(a_i, s.id) && R(a_i, kind) && RS(a_i, s.name) && RF(a_i, s.building) && RF(a_i, s.door) && RF(a_i, s.outside) &&
+				          RF(a_i, s.stock) && RF(a_i, s.worldspace) && R(a_i, s.pos.x) && R(a_i, s.pos.y) && R(a_i, s.pos.z) && R(a_i, s.yaw) && R(a_i, nf) &&
+				          nf < 4096;
+				for (std::uint32_t j = 0; ok && j < nf; ++j) {
+					RE::FormID f = 0;
+					ok = RF(a_i, f);
+					if (ok && f) {
+						s.furniture.push_back(f);
+					}
+				}
+				ok = ok && R(a_i, s.state.markup) && R(a_i, s.state.reputation) && R(a_i, s.state.wealth) && R(a_i, open) && R(a_i, s.till) &&
+				     R(a_i, s.lastSim) && R(a_i, s.lastUpkeepDay) && R(a_i, s.soldToday) && R(a_i, s.goldToday) && R(a_i, s.dayOfToday) &&
+				     R(a_i, s.soldTotal) && R(a_i, s.goldTotal) && R(a_i, s.visitorsTotal) && R(a_i, nb) && nb < 100000;
+				for (std::uint32_t j = 0; ok && j < nb; ++j) {
+					std::string name;
+					int         c = 0;
+					ok = RS(a_i, name) && R(a_i, c);
+					if (ok) {
+						s.bestSellers[name] = c;
+					}
+				}
+				ok = ok && R(a_i, nl) && nl <= 1000;
+				for (std::uint32_t j = 0; ok && j < nl; ++j) {
+					LogLine l;
+					ok = R(a_i, l.hours) && RS(a_i, l.text) && R(a_i, l.gold);
+					if (ok) {
+						s.log.push_back(std::move(l));
+					}
+				}
+				if (!ok) {
+					spdlog::error("Shops: the co-save's shop {} is cut short; what was read is kept", k);
+					break;
+				}
+				s.kind = static_cast<sim::ShopKind>((std::min)<int>(kind, sim::kShopKinds - 1));
+				s.state.kind = s.kind;
+				s.state.open = open != 0;
+				g_shops.push_back(std::move(s));
+			}
+		}
+		spdlog::info("Loaded {} shop(s)", g_shops.size());
+	}
+
+	void Revert(SKSE::SerializationInterface*)
+	{
+		g_shops.clear();
+		g_nextId = 1;
+		g_current = nullptr;
+	}
+}

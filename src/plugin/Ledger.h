@@ -1,0 +1,18 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#pragma once
+
+// The shop ledger: a parchment book (the game pauses while it's open) to buy a shop or a stall, open and close for
+// business, set the prices, empty the till and read how trade has gone. Also draws the edit mode's panel.
+namespace Ledger
+{
+	void Register();  // the menu, with the game's interface
+	void Open();
+	void Close();
+	bool IsOpen();
+	void Toggle();
+
+	void SetupUi(float a_screenH);  // fonts (from the overlay)
+	void DrawUi();                  // each frame the overlay draws
+	std::vector<std::string> AllNames();  // names the fonts need letters for
+}

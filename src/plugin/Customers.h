@@ -1,0 +1,29 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#pragma once
+
+#include "../sim/WalkGrid.h"
+
+namespace Shops
+{
+	struct Shop;
+}
+
+// The people who come in while you're there and the shop is open: someone from the town who isn't busy with a quest
+// steps in through the door (taken from the street out of sight, the door swings open as they come in), walks round
+// the shelves on Hearthshop's own walk grid, buys what takes their fancy, pays at the counter and goes back to where
+// they were. At a stall they walk up from the street.
+namespace Customers
+{
+	void Tick(float a_dt);
+	void SendAllHome();               // the player left, or the game is saving: nobody is left standing in a shop
+	void LayoutChanged();             // furniture moved: the walk grid is sampled again
+	int  InShop();
+	bool LayoutBlocked();             // no way from the door to the counter (or the shelves) on the last sampling
+	const sim::WalkGrid* Grid();      // the current shop's (for the edit mode's check and the debug view)
+	bool                 IsCustomer(const RE::Actor* a_actor);
+
+	void Save(SKSE::SerializationInterface* a_intfc);
+	void LoadRecord(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version);  // the 'CUST' record  // anyone who was mid-visit is sent home
+	void Revert();
+}

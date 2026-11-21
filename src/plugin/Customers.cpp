@@ -1,0 +1,746 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Customers.h"
+
+#include "Config.h"
+#include "EspIds.h"
+#include "Shops.h"
+#include "World.h"
+
+namespace Customers
+{
+	namespace
+	{
+		enum class Phase
+		{
+			Walking,   // to the next stop, leg by leg
+			Browsing,  // looking over a shelf
+			Paying,    // at the counter
+			Leaving,   // back to the door (or off into the street)
+		};
+
+		// Papyrus' Actor.PathToReference, called from here: it walks them on the navmesh to a marker and reports when
+		// they're there (or can't get there). Each leg is a straight run on our own grid, so the navmesh never has to
+		// find its way round furniture it doesn't know about.
+		struct PathFlag
+		{
+			std::atomic<int> state{ 0 };  // 0 walking, 1 there, 2 couldn't
+		};
+
+		class PathDone final : public RE::BSScript::IStackCallbackFunctor
+		{
+		public:
+			explicit PathDone(std::shared_ptr<PathFlag> a_flag) :
+				flag_(std::move(a_flag)) {}
+			void operator()(RE::BSScript::Variable a_result) override { flag_->state = a_result.GetBool() ? 1 : 2; }
+			void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+
+		private:
+			std::shared_ptr<PathFlag> flag_;
+		};
+
+		struct Visitor
+		{
+			RE::FormID                actor = 0;
+			RE::FormID                home = 0;    // a marker where they were (they go back there, out of sight)
+			RE::FormID                marker = 0;  // the marker they walk to
+			int                       shop = 0;
+			bool                      interior = true;
+			Phase                     phase = Phase::Walking;
+			Phase                     after = Phase::Browsing;  // what they do when the walk ends
+			std::vector<sim::Vec2>    path;
+			std::size_t               leg = 0;
+			std::shared_ptr<PathFlag> flag;
+			float                     legAge = 0.0f;
+			float                     timer = 0.0f;
+			float                     still = 0.0f;
+			RE::NiPoint3              lastPos;
+			std::vector<RE::FormID>   plan;  // shelves to look at
+			std::size_t               planAt = 0;
+			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
+			sim::Customer             wants;
+			int                       bought = 0;
+			float                     closeDoorIn = 0.0f;
+		};
+
+		std::vector<Visitor> g_visitors;
+		sim::WalkGrid        g_grid;
+		int                  g_gridShop = 0;
+		bool                 g_gridDirty = true;
+		bool                 g_blocked = false;
+		float                g_floorZ = 0.0f;
+		double               g_lastHours = 0.0;
+		float                g_arrival = 0.0f;   // accumulated chance of the next arrival
+		float                g_sinceArrival = 999.0f;
+		int                  g_lastShop = 0;
+		std::mt19937         g_rng{ std::random_device{}() };
+		std::set<RE::FormID> g_recent;          // who came lately: not again for a while
+		std::deque<std::pair<double, RE::FormID>> g_recentAt;
+
+		void Log(const std::string& a_s)
+		{
+			if (Config::Get().logCustomers) {
+				spdlog::info("[customers] {}", a_s);
+			}
+		}
+
+		RE::Actor* ActorOf(const Visitor& a_v) { return RE::TESForm::LookupByID<RE::Actor>(a_v.actor); }
+
+		bool WalkTo(Visitor& a_v, const sim::Vec2& a_p)
+		{
+			auto* actor = ActorOf(a_v);
+			auto* marker = World::ByID(a_v.marker);
+			if (!actor || !marker) {
+				return false;
+			}
+			World::MoveRef(marker, RE::NiPoint3(a_p.x, a_p.y, actor->GetPosition().z), 0.0f);
+			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+			if (!policy) {
+				return false;
+			}
+			const auto handle = policy->GetHandleForObject(RE::Actor::FORMTYPE, actor);
+			if (handle == policy->EmptyHandle()) {
+				return false;
+			}
+			a_v.flag = std::make_shared<PathFlag>();
+			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new PathDone(a_v.flag));
+			auto* args = RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(marker), 0.0f);  // walking, not running
+			const bool ok = vm->DispatchMethodCall2(handle, "Actor", "PathToReference", args, cb);  // (the VM packs the arguments)
+			a_v.legAge = 0.0f;
+			return ok;
+		}
+
+		sim::Vec2 V2(const RE::NiPoint3& a_p) { return { a_p.x, a_p.y }; }
+
+		// a piece of furniture's footprint on the grid: its bounds' centre, half sizes and facing
+		bool Footprint(RE::TESObjectREFR* a_ref, sim::Vec2& a_c, float& a_hx, float& a_hy, float& a_yaw)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return false;
+			}
+			const auto& bd = base->boundData;
+			const float sc = a_ref->GetScale();
+			const float cx = (bd.boundMin.x + bd.boundMax.x) * 0.5f * sc, cy = (bd.boundMin.y + bd.boundMax.y) * 0.5f * sc;
+			a_hx = (bd.boundMax.x - bd.boundMin.x) * 0.5f * sc;
+			a_hy = (bd.boundMax.y - bd.boundMin.y) * 0.5f * sc;
+			a_yaw = a_ref->GetAngleZ();
+			const float s = std::sin(a_yaw), c = std::cos(a_yaw);
+			const auto  p = a_ref->GetPosition();
+			a_c = { p.x + cx * c + cy * s, p.y - cx * s + cy * c };
+			return true;
+		}
+
+		bool IsCounter(const RE::TESObjectREFR* a_ref)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return false;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && e.cat == EspIds::Cat::Counter && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		RE::NiPoint3 EntryPoint(const Shops::Shop& a_s)
+		{
+			if (const auto* f = Shops::Forms(a_s.kind)) {
+				if (auto* e = World::ByID(World::Ours(f->entry))) {
+					return e->GetPosition();
+				}
+			}
+			return a_s.pos;
+		}
+
+		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
+		void BuildGrid(const Shops::Shop& a_s)
+		{
+			g_gridShop = a_s.id;
+			g_gridDirty = false;
+			const float cell = 24.0f;
+			float       x0, y0, x1, y1, z;
+			if (const auto* f = Shops::Forms(a_s.kind)) {
+				x0 = f->minX;
+				y0 = f->minY;
+				x1 = f->maxX;
+				y1 = f->maxY;
+				z = f->floorZ;
+			} else {
+				x0 = a_s.pos.x - 800.0f;
+				y0 = a_s.pos.y - 800.0f;
+				x1 = a_s.pos.x + 800.0f;
+				y1 = a_s.pos.y + 800.0f;
+				z = a_s.pos.z;
+			}
+			g_floorZ = z;
+			const int w = (std::max)(1, static_cast<int>((x1 - x0) / cell));
+			const int h = (std::max)(1, static_cast<int>((y1 - y0) / cell));
+			g_grid.Reset(x0, y0, w, h, cell);
+			const bool outdoors = sim::IsStall(a_s.kind);
+			int        freeCells = 0;
+			for (int gy = 0; gy < h; ++gy) {
+				for (int gx = 0; gx < w; ++gx) {
+					const auto p = g_grid.ToWorld(gx, gy);
+					World::Hit hit;
+					bool       free = false;
+					if (outdoors) {
+						if (World::Ray(RE::NiPoint3(p.x, p.y, z + 300.0f), RE::NiPoint3(p.x, p.y, z - 300.0f), hit)) {
+							free = hit.normal.z > 0.75f && std::fabs(hit.point.z - z) < 80.0f && hit.ref == nullptr;  // open ground
+						}
+					} else if (World::Ray(RE::NiPoint3(p.x, p.y, z + 120.0f), RE::NiPoint3(p.x, p.y, z - 40.0f), hit)) {
+						free = hit.point.z < z + 12.0f && hit.normal.z > 0.7f;  // the floor itself, not a table top or a wall
+					}
+					g_grid.SetBlocked(gx, gy, !free);
+					freeCells += free ? 1 : 0;
+				}
+			}
+			// outdoors the ground under the stall's counter is still ground: block the furniture's footprints as well
+			for (const auto id : a_s.furniture) {
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (auto* r = World::ByID(id); r && Footprint(r, c, hx, hy, yaw)) {
+					g_grid.BlockBox(c, hx, hy, yaw);
+				}
+			}
+			if (auto* b = World::ByID(a_s.building); b && outdoors) {
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (Footprint(b, c, hx, hy, yaw)) {
+					g_grid.BlockBox(c, hx, hy, yaw);
+				}
+			}
+			g_grid.Inflate(1);
+			// can people get round? From the door to the counter, and to at least one shelf
+			const auto from = V2(EntryPoint(a_s));
+			g_blocked = false;
+			int shelves = 0, reachable = 0;
+			for (const auto id : a_s.furniture) {
+				auto* r = World::ByID(id);
+				auto* base = r ? r->GetBaseObject() : nullptr;
+				if (!base || !base->Is(RE::FormType::Container)) {
+					continue;
+				}
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (!Footprint(r, c, hx, hy, yaw)) {
+					continue;
+				}
+				bool ok = false;
+				g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+				if (IsCounter(r) && !ok) {
+					g_blocked = true;
+				}
+				++shelves;
+				reachable += ok ? 1 : 0;
+			}
+			if (shelves > 0 && reachable == 0) {
+				g_blocked = true;
+			}
+			Log(fmt::format("walk grid {}x{} for {}: {} free cells, {}/{} shelves reachable{}", w, h, a_s.name, freeCells, reachable, shelves,
+				g_blocked ? " (BLOCKED)" : ""));
+		}
+
+		// ---- who can come in
+		bool OnQuest(RE::Actor* a_actor)
+		{
+			const auto* aliases = a_actor->extraList.GetByType<RE::ExtraAliasInstanceArray>();
+			if (!aliases) {
+				return false;
+			}
+			RE::BSReadLockGuard lock(aliases->lock);
+			for (const auto* a : aliases->aliases) {
+				const auto* q = a ? a->quest : nullptr;
+				// a real quest (one with a type in the journal) that's under way; the towns' dialogue quests have none
+				if (q && q->IsRunning() && q->GetType() != RE::QUEST_DATA::Type::kNone) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		bool Eligible(RE::Actor* a_a)
+		{
+			if (!a_a || a_a->IsPlayerRef() || a_a->IsDead() || a_a->IsChild() || a_a->IsPlayerTeammate() || a_a->IsCommandedActor() ||
+				a_a->IsInCombat() || a_a->IsGuard() || a_a->IsOnMount() || a_a->IsDisabled()) {
+				return false;
+			}
+			if (!Config::Get().allowEssential && a_a->IsEssential()) {
+				return false;
+			}
+			auto* race = a_a->GetRace();
+			if (!race || !race->HasKeywordString("ActorTypeNPC")) {
+				return false;
+			}
+			if (auto* player = RE::PlayerCharacter::GetSingleton(); player && a_a->IsHostileToActor(player)) {
+				return false;
+			}
+			if (g_recent.count(a_a->GetFormID()) || IsCustomer(a_a) || OnQuest(a_a)) {
+				return false;
+			}
+			return true;
+		}
+
+		RE::Actor* PickSomeone(const Shops::Shop& a_s)
+		{
+			auto* pl = RE::ProcessLists::GetSingleton();
+			if (!pl) {
+				return nullptr;
+			}
+			const float r = sim::IsStall(a_s.kind) ? (std::min)(Config::Get().searchRadius, 3000.0f) : Config::Get().searchRadius;
+			std::vector<RE::Actor*> pool;
+			auto consider = [&](RE::BSTArray<RE::ActorHandle>& a_list, bool a_mustBeNear) {
+				for (auto& h : a_list) {
+					auto  ptr = h.get();
+					auto* a = ptr.get();
+					if (!a) {
+						continue;
+					}
+					auto* ws = a->GetWorldspace();
+					const bool near = ws && ws->GetFormID() == a_s.worldspace && World::Dist2D(a->GetPosition(), a_s.pos) < r;
+					if ((a_mustBeNear || sim::IsStall(a_s.kind)) && !near) {
+						continue;
+					}
+					if (!near) {
+						continue;
+					}
+					if (sim::IsStall(a_s.kind) && (a->Get3D() == nullptr || World::InView(a->GetPosition(), 400.0f))) {
+						continue;  // walking up from the street: someone loaded, not right in your face
+					}
+					if (Eligible(a)) {
+						pool.push_back(a);
+					}
+				}
+			};
+			// in the shop's room, the town outside isn't loaded: anyone whose last known place is near the door counts
+			consider(pl->highActorHandles, true);
+			consider(pl->middleHighActorHandles, true);
+			consider(pl->middleLowActorHandles, true);
+			consider(pl->lowActorHandles, true);
+			if (pool.empty()) {
+				return nullptr;
+			}
+			return pool[g_rng() % pool.size()];
+		}
+
+		void Forget(Visitor& a_v)
+		{
+			World::Remove(World::ByID(a_v.marker));
+			a_v.marker = 0;
+		}
+
+		void SendHome(Visitor& a_v)
+		{
+			auto* actor = ActorOf(a_v);
+			auto* home = World::ByID(a_v.home);
+			if (actor && a_v.interior && home) {
+				actor->MoveTo(home);
+			}
+			if (actor) {
+				actor->EvaluatePackage(true, false);
+			}
+			Forget(a_v);
+			World::Remove(home);
+			a_v.home = 0;
+		}
+
+		RE::TESObjectREFR* ExitDoor(const Shops::Shop& a_s)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			return f ? World::ByID(World::Ours(f->exitDoor)) : nullptr;
+		}
+
+		void Arrive(Shops::Shop& a_s, RE::Actor* a_a)
+		{
+			Visitor v;
+			v.actor = a_a->GetFormID();
+			v.shop = a_s.id;
+			v.interior = !sim::IsStall(a_s.kind);
+			v.wants = sim::MakeCustomer(a_s.state, sim::RollKind(a_s.state, g_rng), g_rng);
+			auto* xm = World::XMarker();
+			if (v.interior) {
+				// where they were, to go back to; then in through the door, out of sight of the street
+				auto* home = World::Place(a_a, xm, true);
+				const auto* f = Shops::Forms(a_s.kind);
+				auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
+				if (!home || !entry) {
+					World::Remove(home);
+					return;
+				}
+				v.home = home->GetFormID();
+				a_a->MoveTo(entry);
+				if (auto* door = ExitDoor(a_s)) {
+					RE::BGSOpenCloseForm::SetOpenState(door, true, false);
+					v.closeDoorIn = 2.5f;
+				}
+				auto* marker = World::Place(entry, xm, false);
+				v.marker = marker ? marker->GetFormID() : 0;
+			} else {
+				auto* marker = World::Place(a_a, xm, false);
+				v.marker = marker ? marker->GetFormID() : 0;
+			}
+			if (!v.marker) {
+				SendHome(v);
+				return;
+			}
+			// which shelves they'll look at: a few that have something on them, in a random order
+			std::vector<RE::FormID> shelves;
+			for (const auto id : a_s.furniture) {
+				auto* r = World::ByID(id);
+				auto* base = r ? r->GetBaseObject() : nullptr;
+				if (base && base->Is(RE::FormType::Container) && !IsCounter(r) && !r->GetInventory().empty()) {
+					shelves.push_back(id);
+				}
+			}
+			if (a_s.stock) {
+				shelves.push_back(a_s.stock);
+			}
+			std::shuffle(shelves.begin(), shelves.end(), g_rng);
+			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(1 + g_rng() % 3)));
+			v.plan = shelves;
+			v.phase = Phase::Walking;
+			v.after = Phase::Browsing;
+			v.path.clear();
+			g_recent.insert(v.actor);
+			g_recentAt.push_back({ World::Hours(), v.actor });
+			const char* n = a_a->GetDisplayFullName();
+			Log(fmt::format("{} ({}) comes in, {} gold, {} shelves to look at", n ? n : "?", sim::CustomerName(v.wants.kind), v.wants.purse, v.plan.size()));
+			g_visitors.push_back(std::move(v));
+		}
+
+		// Next stop: a shelf, the counter, or the way out
+		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
+		{
+			auto* actor = ActorOf(a_v);
+			if (!actor) {
+				a_v.phase = Phase::Leaving;
+				return;
+			}
+			const auto from = V2(actor->GetPosition());
+			auto       goTo = [&](RE::FormID a_ref, Phase a_after) -> bool {
+                auto*     r = World::ByID(a_ref);
+                sim::Vec2 c;
+                float     hx, hy, yaw;
+                if (!r || !Footprint(r, c, hx, hy, yaw)) {
+                    return false;
+                }
+                bool       ok = false;
+                const auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+                if (!ok) {
+                    return false;
+                }
+                a_v.path = g_grid.FindPath(from, spot);
+                if (a_v.path.empty()) {
+                    return false;
+                }
+                a_v.leg = 0;
+                a_v.looking = a_ref;
+                a_v.phase = Phase::Walking;
+                a_v.after = a_after;
+                return true;
+			};
+			while (a_v.planAt < a_v.plan.size()) {
+				if (goTo(a_v.plan[a_v.planAt++], Phase::Browsing)) {
+					return;
+				}
+			}
+			if (a_v.bought > 0 && a_v.after != Phase::Paying) {
+				for (const auto id : a_s.furniture) {
+					if (IsCounter(World::ByID(id)) && goTo(id, Phase::Paying)) {
+						return;
+					}
+				}
+			}
+			// out: back to the door (or, at a stall, off a little way and on with their day)
+			sim::Vec2 out = V2(EntryPoint(a_s));
+			if (!a_v.interior) {
+				a_v.phase = Phase::Leaving;
+				a_v.path.clear();
+				return;
+			}
+			a_v.path = g_grid.FindPath(from, out);
+			if (a_v.path.empty()) {
+				a_v.path = { from, out };
+			}
+			a_v.leg = 0;
+			a_v.looking = 0;
+			a_v.phase = Phase::Walking;
+			a_v.after = Phase::Leaving;
+		}
+
+		void Browse(Visitor& a_v, Shops::Shop& a_s)
+		{
+			auto* actor = ActorOf(a_v);
+			std::vector<Shops::Stack> stacks;
+			auto                      all = Shops::Stock(a_s, stacks);
+			std::vector<sim::StockItem> here;
+			for (const auto& s : all) {
+				if (stacks[s.key].shelf == a_v.looking) {
+					here.push_back(s);
+				}
+			}
+			float d = 0.0f;
+			auto  c = a_v.wants;
+			c.maxItems = (std::max)(0, a_v.wants.maxItems - a_v.bought);
+			if (c.maxItems <= 0 || here.empty()) {
+				return;
+			}
+			const auto sales = sim::Visit(a_s.state, c, here, g_rng, d);
+			a_s.state.reputation = sim::ClampRep(a_s.state.reputation + d * 0.5f);
+			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
+			for (const auto& sale : sales) {
+				if (sale.key < stacks.size()) {
+					Shops::Sold(a_s, stacks[sale.key], sale.count, sale.gold, sale.who, name, true);
+					a_v.wants.purse -= sale.gold;
+					a_v.bought += 1;
+				}
+			}
+		}
+
+		void Update(Visitor& a_v, Shops::Shop& a_s, float a_dt, bool& a_done)
+		{
+			auto* actor = ActorOf(a_v);
+			if (!actor || actor->IsDead() || actor->IsInCombat()) {
+				a_done = true;
+				return;
+			}
+			if (a_v.closeDoorIn > 0.0f && (a_v.closeDoorIn -= a_dt) <= 0.0f) {
+				if (auto* door = ExitDoor(a_s)) {
+					RE::BGSOpenCloseForm::SetOpenState(door, false, false);
+				}
+			}
+			const auto pos = actor->GetPosition();
+			// standing still a long time while meant to be walking: stuck on something
+			if (World::Dist2D(pos, a_v.lastPos) < 4.0f) {
+				a_v.still += a_dt;
+			} else {
+				a_v.still = 0.0f;
+			}
+			a_v.lastPos = pos;
+			switch (a_v.phase) {
+			case Phase::Walking:
+				{
+					if (a_v.path.empty()) {
+						PlanNext(a_v, a_s);
+						if (a_v.path.empty() && a_v.phase == Phase::Walking) {
+							a_v.phase = Phase::Leaving;
+						}
+						break;
+					}
+					a_v.legAge += a_dt;
+					const bool started = a_v.flag != nullptr;
+					const int  st = started ? a_v.flag->state.load() : -1;
+					const auto& wp = a_v.path[(std::min)(a_v.leg, a_v.path.size() - 1)];
+					const bool  close = World::Dist2D(pos, RE::NiPoint3(wp.x, wp.y, pos.z)) < 40.0f;
+					if (!started || st == 1 || close) {
+						if (started && (st == 1 || close)) {
+							++a_v.leg;
+						}
+						if (a_v.leg >= a_v.path.size()) {
+							a_v.flag.reset();
+							a_v.path.clear();
+							a_v.phase = a_v.after;
+							a_v.timer = 0.0f;
+							if (a_v.looking) {
+								if (auto* r = World::ByID(a_v.looking)) {
+									actor->SetHeading(World::Yaw(pos, r->GetPosition()));
+								}
+							}
+							break;
+						}
+						if (!WalkTo(a_v, a_v.path[a_v.leg])) {
+							a_v.flag.reset();
+						}
+						break;
+					}
+					// couldn't get there, or stuck: a nudge to the waypoint, but only where you can't see it
+					if ((st == 2 || a_v.still > 6.0f || a_v.legAge > 25.0f) && !World::InView(pos)) {
+						const auto& p = a_v.path[a_v.leg];
+						actor->SetPosition(RE::NiPoint3(p.x, p.y, g_floorZ + (a_v.interior ? 2.0f : pos.z - g_floorZ)), true);
+						a_v.still = 0.0f;
+						a_v.flag.reset();
+						++a_v.leg;
+						if (a_v.leg >= a_v.path.size()) {
+							a_v.path.clear();
+							a_v.phase = a_v.after;
+							a_v.timer = 0.0f;
+						}
+					} else if (st == 2 && a_v.legAge > 2.0f) {
+						WalkTo(a_v, a_v.path[a_v.leg]);  // try again
+					}
+					break;
+				}
+			case Phase::Browsing:
+				a_v.timer += a_dt;
+				if (a_v.timer >= Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.7f, 1.3f)(g_rng)) {
+					Browse(a_v, a_s);
+					PlanNext(a_v, a_s);
+				}
+				break;
+			case Phase::Paying:
+				a_v.timer += a_dt;
+				if (a_v.timer >= 2.5f) {
+					a_v.planAt = a_v.plan.size();
+					a_v.after = Phase::Leaving;  // (so the counter isn't picked again)
+					PlanNext(a_v, a_s);
+				}
+				break;
+			case Phase::Leaving:
+				if (a_v.interior) {
+					if (auto* door = ExitDoor(a_s)) {
+						RE::BGSOpenCloseForm::SetOpenState(door, true, false);
+						const RE::FormID did = door->GetFormID();
+						std::thread([did]() {
+							std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+							SKSE::GetTaskInterface()->AddTask([did]() {
+								if (auto* d = World::ByID(did)) {
+									RE::BGSOpenCloseForm::SetOpenState(d, false, false);
+								}
+							});
+						}).detach();
+					}
+				}
+				a_done = true;
+				break;
+			}
+		}
+	}
+
+	bool IsCustomer(const RE::Actor* a_actor)
+	{
+		if (!a_actor) {
+			return false;
+		}
+		const auto id = a_actor->GetFormID();
+		return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& v) { return v.actor == id; });
+	}
+
+	int  InShop() { return static_cast<int>(g_visitors.size()); }
+	bool LayoutBlocked() { return g_blocked; }
+	const sim::WalkGrid* Grid() { return g_gridShop ? &g_grid : nullptr; }
+
+	void LayoutChanged() { g_gridDirty = true; }
+
+	void SendAllHome()
+	{
+		for (auto& v : g_visitors) {
+			SendHome(v);
+		}
+		if (!g_visitors.empty()) {
+			Log(fmt::format("{} sent home", g_visitors.size()));
+		}
+		g_visitors.clear();
+	}
+
+	void Tick(float a_dt)
+	{
+		auto*      shop = Shops::Current();
+		const int  sid = shop ? shop->id : 0;
+		if (sid != g_lastShop) {
+			SendAllHome();
+			g_lastShop = sid;
+			g_gridDirty = true;
+			g_arrival = 0.0f;
+		}
+		if (!shop || !EspIds::kGenerated) {
+			return;
+		}
+		if (g_gridDirty || g_gridShop != sid) {
+			BuildGrid(*shop);
+		}
+		// who came lately can come again after a game day
+		const double now = World::Hours();
+		while (!g_recentAt.empty() && now - g_recentAt.front().first > 24.0) {
+			g_recent.erase(g_recentAt.front().second);
+			g_recentAt.pop_front();
+		}
+		// arrivals, at the economy's rate for this hour of the day (game time)
+		const double dh = g_lastHours > 0.0 ? std::clamp(now - g_lastHours, 0.0, 1.0) : 0.0;
+		g_lastHours = now;
+		g_sinceArrival += a_dt;
+		const bool walkers = !sim::IsStall(shop->kind) || Config::Get().stallWalkers;
+		if (shop->state.open && walkers && !g_blocked) {
+			std::vector<Shops::Stack> stacks;
+			auto        stock = Shops::Stock(*shop, stacks);
+			const float rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale;
+			g_arrival += rate * static_cast<float>(dh);
+			if (g_arrival >= 1.0f && g_sinceArrival > 8.0f && static_cast<int>(g_visitors.size()) < Config::Get().maxCustomers) {
+				g_arrival -= 1.0f;
+				g_sinceArrival = 0.0f;
+				if (auto* a = PickSomeone(*shop)) {
+					Arrive(*shop, a);
+					++shop->visitorsTotal;
+				}
+			}
+			g_arrival = (std::min)(g_arrival, 2.0f);
+		}
+		for (std::size_t i = 0; i < g_visitors.size();) {
+			bool done = false;
+			Update(g_visitors[i], *shop, a_dt, done);
+			if (done) {
+				SendHome(g_visitors[i]);
+				g_visitors.erase(g_visitors.begin() + static_cast<std::ptrdiff_t>(i));
+			} else {
+				++i;
+			}
+		}
+	}
+
+	// 'CUST' version 1: who was mid-visit, and where they go back to
+	void Save(SKSE::SerializationInterface* a_i)
+	{
+		if (!a_i->OpenRecord('CUST', 1)) {
+			return;
+		}
+		const std::uint32_t n = static_cast<std::uint32_t>(g_visitors.size());
+		a_i->WriteRecordData(&n, sizeof(n));
+		for (const auto& v : g_visitors) {
+			const std::uint8_t in = v.interior ? 1 : 0;
+			a_i->WriteRecordData(&v.actor, sizeof(v.actor));
+			a_i->WriteRecordData(&v.home, sizeof(v.home));
+			a_i->WriteRecordData(&v.marker, sizeof(v.marker));
+			a_i->WriteRecordData(&in, sizeof(in));
+		}
+	}
+
+	void LoadRecord(SKSE::SerializationInterface* a_i, std::uint32_t a_version)
+	{
+		g_visitors.clear();
+		if (a_version != 1) {
+			return;
+		}
+		std::uint32_t n = 0;
+		if (a_i->ReadRecordData(&n, sizeof(n)) != sizeof(n) || n > 64) {
+			return;
+		}
+		for (std::uint32_t k = 0; k < n; ++k) {
+			Visitor      v;
+			std::uint8_t in = 0;
+			RE::FormID   a = 0, h = 0, m = 0;
+			if (a_i->ReadRecordData(&a, sizeof(a)) != sizeof(a) || a_i->ReadRecordData(&h, sizeof(h)) != sizeof(h) ||
+				a_i->ReadRecordData(&m, sizeof(m)) != sizeof(m) || a_i->ReadRecordData(&in, sizeof(in)) != sizeof(in)) {
+				break;
+			}
+			a_i->ResolveFormID(a, v.actor);
+			a_i->ResolveFormID(h, v.home);
+			a_i->ResolveFormID(m, v.marker);
+			v.interior = in != 0;
+			g_visitors.push_back(std::move(v));
+		}
+		// everyone who was mid-visit goes home once the game is running
+		SKSE::GetTaskInterface()->AddTask([]() { SendAllHome(); });
+	}
+
+	void Revert()
+	{
+		g_visitors.clear();
+		g_gridShop = 0;
+		g_gridDirty = true;
+		g_recent.clear();
+		g_recentAt.clear();
+		g_lastHours = 0.0;
+	}
+}

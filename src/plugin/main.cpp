@@ -1,0 +1,321 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube
+//
+// This program is free software: you can redistribute it and/or modify it under the terms of the
+// GNU General Public License as published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+// even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along with this program (LICENSE.txt).
+// If not, see <https://www.gnu.org/licenses/>.
+
+#include "Config.h"
+#include "Customers.h"
+#include "Display.h"
+#include "Ledger.h"
+#include "Menu.h"
+#include "Overlay.h"
+#include "Placement.h"
+#include "Shops.h"
+
+// One DLL for every version: CommonLibSSE-NG built for SE and AE, every game address taken from Address Library by
+// ID, and the plugin declared version-independent, so it loads on 1.5.97, every 1.6 release and 1.7.x, Steam and GOG.
+namespace
+{
+	void SetupLog()
+	{
+		auto path = SKSE::log::log_directory();
+		if (!path) {
+			return;
+		}
+		*path /= "Hearthshop.log";
+		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
+		auto log = std::make_shared<spdlog::logger>("global log", std::move(sink));
+		log->set_level(spdlog::level::info);
+		log->flush_on(spdlog::level::info);
+		spdlog::set_default_logger(std::move(log));
+		spdlog::set_pattern("[%H:%M:%S.%e] [%l] %v");
+	}
+
+	void LogEnvironment()
+	{
+		const auto ver = REL::Module::get().version();
+		spdlog::info("Game version {} ({})", ver.string("."sv), REL::Module::IsAE() ? "AE" : (REL::Module::IsSE() ? "SE" : "other"));
+	}
+
+	// ------------------------------------------------------------------ Present hook (as in Hearthcooking)
+	using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+	PresentFn         g_originalPresent = nullptr;
+	std::atomic<bool> g_presentDisabled{ false };
+
+	void SafeOnPresent(IDXGISwapChain* a_sc)
+	{
+		__try {
+			Overlay::OnPresent(a_sc);
+		} __except (Overlay::SehFilter(GetExceptionInformation(), "OnPresent")) {
+			g_presentDisabled = true;
+		}
+	}
+
+	HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* a_sc, UINT a_sync, UINT a_flags)
+	{
+		if (!g_presentDisabled) {
+			SafeOnPresent(a_sc);
+		}
+		return g_originalPresent(a_sc, a_sync, a_flags);
+	}
+
+	bool PatchPresentSlot(IDXGISwapChain* a_sc)
+	{
+		auto** vtable = *reinterpret_cast<void***>(a_sc);
+		if (vtable[8] == reinterpret_cast<void*>(&HookedPresent)) {
+			return true;
+		}
+		DWORD old = 0;
+		if (!::VirtualProtect(&vtable[8], sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
+			spdlog::error("VirtualProtect failed ({})", ::GetLastError());
+			return false;
+		}
+		g_originalPresent = reinterpret_cast<PresentFn>(vtable[8]);
+		vtable[8] = reinterpret_cast<void*>(&HookedPresent);
+		::VirtualProtect(&vtable[8], sizeof(void*), old, &old);
+		return true;
+	}
+
+	bool SafeInstallPresentHook()
+	{
+		__try {
+			auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
+			auto* sc = renderer ? reinterpret_cast<IDXGISwapChain*>(renderer->GetRuntimeData().renderWindows[0].swapChain) : nullptr;
+			return sc && PatchPresentSlot(sc);
+		} __except (Overlay::SehFilter(GetExceptionInformation(), "InstallPresentHook")) {
+			return false;
+		}
+	}
+
+	// ------------------------------------------------------------------ every frame the game runs (the player's update)
+	std::atomic<bool> g_tickDisabled{ false };
+
+	void Tick(float a_dt)
+	{
+		const float dt = std::clamp(a_dt, 0.0f, 0.25f);
+		Shops::Tick(dt);
+		Placement::Tick(dt);
+		Customers::Tick(dt);
+		Display::Tick();
+		Overlay::SetHud(Placement::Editing());
+	}
+
+	void SafeTick(float a_dt)
+	{
+		__try {
+			Tick(a_dt);
+		} __except (Overlay::SehFilter(GetExceptionInformation(), "Tick")) {
+			g_tickDisabled = true;
+		}
+	}
+
+	struct PlayerUpdate
+	{
+		static void thunk(RE::PlayerCharacter* a_this, float a_delta)
+		{
+			func(a_this, a_delta);
+			if (!g_tickDisabled) {
+				SafeTick(a_delta);
+			}
+		}
+		static inline REL::Relocation<decltype(thunk)> func;
+	};
+
+	void InstallUpdateHook()
+	{
+		REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_PlayerCharacter[0] };
+		PlayerUpdate::func = vtbl.write_vfunc(0xAD, PlayerUpdate::thunk);
+		spdlog::info("Update hook installed");
+	}
+
+	// ------------------------------------------------------------------ the keys while playing (not in a menu)
+	bool InGame()
+	{
+		auto* ui = RE::UI::GetSingleton();
+		return ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::Console::MENU_NAME) && !Ledger::IsOpen() && !Overlay::IsOpen();
+	}
+
+	class KeySink final : public RE::BSTEventSink<RE::InputEvent*>
+	{
+	public:
+		RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* a_event, RE::BSTEventSource<RE::InputEvent*>*) override
+		{
+			if (!a_event || !InGame()) {
+				return RE::BSEventNotifyControl::kContinue;
+			}
+			for (auto* e = *a_event; e; e = e->next) {
+				auto* btn = e->AsButtonEvent();
+				if (!btn || !btn->IsDown()) {
+					continue;
+				}
+				const auto code = static_cast<int>(btn->GetIDCode());
+				if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
+					const auto& c = Config::Get();
+					if (code == c.ledgerKey) {
+						Ledger::Toggle();
+					} else if (code == c.editKey) {
+						Placement::SetEditing(!Placement::Editing());
+					} else {
+						Placement::OnKey(code);
+					}
+				} else if (e->GetDevice() == RE::INPUT_DEVICE::kMouse) {
+					using MouseKey = RE::BSWin32MouseDevice::Key;
+					if (code == MouseKey::kWheelUp || code == MouseKey::kWheelDown) {
+						Placement::OnWheel(code == MouseKey::kWheelUp ? 1.0f : -1.0f);
+					} else if (code <= 1) {
+						Placement::OnMouse(code);
+					}
+				}
+			}
+			return RE::BSEventNotifyControl::kContinue;
+		}
+	};
+
+	// ------------------------------------------------------------------ a shelf's inventory closed: lay it out again
+	class MenuSink final : public RE::BSTEventSink<RE::MenuOpenCloseEvent>
+	{
+	public:
+		RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* a_e, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
+		{
+			if (!a_e || std::string_view(a_e->menuName.c_str()) != RE::ContainerMenu::MENU_NAME) {
+				return RE::BSEventNotifyControl::kContinue;
+			}
+			if (a_e->opening) {
+				RE::NiPointer<RE::TESObjectREFR> ref;
+				RE::LookupReferenceByHandle(RE::ContainerMenu::GetTargetRefHandle(), ref);
+				target_ = ref ? ref->GetFormID() : 0;
+			} else if (target_) {
+				const RE::FormID id = target_;
+				target_ = 0;
+				SKSE::GetTaskInterface()->AddTask([id]() {
+					if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) {
+						for (const auto& s : Shops::All()) {
+							if (id == s.stock || std::find(s.furniture.begin(), s.furniture.end(), id) != s.furniture.end()) {
+								Display::Refresh(r);
+								break;
+							}
+						}
+					}
+				});
+			}
+			return RE::BSEventNotifyControl::kContinue;
+		}
+
+	private:
+		RE::FormID target_ = 0;
+	};
+
+	// ------------------------------------------------------------------ the co-save
+	void SaveCb(SKSE::SerializationInterface* a_i)
+	{
+		Shops::Save(a_i);
+		Display::Save(a_i);
+		Customers::Save(a_i);
+	}
+
+	void LoadCb(SKSE::SerializationInterface* a_i)
+	{
+		Shops::Revert(a_i);
+		Display::Revert();
+		Customers::Revert();
+		std::uint32_t type = 0, version = 0, length = 0;
+		while (a_i->GetNextRecordInfo(type, version, length)) {
+			switch (type) {
+			case 'SHPS':
+				Shops::LoadRecord(a_i, version);
+				break;
+			case 'DISP':
+				Display::LoadRecord(a_i, version);
+				break;
+			case 'CUST':
+				Customers::LoadRecord(a_i, version);
+				break;
+			default:
+				spdlog::warn("Co-save: unknown record {:08X} skipped", type);
+				break;
+			}
+		}
+	}
+
+	void RevertCb(SKSE::SerializationInterface* a_i)
+	{
+		Placement::SetEditing(false);
+		Shops::Revert(a_i);
+		Display::Revert();
+		Customers::Revert();
+	}
+
+	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
+	{
+		switch (a_msg->type) {
+		case SKSE::MessagingInterface::kPostLoad:
+			Menu::Register();
+			break;
+		case SKSE::MessagingInterface::kDataLoaded:
+			Ledger::Register();
+			Shops::OnDataLoaded();
+			Overlay::WatchSteamOverlay();
+			InstallUpdateHook();
+			if (auto* ui = RE::UI::GetSingleton()) {
+				static MenuSink s_menus;
+				ui->AddEventSink<RE::MenuOpenCloseEvent>(&s_menus);
+			}
+			if (SafeInstallPresentHook()) {
+				spdlog::info("Present hook installed");
+			} else {
+				spdlog::error("Could not install the Present hook - the ledger will not appear");
+			}
+			break;
+		case SKSE::MessagingInterface::kPostLoadGame:
+		case SKSE::MessagingInterface::kNewGame:
+			{
+				static bool s_input = false;
+				if (!s_input) {
+					s_input = true;
+					if (!Overlay::InstallInputSink()) {
+						spdlog::error("Could not register for input events");
+					}
+					static KeySink s_keys;
+					if (auto* mgr = RE::BSInputDeviceManager::GetSingleton()) {
+						mgr->AddEventSink<RE::InputEvent*>(&s_keys);
+					}
+				}
+			}
+			break;
+		case SKSE::MessagingInterface::kSaveGame:
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
+{
+	SKSE::Init(a_skse);
+	SetupLog();
+	spdlog::info("Hearthshop {} loaded", SKSE::PluginDeclaration::GetSingleton()->GetVersion().string("."sv));
+	LogEnvironment();
+	SKSE::AllocTrampoline(64);
+	Config::Load();
+	if (auto* ser = SKSE::GetSerializationInterface()) {
+		ser->SetUniqueID('HSHP');
+		ser->SetSaveCallback(SaveCb);
+		ser->SetLoadCallback(LoadCb);
+		ser->SetRevertCallback(RevertCb);
+	}
+	if (!SKSE::GetMessagingInterface()->RegisterListener(OnMessage)) {
+		spdlog::error("Could not register with the SKSE messaging interface");
+		return false;
+	}
+	return true;
+}

@@ -1,0 +1,34 @@
+{
+  "_comment": "What make_esp.py takes from Skyrim.esm. Interiors: a vanilla shop whose shell (walls, floors, beams, lights, room markers and navmesh) is copied into a room of Hearthshop's own; its furniture and clutter stay behind. The building outside is the one that shop has in the game, found from its front door. Stalls and the catalog are picked by editor ID or by mesh path. Run with --list to see what matches.",
+  "interiors": {
+    "GeneralGoods": "WhiterunBelethorsGeneralGoods",
+    "Alchemy": "WhiterunArcadiasCauldron",
+    "Jewelry": "SolitudeBitsAndPieces",
+    "Clothing": "SolitudeRadiantRaiment",
+    "Blacksmith": "WhiterunWarmaidens",
+    "Tavern": "WhiterunBanneredMare"
+  },
+  "interior_names": {
+    "GeneralGoods": "General Goods",
+    "Alchemy": "Apothecary",
+    "Jewelry": "Jeweller's",
+    "Clothing": "Clothier's",
+    "Blacksmith": "Smithy",
+    "Tavern": "Tavern"
+  },
+  "stalls": {
+    "StallWhiterun": { "model_has": ["whiterun", "stall"] },
+    "StallRiften": { "model_has": ["riften", "stall"] },
+    "StallWinterhold": { "model_has": ["windhelm", "stall"] }
+  },
+  "stock_chest_model_has": ["crate"],
+  "catalog": {
+    "Shelf": { "types": ["STAT", "FURN"], "model_has_any": ["shelf"], "model_not": ["broken", "ruin", "dwe", "falmer", "lod", "anim"], "as_container": true, "max": 16 },
+    "Display": { "types": ["STAT"], "model_has_any": ["displaycase", "endtable", "sidetable", "nighttable"], "model_not": ["broken", "ruin", "lod"], "as_container": true, "max": 10 },
+    "Counter": { "types": ["STAT"], "model_has_any": ["counter"], "model_not": ["broken", "ruin", "lod"], "as_container": true, "max": 6 },
+    "Table": { "types": ["STAT", "FURN"], "model_has_any": ["table"], "model_not": ["broken", "ruin", "lod", "alchemy", "enchant", "workbench", "endtable", "sidetable", "nighttable", "dwe", "falmer"], "as_container": true, "max": 12 },
+    "Seat": { "types": ["FURN"], "model_has_any": ["chair", "bench", "stool"], "model_not": ["broken", "ruin", "throne", "dwe", "falmer", "lod", "wall", "lean", "dead"], "as_container": false, "max": 14 },
+    "Storage": { "types": ["CONT"], "model_has_any": ["barrel", "crate", "chest", "sack", "cupboard", "dresser", "wardrobe"], "model_not": ["broken", "ruin", "dwe", "falmer", "lod", "boss", "dragon", "anim", "open"], "as_container": true, "max": 12 },
+    "Decor": { "types": ["STAT"], "model_has_any": ["rug", "banner", "tapestry", "mounted", "basket"], "model_not": ["broken", "ruin", "lod", "dwe", "falmer", "tattered"], "as_container": false, "max": 16 }
+  }
+}

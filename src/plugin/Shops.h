@@ -1,0 +1,101 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#pragma once
+
+#include "../sim/Economy.h"
+#include "EspIds.h"
+
+// The player's shops: what they own, where it stands, what's on the shelves, the till, the ledger's history. Kept in
+// the SKSE co-save. The six interior kinds each have one room in Hearthshop.esp, so one shop of each; stalls can be
+// set up as often as you like.
+namespace Shops
+{
+	struct LogLine
+	{
+		double      hours = 0;  // game time
+		std::string text;
+		int         gold = 0;
+	};
+
+	struct Shop
+	{
+		int           id = 0;
+		sim::ShopKind kind = sim::ShopKind::GeneralGoods;
+		std::string   name;
+
+		// outside
+		RE::FormID building = 0;   // the house front, or the stall
+		RE::FormID door = 0;       // the front door (interior shops)
+		RE::FormID outside = 0;    // a marker on the street in front of the door, facing out: where you come out
+		RE::FormID stock = 0;      // a stall's stock chest
+		RE::FormID worldspace = 0;
+		RE::NiPoint3 pos;          // the building's
+		float        yaw = 0.0f;
+
+		// inside (or around a stall): what the player put there
+		std::vector<RE::FormID> furniture;
+
+		// the business
+		sim::ShopState state;
+		int            till = 0;           // gold waiting to be collected
+		double         lastSim = 0.0;      // game hours, when the away-simulation last ran
+		int            soldToday = 0, goldToday = 0;
+		int            dayOfToday = -1;
+		int            soldTotal = 0, goldTotal = 0, visitorsTotal = 0;
+		std::map<std::string, int> bestSellers;  // item name -> how many
+		std::deque<LogLine> log;                 // the latest first, at most 60
+		int            lastUpkeepDay = -1;
+		int            awayVisitors = 0, awayGold = 0;  // since the player was last here (told when they come back)
+		bool           present = false;
+	};
+
+	// The shop the player is in (inside its room, or within reach of its stall), or null
+	Shop* Current();
+	Shop* ById(int a_id);
+	std::vector<Shop>& All();
+
+	bool InteriorTaken(sim::ShopKind a_kind);  // the one room of that kind is in use
+	int  Price(sim::ShopKind a_kind);
+
+	// Buying: placement starts (the building's preview in front of you); paid when it's put down
+	bool StartBuying(sim::ShopKind a_kind, std::string& a_why);
+	// Called by placement when the building is put down
+	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building);
+
+	// Everything on a shop's shelves, as the economy sees it (and how to find each stack again)
+	struct Stack
+	{
+		RE::FormID          shelf = 0;
+		RE::TESBoundObject* item = nullptr;
+		int                 count = 0;
+	};
+	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks);
+	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);
+
+	// A sale happened (a customer in the shop, or the away-simulation): the item leaves the shelf, the gold goes in the till
+	void Sold(Shop& a_shop, const Stack& a_stack, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast);
+	void AddLog(Shop& a_shop, std::string a_text, int a_gold);
+
+	// The away-simulation, from when it last ran up to now (on coming back, opening the ledger, every few game hours)
+	void CatchUp(Shop& a_shop, bool a_report);
+
+	void Collect(Shop& a_shop);            // the till into the player's purse
+	void SetOpen(Shop& a_shop, bool a_open);
+
+	// The door between the street and the room
+	void GoInside(Shop& a_shop, RE::Actor* a_who);
+	void GoOutside(Shop& a_shop, RE::Actor* a_who);
+	bool IsShopDoor(const RE::TESObjectREFR* a_ref, Shop** a_shop, bool& a_inside);
+
+	// Which room a cell is (an interior shop's), or null
+	Shop*                    ByCell(const RE::TESObjectCELL* a_cell);
+	const EspIds::ShopForms* Forms(sim::ShopKind a_kind);  // an interior kind's room, or null
+	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind);
+
+	void OnDataLoaded();
+	void Tick(float a_dt);  // the main thread, every frame the game runs
+
+	void Save(SKSE::SerializationInterface* a_intfc);
+	void LoadRecord(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version);  // the 'SHPS' record
+	void Revert(SKSE::SerializationInterface* a_intfc);
+}

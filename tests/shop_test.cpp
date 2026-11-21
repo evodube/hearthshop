@@ -1,0 +1,222 @@
+// Hearthshop - the economy and the walk grid, without the game.
+//   g++ -std=c++20 -O2 -Wall -Wextra -Werror -o build/shop_test tests/shop_test.cpp src/sim/Economy.cpp src/sim/WalkGrid.cpp
+#include "../src/sim/Economy.h"
+#include "../src/sim/WalkGrid.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+static int g_fail = 0;
+#define CHECK(c)                                                         \
+	do {                                                                 \
+		if (!(c)) {                                                      \
+			std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);     \
+			++g_fail;                                                    \
+		}                                                                \
+	} while (0)
+
+using namespace sim;
+
+static std::vector<StockItem> GeneralStock()
+{
+	return {
+		{ 1, ItemCat::Food, 4, 30 },
+		{ 2, ItemCat::Potion, 40, 10 },
+		{ 3, ItemCat::Ingredient, 2, 40 },
+		{ 4, ItemCat::Misc, 10, 10 },
+		{ 5, ItemCat::Drink, 8, 20 },
+		{ 6, ItemCat::Weapon, 120, 3 },
+	};
+}
+
+static void TestPrices()
+{
+	CHECK(PriceOf(10, 1.0f) == 10);
+	CHECK(PriceOf(10, 1.25f) == 13);
+	CHECK(PriceOf(0, 2.0f) == 1);  // never free
+	ShopState s;
+	s.kind = ShopKind::GeneralGoods;
+	s.markup = Profile(s.kind).suggestedMarkup;
+	CHECK(std::fabs(PriceAppeal(s) - 1.0f) < 1e-4f);
+	s.markup = 0.5f;
+	CHECK(PriceAppeal(s) > 1.3f);
+	s.markup = 3.0f;
+	CHECK(PriceAppeal(s) < 0.05f);
+}
+
+static void TestTraffic()
+{
+	auto      stock = GeneralStock();
+	ShopState s;
+	s.kind = ShopKind::GeneralGoods;
+	s.markup = 1.1f;
+	s.open = true;
+	const float noon = ArrivalsPerHour(s, stock, 13.0f);
+	CHECK(noon > 0.5f);
+	CHECK(ArrivalsPerHour(s, stock, 3.0f) == 0.0f);   // closed at night
+	s.open = false;
+	CHECK(ArrivalsPerHour(s, stock, 13.0f) == 0.0f);  // closed by the player
+	s.open = true;
+	std::vector<StockItem> empty;
+	CHECK(ArrivalsPerHour(s, empty, 13.0f) == 0.0f);  // bare shelves
+	s.reputation = 90.0f;
+	CHECK(ArrivalsPerHour(s, stock, 13.0f) > noon);   // reputation brings people
+	s.reputation = 25.0f;
+	s.markup = 2.5f;
+	CHECK(ArrivalsPerHour(s, stock, 13.0f) < noon * 0.5f);  // so does a fair price
+	// a tavern is open past midnight
+	ShopState t;
+	t.kind = ShopKind::Tavern;
+	t.open = true;
+	std::vector<StockItem> mead = { { 1, ItemCat::Drink, 20, 30 }, { 2, ItemCat::Food, 6, 30 } };
+	CHECK(ArrivalsPerHour(t, mead, 1.0f) > 0.0f);
+	CHECK(ArrivalsPerHour(t, mead, 6.0f) == 0.0f);
+	// variety: a smithy full of food isn't much of a smithy
+	CHECK(Variety(ShopKind::Blacksmith, { { 1, ItemCat::Food, 4, 10 } }) == 0.0f);
+	CHECK(Variety(ShopKind::Blacksmith, { { 1, ItemCat::Weapon, 4, 10 }, { 2, ItemCat::Armor, 4, 10 } }) > 0.5f);
+}
+
+static void TestVisits()
+{
+	std::mt19937 rng(1234);
+	ShopState    s;
+	s.kind = ShopKind::GeneralGoods;
+	s.markup = 1.1f;
+	s.open = true;
+	int sold = 0, gold = 0;
+	for (int i = 0; i < 400; ++i) {
+		auto  stock = GeneralStock();
+		float d = 0.0f;
+		auto  c = MakeCustomer(s, RollKind(s, rng), rng);
+		const int purse = c.purse;
+		auto  sales = Visit(s, c, stock, rng, d);
+		int   spent = 0;
+		for (const auto& x : sales) {
+			sold += x.count;
+			spent += x.gold;
+			CHECK(x.count > 0);
+		}
+		CHECK(spent <= purse);  // nobody pays more than they have
+		gold += spent;
+	}
+	CHECK(sold > 50);
+	CHECK(gold > 200);
+	// gouging sells (almost) nothing
+	s.markup = 4.0f;
+	int dear = 0;
+	for (int i = 0; i < 400; ++i) {
+		auto  stock = GeneralStock();
+		float d = 0.0f;
+		for (const auto& x : Visit(s, MakeCustomer(s, RollKind(s, rng), rng), stock, rng, d)) {
+			dear += x.count;
+		}
+	}
+	CHECK(dear < sold / 10);
+	// a jeweller's customer won't buy bread there
+	ShopState j;
+	j.kind = ShopKind::Jewelry;
+	auto     c = MakeCustomer(j, CustomerKind::Noble, rng);
+	StockItem bread{ 1, ItemCat::Food, 2, 10 };
+	CHECK(BuyChance(j, c, bread) == 0.0f);
+}
+
+static void TestAway()
+{
+	std::mt19937 rng(99);
+	ShopState    s;
+	s.kind = ShopKind::GeneralGoods;
+	s.markup = 1.1f;
+	s.open = true;
+	auto stock = GeneralStock();
+	int  before = 0;
+	for (const auto& x : stock) {
+		before += x.count;
+	}
+	// two days away, from 8 in the morning
+	auto r = SimulateAway(s, stock, 8.0, 8.0 + 48.0, rng);
+	int  after = 0;
+	for (const auto& x : stock) {
+		after += x.count;
+	}
+	int sold = 0;
+	for (const auto& x : r.sales) {
+		sold += x.count;
+	}
+	CHECK(r.visitors > 5);
+	CHECK(before - after == sold);
+	CHECK(r.gold > 0);
+	CHECK(r.upkeep == 2 * Profile(s.kind).upkeepPerDay);
+	// closed: nothing happens but the upkeep
+	s.open = false;
+	auto stock2 = GeneralStock();
+	auto r2 = SimulateAway(s, stock2, 8.0, 56.0, rng);
+	CHECK(r2.visitors == 0 && r2.sales.empty());
+	// backwards or no time: nothing
+	auto r3 = SimulateAway(s, stock2, 50.0, 40.0, rng);
+	CHECK(r3.visitors == 0 && r3.upkeep == 0);
+}
+
+static void TestGrid()
+{
+	WalkGrid g;
+	g.Reset(0.0f, 0.0f, 20, 20, 32.0f);  // a 640 x 640 room
+	auto p = g.FindPath({ 16, 16 }, { 600, 600 });
+	CHECK(p.size() == 2);  // open floor: one straight line
+	// a wall across the middle with a gap on the right
+	for (int x = 0; x < 17; ++x) {
+		g.SetBlocked(x, 10, true);
+	}
+	p = g.FindPath({ 16, 16 }, { 16, 600 });
+	CHECK(p.size() >= 3);
+	for (std::size_t i = 1; i < p.size(); ++i) {
+		CHECK(g.LineFree(p[i - 1], p[i]));
+	}
+	// close the gap: no way through
+	for (int x = 17; x < 20; ++x) {
+		g.SetBlocked(x, 10, true);
+	}
+	CHECK(g.FindPath({ 16, 16 }, { 16, 600 }).empty());
+	CHECK(g.Reachable({ 16, 16 }) == 20 * 10);
+	// a turned shelf blocks its footprint, and there's a spot to stand in front of it
+	WalkGrid h;
+	h.Reset(0.0f, 0.0f, 30, 30, 32.0f);
+	const float yaw = 3.14159265f * 0.5f;  // facing +X
+	h.BlockBox({ 480, 480 }, 100, 20, yaw);
+	int x, y;
+	h.ToCell({ 480, 560 }, x, y);  // along its length (turned to lie along Y)
+	CHECK(h.Blocked(x, y));
+	h.ToCell({ 560, 480 }, x, y);  // in front of it
+	CHECK(!h.Blocked(x, y));
+	bool ok = false;
+	auto spot = h.BrowseSpot({ 480, 480 }, 100, 20, yaw, 40, { 50, 50 }, ok);
+	CHECK(ok);
+	CHECK(spot.x > 480 + 20);  // on its front (+X) side
+	CHECK(std::fabs(spot.y - 480) < 40);
+	// nearest free cell out of a blocked spot
+	auto nf = h.NearestFree({ 480, 480 }, ok);
+	CHECK(ok);
+	h.ToCell(nf, x, y);
+	CHECK(!h.Blocked(x, y));
+	// inflate keeps bodies off walls
+	WalkGrid k;
+	k.Reset(0, 0, 10, 10, 32);
+	k.SetBlocked(5, 5, true);
+	k.Inflate(1);
+	CHECK(k.Blocked(4, 5) && k.Blocked(6, 6) && !k.Blocked(3, 5));
+}
+
+int main()
+{
+	TestPrices();
+	TestTraffic();
+	TestVisits();
+	TestAway();
+	TestGrid();
+	if (g_fail) {
+		std::printf("%d check(s) failed\n", g_fail);
+		return 1;
+	}
+	std::printf("all shop tests passed\n");
+	return 0;
+}

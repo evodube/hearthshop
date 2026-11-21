@@ -1,0 +1,309 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Economy.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace sim
+{
+	namespace
+	{
+		using C = ItemCat;
+		constexpr int I(C a_c) { return static_cast<int>(a_c); }
+
+		// affinity rows in ItemCat order:
+		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc
+		const ShopProfile kProfiles[kShopKinds] = {
+			// General Goods: a bit of everything, a lot of food, tools and ingredients
+			{ 3.0f, { 0.5f, 0.5f, 0.6f, 0.4f, 0.6f, 0.2f, 0.8f, 1.0f, 0.8f, 0.7f, 0.4f, 0.5f, 0.5f, 1.0f }, 8, 20, 1.10f, 2500, 20 },
+			// Alchemy
+			{ 2.2f, { 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.8f, 1.0f, 0.2f, 0.2f, 0.4f, 0.3f, 0.2f, 0.0f, 0.1f }, 8, 20, 1.20f, 3000, 25 },
+			// Jewelry
+			{ 1.2f, { 0.0f, 0.0f, 0.2f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.4f, 0.3f, 0.2f }, 9, 19, 1.30f, 4500, 35 },
+			// Clothing
+			{ 2.0f, { 0.0f, 0.2f, 1.0f, 0.4f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.3f }, 8, 20, 1.20f, 3000, 25 },
+			// Blacksmith
+			{ 2.0f, { 1.0f, 1.0f, 0.1f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.4f }, 8, 20, 1.15f, 4000, 30 },
+			// Tavern: food and drink, all evening
+			{ 4.5f, { 0.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.1f, 1.0f, 1.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.1f }, 10, 26, 1.25f, 5000, 40 },
+			// the stalls: small, cheap, busy in daylight
+			{ 2.5f, { 0.3f, 0.3f, 0.5f, 0.5f, 0.5f, 0.1f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.2f, 0.3f, 0.8f }, 7, 19, 1.05f, 600, 5 },
+			{ 2.5f, { 0.4f, 0.3f, 0.5f, 0.6f, 0.5f, 0.4f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.3f, 0.3f, 0.8f }, 7, 19, 1.05f, 600, 5 },
+			{ 1.5f, { 0.3f, 0.4f, 0.6f, 0.3f, 0.7f, 0.1f, 0.6f, 1.0f, 0.9f, 0.6f, 0.6f, 0.6f, 0.2f, 0.6f }, 8, 18, 1.05f, 600, 5 },
+		};
+
+		struct KindTraits
+		{
+			float purseMin, purseMax;  // gold, before the town's wealth
+			float tolerance;
+			int   maxItems;
+			float tilt[kItemCats];     // on top of the shop's affinity
+		};
+		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc
+		const KindTraits kTraits[kCustomerKinds] = {
+			{ 20, 160, 1.00f, 2, { 0.6f, 0.6f, 1.0f, 0.6f, 1.0f, 0.3f, 1.0f, 1.4f, 1.3f, 0.7f, 0.4f, 0.4f, 0.8f, 1.3f } },    // Local
+			{ 40, 260, 1.10f, 2, { 0.9f, 0.9f, 1.0f, 0.8f, 1.2f, 0.5f, 0.7f, 1.3f, 1.4f, 1.0f, 0.8f, 0.6f, 0.4f, 0.8f } },    // Traveler
+			{ 250, 1200, 1.45f, 3, { 0.6f, 0.6f, 1.5f, 1.8f, 0.8f, 0.6f, 0.4f, 0.8f, 1.0f, 1.3f, 0.8f, 0.8f, 0.2f, 0.6f } },  // Noble
+			{ 120, 700, 1.20f, 3, { 1.6f, 1.6f, 0.5f, 0.7f, 1.7f, 1.4f, 0.8f, 0.8f, 0.9f, 0.9f, 1.5f, 1.5f, 0.6f, 0.6f } },   // Adventurer
+			{ 60, 400, 0.90f, 2, { 0.8f, 0.6f, 0.8f, 1.2f, 1.2f, 1.2f, 1.5f, 1.0f, 0.9f, 0.6f, 0.6f, 1.0f, 0.8f, 1.0f } },    // Khajiit: haggle hard
+		};
+
+		float Uniform(std::mt19937& a_rng, float a_lo, float a_hi) { return std::uniform_real_distribution<float>(a_lo, a_hi)(a_rng); }
+
+		float OpenAt(const ShopProfile& a_p, float a_hour)
+		{
+			// a closing time past midnight: the small hours count as the evening before
+			float h = std::fmod(a_hour, 24.0f);
+			if (h < 0) {
+				h += 24.0f;
+			}
+			if (a_p.closeHour > 24 && h < static_cast<float>(a_p.closeHour - 24)) {
+				h += 24.0f;
+			}
+			if (h < a_p.openHour || h >= a_p.closeHour) {
+				return 0.0f;
+			}
+			// busiest in the middle of the day (or the evening, for a tavern)
+			const float mid = (a_p.openHour + a_p.closeHour) * 0.5f + (a_p.closeHour > 24 ? 2.0f : 0.0f);
+			const float span = (a_p.closeHour - a_p.openHour) * 0.5f;
+			const float d = std::clamp(std::fabs(h - mid) / (std::max)(span, 1.0f), 0.0f, 1.0f);
+			return 1.25f - 0.6f * d * d;
+		}
+	}
+
+	bool IsStall(ShopKind a_k) { return a_k == ShopKind::StallWhiterun || a_k == ShopKind::StallRiften || a_k == ShopKind::StallWinterhold; }
+
+	const char* KindName(ShopKind a_k)
+	{
+		static const char* names[kShopKinds] = { "General Goods", "Alchemy", "Jewelry", "Clothing", "Blacksmith", "Tavern",
+			"Whiterun Market Stall", "Riften Market Stall", "Winterhold Market Stall" };
+		const int i = static_cast<int>(a_k);
+		return i >= 0 && i < kShopKinds ? names[i] : "Shop";
+	}
+
+	const char* CatName(ItemCat a_c)
+	{
+		static const char* names[kItemCats] = { "Weapons", "Armor", "Clothing", "Jewelry", "Potions", "Poisons", "Ingredients", "Food",
+			"Drink", "Books", "Scrolls", "Soul Gems", "Ore and Ingots", "Miscellaneous" };
+		const int i = static_cast<int>(a_c);
+		return i >= 0 && i < kItemCats ? names[i] : "Goods";
+	}
+
+	const char* CustomerName(CustomerKind a_k)
+	{
+		static const char* names[kCustomerKinds] = { "Local", "Traveler", "Noble", "Adventurer", "Khajiit trader" };
+		const int i = static_cast<int>(a_k);
+		return i >= 0 && i < kCustomerKinds ? names[i] : "Customer";
+	}
+
+	const ShopProfile& Profile(ShopKind a_k)
+	{
+		const int i = std::clamp(static_cast<int>(a_k), 0, kShopKinds - 1);
+		return kProfiles[i];
+	}
+
+	float ClampRep(float a_rep) { return std::clamp(a_rep, 0.0f, 100.0f); }
+
+	int PriceOf(int a_value, float a_markup)
+	{
+		const double p = std::round(static_cast<double>((std::max)(a_value, 0)) * (std::max)(a_markup, 0.0f));
+		return (std::max)(1, static_cast<int>(p));
+	}
+
+	float PriceAppeal(const ShopState& a_shop)
+	{
+		const float fair = Profile(a_shop.kind).suggestedMarkup;
+		const float r = a_shop.markup / fair;  // 1 = fair
+		if (r <= 1.0f) {
+			return 1.0f + (1.0f - r) * 1.2f;  // cheap: up to 2.2x at give-away prices
+		}
+		return std::exp(-(r - 1.0f) * 2.2f);  // dear: falls off fast (1.5x fair -> ~0.33)
+	}
+
+	float Variety(ShopKind a_kind, const std::vector<StockItem>& a_stock)
+	{
+		const auto& p = Profile(a_kind);
+		float want = 0.0f, have = 0.0f;
+		bool  seen[kItemCats]{};
+		for (const auto& s : a_stock) {
+			if (s.count > 0) {
+				seen[static_cast<int>(s.cat)] = true;
+			}
+		}
+		for (int c = 0; c < kItemCats; ++c) {
+			want += p.affinity[c];
+			if (seen[c]) {
+				have += p.affinity[c];
+			}
+		}
+		return want > 0.0f ? have / want : 0.0f;
+	}
+
+	float ArrivalsPerHour(const ShopState& a_shop, const std::vector<StockItem>& a_stock, float a_hour)
+	{
+		if (!a_shop.open) {
+			return 0.0f;
+		}
+		const auto& p = Profile(a_shop.kind);
+		const float time = OpenAt(p, a_hour);
+		if (time <= 0.0f) {
+			return 0.0f;
+		}
+		int total = 0;
+		for (const auto& s : a_stock) {
+			total += (std::max)(0, s.count);
+		}
+		if (total == 0) {
+			return 0.0f;  // nothing on the shelves: nobody stops
+		}
+		const float rep = 0.35f + 1.3f * ClampRep(a_shop.reputation) / 100.0f;  // 0.35 .. 1.65
+		const float variety = 0.4f + 0.6f * Variety(a_shop.kind, a_stock);
+		const float fullness = (std::min)(1.0f, 0.5f + total / 60.0f);
+		const float price = std::sqrt(PriceAppeal(a_shop));  // the price is half word of mouth, half what's in the window
+		return p.trafficPerHour * time * rep * variety * fullness * price * std::clamp(a_shop.wealth, 0.4f, 1.6f);
+	}
+
+	CustomerKind RollKind(const ShopState& a_shop, std::mt19937& a_rng)
+	{
+		// richer towns and better shops draw nobles; stalls draw locals and Khajiit
+		const float rep = ClampRep(a_shop.reputation) / 100.0f;
+		float w[kCustomerKinds] = { 5.0f, 2.5f, 0.3f + 1.5f * rep * a_shop.wealth, 1.2f + rep, 0.5f };
+		if (IsStall(a_shop.kind)) {
+			w[0] += 2.0f;
+			w[2] *= 0.3f;
+			w[4] += 0.8f;
+		}
+		if (a_shop.kind == ShopKind::Jewelry || a_shop.kind == ShopKind::Clothing) {
+			w[2] *= 2.0f;
+		}
+		if (a_shop.kind == ShopKind::Blacksmith || a_shop.kind == ShopKind::Alchemy) {
+			w[3] *= 1.8f;
+		}
+		std::discrete_distribution<int> d(std::begin(w), std::end(w));
+		return static_cast<CustomerKind>(d(a_rng));
+	}
+
+	Customer MakeCustomer(const ShopState& a_shop, CustomerKind a_kind, std::mt19937& a_rng)
+	{
+		const auto& t = kTraits[static_cast<int>(a_kind)];
+		const auto& p = Profile(a_shop.kind);
+		Customer c;
+		c.kind = a_kind;
+		c.purse = static_cast<int>(Uniform(a_rng, t.purseMin, t.purseMax) * std::clamp(a_shop.wealth, 0.4f, 1.6f));
+		c.tolerance = t.tolerance * Uniform(a_rng, 0.9f, 1.1f);
+		c.maxItems = 1 + static_cast<int>(a_rng() % static_cast<unsigned>(t.maxItems));
+		for (int k = 0; k < kItemCats; ++k) {
+			c.want[k] = p.affinity[k] * t.tilt[k] * Uniform(a_rng, 0.5f, 1.5f);
+		}
+		return c;
+	}
+
+	float BuyChance(const ShopState& a_shop, const Customer& a_c, const StockItem& a_item)
+	{
+		if (a_item.count <= 0) {
+			return 0.0f;
+		}
+		const int price = PriceOf(a_item.value, a_shop.markup);
+		if (price > a_c.purse) {
+			return 0.0f;
+		}
+		const float want = a_c.want[static_cast<int>(a_item.cat)];
+		if (want <= 0.0f) {
+			return 0.0f;
+		}
+		// over what they think is fair (the town's price x their own tolerance): quickly no
+		const float fair = Profile(a_shop.kind).suggestedMarkup * a_c.tolerance;
+		const float over = a_shop.markup / fair;
+		float price_ok = over <= 1.0f ? 1.0f + (1.0f - over) * 0.5f : std::exp(-(over - 1.0f) * 3.0f);
+		// dear things for a thin purse: less likely
+		const float share = static_cast<float>(price) / static_cast<float>((std::max)(a_c.purse, 1));
+		const float afford = 1.0f - 0.6f * std::clamp(share, 0.0f, 1.0f);
+		const float rep = 0.7f + 0.6f * ClampRep(a_shop.reputation) / 100.0f;
+		return std::clamp(0.35f * want * price_ok * afford * rep, 0.0f, 0.95f);
+	}
+
+	std::vector<Sale> Visit(const ShopState& a_shop, Customer a_c, std::vector<StockItem>& a_stock, std::mt19937& a_rng, float& a_repDelta)
+	{
+		std::vector<Sale> out;
+		if (a_stock.empty()) {
+			a_repDelta -= 0.2f;
+			return out;
+		}
+		// they look over a handful of things (more in a small shop's worth of stock), in no order
+		std::vector<std::size_t> order(a_stock.size());
+		for (std::size_t i = 0; i < order.size(); ++i) {
+			order[i] = i;
+		}
+		std::shuffle(order.begin(), order.end(), a_rng);
+		const std::size_t looks = (std::min)(order.size(), static_cast<std::size_t>(6 + a_rng() % 6));
+		int bought = 0;
+		for (std::size_t n = 0; n < looks && bought < a_c.maxItems; ++n) {
+			auto& item = a_stock[order[n]];
+			if (Uniform(a_rng, 0.0f, 1.0f) >= BuyChance(a_shop, a_c, item)) {
+				continue;
+			}
+			const int price = PriceOf(item.value, a_shop.markup);
+			// cheap things (food, ingredients) go by the handful
+			int want = 1;
+			if (item.cat == ItemCat::Food || item.cat == ItemCat::Drink || item.cat == ItemCat::Ingredient || item.cat == ItemCat::OreIngot) {
+				want = 1 + static_cast<int>(a_rng() % 3);
+			}
+			const int n_take = (std::min)({ want, item.count, a_c.purse / (std::max)(price, 1) });
+			if (n_take <= 0) {
+				continue;
+			}
+			item.count -= n_take;
+			a_c.purse -= n_take * price;
+			out.push_back({ item.key, n_take, n_take * price, a_c.kind });
+			++bought;
+		}
+		// word of mouth: a fair deal helps, walking out empty-handed hurts a little, gouging hurts more
+		const float appeal = PriceAppeal(a_shop);
+		if (bought > 0) {
+			a_repDelta += 0.25f * (std::min)(appeal, 1.5f);
+		} else {
+			a_repDelta -= appeal < 0.6f ? 0.35f : 0.08f;
+		}
+		a_stock.erase(std::remove_if(a_stock.begin(), a_stock.end(), [](const StockItem& s) { return s.count <= 0; }), a_stock.end());
+		return out;
+	}
+
+	AwayResult SimulateAway(const ShopState& a_shop, std::vector<StockItem>& a_stock, double a_fromHours, double a_toHours, std::mt19937& a_rng)
+	{
+		AwayResult r;
+		if (a_toHours <= a_fromHours) {
+			return r;
+		}
+		// at most 30 days at a time (a long absence still empties the shelves, it just stops counting)
+		const double from = (std::max)(a_fromHours, a_toHours - 24.0 * 30.0);
+		ShopState    shop = a_shop;
+		const auto&  prof = Profile(a_shop.kind);
+		r.upkeep = prof.upkeepPerDay * static_cast<int>(std::floor(a_toHours / 24.0) - std::floor(a_fromHours / 24.0));
+		// hour by hour: Poisson arrivals at that hour's rate
+		for (double t = std::floor(from); t < a_toHours; t += 1.0) {
+			const double lo = (std::max)(t, from), hi = (std::min)(t + 1.0, a_toHours);
+			if (hi <= lo) {
+				continue;
+			}
+			const float rate = ArrivalsPerHour(shop, a_stock, static_cast<float>(std::fmod(lo, 24.0))) * static_cast<float>(hi - lo);
+			if (rate <= 0.0f) {
+				continue;
+			}
+			const int n = std::poisson_distribution<int>(rate)(a_rng);
+			for (int k = 0; k < n && !a_stock.empty(); ++k) {
+				float d = 0.0f;
+				auto  c = MakeCustomer(shop, RollKind(shop, a_rng), a_rng);
+				auto  sales = Visit(shop, c, a_stock, a_rng, d);
+				shop.reputation = ClampRep(shop.reputation + d);
+				r.repDelta += d;
+				++r.visitors;
+				for (const auto& s : sales) {
+					r.gold += s.gold;
+					r.sales.push_back(s);
+				}
+			}
+		}
+		return r;
+	}
+}

@@ -1,0 +1,175 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "World.h"
+#include "EspIds.h"
+
+namespace World
+{
+	namespace
+	{
+		bool RayOnce(RE::bhkWorld* a_world, const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, Hit& a_hit)
+		{
+			const float     s = RE::bhkWorld::GetWorldScale();
+			RE::bhkPickData pick;
+			pick.rayInput.from = RE::hkVector4(a_from.x * s, a_from.y * s, a_from.z * s, 0.0f);
+			pick.rayInput.to = RE::hkVector4(a_to.x * s, a_to.y * s, a_to.z * s, 0.0f);
+			pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
+			{
+				RE::BSReadLockGuard lock(a_world->worldLock);
+				a_world->PickObject(pick);
+			}
+			if (!pick.rayOutput.HasHit()) {
+				return false;
+			}
+			const float f = pick.rayOutput.hitFraction;
+			a_hit.fraction = f;
+			a_hit.point = a_from + (a_to - a_from) * f;
+			alignas(16) float n[4]{};
+			_mm_store_ps(n, pick.rayOutput.normal.quad);
+			a_hit.normal = RE::NiPoint3(n[0], n[1], n[2]);
+			a_hit.ref = pick.rayOutput.rootCollidable ? RE::TESHavokUtilities::FindCollidableRef(*pick.rayOutput.rootCollidable) : nullptr;
+			return true;
+		}
+	}
+
+	bool Ray(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to, Hit& a_hit, const RE::TESObjectREFR* a_ignore)
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		auto* cell = player ? player->GetParentCell() : nullptr;
+		auto* world = cell ? cell->GetbhkWorld() : nullptr;
+		if (!world) {
+			return false;
+		}
+		RE::NiPoint3 from = a_from;
+		const auto   dir = a_to - a_from;
+		const float  len = dir.Length();
+		if (len < 0.01f) {
+			return false;
+		}
+		const auto unit = dir / len;
+		for (int k = 0; k < 6; ++k) {
+			Hit h;
+			if (!RayOnce(world, from, a_to, h)) {
+				return false;
+			}
+			if (a_ignore && (h.ref == a_ignore || h.ref == player)) {
+				from = h.point + unit * 2.0f;  // past it, and on
+				continue;
+			}
+			a_hit = h;
+			a_hit.fraction = (a_hit.point - a_from).Length() / len;
+			return true;
+		}
+		return false;
+	}
+
+	bool Camera(RE::NiPoint3& a_pos, RE::NiPoint3& a_dir)
+	{
+		auto* cam = RE::Main::WorldRootCamera();
+		if (!cam) {
+			return false;
+		}
+		a_pos = cam->world.translate;
+		// a NiCamera looks down its own X axis
+		const auto& m = cam->world.rotate;
+		a_dir = RE::NiPoint3(m.entry[0][0], m.entry[1][0], m.entry[2][0]);
+		const float l = a_dir.Length();
+		if (l < 1e-4f) {
+			return false;
+		}
+		a_dir = a_dir / l;
+		return true;
+	}
+
+	bool InView(const RE::NiPoint3& a_p, float a_maxDist)
+	{
+		RE::NiPoint3 cp, cd;
+		if (!Camera(cp, cd)) {
+			return false;
+		}
+		auto        to = a_p - cp;
+		const float d = to.Length();
+		if (d > a_maxDist) {
+			return false;
+		}
+		if (d < 1.0f) {
+			return true;
+		}
+		to = to / d;
+		if (to.Dot(cd) < 0.5f) {  // outside about 60 degrees of where the camera looks
+			return false;
+		}
+		Hit h;
+		// a body's middle: blocked before it, it can't be seen
+		return !Ray(cp, a_p, h) || h.fraction > 0.97f;
+	}
+
+	RE::TESObjectREFR* Place(RE::TESObjectREFR* a_at, RE::TESBoundObject* a_base, bool a_persist)
+	{
+		if (!a_at || !a_base) {
+			return nullptr;
+		}
+		auto ref = a_at->PlaceObjectAtMe(a_base, a_persist);
+		return ref.get();
+	}
+
+	void MoveRef(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw)
+	{
+		if (!a_ref) {
+			return;
+		}
+		a_ref->SetAngle(RE::NiPoint3(0.0f, 0.0f, a_yaw));
+		a_ref->SetPosition(a_pos);
+	}
+
+	void Remove(RE::TESObjectREFR* a_ref)
+	{
+		if (!a_ref) {
+			return;
+		}
+		a_ref->Disable();
+		a_ref->SetDelete(true);
+	}
+
+	RE::TESObjectREFR* ByID(RE::FormID a_id) { return a_id ? RE::TESForm::LookupByID<RE::TESObjectREFR>(a_id) : nullptr; }
+
+	RE::TESBoundObject* Gold() { return RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000000F); }
+	RE::TESBoundObject* XMarker() { return RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000003B); }
+
+	double Hours()
+	{
+		auto* cal = RE::Calendar::GetSingleton();
+		return cal ? static_cast<double>(cal->GetHoursPassed()) : 0.0;
+	}
+
+	float HourOfDay()
+	{
+		auto* cal = RE::Calendar::GetSingleton();
+		return cal ? cal->GetHour() : 12.0f;
+	}
+
+	float Dist2D(const RE::NiPoint3& a_a, const RE::NiPoint3& a_b)
+	{
+		const float dx = a_a.x - a_b.x, dy = a_a.y - a_b.y;
+		return std::sqrt(dx * dx + dy * dy);
+	}
+
+	float Yaw(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to)
+	{
+		// 0 faces +Y, turning clockwise: forward = (sin yaw, cos yaw)
+		return std::atan2(a_to.x - a_from.x, a_to.y - a_from.y);
+	}
+
+	RE::FormID Ours(RE::FormID a_local)
+	{
+		if (!a_local) {
+			return 0;
+		}
+		auto* dh = RE::TESDataHandler::GetSingleton();
+		return dh ? dh->LookupFormID(a_local, EspIds::kPlugin) : 0;
+	}
+
+	bool IsOurs(const RE::TESForm* a_form, RE::FormID a_local) { return a_form && a_local && a_form->GetFormID() == Ours(a_local); }
+
+	void Notify(const std::string& a_text, const char* a_sound) { RE::SendHUDMessage::ShowHUDMessage(a_text.c_str(), a_sound, false); }
+}

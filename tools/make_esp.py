@@ -1,0 +1,560 @@
+#!/usr/bin/env python3
+"""Builds Hearthshop.esp from Skyrim.esm, and src/plugin/EspIds.h to match.
+
+    python tools/make_esp.py --esm "C:/.../Skyrim Special Edition/Data/Skyrim.esm" --list   (what tools/picks.json matches)
+    python tools/make_esp.py --esm "C:/.../Skyrim Special Edition/Data/Skyrim.esm"          (writes the plugin and the header)
+
+What goes in (all new forms; nothing of the game's is changed):
+
+  CELL x6   one room per interior shop kind, a copy of a vanilla shop's shell: its walls, floors, beams and lights, its
+            room markers and portals, its navmesh (patched to the new cell), and its doors (the front one becomes the
+            way out; the DLL takes you through it, so it has no teleport of its own). Its furniture and clutter are left
+            behind, for the player to furnish. Plus a heading marker just inside the front door (where you arrive).
+  NAVI      the navmesh info for those navmeshes (the vanilla entries, copied and patched), merged by the game.
+  STAT x6   the building each of those shops has in the game (found from its front door), to put down outside.
+  DOOR x6   its front door, put on the building by the DLL at the offset found here.
+  STAT x3   market stalls; CONT x1 a stall's stock chest.
+  CONT ...  the catalog's shelves, displays, counters, tables and storage: Hearthshop's own containers (empty) wearing
+            the game's meshes, so whatever is put in them can be shown on them. Seats and decor are the game's own forms.
+
+Header 1.70, form version 44: loads on 1.5.97 and up. ESL-flagged if it fits in a light plugin's 2048 forms.
+"""
+import argparse
+import json
+import math
+import os
+import re
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import esm  # noqa: E402
+from esm import Record, Sub, zstr  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+KINDS = ["GeneralGoods", "Alchemy", "Jewelry", "Clothing", "Blacksmith", "Tavern"]
+STALLS = ["StallWhiterun", "StallRiften", "StallWinterhold"]
+CATS = ["Shelf", "Display", "Counter", "Table", "Seat", "Storage", "Decor"]
+XMARKER_HEADING = 0x00000034
+NAVI_ID = 0x00012FB4
+FIRST = 0x800
+PERSISTENT = 0x400
+
+# the shell of a shop: architecture, lights, effects. Not furniture, clutter, or anything that can be carried.
+SHELL_NOT = ("furniture\\", "clutter\\", "shelf", "counter", "table", "chair", "bench", "stool", "bed", "barrel", "crate",
+             "sack", "basket", "rug", "banner", "tapestry", "mounted", "trophy", "weaponrack", "mannequin", "cupboard",
+             "dresser", "wardrobe", "chest", "displaycase", "plaque", "sign")
+
+
+class Ids:
+    def __init__(self):
+        self.next = FIRST
+
+    def __call__(self):
+        v = self.next
+        self.next += 1
+        return v
+
+
+def nice_name(model):
+    base = os.path.splitext(model.replace("/", "\\").split("\\")[-1])[0]
+    base = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])", " ", base)
+    base = re.sub(r"\s+0*(\d)", r" \1", base)
+    words = [w for w in base.split() if w.lower() not in ("common", "upper", "noble", "orc", "nord")] or base.split()
+    style = ""
+    low = model.lower()
+    for k, v in (("upper", "Fine "), ("noble", "Noble "), ("common", ""), ("orc", "Orcish "), ("riften", "Riften "),
+                 ("solitude", "Solitude "), ("windhelm", "Windhelm "), ("markarth", "Markarth "), ("whiterun", "Whiterun ")):
+        if k in low:
+            style = v
+            break
+    return (style + " ".join(w[:1].upper() + w[1:] for w in words)).strip()
+
+
+def matches(model, spec):
+    m = model.lower()
+    return any(k in m for k in spec.get("model_has_any", [])) and not any(k in m for k in spec.get("model_not", []))
+
+
+def candidates(p, spec):
+    seen, out = set(), []
+    for t in spec["types"]:
+        for r in p.by_type.get(t, []):
+            if r.formid >> 24:
+                continue  # Skyrim.esm's own only
+            m = r.model
+            if not m or not matches(m, spec) or m.lower() in seen:
+                continue
+            x0, y0, z0, x1, y1, z1 = r.obnd()
+            if (x1 - x0) < 10 or (z1 - z0) < 4:
+                continue
+            seen.add(m.lower())
+            out.append(r)
+    out.sort(key=lambda r: r.model.lower())
+    return out
+
+
+def stall_candidates(p, words):
+    out = []
+    for r in p.by_type.get("STAT", []):
+        m = r.model.lower()
+        if all(w in m for w in words) and "lod" not in m:
+            out.append(r)
+    out.sort(key=lambda r: -abs((r.obnd()[3] - r.obnd()[0]) * (r.obnd()[4] - r.obnd()[1])))
+    return out
+
+
+def find_cell(p, edid):
+    for c in p.cells.values():
+        if c.rec.edid.lower() == edid.lower():
+            return c
+    return None
+
+
+def ref_pos(rec):
+    d = rec.get("DATA")
+    return struct.unpack("<6f", d) if d and len(d) >= 24 else (0, 0, 0, 0, 0, 0)
+
+
+def base_of(rec):
+    d = rec.get("NAME")
+    return struct.unpack("<I", d)[0] if d else 0
+
+
+# ---------------------------------------------------------------- navmesh
+
+def parse_nvnm(d):
+    """The SSE navmesh (version 12): pieces we patch, and the layout to put it back together. Edge links are 10 or 11
+    bytes depending on the game's build; the one that accounts for every byte is the one used."""
+    for link_size in (10, 11):
+        try:
+            i = 0
+            version, magic, world = struct.unpack_from("<III", d, i)
+            i += 12
+            parent_at = i
+            i += 4
+            nv = struct.unpack_from("<I", d, i)[0]
+            i += 4
+            verts_at = i
+            i += nv * 12
+            nt = struct.unpack_from("<I", d, i)[0]
+            i += 4 + nt * 16
+            ne = struct.unpack_from("<I", d, i)[0]
+            links_at = i + 4
+            i += 4 + ne * link_size
+            nd = struct.unpack_from("<I", d, i)[0]
+            doors_at = i + 4
+            i += 4 + nd * 10
+            nc = struct.unpack_from("<I", d, i)[0]
+            i += 4 + nc * 2
+            div = struct.unpack_from("<I", d, i)[0]
+            i += 4 + 8 + 24
+            for _ in range(div * div):
+                n = struct.unpack_from("<I", d, i)[0]
+                i += 4 + n * 2
+            if i != len(d):
+                continue
+            verts = [struct.unpack_from("<3f", d, verts_at + k * 12) for k in range(nv)]
+            return {"world": world, "parent_at": parent_at, "links_at": links_at, "nlinks": ne, "link_size": link_size,
+                    "doors_at": doors_at, "ndoors": nd, "verts": verts}
+        except struct.error:
+            continue
+    return None
+
+
+def patch_nvnm(d, info, new_cell, remap):
+    b = bytearray(d)
+    struct.pack_into("<I", b, info["parent_at"], new_cell)
+    for k in range(info["nlinks"]):
+        at = info["links_at"] + k * info["link_size"] + 4
+        old = struct.unpack_from("<I", b, at)[0]
+        struct.pack_into("<I", b, at, remap.get(old, old))
+    for k in range(info["ndoors"]):
+        at = info["doors_at"] + k * 10 + 6
+        old = struct.unpack_from("<I", b, at)[0]
+        struct.pack_into("<I", b, at, remap.get(old, old))
+    return bytes(b)
+
+
+def remap_blob(d, remap):
+    """Every 4-byte little-endian occurrence of an old form ID in a blob, swapped for its new one."""
+    b = bytearray(d)
+    for i in range(0, len(b) - 3):
+        v = struct.unpack_from("<I", b, i)[0]
+        if v in remap:
+            struct.pack_into("<I", b, i, remap[v])
+    return bytes(b)
+
+
+# ---------------------------------------------------------------- building
+
+def find_building(p, cell):
+    """The shop's front door inside (the door whose teleport leads out), the door outside it leads to, and the biggest
+    building standing round that outside door."""
+    inner = None
+    for r in cell.persistent + cell.temporary:
+        if r.tag == "REFR" and r.get("XTEL"):
+            dest = struct.unpack_from("<I", r.get("XTEL"), 0)[0]
+            if dest in p.ref_index and dest not in {x.formid for x in cell.persistent + cell.temporary}:
+                inner = r
+                break
+    if not inner:
+        return None
+    outer = p.ref_index[struct.unpack_from("<I", inner.get("XTEL"), 0)[0]]
+    ox, oy, oz, _, _, orz = ref_pos(outer)
+    world = None
+    for w, r in p.world_refs:
+        if r.formid == outer.formid:
+            world = w
+            break
+    best, best_score = None, 0
+    for w, r in p.world_refs:
+        if w != world:
+            continue
+        x, y, z, _, _, rz = ref_pos(r)
+        if abs(x - ox) > 1500 or abs(y - oy) > 1500:
+            continue
+        base = p.records.get(base_of(r))
+        if not base or base.tag != "STAT":
+            continue
+        m = base.model.lower()
+        if not m or any(k in m for k in ("clutter", "plants", "landscape", "rocks", "lod", "fx", "effects", "trees", "road")):
+            continue
+        x0, y0, z0, x1, y1, z1 = base.obnd()
+        s = struct.unpack("<f", r.get("XSCL"))[0] if r.get("XSCL") else 1.0
+        vol = (x1 - x0) * (y1 - y0) * (z1 - z0) * s ** 3
+        # the door in its own axes: on or near its footprint
+        c, sn = math.cos(rz), math.sin(rz)
+        dx, dy = ox - x, oy - y
+        lx, ly = dx * c - dy * sn, dx * sn + dy * c
+        if not (x0 * s - 120 <= lx <= x1 * s + 120 and y0 * s - 120 <= ly <= y1 * s + 120):
+            continue
+        if vol > best_score:
+            best, best_score = (r, base, s), vol
+    if not best:
+        return None
+    return inner, outer, best
+
+
+# ---------------------------------------------------------------- building the plugin
+
+def build(p, picks, out_esp, out_h):
+    ids = Ids()
+    tops = {"STAT": [], "DOOR": [], "CONT": [], "NAVI": []}
+    cells = []  # (cell record, persistent refs, temporary refs)
+    shops_h, stalls_h, catalog_h = [], [], []
+    navi_entries = []
+
+    def new_cont(edid, name, model_rec):
+        rid = ids()
+        subs = [Sub("EDID", zstr(edid)), Sub("OBND", model_rec.get("OBND")), Sub("FULL", zstr(name)),
+                Sub("MODL", model_rec.get("MODL"))]
+        subs.append(Sub("DATA", struct.pack("<Bf", 0, 0.0)))
+        tops["CONT"].append(Record("CONT", 0, rid, subs))
+        return rid
+
+    def copy_base(rec, edid):
+        r = rec.copy(ids())
+        r.subs = [s for s in r.subs if s.tag not in ("FULL", "VMAD")]
+        for s in r.subs:
+            if s.tag == "EDID":
+                s.data = zstr(edid)
+        tops[r.tag].append(r)
+        return r.formid
+
+    # ---- the catalog
+    for cat in CATS:
+        spec = picks["catalog"][cat]
+        for n, r in enumerate(candidates(p, spec)[: spec.get("max", 12)]):
+            name = nice_name(r.model)
+            if spec.get("as_container"):
+                rid = new_cont(f"HS_{cat}{n:02}", name, r)
+                catalog_h.append((rid, False, cat, name))
+            else:
+                catalog_h.append((r.formid, True, cat, name))
+
+    # ---- stalls
+    crate = next((r for r in p.by_type.get("CONT", []) if any(k in r.model.lower() for k in picks["stock_chest_model_has"]) and not r.formid >> 24), None)
+    stock_id = new_cont("HS_StallStock", "Stall Goods", crate) if crate else 0
+    for key in STALLS:
+        c = stall_candidates(p, picks["stalls"][key]["model_has"])
+        if not c:
+            print(f"!! no stall mesh for {key}")
+            stalls_h.append(None)
+            continue
+        r = c[0]
+        sid = copy_base(r, f"HS_{key}")
+        x0, y0, z0, x1, y1, z1 = r.obnd()
+        # the stock chest behind the counter: the back half of the footprint
+        stalls_h.append((sid, stock_id, 0.0, y0 * 0.6, 0.0, 0.0, (x1 - x0) / 2, (y1 - y0) / 2))
+        print(f"stall {key}: {r.edid} {r.model}")
+
+    # ---- interiors
+    for kind in KINDS:
+        edid = picks["interiors"][kind]
+        src = find_cell(p, edid)
+        if not src:
+            print(f"!! cell {edid} not found")
+            shops_h.append(None)
+            continue
+        cell_id = ids()
+        remap = {src.rec.formid: cell_id}
+        kept_p, kept_t = [], []
+        entry_door = None
+        found = find_building(p, src)
+        for group, kept in ((src.persistent, kept_p), (src.temporary, kept_t)):
+            for r in group:
+                if r.tag == "ACHR":
+                    continue
+                if r.tag == "NAVM":
+                    remap[r.formid] = ids()
+                    kept.append(r)
+                    continue
+                base = p.records.get(base_of(r))
+                keep = False
+                if r.get("XPRM") or r.get("XPOD") or r.get("XRMR"):
+                    keep = True  # room bounds, portals, occlusion
+                elif base is not None:
+                    m = base.model.lower()
+                    if base.tag in ("LIGH", "MSTT") and "clutter" not in m:
+                        keep = True
+                    elif base.tag == "STAT" and not any(k in m for k in SHELL_NOT):
+                        keep = True
+                    elif base.tag == "DOOR":
+                        keep = True
+                if keep:
+                    remap[r.formid] = ids()
+                    kept.append(r)
+                    if found and r.formid == found[0].formid:
+                        entry_door = r
+        out_p, out_t = [], []
+        for src_list, dst in ((kept_p, out_p), (kept_t, out_t)):
+            for r in src_list:
+                n = r.copy(remap[r.formid])
+                if r.tag == "NAVM":
+                    for s in n.subs:
+                        if s.tag == "NVNM":
+                            info = parse_nvnm(s.data)
+                            if not info:
+                                print(f"!! {kind}: navmesh {r.formid:08X} layout not understood; skipped")
+                                n = None
+                                break
+                            s.data = patch_nvnm(s.data, info, cell_id, remap)
+                    if n:
+                        dst.append(n)
+                    continue
+                keep_subs = []
+                for s in n.subs:
+                    if s.tag in ("XOWN", "XRNK", "XESP", "XLRT", "XLCN", "XACT", "XTEL", "XLOC", "XEZN", "XLRL", "XAPD", "XAPR", "VMAD"):
+                        continue
+                    if s.tag == "XLKR":
+                        kw, ref = struct.unpack_from("<II", s.data)
+                        if ref not in remap:
+                            continue
+                        s.data = struct.pack("<II", kw, remap[ref])
+                    elif s.tag in ("XLRM", "XPOD", "XNDP"):
+                        s.data = remap_blob(s.data, remap)
+                    keep_subs.append(s)
+                n.subs = keep_subs
+                base = p.records.get(base_of(r))
+                if base is not None and base.tag == "DOOR" and r is not entry_door:
+                    # the shop's other doors (back rooms, cellars) lead nowhere now: locked for good
+                    n.subs.append(Sub("XLOC", struct.pack("<B3xIB3xII", 255, 0, 0, 0, 0)))
+                if r is entry_door:
+                    n.flags |= PERSISTENT  # the DLL looks it up while the room isn't loaded
+                    out_p.append(n)
+                else:
+                    dst.append(n)
+        # where you arrive: just inside the front door, facing in (the side of the door the navmesh is on)
+        verts = []
+        for r in out_t + out_p:
+            if r.tag == "NAVM":
+                info = parse_nvnm(r.get("NVNM"))
+                if info:
+                    verts += info["verts"]
+        if not verts or not entry_door:
+            print(f"!! {kind}: no navmesh or no front door in {edid}")
+            shops_h.append(None)
+            continue
+        cx = sum(v[0] for v in verts) / len(verts)
+        cy = sum(v[1] for v in verts) / len(verts)
+        dx_, dy_, dz_, _, _, drz = ref_pos(entry_door)
+        best = None
+        for sign in (1, -1):
+            fx, fy = math.sin(drz) * sign, math.cos(drz) * sign
+            px, py = dx_ + fx * 96, dy_ + fy * 96
+            d = (px - cx) ** 2 + (py - cy) ** 2
+            if best is None or d < best[0]:
+                best = (d, px, py, math.atan2(fx, fy))
+        _, ex, ey, eyaw = best
+        floor = min((v for v in verts if math.hypot(v[0] - ex, v[1] - ey) < 200), key=lambda v: abs(v[2] - dz_), default=(0, 0, dz_))[2]
+        entry_id = ids()
+        entry = Record("REFR", PERSISTENT, entry_id, [Sub("EDID", zstr(f"HS_{kind}Entry")), Sub("NAME", struct.pack("<I", XMARKER_HEADING)),
+                                                      Sub("DATA", struct.pack("<6f", ex, ey, floor + 2.0, 0.0, 0.0, eyaw))])
+        out_p.append(entry)
+        # the room's ground floor, for the walk grid
+        near = [v for v in verts if abs(v[2] - floor) < 60]
+        x0 = min(v[0] for v in near) - 24
+        x1 = max(v[0] for v in near) + 24
+        y0 = min(v[1] for v in near) - 24
+        y1 = max(v[1] for v in near) + 24
+        # the cell itself
+        c = src.rec.copy(cell_id)
+        keep = []
+        for s in c.subs:
+            if s.tag in ("XOWN", "XRNK", "XLCN", "XEZN", "XCCM", "XWEM", "FULL", "XILL", "XLCN"):
+                continue
+            if s.tag == "EDID":
+                s.data = zstr(f"HS_Shop{kind}")
+            keep.append(s)
+        keep.insert(1, Sub("FULL", zstr(picks["interior_names"][kind])))
+        c.subs = keep
+        cells.append((c, out_p, out_t))
+        # its navmesh info, from the game's
+        navi = (p.by_type.get("NAVI") or [None])[0]
+        if navi:
+            for d in navi.all("NVMI"):
+                nid = struct.unpack_from("<I", d, 0)[0]
+                if nid in remap and nid != src.rec.formid:
+                    navi_entries.append(remap_blob(d, remap))
+        # the building outside, and its door
+        building_id = door_id = 0
+        dxo = dyo = dzo = dyaw = oyaw = 0.0
+        if found:
+            _, outer, (bref, bbase, bscale) = found
+            building_id = copy_base(bbase, f"HS_{kind}Building")
+            door_base = p.records.get(base_of(outer))
+            door_id = copy_base(door_base, f"HS_{kind}Door") if door_base else 0
+            bx, by, bz, _, _, brz = ref_pos(bref)
+            ox, oy, oz, _, _, orz = ref_pos(outer)
+            c_, s_ = math.cos(brz), math.sin(brz)
+            ddx, ddy = ox - bx, oy - by
+            dxo, dyo, dzo = ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, oz - bz
+            dyaw = orz - brz
+            # out is away from the building's middle
+            x0b, y0b, _, x1b, y1b, _ = bbase.obnd()
+            mx, my = (x0b + x1b) / 2, (y0b + y1b) / 2
+            fwd = (math.sin(dyaw), math.cos(dyaw))
+            oyaw = dyaw if (dxo - mx) * fwd[0] + (dyo - my) * fwd[1] >= 0 else dyaw + math.pi
+            print(f"{kind}: {edid} -> building {bbase.edid} ({bbase.model}), door at {dxo:.0f},{dyo:.0f},{dzo:.0f}")
+        else:
+            print(f"!! {kind}: the building outside wasn't found")
+        door_in = remap[entry_door.formid]
+        shops_h.append((building_id, door_id, dxo, dyo, dzo, dyaw, oyaw, cell_id, entry_id, door_in, x0, y0, x1, y1, floor))
+
+    # ---- write
+    recs = []
+    payload = b""
+    for tag in ("STAT", "DOOR", "CONT"):
+        if tops[tag]:
+            payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
+            recs += tops[tag]
+    if navi_entries:
+        game_navi = (p.by_type.get("NAVI") or [None])[0]
+        navi = Record("NAVI", 0, game_navi.formid if game_navi else NAVI_ID, [Sub("NVER", struct.pack("<I", 12))] + [Sub("NVMI", e) for e in navi_entries])
+        payload += esm.group("NAVI", esm.record_bytes(navi))
+        recs.append(navi)
+    if cells:
+        blocks = {}
+        for c, pers, temp in cells:
+            block, subblock = c.formid % 10, (c.formid // 10) % 10
+            children = b""
+            if pers:
+                children += esm.group(struct.pack("<I", c.formid), b"".join(esm.record_bytes(r) for r in pers), 8)
+            if temp:
+                children += esm.group(struct.pack("<I", c.formid), b"".join(esm.record_bytes(r) for r in temp), 9)
+            body = esm.record_bytes(c) + esm.group(struct.pack("<I", c.formid), children, 6)
+            blocks.setdefault(block, {}).setdefault(subblock, b"")
+            blocks[block][subblock] += body
+            recs += [c] + pers + temp
+        cell_payload = b""
+        for b in sorted(blocks):
+            sub_payload = b"".join(esm.group(struct.pack("<i", sb), blocks[b][sb], 3) for sb in sorted(blocks[b]))
+            cell_payload += esm.group(struct.pack("<i", b), sub_payload, 2)
+        payload += esm.group("CELL", cell_payload)
+    light = ids.next <= 0xFFF
+    if not light:
+        print(f"note: {ids.next - FIRST} new forms, more than a light plugin holds: Hearthshop.esp is a full plugin")
+    with open(out_esp, "wb") as f:
+        f.write(esm.header(["Skyrim.esm"], ids.next, len(recs), esl=light, desc="Hearthshop: run your own shop") + payload)
+    print(f"wrote {out_esp}: {len(recs)} records, {ids.next - FIRST} new forms")
+
+    # ---- the header for the DLL
+    L = ["// Generated by tools/make_esp.py - do not edit by hand.", "#pragma once", "", "#include <cstdint>", "", "namespace EspIds", "{",
+         '\tinline constexpr const char* kPlugin = "Hearthshop.esp";', "\tinline constexpr bool        kGenerated = true;", ""]
+    L += open(os.path.join(ROOT, "tools", "espids_types.h.in")).read().rstrip().split("\n")
+    L.append("")
+    L.append("\tinline constexpr ShopForms kShops[6] = {")
+    for k, s in zip(KINDS, shops_h):
+        if s is None:
+            L.append(f"\t\t{{}},  // {k}: not built")
+        else:
+            b, d, dx, dy, dz, dyaw, oyaw, c, e, di, x0, y0, x1, y1, fz = s
+            L.append(f"\t\t{{ 0x{b:03X}, 0x{d:03X}, {dx:.1f}f, {dy:.1f}f, {dz:.1f}f, {dyaw:.4f}f, {oyaw:.4f}f, 0x{c:03X}, 0x{e:03X}, 0x{di:03X}, "
+                     f"{x0:.0f}f, {y0:.0f}f, {x1:.0f}f, {y1:.0f}f, {fz:.1f}f }},  // {k}")
+    L.append("\t};")
+    L.append("\tinline constexpr StallForms kStalls[3] = {")
+    for k, s in zip(STALLS, stalls_h):
+        if s is None:
+            L.append(f"\t\t{{}},  // {k}: not built")
+        else:
+            st, sk, sx, sy, sz, syaw, hx, hy = s
+            L.append(f"\t\t{{ 0x{st:03X}, 0x{sk:03X}, {sx:.1f}f, {sy:.1f}f, {sz:.1f}f, {syaw:.4f}f, {hx:.0f}f, {hy:.0f}f }},  // {k}")
+    L.append("\t};")
+    L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
+    for rid, vanilla, cat, name in catalog_h:
+        L.append(f'\t\t{{ 0x{rid:08X}, {"true" if vanilla else "false"}, Cat::{cat}, "{name}" }},')
+    if not catalog_h:
+        L.append('\t\t{ 0, false, Cat::Decor, "" },')
+    L.append("\t};")
+    L.append("}")
+    with open(out_h, "w", newline="\n") as f:
+        f.write("\n".join(L) + "\n")
+    print(f"wrote {out_h}")
+
+
+def list_picks(p, picks):
+    print("== interiors (picks.json -> cell, found?)")
+    for k in KINDS:
+        e = picks["interiors"][k]
+        c = find_cell(p, e)
+        print(f"  {k:13} {e:40} {'ok' if c else 'MISSING'}")
+        if not c:
+            words = re.findall(r"[A-Z][a-z]+", e)[1:]
+            near = [x.rec.edid for x in p.cells.values() if any(w.lower() in x.rec.edid.lower() for w in words)][:12]
+            print("      similar:", ", ".join(near))
+        else:
+            f = find_building(p, c)
+            print("      building:", f"{f[2][1].edid} {f[2][1].model}" if f else "NOT FOUND")
+    print("== stalls")
+    for k in STALLS:
+        c = stall_candidates(p, picks["stalls"][k]["model_has"])
+        print(f"  {k}: " + ("; ".join(f"{r.edid} {r.model}" for r in c[:6]) or "NONE"))
+    print("== catalog")
+    for cat in CATS:
+        spec = picks["catalog"][cat]
+        c = candidates(p, spec)
+        print(f"  {cat} ({len(c)}, max {spec.get('max')}):")
+        for r in c[:40]:
+            print(f"      {r.tag} {r.formid:08X} {r.edid:40} {r.model}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--esm", required=True)
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--out", default=os.path.join(ROOT, "Hearthshop.esp"))
+    ap.add_argument("--header", default=os.path.join(ROOT, "src", "plugin", "EspIds.h"))
+    a = ap.parse_args()
+    picks = json.load(open(os.path.join(ROOT, "tools", "picks.json")))
+    print("reading", a.esm, "...")
+    p = esm.Plugin(a.esm, types=("STAT", "FURN", "CONT", "DOOR", "LIGH", "MSTT", "NAVI"))
+    print(f"  {len(p.records)} base objects, {len(p.cells)} interior cells, {len(p.world_refs)} exterior references")
+    if a.list:
+        list_picks(p, picks)
+    else:
+        build(p, picks, a.out, a.header)
+
+
+if __name__ == "__main__":
+    main()
