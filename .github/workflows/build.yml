@@ -56,8 +56,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build
-          key: build-v1-${{ steps.clib.outputs.sha }}-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
-          restore-keys: build-v1-${{ steps.clib.outputs.sha }}-
+          key: build-v2-${{ steps.clib.outputs.sha }}-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
+          restore-keys: build-v2-${{ steps.clib.outputs.sha }}-
 
       - name: Date CommonLib's sources and the CMake files back
         shell: pwsh
@@ -96,7 +96,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path logs | Out-Null
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
-            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md -DVCPKG_APPLOCAL_DEPS=OFF `
             "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`$<`$<CONFIG:Debug>:Debug>DLL" 2>&1 | Tee-Object -FilePath logs/configure.txt
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
