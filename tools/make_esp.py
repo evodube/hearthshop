@@ -479,7 +479,7 @@ def build(p, picks, out_esp, out_h):
         else:
             b, d, dx, dy, dz, dyaw, oyaw, c, e, di, x0, y0, x1, y1, fz = s
             L.append(f"\t\t{{ 0x{b:03X}, 0x{d:03X}, {dx:.1f}f, {dy:.1f}f, {dz:.1f}f, {dyaw:.4f}f, {oyaw:.4f}f, 0x{c:03X}, 0x{e:03X}, 0x{di:03X}, "
-                     f"{x0:.0f}f, {y0:.0f}f, {x1:.0f}f, {y1:.0f}f, {fz:.1f}f }},  // {k}")
+                     f"{x0:.1f}f, {y0:.1f}f, {x1:.1f}f, {y1:.1f}f, {fz:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\tinline constexpr StallForms kStalls[3] = {")
     for k, s in zip(STALLS, stalls_h):
@@ -487,7 +487,7 @@ def build(p, picks, out_esp, out_h):
             L.append(f"\t\t{{}},  // {k}: not built")
         else:
             st, sk, sx, sy, sz, syaw, hx, hy = s
-            L.append(f"\t\t{{ 0x{st:03X}, 0x{sk:03X}, {sx:.1f}f, {sy:.1f}f, {sz:.1f}f, {syaw:.4f}f, {hx:.0f}f, {hy:.0f}f }},  // {k}")
+            L.append(f"\t\t{{ 0x{st:03X}, 0x{sk:03X}, {sx:.1f}f, {sy:.1f}f, {sz:.1f}f, {syaw:.4f}f, {hx:.1f}f, {hy:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
     for rid, vanilla, cat, name in catalog_h:

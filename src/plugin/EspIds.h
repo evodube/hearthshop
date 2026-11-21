@@ -52,17 +52,17 @@ namespace EspIds
 	};
 
 	inline constexpr ShopForms kShops[6] = {
-		{ 0x8B9, 0x8BA, 286.7f, 136.6f, 27.4f, 1.5444f, 1.5444f, 0x839, 0x8B8, 0x83F, -632f, -636f, 376f, 579f, 76.5f },  // GeneralGoods
-		{ 0x93F, 0x940, 123.7f, 287.5f, 28.0f, 3.1152f, 6.2568f, 0x8BB, 0x93E, 0x8C1, -652f, -636f, 380f, 636f, 76.4f },  // Alchemy
-		{ 0xA24, 0xA25, -435.8f, 593.4f, 120.6f, 0.5236f, 0.5236f, 0x941, 0xA23, 0x945, -690f, -1484f, 710f, -308f, 0.0f },  // Jewelry
-		{ 0xAFD, 0xAFE, -230.5f, 318.3f, 111.8f, 0.5236f, 0.5236f, 0xA26, 0xAFC, 0xA2A, -656f, -1514f, 716f, -294f, 0.1f },  // Clothing
-		{ 0xB66, 0xB67, -72.9f, -239.9f, -100.5f, -1.5708f, 1.5708f, 0xAFF, 0xB65, 0xB04, -444f, -516f, 316f, 629f, 73.6f },  // Blacksmith
-		{ 0xC53, 0xC54, 176.0f, -320.0f, 186.5f, -1.5708f, 1.5708f, 0xB68, 0xC52, 0xB78, -1485f, -1156f, 685f, 628f, 78.9f },  // Tavern
+		{ 0x8B9, 0x8BA, 286.7f, 136.6f, 27.4f, 1.5444f, 1.5444f, 0x839, 0x8B8, 0x83F, -632.0f, -636.0f, 376.0f, 578.6f, 76.5f },  // GeneralGoods
+		{ 0x93F, 0x940, 123.7f, 287.5f, 28.0f, 3.1152f, 6.2568f, 0x8BB, 0x93E, 0x8C1, -652.0f, -636.0f, 380.0f, 636.0f, 76.4f },  // Alchemy
+		{ 0xA24, 0xA25, -435.8f, 593.4f, 120.6f, 0.5236f, 0.5236f, 0x941, 0xA23, 0x945, -690.2f, -1483.8f, 709.6f, -308.4f, 0.0f },  // Jewelry
+		{ 0xAFD, 0xAFE, -230.5f, 318.3f, 111.8f, 0.5236f, 0.5236f, 0xA26, 0xAFC, 0xA2A, -655.7f, -1514.0f, 716.2f, -294.4f, 0.1f },  // Clothing
+		{ 0xB66, 0xB67, -72.9f, -239.9f, -100.5f, -1.5708f, 1.5708f, 0xAFF, 0xB65, 0xB04, -444.0f, -516.0f, 316.0f, 628.6f, 73.6f },  // Blacksmith
+		{ 0xC53, 0xC54, 176.0f, -320.0f, 186.5f, -1.5708f, 1.5708f, 0xB68, 0xC52, 0xB78, -1485.1f, -1156.0f, 685.1f, 628.3f, 78.9f },  // Tavern
 	};
 	inline constexpr StallForms kStalls[3] = {
-		{ 0x836, 0x835, 0.0f, -64.2f, 0.0f, 0.0000f, 118f, 105f },  // StallWhiterun
-		{ 0x837, 0x835, 0.0f, -45.6f, 0.0f, 0.0000f, 72f, 78f },  // StallRiften
-		{ 0x838, 0x835, 0.0f, -51.0f, 0.0f, 0.0000f, 110f, 85f },  // StallWinterhold
+		{ 0x836, 0x835, 0.0f, -64.2f, 0.0f, 0.0000f, 117.5f, 105.0f },  // StallWhiterun
+		{ 0x837, 0x835, 0.0f, -45.6f, 0.0f, 0.0000f, 72.0f, 77.5f },  // StallRiften
+		{ 0x838, 0x835, 0.0f, -51.0f, 0.0f, 0.0000f, 110.0f, 85.0f },  // StallWinterhold
 	};
 	inline constexpr CatalogEntry kCatalog[] = {
 		{ 0x00000800, false, Cat::Shelf, "Riften Wall Shelf 1" },
