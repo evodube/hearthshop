@@ -38,6 +38,7 @@ CATS = ["Shelf", "Display", "Counter", "Table", "Seat", "Storage", "Decor"]
 XMARKER_HEADING = 0x00000034
 NAVI_ID = 0x00012FB4
 FIRST = 0x800
+OWN = 0x01000000   # (one master: Skyrim.esm)
 PERSISTENT = 0x400
 
 # the shell of a shop: architecture, lights, effects. Not furniture, clutter, or anything that can be carried.
@@ -47,13 +48,16 @@ SHELL_NOT = ("furniture\\", "clutter\\", "shelf", "counter", "table", "chair", "
 
 
 class Ids:
+    """New forms' IDs. The top byte is the plugin's own place in its master list: with one master (Skyrim.esm, 00) that
+    is 01. (00 would make every new record an edit of Skyrim.esm's form with that number.)"""
+
     def __init__(self):
         self.next = FIRST
 
     def __call__(self):
         v = self.next
         self.next += 1
-        return v
+        return OWN | v
 
 
 def nice_name(model):
@@ -465,7 +469,7 @@ def build(p, picks, out_esp, out_h):
     if not light:
         print(f"note: {ids.next - FIRST} new forms, more than a light plugin holds: Hearthshop.esp is a full plugin")
     with open(out_esp, "wb") as f:
-        f.write(esm.header(["Skyrim.esm"], ids.next, len(recs), esl=light, desc="Hearthshop: run your own shop") + payload)
+        f.write(esm.header(["Skyrim.esm"], OWN | ids.next, len(recs), esl=light, desc="Hearthshop: run your own shop") + payload)
     print(f"wrote {out_esp}: {len(recs)} records, {ids.next - FIRST} new forms")
 
     # ---- the header for the DLL
@@ -479,6 +483,7 @@ def build(p, picks, out_esp, out_h):
             L.append(f"\t\t{{}},  // {k}: not built")
         else:
             b, d, dx, dy, dz, dyaw, oyaw, c, e, di, x0, y0, x1, y1, fz = s
+            b, d, c, e, di = (v & 0xFFFFFF for v in (b, d, c, e, di))
             L.append(f"\t\t{{ 0x{b:03X}, 0x{d:03X}, {dx:.1f}f, {dy:.1f}f, {dz:.1f}f, {dyaw:.4f}f, {oyaw:.4f}f, 0x{c:03X}, 0x{e:03X}, 0x{di:03X}, "
                      f"{x0:.1f}f, {y0:.1f}f, {x1:.1f}f, {y1:.1f}f, {fz:.1f}f }},  // {k}")
     L.append("\t};")
@@ -488,10 +493,12 @@ def build(p, picks, out_esp, out_h):
             L.append(f"\t\t{{}},  // {k}: not built")
         else:
             st, sk, sx, sy, sz, syaw, hx, hy = s
+            st, sk = st & 0xFFFFFF, sk & 0xFFFFFF
             L.append(f"\t\t{{ 0x{st:03X}, 0x{sk:03X}, {sx:.1f}f, {sy:.1f}f, {sz:.1f}f, {syaw:.4f}f, {hx:.1f}f, {hy:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
     for rid, vanilla, cat, name in catalog_h:
+        rid = rid if vanilla else rid & 0xFFFFFF
         L.append(f'\t\t{{ 0x{rid:08X}, {"true" if vanilla else "false"}, Cat::{cat}, "{name}" }},')
     if not catalog_h:
         L.append('\t\t{ 0, false, Cat::Decor, "" },')
