@@ -233,20 +233,21 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 				return;
 			}
 			// the vertices and the triangles: the game's own copy, or read back from the card
+			// what the graphics card draws (the game's in-memory copy isn't laid out the same, or isn't kept)
 			std::vector<std::uint8_t> vb, ib;
-			const std::uint8_t*       vdata = ts->rawVertexData;
-			const std::uint16_t*      idata = ts->rawIndexData;
-			if (!vdata) {
-				if (!ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->vertexBuffer), vb) || vb.size() < static_cast<std::size_t>(nv) * stride) {
-					return;
-				}
+			const std::uint8_t*       vdata = nullptr;
+			const std::uint16_t*      idata = nullptr;
+			bool                      fromCard = false;
+			if (ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->vertexBuffer), vb) && vb.size() >= static_cast<std::size_t>(nv) * stride &&
+				ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->indexBuffer), ib) && ib.size() >= static_cast<std::size_t>(nt) * 6) {
 				vdata = vb.data();
-			}
-			if (!idata) {
-				if (!ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->indexBuffer), ib) || ib.size() < static_cast<std::size_t>(nt) * 6) {
-					return;
-				}
 				idata = reinterpret_cast<const std::uint16_t*>(ib.data());
+				fromCard = true;
+			} else if (ts->rawVertexData && ts->rawIndexData) {
+				vdata = ts->rawVertexData;
+				idata = ts->rawIndexData;
+			} else {
+				return;
 			}
 			using A = RE::BSGraphics::Vertex;
 			const bool          full = desc.HasFlag(A::VF_FULLPREC);
@@ -303,7 +304,7 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 				r.i.push_back(c);
 			}
 			spdlog::info("Icons: shape '{}': {} vertices, {} triangles ({} left out), {} bytes each, {} precision, {}", a_o->name.c_str(), nv, nt, bad,
-				stride, full ? "full" : "half", ts->rawVertexData ? "the game's copy" : "read back");
+				stride, full ? "full" : "half", fromCard ? fmt::format("from the card ({} / {} bytes)", vb.size(), ib.size()) : std::string("the game's copy"));
 			// its colours: the diffuse texture, once the game has it loaded
 			if (auto* mat = static_cast<RE::BSLightingShaderMaterialBase*>(light->material)) {
 				if (auto* t = mat->diffuseTexture.get()) {
