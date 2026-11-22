@@ -23,6 +23,7 @@
 #include "Workshop.h"
 #include "Goods.h"
 #include "Shops.h"
+#include "World.h"
 #include "Staff.h"
 #include "Terrain.h"
 

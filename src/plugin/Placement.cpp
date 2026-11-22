@@ -51,6 +51,13 @@ namespace Placement
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
 		};
 		std::optional<Preview> g_preview;
+		// how each kind of thing was last put down (its turn, its flip): the next one comes to hand the same way
+		struct Turned
+		{
+			float turn = 0.0f, tilt = 0.0f;
+			bool  fine = false;
+		};
+		std::map<RE::FormID, Turned> g_lastTurn;
 		bool                   g_controlsOff = false;
 		RE::FormID             g_lookedAt = 0;
 
@@ -407,6 +414,9 @@ namespace Placement
 				}
 				return;
 			}
+			if (p.base && p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop) {
+				g_lastTurn[p.base->GetFormID()] = { p.turn, p.tilt, p.fineTurn };  // (the next of these comes to hand like this)
+			}
 			if (p.purpose == Purpose::Good) {
 				// the preview goes; the thing itself comes out of storage and stands there
 				const float yaw = ref->GetAngleZ();
@@ -488,6 +498,13 @@ namespace Placement
 		p.kind = a_kind;
 		p.catalog = a_catalog;
 		p.good = a_purpose == Purpose::Good || (a_purpose == Purpose::Move && Goods::IsGood(World::ByID(a_moving)));
+		if ((a_purpose == Purpose::Furniture || a_purpose == Purpose::Good) && a_base) {
+			if (const auto it = g_lastTurn.find(a_base->GetFormID()); it != g_lastTurn.end()) {
+				p.turn = it->second.turn;  // (as the last of these was put down)
+				p.tilt = it->second.tilt;
+				p.fineTurn = it->second.fine;
+			}
+		}
 		RE::TESObjectREFR* ref = nullptr;
 		if (a_purpose == Purpose::Move || a_purpose == Purpose::MoveShop) {
 			ref = World::ByID(a_moving);
