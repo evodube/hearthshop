@@ -698,7 +698,13 @@ namespace Placement
 						q.tilt = p.oldTilt;
 						Put(q, ref, p.oldPos, p.oldYaw);
 					}
-					World::Settle(ref);
+					// (loaded again from its model: the preview's collision, on the layer nothing touches, stayed with a
+					// switch off and on)
+					if (ref->As<RE::Actor>()) {
+						World::Settle(ref);
+					} else {
+						World::Reload(ref, [] { Customers::LayoutChanged(); });
+					}
 					if (Shops::Shop* gs = nullptr; Goods::IsGood(ref, &gs) && gs) {
 						Goods::Placed(*gs, ref);
 					}
@@ -726,11 +732,8 @@ namespace Placement
 				return;
 			}
 			Put(p, ref, p.last, ref->GetAngleZ());
-			if (auto* b = ref->GetBaseObject(); b && b->Is(RE::FormType::Furniture) && p.purpose != Purpose::Building &&
-				p.purpose != Purpose::MoveShop) {
-				World::Reload(ref);  // (a chair, a bench: loaded properly where it stands, so you can sit on it)
-			} else {
-				World::Settle(ref);  // reloaded where it stands, its collision with it
+			if (ref->As<RE::Actor>()) {
+				World::Settle(ref);  // (a mannequin: its collision moves with it)
 			}
 			switch (p.purpose) {
 			case Purpose::Building:
@@ -770,6 +773,12 @@ namespace Placement
 			}
 			if (p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop && LayoutBlocked()) {
 				World::Notify("Customers may not get from the door to the counter now (they'll look from where they can)");
+			}
+			// Loaded again from its model where it stands: its collision back (the preview's had been put on the layer
+			// nothing touches, and a switch off and on in one frame kept that 3D: placed pieces had none). A chair is
+			// sat on once it's loaded properly too. The walk grid's read again when it's in.
+			if (!ref->As<RE::Actor>()) {
+				World::Reload(ref, [] { Customers::LayoutChanged(); });
 			}
 		}
 

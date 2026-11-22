@@ -32,7 +32,7 @@ namespace World
 	void Settle(RE::TESObjectREFR* a_ref);
 	// Loaded again properly where it now stands: off now, on a moment later (switched off and on in one frame, the
 	// game keeps what it had: water registered where the model first loaded, which then draws as a solid block)
-	void Reload(RE::TESObjectREFR* a_ref);
+	void Reload(RE::TESObjectREFR* a_ref, std::function<void()> a_after = {});  // (a_after: once its 3D is in again)
 	// Disable and delete a reference we made
 	void Remove(RE::TESObjectREFR* a_ref);
 

@@ -161,7 +161,7 @@ namespace World
 		a_ref->Enable(false);
 	}
 
-	void Reload(RE::TESObjectREFR* a_ref)
+	void Reload(RE::TESObjectREFR* a_ref, std::function<void()> a_after)
 	{
 		if (!a_ref) {
 			return;
@@ -169,13 +169,17 @@ namespace World
 		a_ref->SetCollision(true);
 		a_ref->Disable();
 		const RE::FormID id = a_ref->GetFormID();
-		std::thread([id]() {
+		std::thread([id, after = std::move(a_after)]() {
 			std::this_thread::sleep_for(std::chrono::milliseconds(400));
 			SKSE::GetTaskInterface()->AddTask([id]() {
 				if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id); r && r->IsDisabled()) {
 					r->Enable(false);
 				}
 			});
+			if (after) {
+				std::this_thread::sleep_for(std::chrono::milliseconds(800));  // (its 3D in again)
+				SKSE::GetTaskInterface()->AddTask([after]() { after(); });
+			}
 		}).detach();
 	}
 
