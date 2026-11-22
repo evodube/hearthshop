@@ -1030,7 +1030,7 @@ namespace Ledger
 				centred(lf, lfs, cy - lfs - S(14.0f), Theme::Gold(), title);
 			}
 			// the cards: as many either side as fit
-			const int fit = (std::max)(1, static_cast<int>((io.DisplaySize.x * 0.8f) / (cw + gap)) / 2);
+			const int fit = 2;  // (five cards across: the picked one and two either side)
 			for (int k = -fit; k <= fit; ++k) {
 				const int i = sel + k;
 				if (i < 0 || i >= static_cast<int>(names.size())) {
