@@ -138,7 +138,19 @@ namespace sim
 							}
 							const float tol = kStep * static_cast<float>((std::max)(std::abs(dx), std::abs(dy)));
 							const int   o = srcNear(x + dx, y + dy, src[n].z, tol);
-							near = o < 0 || src[static_cast<std::size_t>(o)].state != 1;
+							if (o >= 0) {
+								near = src[static_cast<std::size_t>(o)].state != 1;  // something in the way on this floor
+								continue;
+							}
+							// no floor at its height there: a wall (nothing, or only above) keeps a body off it; a drop
+							// (a free floor further down: the side of a stair, a landing's edge) doesn't
+							bool drop = false;
+							const int base = Col(x + dx, y + dy) * kLevels;
+							for (int k2 = 0; k2 < kLevels; ++k2) {
+								const auto& f2 = src[static_cast<std::size_t>(base + k2)];
+								drop = drop || (f2.state == 1 && f2.z < src[n].z - tol);
+							}
+							near = !drop;
 						}
 					}
 					if (near) {

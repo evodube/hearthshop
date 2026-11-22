@@ -6,6 +6,8 @@
 #include "Customers.h"
 #include "Display.h"
 #include "Goods.h"
+
+#include <tuple>
 #include "EspIds.h"
 #include "Ledger.h"
 #include "Overlay.h"
@@ -192,6 +194,64 @@ namespace Placement
 		// A good aimed at a shelf, table or case of yours: onto the board under the crosshair, lined up with the
 		// furniture (to the back of a narrow shelf), beside a good already there if it's close, or on top of one of the
 		// same if it's flat (a stack)
+		// The planks of a shelf's board, front to back, where a thing stands (a board read as one can be two or three
+		// planks with gaps between): (from, to) in the furniture's depth. Rays straight down, past goods on it.
+		std::vector<std::pair<float, float>> Planks(const Display::Board& a_b, float a_lx, RE::TESObjectREFR* a_self)
+		{
+			static std::map<std::tuple<RE::FormID, int, int, int, int>, std::vector<std::pair<float, float>>> s_cache;
+			auto*      shelf = World::ByID(a_b.shelf);
+			const auto key = std::make_tuple(a_b.shelf, static_cast<int>(a_b.z), static_cast<int>(a_lx / 12.0f),
+				shelf ? static_cast<int>(shelf->GetPosition().x) : 0, shelf ? static_cast<int>(shelf->GetPosition().y) : 0);
+			if (const auto it = s_cache.find(key); it != s_cache.end()) {
+				return it->second;
+			}
+			std::vector<std::pair<float, float>> out;
+			if (!shelf) {
+				return out;
+			}
+			const float step = 1.5f;
+			float       start = 0.0f;
+			bool        in = false;
+			for (float y = a_b.y0; y <= a_b.y1 + 0.01f; y += step) {
+				const RE::NiPoint3 c = a_b.ToWorld(a_lx, y, a_b.z);
+				RE::NiPoint3       from = c + RE::NiPoint3(0, 0, 10.0f);
+				const RE::NiPoint3 to = c - RE::NiPoint3(0, 0, 6.0f);
+				bool               on = false;
+				for (int k = 0; k < 6; ++k) {
+					World::Hit h;
+					if (!World::Ray(from, to, h, a_self)) {
+						break;
+					}
+					if (h.ref == shelf) {
+						on = h.normal.z > 0.5f;
+						break;
+					}
+					if (h.ref && Goods::IsGood(h.ref)) {
+						from = h.point - RE::NiPoint3(0, 0, 0.5f);  // (past what's on it)
+						continue;
+					}
+					break;
+				}
+				if (on && !in) {
+					start = y;
+					in = true;
+				} else if (!on && in) {
+					if (y - step - start >= 4.0f) {
+						out.push_back({ start, y - step });
+					}
+					in = false;
+				}
+			}
+			if (in && a_b.y1 - start >= 4.0f) {
+				out.push_back({ start, a_b.y1 });
+			}
+			if (s_cache.size() > 512) {
+				s_cache.clear();
+			}
+			s_cache[key] = out;
+			return out;
+		}
+
 		bool SnapGood(Preview& a_p, RE::TESObjectREFR* a_hit, const RE::NiPoint3& a_point, RE::TESObjectREFR* a_self, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			a_p.onBoard = false;
@@ -253,9 +313,26 @@ namespace Placement
 			float       ly;
 			const float d = hi[1] - lo[1];  // (its depth: how close beside another in the same row)
 			if (b.y1 - b.y0 <= 70.0f) {
-				// a shelf: one row, down the middle of the plank (its middle front to back; the back and front rows sat
-				// off it)
-				ly = (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
+				// a shelf: two rows, back and front (the one nearer where it's aimed). A board of planks: each row down
+				// the middle of its plank. One solid board: a quarter in from its back and from its front, if two fit
+				const float cyo = (lo[1] + hi[1]) * 0.5f;
+				const auto  planks = Planks(b, lx + cxo, a_self);
+				if (planks.size() >= 2) {
+					const std::pair<float, float>* best = &planks.front();
+					for (const auto& pk : planks) {
+						const float m = (pk.first + pk.second) * 0.5f, bm = (best->first + best->second) * 0.5f;
+						if (std::fabs(m - b.ly) < std::fabs(bm - b.ly)) {
+							best = &pk;
+						}
+					}
+					ly = (best->first + best->second) * 0.5f - cyo;
+				} else {
+					const float depth = b.y1 - b.y0;
+					const bool  two = depth >= 2.0f * d + 8.0f;
+					const float back = b.y0 + depth * (two ? 0.27f : 0.5f) - cyo;
+					const float front = b.y0 + depth * 0.73f - cyo;
+					ly = two && b.ly > (b.y0 + b.y1) * 0.5f ? front : back;
+				}
 			} else {
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
 				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
@@ -507,8 +584,10 @@ namespace Placement
 				}
 				// (from where it's aimed, not from above it: aimed up high, from above went through the ceiling and onto
 				// it; and only a floor, facing up)
-				RE::NiPoint3 from = at;
-				const RE::NiPoint3 to = at - RE::NiPoint3(0, 0, 3000.0f);
+				// (never from higher than your eyes: aimed up, past the ceiling, it was found from above it)
+				RE::NiPoint3 from(at.x, at.y, (std::min)(at.z, cp.z));
+				const RE::NiPoint3 to = from - RE::NiPoint3(0, 0, 3000.0f);
+				bool found = false;
 				for (int k = 0; k < 8; ++k) {
 					World::Hit fh;
 					if (!World::Ray(from, to, fh, a_ref)) {
@@ -519,7 +598,11 @@ namespace Placement
 						continue;
 					}
 					a_out = fh.point;
+					found = true;
 					break;
+				}
+				if (!found) {
+					a_out = RE::NiPoint3(at.x, at.y, player->GetPosition().z);  // (no floor found: yours)
 				}
 				a_out.z += 0.8f;
 			}

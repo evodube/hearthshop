@@ -347,6 +347,13 @@ namespace Customers
 				}
 				bool ok = false;
 				g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+				if (!ok) {
+					bool       near = false;
+					const auto nf = g_grid.NearestFree(c, near, 6);
+					Log(fmt::format("  can't reach {:08X} ({}) at {:.0f},{:.0f},{:.0f}: {}", r->GetFormID(), r->GetBaseObject()->GetName(), c.x, c.y, c.z,
+						near ? fmt::format("nearest free floor {:.0f},{:.0f},{:.0f}, no way there from the door", nf.x, nf.y, nf.z) :
+							   std::string("no free floor near it")));
+				}
 				if (IsCounter(r) && !ok) {
 					g_blocked = true;
 				}
@@ -356,7 +363,8 @@ namespace Customers
 			if (shelves > 0 && reachable == 0) {
 				g_blocked = true;
 			}
-			Log(fmt::format("walk grid {}x{} for {}: {} free cells, {}/{} shelves reachable{}", w, h, a_s.name, freeCells, reachable, shelves,
+			Log(fmt::format("walk grid {}x{} for {}: {} free floor cells ({} after keeping off walls, {} reached from the door), {}/{} shelves reachable{}",
+				w, h, a_s.name, freeCells, g_grid.Floors(), g_grid.Reachable(from), reachable, shelves,
 				g_blocked ? " (BLOCKED)" : ""));
 		}
 
@@ -686,6 +694,19 @@ namespace Customers
 			a_v.after = Phase::Leaving;
 		}
 
+		// within their reach where they stand: on their own floor (not the one above or below), a few metres off at most
+		bool InReach(RE::Actor* a_a, const Shops::Stack& a_st)
+		{
+			RE::TESObjectREFR* at = World::ByID(a_st.good);
+			at = at ? at : World::ByID(a_st.shelf);
+			if (!a_a || !at) {
+				return false;
+			}
+			const auto  p = a_a->GetPosition(), q = at->GetPosition();
+			const float dz = q.z - p.z;
+			return dz > -60.0f && dz < 200.0f && World::Dist2D(p, q) < 400.0f;
+		}
+
 		void Browse(Visitor& a_v, Shops::Shop& a_s)
 		{
 			auto* actor = ActorOf(a_v);
@@ -693,7 +714,8 @@ namespace Customers
 			auto                      all = Shops::Stock(a_s, stacks);
 			std::vector<sim::StockItem> here;
 			for (const auto& s : all) {
-				if (a_v.looking == 0 || stacks[s.key].shelf == a_v.looking) {  // (0: all of it, seen from where they stand)
+				// (0: what's in reach of where they stand: never the floor above them)
+				if (a_v.looking == 0 ? InReach(actor, stacks[s.key]) : stacks[s.key].shelf == a_v.looking) {
 					here.push_back(s);
 				}
 			}
@@ -952,6 +974,9 @@ namespace Customers
 					if (!a_v.picks.empty() && GoToPick(a_v, a_s)) {
 						break;  // (over beside it first)
 					}
+					// no way over to it: only what they can reach from here (never off the floor above)
+					a_v.picks.erase(std::remove_if(a_v.picks.begin(), a_v.picks.end(), [&](const Visitor::Pick& p) { return !InReach(actor, p.stack); }),
+						a_v.picks.end());
 					TakePicks(a_v, a_s);
 					PlanNext(a_v, a_s);
 				}

@@ -403,7 +403,7 @@ namespace Workshop
 			}
 			return true;
 		}
-		if (pickUp > 0 && a_scan == pickUp && g_v.target && !HasInventory(World::ByID(g_v.target))) {
+		if (pickUp > 0 && a_scan == pickUp && g_v.target) {
 			if (Placement::MovePiece(g_v.target)) {  // picked up: put it down where it goes
 				g_fromBar = true;
 				Sound("UIMenuOK");

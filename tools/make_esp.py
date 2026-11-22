@@ -44,6 +44,7 @@ OWN = 0x01000000
 NO_INVENTORY = ("Shelf", "Display", "Counter")  # catalog kinds with no inventory of their own (goods are put on them by hand)   # (one master: Skyrim.esm)
 PERSISTENT = 0x400
 TAMRIEL = 0x3C      # WRLD: Skyrim
+DOOR_NUDGE = 3.0    # how far a room's door to the street is moved to its right (seen from inside), over the gap
 MAP_MARKER = 0x10   # STAT: MapMarker
 
 
@@ -622,6 +623,15 @@ def build(p, picks, out_esp, out_h):
                     n.flags |= PERSISTENT  # the DLL looks it up (and links it) while the room isn't loaded
                     out_p.append(n)
                     backings.append((out_t, r, middle))
+                    # a little to the right (seen from inside, facing it): the light showed through the gap at its
+                    # right edge, between the door and its frame
+                    x, y, z, rx, ry, rz = ref_pos(n)
+                    fx, fy = door_facing(n, rz)
+                    if (x - middle[0]) * fx + (y - middle[1]) * fy < 0:  # (outward: away from the room's middle)
+                        fx, fy = -fx, -fy
+                    for sb in n.subs:
+                        if sb.tag == "DATA":
+                            sb.data = struct.pack("<6f", x + fy * DOOR_NUDGE, y - fx * DOOR_NUDGE, z, rx, ry, rz)
                 else:
                     dst.append(n)
         # where you arrive: just inside the front door, facing in (the side of the door the navmesh is on)

@@ -25,7 +25,7 @@ namespace sim
 	{
 	public:
 		static constexpr int   kLevels = 4;
-		static constexpr float kStep = 26.0f;  // the most a body steps up or down from one cell to the next
+		static constexpr float kStep = 40.0f;  // the most a body steps up or down from one cell to the next (a steep stair)
 
 		// a_originX/Y: the world position of cell (0,0)'s corner; a_cell: its size in game units. a_flat: every column
 		// one free floor at height 0 (else none: AddFloor them)
