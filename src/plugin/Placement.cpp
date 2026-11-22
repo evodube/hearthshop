@@ -249,18 +249,11 @@ namespace Placement
 			};
 			float lx = keepOn(b.lx);
 			float       ly;
-			const float d = hi[1] - lo[1];
+			const float d = hi[1] - lo[1];  // (its depth: how close beside another in the same row)
 			if (b.y1 - b.y0 <= 70.0f) {
-				// a shelf: two rows, at the back and at the front (the half you aim at), if two fit; else against the back
-				// rows by the board's depth, not the wall: the back row's middle a quarter in from the back, the front
-				// row's a quarter in from the front (round things, bottles, are wider than their boxes); always on it
-				const float depth = b.y1 - b.y0, cyo = (lo[1] + hi[1]) * 0.5f;
-				const bool  two = depth >= 2.0f * d + 8.0f;
-				const float lo_ = b.y0 - lo[1] + 1.0f, hi_ = b.y1 - hi[1] - 1.0f;  // (the item kept on the board)
-				auto        keep = [&](float a_y) { return lo_ <= hi_ ? std::clamp(a_y, lo_, hi_) : (b.y0 + b.y1) * 0.5f - cyo; };
-				const float back = keep(b.y0 + depth * (two ? 0.27f : 0.5f) - cyo);
-				const float front = keep(b.y0 + depth * 0.73f - cyo);
-				ly = two && b.ly > (b.y0 + b.y1) * 0.5f ? front : back;
+				// a shelf: one row, down the middle of the plank (its middle front to back; the back and front rows sat
+				// off it)
+				ly = (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
 			} else {
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
 				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
