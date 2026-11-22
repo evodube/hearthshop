@@ -514,6 +514,8 @@ namespace Placement
 			const float py = player->GetAngleZ();
 			a_yaw = py + kPi - DoorOut(a_p) + a_p.turn;  // its front (door) toward you
 			RE::NiPoint3 at;
+			World::Hit   aimHit;          // (what you look at, if anything: a rug goes right there on a floor)
+			bool         aimedAt = false;
 			if (building) {
 				// the half of its footprint toward you, so it never stands on you: the bounds' biggest half size
 				float half = 600.0f;
@@ -531,6 +533,8 @@ namespace Placement
 				World::Hit   h;
 				at = cp + cd * dist;
 				const bool aimed = World::Ray(cp, at, h, a_ref);
+				aimHit = h;
+				aimedAt = aimed;
 				if (a_p.ceiling) {
 					// straight up from where it's aimed (the ceiling itself, or the floor under it) to the ceiling,
 					// or the underside of a floor above: hung from it by its top
@@ -584,11 +588,17 @@ namespace Placement
 				}
 				// (from where it's aimed, not from above it: aimed up high, from above went through the ceiling and onto
 				// it; and only a floor, facing up)
-				// (never from higher than your eyes: aimed up, past the ceiling, it was found from above it)
-				RE::NiPoint3 from(at.x, at.y, (std::min)(at.z, cp.z));
-				const RE::NiPoint3 to = from - RE::NiPoint3(0, 0, 3000.0f);
+				// The floor you're looking at, right there. Else straight down from a little above where you aim (from just
+				// over an upper floor, the ray slipped through it onto the ceiling below), never from above your eyes
+				// (aimed up, past the ceiling, it was found from above it)
 				bool found = false;
-				for (int k = 0; k < 8; ++k) {
+				if (aimedAt && aimHit.normal.z > 0.7f && !(aimHit.ref && std::find(pieces.begin(), pieces.end(), aimHit.ref) != pieces.end())) {
+					a_out = aimHit.point;
+					found = true;
+				}
+				RE::NiPoint3 from(at.x, at.y, (std::min)(at.z + 30.0f, cp.z));
+				const RE::NiPoint3 to = from - RE::NiPoint3(0, 0, 3000.0f);
+				for (int k = 0; k < 8 && !found; ++k) {
 					World::Hit fh;
 					if (!World::Ray(from, to, fh, a_ref)) {
 						break;
