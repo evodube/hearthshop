@@ -67,6 +67,42 @@ namespace Staff
 			return nullptr;
 		}
 
+		bool IsHiredCounter(const RE::TESObjectREFR* a_ref)
+		{
+			const auto* e = EntryOf(a_ref);
+			return e && e->cat == EspIds::Cat::Counter && std::string_view(e->name) == "Hired Counter";
+		}
+
+		RE::TESObjectREFR* HiredCounter(const Shops::Shop& a_s)
+		{
+			for (const auto id : a_s.furniture) {
+				if (auto* r = World::ByID(id); r && !r->IsDisabled() && IsHiredCounter(r)) {
+					return r;
+				}
+			}
+			return nullptr;
+		}
+
+		// the door to the street opened for a moment (going in or out)
+		void OpenDoorAwhile(const Shops::Shop& a_s)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			auto*       door = f ? World::ByID(World::Ours(f->exitDoor)) : nullptr;
+			if (!door) {
+				return;
+			}
+			RE::BGSOpenCloseForm::SetOpenState(door, true, false);
+			const RE::FormID did = door->GetFormID();
+			std::thread([did]() {
+				std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+				SKSE::GetTaskInterface()->AddTask([did]() {
+					if (auto* d = World::ByID(did)) {
+						RE::BGSOpenCloseForm::SetOpenState(d, false, false);
+					}
+				});
+			}).detach();
+		}
+
 		// storage with something the shop sells in it
 		RE::TESObjectREFR* StorageWithGoods(const Shops::Shop& a_s)
 		{
@@ -144,7 +180,10 @@ namespace Staff
 			ToPost,     // walking to where they stand
 			AtPost,     // standing there (the counter)
 			ToStorage,  // fetching goods
-			ToShelf     // putting them out
+			ToShelf,    // putting them out
+			ToLook,     // a walk round the shop (every 30 s)
+			Looking,    // stopped there a moment
+			Leaving     // shut: out of the door
 		};
 		struct Work
 		{
@@ -158,6 +197,7 @@ namespace Staff
 			RE::FormID from = 0;       // the storage the goods come from
 			float      age = 0.0f;     // seconds on this job
 			float      untilRestock = 20.0f;
+			float      untilWander = 30.0f;
 		};
 		std::vector<Work> g_work;
 		float             g_clock = 0.0f;
@@ -181,6 +221,32 @@ namespace Staff
 			a_w.home = 0;
 			World::Remove(World::ByID(a_w.behind));
 			a_w.behind = 0;
+		}
+
+		// Something (not someone: the hand standing there, a customer) between two points
+		bool HitsSomething(RE::NiPoint3 a_from, const RE::NiPoint3& a_to, const RE::TESObjectREFR* a_ignore)
+		{
+			const auto  dir = a_to - a_from;
+			const float len = dir.Length();
+			if (len < 0.01f) {
+				return false;
+			}
+			const auto unit = dir / len;
+			for (int k = 0; k < 6; ++k) {
+				World::Hit hit;
+				if (!World::Ray(a_from, a_to, hit, a_ignore) || hit.fraction >= 1.0f) {
+					return false;
+				}
+				if (hit.ref && hit.ref->Is(RE::FormType::ActorCharacter)) {
+					a_from = hit.point + unit * 4.0f;  // (past them)
+					if ((a_to - a_from).Dot(unit) <= 0.0f) {
+						return false;
+					}
+					continue;
+				}
+				return true;
+			}
+			return false;
 		}
 
 		// The spot behind a counter: off its long side away from the door you come in by (the customers' side is the
@@ -211,11 +277,22 @@ namespace Staff
 			for (int side = 0; side < 2; ++side) {
 				const RE::NiPoint3 d = side == 0 ? dir : RE::NiPoint3(-dir.x, -dir.y, 0.0f);
 				const RE::NiPoint3 at(mid.x + d.x * out, mid.y + d.y * out, mid.z);
-				World::Hit hit;
-				const RE::NiPoint3 from(mid.x + d.x * half, mid.y + d.y * half, mid.z + 60.0f);
-				const RE::NiPoint3 to(at.x + d.x * 25.0f, at.y + d.y * 25.0f, at.z + 60.0f);
-				if (side == 0 && World::Ray(from, to, hit, a_counter) && hit.fraction < 1.0f) {
-					continue;  // a wall (or something) there: the other side
+				// room for someone: nothing from the counter's back edge to a little past the spot, at the knee and the
+				// chest, and a floor under it
+				bool blocked = false;
+				for (const float h : { 25.0f, 60.0f, 110.0f }) {
+					const RE::NiPoint3 from(mid.x + d.x * (half + 2.0f), mid.y + d.y * (half + 2.0f), mid.z + h);
+					const RE::NiPoint3 to(at.x + d.x * 25.0f, at.y + d.y * 25.0f, at.z + h);
+					if (HitsSomething(from, to, a_counter)) {
+						blocked = true;
+						break;
+					}
+				}
+				if (!blocked && !HitsSomething(RE::NiPoint3(at.x, at.y, at.z + 40.0f), RE::NiPoint3(at.x, at.y, at.z - 40.0f), a_counter)) {
+					blocked = true;  // (no floor)
+				}
+				if (blocked) {
+					continue;  // a wall (or something) that side: the other
 				}
 				a_pos = at;
 				a_yaw = World::Yaw(at, RE::NiPoint3(at.x - d.x, at.y - d.y, at.z));
@@ -227,8 +304,11 @@ namespace Staff
 		RE::TESObjectREFR* PostOf(const Shops::Shop& a_s, int a_index)
 		{
 			if (a_index == 0) {
-				if (auto* c = FirstOf(a_s, EspIds::Cat::Counter)) {
+				if (auto* c = HiredCounter(a_s)) {
 					return c;
+				}
+				if (auto* c = FirstOf(a_s, EspIds::Cat::Counter)) {
+					return c;  // (hired before there were Hired Counters)
 				}
 			}
 			if (auto* shelf = EmptiestShelf(a_s)) {
@@ -292,7 +372,8 @@ namespace Staff
 				if (auto* home = World::Place(a_a, World::XMarker(), true)) {
 					w.home = home->GetFormID();
 				}
-				a_a->MoveTo(entry);  // (they came in to work)
+				a_a->MoveTo(entry);  // (they came in to work, by the door)
+				OpenDoorAwhile(a_s);
 			}
 			if (auto* post = PostFor(w, a_s)) {
 				w.target = post->GetFormID();
@@ -347,6 +428,53 @@ namespace Staff
 						WalkTo(a, storage);
 					}
 				}
+				// every 30 s, a walk round the shop: to one of its pieces (not the counter), a moment there, then back
+				a_w.untilWander -= a_dt;
+				if (a_w.job == Job::AtPost && a_w.untilWander <= 0.0f) {
+					a_w.untilWander = 30.0f;
+					std::vector<RE::TESObjectREFR*> pieces;
+					for (const auto id : a_s.furniture) {
+						auto* r = World::ByID(id);
+						const auto* e = EntryOf(r);
+						if (r && !r->IsDisabled() && e && e->cat != EspIds::Cat::Counter && r->GetParentCell() == a->GetParentCell() &&
+							r->GetPosition().GetDistance(a->GetPosition()) > 150.0f) {
+							pieces.push_back(r);
+						}
+					}
+					if (!pieces.empty()) {
+						auto* to = pieces[g_rng() % pieces.size()];
+						a_w.target = to->GetFormID();
+						a_w.job = Job::ToLook;
+						a_w.age = 0.0f;
+						WalkTo(a, to);
+					}
+				}
+				break;
+			case Job::ToLook:
+				if (!target || Near(a, target, 150.0f) || a_w.age > 20.0f) {
+					StandStill(a, true);
+					if (target) {
+						Call(a, "SetAngle", 0.0f, 0.0f, World::Yaw(a->GetPosition(), target->GetPosition()) * 57.29578f);
+					}
+					a_w.job = Job::Looking;
+					a_w.age = 0.0f;
+				}
+				break;
+			case Job::Looking:
+				if (a_w.age > 5.0f) {
+					if (auto* post = PostFor(a_w, a_s)) {
+						a_w.target = post->GetFormID();
+						WalkTo(a, post);
+					}
+					a_w.job = Job::ToPost;
+					a_w.age = 0.0f;
+				}
+				break;
+			case Job::Leaving:
+				if (!target || Near(a, target, 120.0f) || a_w.age > 20.0f) {
+					OpenDoorAwhile(a_s);
+					return false;  // (out: back to their own life till it opens)
+				}
 				break;
 			case Job::ToStorage:
 				if (!target || Near(a, target, 170.0f) || a_w.age > 25.0f) {
@@ -394,7 +522,7 @@ namespace Staff
 				}
 				// the hours: open in the morning, shut at night
 				const bool in = sim::InHours(s.kind, hour);
-				if (in && !s.state.open && !Shops::NothingOut(s)) {
+				if (in && !s.state.open && !s.heldShut && !Shops::NothingOut(s)) {
 					Shops::SetOpen(s, true);
 					Shops::AddLog(s, fmt::format("{} opened up", NameOf(s.hires.front().actor)), 0);
 				} else if (!in && s.state.open) {
@@ -440,6 +568,23 @@ namespace Staff
 				s.state.staff = static_cast<int>(s.hires.size());
 			}
 		}
+	}
+
+	bool ReadyForHand(const Shops::Shop& a_shop, std::string& a_why)
+	{
+		if (sim::IsStall(a_shop.kind)) {
+			return true;
+		}
+		if (!HiredCounter(a_shop)) {
+			a_why = "A hand needs a Hired Counter to stand behind: put one in the shop first (the workshop bar's Counters).";
+			return false;
+		}
+		if (!a_shop.counterRoom) {
+			a_why = "There's no room behind the Hired Counter for a hand to stand: clear the space behind it (go in, and it's "
+			        "looked at again).";
+			return false;
+		}
+		return true;
 	}
 
 	int WageFor(const RE::Actor* a_actor)
@@ -520,6 +665,9 @@ namespace Staff
 		}
 		if (IsHired(a)) {
 			a_why = "They already work for you";
+			return false;
+		}
+		if (!ReadyForHand(a_shop, a_why)) {
 			return false;
 		}
 		Shops::Shop::Hire h;
@@ -606,9 +754,45 @@ namespace Staff
 		// at work: while you're in the shop, it's open and it's their hours
 		auto* cur = Shops::Current();
 		const bool working = cur && !sim::IsStall(cur->kind) && cur->state.open && !cur->packed;
+		// room behind the Hired Counter: looked at while you're in (a hand can be hired from anywhere after)
+		static float s_room = 0.0f;
+		if (cur && !sim::IsStall(cur->kind) && (s_room += a_dt) > 2.0f) {
+			s_room = 0.0f;
+			auto*        hc = HiredCounter(*cur);
+			const auto*  f = Shops::Forms(cur->kind);
+			RE::NiPoint3 at;
+			float        yaw = 0.0f;
+			if (!hc) {
+				cur->counterRoom = false;
+			} else if (hc->Get3D()) {
+				cur->counterRoom = BehindCounter(hc, f ? World::ByID(World::Ours(f->entry)) : nullptr, at, yaw);
+			}
+		}
 		for (auto w = g_work.begin(); w != g_work.end();) {
-			const bool keep = working && w->shop == cur->id &&
-			                  std::any_of(cur->hires.begin(), cur->hires.end(), [&](const auto& h) { return h.actor == w->actor; });
+			const bool hired = cur && w->shop == cur->id &&
+			                   std::any_of(cur->hires.begin(), cur->hires.end(), [&](const auto& h) { return h.actor == w->actor; });
+			if (hired && !working && w->job != Job::Leaving) {
+				// shut: out of the door they go (and back in when it opens)
+				const auto* f = Shops::Forms(cur->kind);
+				auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
+				if (auto* a = ActorOf(w->actor); a && entry) {
+					StandStill(a, false);
+					w->target = entry->GetFormID();
+					w->job = Job::Leaving;
+					w->age = 0.0f;
+					WalkTo(a, entry);
+				}
+			} else if (hired && working && w->job == Job::Leaving) {
+				if (auto* a = ActorOf(w->actor)) {
+					if (auto* post = PostFor(*w, *cur)) {
+						w->target = post->GetFormID();
+						WalkTo(a, post);
+					}
+					w->job = Job::ToPost;
+					w->age = 0.0f;
+				}
+			}
+			const bool keep = hired && (working || w->job == Job::Leaving);
 			if (!keep || !Update(*w, *cur, a_dt)) {
 				Release(*w);
 				w = g_work.erase(w);

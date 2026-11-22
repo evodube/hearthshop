@@ -442,6 +442,12 @@
       "name": "Small Flat Case",
       "cat": "Display",
       "id": "C71"
+    },
+    {
+      "edid": "CommonCounter01",
+      "name": "Hired Counter",
+      "cat": "Counter",
+      "id": "C7A"
     }
   ],
   "extras": {

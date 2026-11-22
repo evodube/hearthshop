@@ -236,6 +236,7 @@ namespace EspIds
 		{ 0x00089A85, true, Cat::Display, "Mannequin", "" },
 		{ 0x00000C70, false, Cat::Display, "Flat Display Case", "" },
 		{ 0x00000C71, false, Cat::Display, "Small Flat Case", "" },
+		{ 0x00000C7A, false, Cat::Counter, "Hired Counter", "" },
 		{ 0x00000C80, false, Cat::Light, "Candle Lantern", "" },
 		{ 0x00000C81, false, Cat::Light, "Table Candles", "" },
 		{ 0x00000C82, false, Cat::Light, "Wall Candles", "" },

@@ -361,7 +361,7 @@ namespace Ledger
 			Theme::SectionLabel("Hired Hands");
 			if (s.hires.empty()) {
 				Soft("Nobody yet. A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the "
-				     "counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till.");
+				     "Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till.");
 			}
 			for (const auto& h : std::vector<Shops::Shop::Hire>(s.hires)) {
 				ImGui::AlignTextToFramePadding();
@@ -380,7 +380,10 @@ namespace Ledger
 				}
 				ImGui::PopID();
 			}
-			if (static_cast<int>(s.hires.size()) < Staff::kMaxHires && !s.packed) {
+			std::string notReady;
+			if (s.hires.empty() && !s.packed && !Staff::ReadyForHand(s, notReady)) {
+				Soft(notReady.c_str());
+			} else if (static_cast<int>(s.hires.size()) < Staff::kMaxHires && !s.packed) {
 				static double s_listAt = -1.0;
 				static int    s_listShop = 0;
 				static std::vector<Staff::Candidate> s_list;
@@ -889,7 +892,9 @@ namespace Ledger
 					ImGui::AlignTextToFramePadding();
 					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->packed ? "Packed away" : cur->state.open ? "Open for business" : "Closed");
 					if (!cur->packed && RightButton(cur->state.open ? "Close up" : "Open for business", 0.0f, !cur->state.open)) {
-						Shops::SetOpen(*cur, !cur->state.open);
+						const bool opening = !cur->state.open;
+						Shops::SetOpen(*cur, opening);
+						cur->heldShut = !cur->state.open;  // (shut by you: your hand leaves it shut, and goes)
 					}
 					// its hours, under its name
 					{

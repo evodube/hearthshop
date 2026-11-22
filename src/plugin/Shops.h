@@ -77,6 +77,8 @@ namespace Shops
 			float        tilt = 0.0f;  // (flipped: turned end over end)
 		};
 		std::vector<Gap> gaps;
+		bool           heldShut = false;   // closed by you: a hand won't open it again till you do
+		bool           counterRoom = false;  // a Hired Counter with room behind it (as last seen in the shop)
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 	};
 

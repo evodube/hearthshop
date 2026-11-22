@@ -25,6 +25,8 @@ namespace Staff
 	std::vector<Candidate> Candidates(const Shops::Shop& a_shop);  // people near you who'd take the work
 	int                    WageFor(const RE::Actor* a_actor);
 	bool                   Hire(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why);
+	// a hand needs somewhere to stand: a Hired Counter, with room behind it (a stall needs nothing)
+	bool                   ReadyForHand(const Shops::Shop& a_shop, std::string& a_why);
 	void                   LetGo(Shops::Shop& a_shop, RE::FormID a_actor);
 	bool                   IsHired(const RE::Actor* a_actor);
 	std::string            NameOf(RE::FormID a_actor);

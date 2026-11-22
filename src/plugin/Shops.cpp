@@ -1384,7 +1384,7 @@ namespace Shops
 			W(a_i, s.state.markup);
 			W(a_i, s.state.reputation);
 			W(a_i, s.state.wealth);
-			W(a_i, static_cast<std::uint8_t>((s.state.open ? 1 : 0) | (s.packed ? 2 : 0)));
+			W(a_i, static_cast<std::uint8_t>((s.state.open ? 1 : 0) | (s.packed ? 2 : 0) | (s.heldShut ? 4 : 0) | (s.counterRoom ? 8 : 0)));
 			W(a_i, s.till);
 			W(a_i, s.lastSim);
 			W(a_i, s.lastUpkeepDay);
@@ -1575,6 +1575,8 @@ namespace Shops
 				s.state.kind = s.kind;
 				s.state.open = (open & 1) != 0;
 				s.packed = (open & 2) != 0;
+				s.heldShut = (open & 4) != 0;
+				s.counterRoom = (open & 8) != 0;
 				g_shops.push_back(std::move(s));
 			}
 		}
