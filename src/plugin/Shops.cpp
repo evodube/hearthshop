@@ -1311,13 +1311,181 @@ namespace Shops
 		}
 	}
 
+	namespace
+	{
+		// ---- the map markers: one for each kind of shop (Hearthshop.esp's, in Skyrim's worldspace), put in front of
+		// your shop of that kind, named for it, shown and travelled to; hidden while you have none (or it's packed)
+		constexpr RE::FormID kTamriel = 0x3C;
+
+		RE::TESObjectREFR* MapMarkerOf(sim::ShopKind a_k)
+		{
+			const int k = static_cast<int>(a_k);
+			if (k < 0 || k >= static_cast<int>(std::size(EspIds::kMapMarkers)) || !EspIds::kMapMarkers[k]) {
+				return nullptr;
+			}
+			return World::ByID(World::Ours(EspIds::kMapMarkers[k]));
+		}
+
+		RE::MapMarkerData* MarkerData(RE::TESObjectREFR* a_m)
+		{
+			auto* x = a_m ? a_m->extraList.GetByType<RE::ExtraMapMarker>() : nullptr;
+			return x ? x->mapData : nullptr;
+		}
+
+		// on Skyrim's own map: in Skyrim, or in a walled city in it (Whiterun &c. share Skyrim's ground plan)
+		bool OnSkyrimsMap(RE::FormID a_ws)
+		{
+			for (auto* ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(a_ws); ws; ws = ws->parentWorld) {
+				if (ws->GetFormID() == kTamriel) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// where you arrive: the street in front of its door, or in front of a stall (the side away from its stock)
+		bool ArrivalOf(const Shop& a_s, RE::NiPoint3& a_pos)
+		{
+			if (auto* o = World::ByID(a_s.outside)) {
+				a_pos = o->GetPosition();
+				return true;
+			}
+			RE::NiPoint3 dir(std::sin(a_s.yaw), std::cos(a_s.yaw), 0.0f);
+			if (auto* stock = World::ByID(a_s.stock)) {
+				RE::NiPoint3 d = a_s.pos - stock->GetPosition();
+				d.z = 0.0f;
+				if (d.Length() > 1.0f) {
+					dir = d / d.Length();
+				}
+			}
+			a_pos = a_s.pos + dir * 170.0f;
+			return true;
+		}
+
+		void UpdateMapMarkers()
+		{
+			for (int k = 0; k < sim::kShopKinds; ++k) {
+				auto* m = MapMarkerOf(static_cast<sim::ShopKind>(k));
+				auto* d = MarkerData(m);
+				if (!d) {
+					continue;
+				}
+				const Shop* s = nullptr;
+				for (const auto& x : g_shops) {
+					if (static_cast<int>(x.kind) == k && !x.packed && OnSkyrimsMap(x.worldspace)) {
+						s = &x;
+					}
+				}
+				RE::NiPoint3 at;
+				if (!s || !ArrivalOf(*s, at)) {
+					d->flags.reset(RE::MapMarkerData::Flag::kVisible, RE::MapMarkerData::Flag::kCanTravelTo);
+					continue;
+				}
+				if (m->GetPosition().GetDistance(at) > 5.0f) {
+					m->SetPosition(at);
+					m->SetAngle(RE::NiPoint3(0.0f, 0.0f, s->yaw));
+				}
+				d->flags.set(RE::MapMarkerData::Flag::kVisible, RE::MapMarkerData::Flag::kCanTravelTo);
+				const char* now = d->locationName.fullName.c_str();
+				if (!now || s->name != now) {
+					d->locationName.fullName = s->name;
+				}
+			}
+		}
+
+		// Travelled (from the map) to a shop's marker whose shop is in a walled city: the marker stands in Skyrim, over
+		// the city, so on through to the street in front of the shop. Then, for a stall, the step round to its front.
+		struct Onward
+		{
+			int          shop = 0;
+			RE::NiPoint3 to;
+			float        age = 0.0f;
+		};
+		std::optional<Onward> g_onward;
+
+		void WatchTravel(float a_dt)
+		{
+			static auto         s_mapAt = std::chrono::steady_clock::time_point{};
+			static RE::FormID   s_lastWs = 0;
+			static RE::NiPoint3 s_lastPos;
+			auto*               player = RE::PlayerCharacter::GetSingleton();
+			if (!player) {
+				return;
+			}
+			const auto now = std::chrono::steady_clock::now();
+			if (auto* ui = RE::UI::GetSingleton(); ui && ui->IsMenuOpen(RE::MapMenu::MENU_NAME)) {
+				s_mapAt = now;
+			}
+			auto*            ws = player->GetWorldspace();
+			const RE::FormID wsId = ws ? ws->GetFormID() : 0;
+			const auto       pos = player->GetPosition();
+			const bool       jumped = wsId != s_lastWs || pos.GetDistance(s_lastPos) > 3000.0f;
+			s_lastWs = wsId;
+			s_lastPos = pos;
+			if (g_onward) {
+				// (arrived in the city: to the stall's front)
+				g_onward->age += a_dt;
+				const Shop* s = nullptr;
+				for (const auto& x : g_shops) {
+					if (x.id == g_onward->shop) {
+						s = &x;
+					}
+				}
+				if (!s || g_onward->age > 30.0f) {
+					g_onward.reset();
+				} else if (wsId == s->worldspace && player->Is3DLoaded() && World::Dist2D(pos, s->pos) < 1500.0f) {
+					if (World::Dist2D(pos, g_onward->to) > 60.0f) {
+						player->SetPosition(g_onward->to, true);
+					}
+					g_onward.reset();
+				}
+				return;
+			}
+			if (!jumped || wsId != kTamriel || now - s_mapAt > std::chrono::seconds(60)) {
+				return;
+			}
+			for (const auto& s : g_shops) {
+				if (s.packed || s.worldspace == kTamriel || !OnSkyrimsMap(s.worldspace)) {
+					continue;
+				}
+				auto* m = MapMarkerOf(s.kind);
+				if (!m || World::Dist2D(pos, m->GetPosition()) > 700.0f) {
+					continue;
+				}
+				s_mapAt = {};
+				auto* to = World::ByID(s.outside);
+				to = to ? to : World::ByID(s.building);
+				if (!to) {
+					break;
+				}
+				spdlog::info("Travelled to {}'s marker: on into the city, to its door", s.name);
+				if (!s.outside) {
+					Onward o;
+					o.shop = s.id;
+					ArrivalOf(s, o.to);
+					g_onward = o;
+				}
+				const RE::FormID tid = to->GetFormID();
+				SKSE::GetTaskInterface()->AddTask([tid]() {
+					auto* p = RE::PlayerCharacter::GetSingleton();
+					if (auto* t = World::ByID(tid); p && t) {
+						p->MoveTo(t);
+					}
+				});
+				break;
+			}
+		}
+	}
+
 	void Tick(float a_dt)
 	{
+		WatchTravel(a_dt);
 		g_tickAcc += a_dt;
 		if (g_tickAcc < 1.0f) {
 			return;
 		}
 		g_tickAcc = 0.0f;
+		UpdateMapMarkers();
 		Perf::Timed  t("shops (each second: trade while you're away)");
 		const double now = World::Hours();
 		Shop*        cur = nullptr;

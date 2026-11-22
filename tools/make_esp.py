@@ -43,6 +43,36 @@ OVERFLOW = 0xD00   # forms that don't fit their shop's block (and after everythi
 OWN = 0x01000000
 NO_INVENTORY = ("Shelf", "Display")  # catalog kinds with no inventory of their own (goods are put on them by hand)   # (one master: Skyrim.esm)
 PERSISTENT = 0x400
+TAMRIEL = 0x3C      # WRLD: Skyrim
+MAP_MARKER = 0x10   # STAT: MapMarker
+
+
+def find_raw(p, tag, formid):
+    """A record straight from the master's bytes (one the reader doesn't keep)."""
+    t = tag.encode()
+    i = p.data.find(t)
+    while i >= 0:
+        if struct.unpack_from("<I", p.data, i + 12)[0] == formid and p.data[i + 4:i + 8] != b"\0\0\0\0":
+            try:
+                rec, _ = p._record_at(i)
+                if rec.tag == tag and rec.formid == formid:
+                    return rec
+            except Exception:
+                pass
+        i = p.data.find(t, i + 1)
+    return None
+
+
+def find_world_cell(p, world):
+    """A worldspace's persistent cell: the first record in its children's group."""
+    i = p.data.find(b"GRUP")
+    while i >= 0:
+        lab, gt = struct.unpack_from("<Ii", p.data, i + 8)
+        if gt == 1 and lab == world and p.data[i + 24:i + 28] == b"CELL":
+            rec, _ = p._record_at(i + 24)
+            return rec
+        i = p.data.find(b"GRUP", i + 1)
+    return None
 
 # the shell of a shop: architecture, lights, effects. Not furniture, clutter, or anything that can be carried.
 SHELL_NOT = ("furniture\\", "clutter\\", "shelf", "counter", "table", "chair", "bench", "stool", "bed", "barrel", "crate",
@@ -853,6 +883,23 @@ def build(p, picks, out_esp, out_h):
     if backings:
         print(f"{len(backings)} door(s) to the street backed ({len(back_bases)} backing base(s))")
 
+    # ---- map markers: one for each kind of shop, in Skyrim's (Tamriel's) persistent cell, hidden till the DLL moves it
+    # to a shop and shows it (named for the shop, travelled to). Made last: every other form keeps its ID
+    tamriel = find_raw(p, "WRLD", TAMRIEL)
+    tam_cell = find_world_cell(p, TAMRIEL)
+    map_markers = []
+    if tamriel is not None and tam_cell is not None:
+        for k in KINDS + STALLS:
+            mid = ids()
+            map_markers.append(Record("REFR", PERSISTENT, mid, [
+                Sub("EDID", zstr(f"HS_MapMarker_{k}")), Sub("NAME", struct.pack("<I", MAP_MARKER)),
+                Sub("XMRK", b""), Sub("FNAM", struct.pack("<B", 0)), Sub("FULL", zstr("Hearthshop")),
+                Sub("TNAM", struct.pack("<BB", 3, 0)),  # (a settlement's icon)
+                Sub("DATA", struct.pack("<6f", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))]))
+        print(f"{len(map_markers)} map markers (Tamriel's persistent cell)")
+    else:
+        print("!! Tamriel or its persistent cell not found: no map markers")
+
     # ---- write
     recs = []
     payload = b""
@@ -884,6 +931,14 @@ def build(p, picks, out_esp, out_h):
             sub_payload = b"".join(esm.group(struct.pack("<i", sb), blocks[b][sb], 3) for sb in sorted(blocks[b]))
             cell_payload += esm.group(struct.pack("<i", b), sub_payload, 2)
         payload += esm.group("CELL", cell_payload)
+    if map_markers:
+        # the world's record as Skyrim.esm has it (its offsets table left out: it points into Skyrim.esm), its persistent
+        # cell, and in it the markers
+        tamriel.subs = [s for s in tamriel.subs if s.tag != "OFST"]
+        kids = esm.group(struct.pack("<I", tam_cell.formid), b"".join(esm.record_bytes(r) for r in map_markers), 8)
+        world_kids = esm.record_bytes(tam_cell) + esm.group(struct.pack("<I", tam_cell.formid), kids, 6)
+        payload += esm.group("WRLD", esm.record_bytes(tamriel) + esm.group(struct.pack("<I", TAMRIEL), world_kids, 1))
+        recs += [tamriel, tam_cell] + map_markers
     light = ids.next <= 0xFFF
     if not light:
         print(f"note: {ids.next - FIRST} new forms, more than a light plugin holds: Hearthshop.esp is a full plugin")
@@ -937,6 +992,9 @@ def build(p, picks, out_esp, out_h):
             st, sk = st & 0xFFFFFF, sk & 0xFFFFFF
             L.append(f"\t\t{{ 0x{st:03X}, 0x{sk:03X}, {sx:.1f}f, {sy:.1f}f, {sz:.1f}f, {syaw:.4f}f, {hx:.1f}f, {hy:.1f}f }},  // {k}")
     L.append("\t};")
+    L.append("\t// the shops' map markers (REFRs in Tamriel's persistent cell), by kind of shop: hidden till the DLL shows one")
+    L.append(f"\tinline constexpr std::uint32_t kMapMarkers[{len(KINDS) + len(STALLS)}] = {{ " +
+             ", ".join(f"0x{(r.formid & 0xFFFFFF) if map_markers else 0:03X}" for r in (map_markers or [None] * (len(KINDS) + len(STALLS)))) + " };")
     L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
     for e in catalog_h:
         rid, vanilla, cat, name = e[:4]
