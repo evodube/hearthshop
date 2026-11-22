@@ -192,6 +192,18 @@ namespace Placement
 				const float h = hi[2] - lo[2];
 				const bool  flat = h <= 14.0f && h <= 0.6f * (std::min)(hi[0] - lo[0], hi[1] - lo[1]);
 				if (a_hit->GetBaseObject() == a_p.base && flat && std::fabs(a_hit->GetAngleX() - a_p.tilt) < 0.01f) {
+					// the top of that pile (aimed at its side you hit one lower down)
+					for (bool higher = true; higher;) {
+						higher = false;
+						for (const auto& g : s->goods) {
+							auto* r = World::ByID(g.ref);
+							if (r && r != a_self && r->GetBaseObject() == a_p.base && r->GetPosition().z > a_hit->GetPosition().z + 0.5f &&
+								World::Dist2D(r->GetPosition(), a_hit->GetPosition()) < 6.0f) {
+								a_hit = r;
+								higher = true;
+							}
+						}
+					}
 					// on top of it: a stack. Its top: its box's, or where the aim touched it if that's higher (a box in
 					// the game's files can be a little shallower than the thing itself)
 					float l2[3], h2[3];
