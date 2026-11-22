@@ -252,6 +252,52 @@ namespace Placement
 			return out;
 		}
 
+		// A glass case's bed where it's aimed: straight down inside the case from just under its top, past its glass
+		// (the case's own faces near its top), to the first face of the case that faces up. The board: the case's
+		// inside (its bounds, a little in), at that height
+		bool CaseBed(RE::TESObjectREFR* a_case, const RE::NiPoint3& a_point, RE::TESObjectREFR* a_self, Display::Board& a_b)
+		{
+			auto* base = a_case ? a_case->GetBaseObject() : nullptr;
+			if (!base || !a_case->Is3DLoaded()) {
+				return false;
+			}
+			const auto& bd = base->boundData;
+			const float sc = a_case->GetScale();
+			const float in = 6.0f;
+			a_b = Display::Board{};
+			a_b.shelf = a_case->GetFormID();
+			a_b.origin = a_case->GetPosition();
+			a_b.yaw = a_case->GetAngleZ();
+			a_b.x0 = bd.boundMin.x * sc + in, a_b.x1 = bd.boundMax.x * sc - in;
+			a_b.y0 = bd.boundMin.y * sc + in, a_b.y1 = bd.boundMax.y * sc - in;
+			if (a_b.x0 >= a_b.x1 || a_b.y0 >= a_b.y1) {
+				return false;
+			}
+			a_b.ToLocal(a_point, a_b.lx, a_b.ly);
+			a_b.lx = std::clamp(a_b.lx, a_b.x0, a_b.x1);
+			a_b.ly = std::clamp(a_b.ly, a_b.y0, a_b.y1);
+			const float top = a_b.origin.z + bd.boundMax.z * sc, bottom = a_b.origin.z + bd.boundMin.z * sc;
+			RE::NiPoint3 from = a_b.ToWorld(a_b.lx, a_b.ly, top + 4.0f);
+			const RE::NiPoint3 to = a_b.ToWorld(a_b.lx, a_b.ly, bottom - 2.0f);
+			for (int k = 0; k < 10; ++k) {
+				World::Hit h;
+				if (!World::Ray(from, to, h, a_self)) {
+					return false;
+				}
+				from = h.point - RE::NiPoint3(0, 0, 0.5f);
+				if (h.ref != a_case) {
+					continue;  // (a good already in it: on down past it)
+				}
+				if (h.point.z > top - 8.0f || h.normal.z < 0.5f) {
+					from = h.point - RE::NiPoint3(0, 0, 1.5f);
+					continue;  // its glass, or a side
+				}
+				a_b.z = h.point.z;
+				return true;
+			}
+			return false;
+		}
+
 		bool SnapGood(Preview& a_p, RE::TESObjectREFR* a_hit, const RE::NiPoint3& a_point, RE::TESObjectREFR* a_self, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			a_p.onBoard = false;
@@ -300,7 +346,15 @@ namespace Placement
 				return false;
 			}
 			Display::Board b;
-			if (!Display::BoardAt(a_hit, a_point, b)) {
+			const bool     glassCase = Display::HasLid(a_hit);
+			if (glassCase) {
+				// A glass case: on its bed, under the glass, straight down from where it's aimed (kept inside it). The
+				// boards found by height had missed a sloping bed and could pick its base under it: things went under
+				// the case
+				if (!CaseBed(a_hit, a_point, a_self, b)) {
+					return false;
+				}
+			} else if (!Display::BoardAt(a_hit, a_point, b)) {
 				return false;
 			}
 			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi);
@@ -312,7 +366,7 @@ namespace Placement
 			float lx = keepOn(b.lx);
 			float       ly;
 			const float d = hi[1] - lo[1];  // (its depth: how close beside another in the same row)
-			if (b.y1 - b.y0 <= 70.0f) {
+			if (!glassCase && b.y1 - b.y0 <= 70.0f) {  // (in a case: where it's aimed)
 				// a shelf: two rows, back and front (the one nearer where it's aimed). A board of planks: each row down
 				// the middle of its plank. One solid board: a quarter in from its back and from its front, if two fit
 				const float cyo = (lo[1] + hi[1]) * 0.5f;
@@ -365,7 +419,8 @@ namespace Placement
 			{
 				World::Hit       dh;
 				const RE::NiPoint3 c = b.ToWorld(lx + cxo, ly + (lo[1] + hi[1]) * 0.5f, b.z);
-				if (World::Ray(c + RE::NiPoint3(0, 0, 16.0f), c - RE::NiPoint3(0, 0, 16.0f), dh, a_self) && dh.ref == World::ByID(b.shelf) &&
+				const float up = glassCase ? 4.0f : 16.0f;  // (in a case: never from up at its glass)
+				if (World::Ray(c + RE::NiPoint3(0, 0, up), c - RE::NiPoint3(0, 0, 16.0f), dh, a_self) && dh.ref == World::ByID(b.shelf) &&
 					dh.normal.z > 0.5f) {
 					a_out.z = dh.point.z - lo[2] + 0.3f;
 					RE::NiPoint3 n = dh.normal;
