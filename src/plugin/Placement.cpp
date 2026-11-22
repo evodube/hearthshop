@@ -240,8 +240,9 @@ namespace Placement
 			const float d = hi[1] - lo[1];
 			if (b.y1 - b.y0 <= 70.0f) {
 				// a shelf: two rows, at the back and at the front (the half you aim at), if two fit; else against the back
-				const float back = b.y0 - lo[1] + 2.0f, front = b.y1 - hi[1] - 2.0f;
-				const bool  two = b.y1 - b.y0 >= 2.0f * d + 3.0f;
+				// (a little off the wall: round things are wider than their boxes)
+				const float back = b.y0 - lo[1] + 7.0f, front = b.y1 - hi[1] - 2.0f;
+				const bool  two = b.y1 - b.y0 >= 2.0f * d + 8.0f;
 				ly = two && b.ly > (b.y0 + b.y1) * 0.5f ? front : back;
 			} else {
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
