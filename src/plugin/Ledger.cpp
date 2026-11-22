@@ -83,7 +83,10 @@ namespace Ledger
 		bool RightButton(const char* a_label, float a_h, bool a_primary = false, bool a_enabled = true, float a_rightPad = 0.0f)
 		{
 			const float w = ButtonW(a_label);
-			ImGui::SameLine(ImGui::GetContentRegionMax().x - w - a_rightPad);
+			// (SameLine's offset counts from a group's or a table column's start: the window's x set after it instead)
+			const float x = ImGui::GetContentRegionMax().x - w - a_rightPad;
+			ImGui::SameLine();
+			ImGui::SetCursorPosX(x);
 			if (!a_enabled) {
 				ImGui::BeginDisabled();
 			}
@@ -466,7 +469,11 @@ namespace Ledger
 						if (byCat[c]) {
 							ImGui::TextUnformatted(sim::CatName(static_cast<sim::ItemCat>(c)));
 							const std::string n = std::to_string(byCat[c]);
-							ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(n.c_str()).x);
+							{
+								const float rx = ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(n.c_str()).x;
+								ImGui::SameLine();
+								ImGui::SetCursorPosX(rx);
+							}
 							ImGui::TextUnformatted(n.c_str());
 						}
 					}
@@ -481,7 +488,11 @@ namespace Ledger
 				for (std::size_t i = 0; i < (std::min)(best.size(), static_cast<std::size_t>(5)); ++i) {
 					ImGui::TextUnformatted(best[i].first.c_str());
 					const std::string n = fmt::format("x{}", best[i].second);
-					ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(n.c_str()).x);
+					{
+						const float rx = ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(n.c_str()).x;
+						ImGui::SameLine();
+						ImGui::SetCursorPosX(rx);
+					}
 					ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s", n.c_str());
 				}
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
@@ -523,7 +534,8 @@ namespace Ledger
 			const float rowX = ImGui::GetCursorPosX(), rowR = rowX + ImGui::GetContentRegionAvail().x;
 			auto        rightButton = [&](const char* a_text, bool a_primary, float a_pad) {
                 const float w = ButtonW(a_text);
-                ImGui::SameLine(rowR - w - a_pad);
+                ImGui::SameLine();
+                ImGui::SetCursorPosX(rowR - w - a_pad);
                 return Theme::Button(a_text, ImVec2(w, h), a_primary);
 			};
 			ImGui::AlignTextToFramePadding();
@@ -633,7 +645,8 @@ namespace Ledger
 				ImGui::AlignTextToFramePadding();
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), "Stuck in a wall or out of reach? Remove it below, or all of it:");
 				const char* allText = s_sureAll ? "Sure? Remove all" : "Remove all";
-				ImGui::SameLine(rowR - ButtonW(allText));
+				ImGui::SameLine();
+				ImGui::SetCursorPosX(rowR - ButtonW(allText));
 				if (Theme::Button(allText, ImVec2(ButtonW(allText), S(34.0f)), s_sureAll)) {
 					if (s_sureAll) {
 						for (const auto id : std::vector<RE::FormID>(s.furniture)) {
@@ -686,7 +699,8 @@ namespace Ledger
 				ImGui::TextUnformatted(Config::KeyName(a_key));
 				ImGui::PopFont();
 			}
-			ImGui::SameLine(x0 + S(150.0f));
+			ImGui::SameLine();
+			ImGui::SetCursorPosX(x0 + S(150.0f));  // (SameLine's offset counts from the row's group: it had gone off the page)
 			if (Theme::Button(waiting ? "Cancel" : "Bind", ImVec2(ButtonW("Cancel"), 0))) {
 				g_binding = waiting ? nullptr : &a_key;
 			}
