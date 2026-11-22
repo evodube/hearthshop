@@ -642,7 +642,7 @@ namespace Ledger
 			g_pendingSection = "Keys";
 			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
 			                          "SKSE Menu Framework (Hearthshop > Settings).", v.ledgerKey);
-			KeyRow("Turn left", "While placing something. Shift + mouse wheel turns things too.", v.rotateLeftKey);
+			KeyRow("Turn left", "While placing something (hold Ctrl: a degree at a time). The mouse wheel turns things too; Shift + wheel moves them nearer or further.", v.rotateLeftKey);
 			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
 			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
@@ -931,19 +931,36 @@ namespace Ledger
 		}
 
 		// while something is being placed: the keys, at the bottom of the screen
-		void DrawPlacingHud()
+		// a panel of keys in the bottom right corner (as Fallout 4's): each key, and what it does
+		void DrawKeysPanel(const std::vector<std::pair<std::string, std::string>>& a_rows)
 		{
-			auto&        io = ImGui::GetIO();
-			const auto   hint = Placement::Hint();
-			ImFont*      f = Theme::Label();
-			const float  fs = f->FontSize;
-			const float  tw = f->CalcTextSizeA(fs, FLT_MAX, 0.0f, hint.c_str()).x;
-			const ImVec2 c(io.DisplaySize.x * 0.5f, io.DisplaySize.y - S(110.0f));
+			if (a_rows.empty()) {
+				return;
+			}
+			auto&       io = ImGui::GetIO();
+			ImFont*     kf = Theme::Label();
+			ImFont*     tf = Theme::Body();
+			const float ks = kf->FontSize, ts = tf->FontSize;
+			float       kw = 0.0f, tw = 0.0f;
+			for (const auto& [k, t] : a_rows) {
+				kw = (std::max)(kw, kf->CalcTextSizeA(ks, FLT_MAX, 0.0f, k.c_str()).x);
+				tw = (std::max)(tw, tf->CalcTextSizeA(ts, FLT_MAX, 0.0f, t.c_str()).x);
+			}
+			const float  pad = S(14.0f), gap = S(16.0f), row = (std::max)(ks, ts) + S(7.0f);
+			const float  w = pad * 2 + kw + gap + tw, h = pad * 2 + row * a_rows.size() - S(7.0f);
+			const ImVec2 b(io.DisplaySize.x - S(28.0f), io.DisplaySize.y - S(28.0f)), a(b.x - w, b.y - h);
 			auto*        dl = ImGui::GetForegroundDrawList();
-			const ImVec2 a(c.x - tw * 0.5f - S(22.0f), c.y - S(10.0f)), b(c.x + tw * 0.5f + S(22.0f), c.y + fs + S(10.0f));
 			Glass(dl, a, b, true);
-			dl->AddText(f, fs, ImVec2(c.x - tw * 0.5f, c.y), Theme::Cream(), hint.c_str());
+			float y = a.y + pad;
+			for (const auto& [k, t] : a_rows) {
+				const float kx = a.x + pad + kw - kf->CalcTextSizeA(ks, FLT_MAX, 0.0f, k.c_str()).x;  // (keys right-aligned)
+				dl->AddText(kf, ks, ImVec2(kx, y), Theme::Gold(), k.c_str());
+				dl->AddText(tf, ts, ImVec2(a.x + pad + kw + gap, y + (ks - ts) * 0.5f), Theme::Cream(), t.c_str());
+				y += row;
+			}
 		}
+
+		void DrawPlacingHud() { DrawKeysPanel(Placement::Keys()); }
 
 		// ---- the workshop bar: a strip of cards along the bottom of the screen, the picked one in the middle
 		void DrawWorkshopBar()
@@ -1064,13 +1081,14 @@ namespace Ledger
 				centred(lf, lfs, y, Theme::Gold(), t);
 				y += lfs + S(6.0f);
 			}
-			const std::string pick = fmt::format("{} / {}: pick", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey));
-			const std::string keys = v.level == 0 ?
-			                             fmt::format("{}    {} or click: open    Right-click / {}: close", pick, Config::KeyName(k.barOpenKey),
-											 Config::KeyName(k.workshopKey)) :
-			                             fmt::format("{}    {} or click: take it out    {} or right-click: back    {}: close", pick,
-											 Config::KeyName(k.barOpenKey), Config::KeyName(k.barBackKey), Config::KeyName(k.workshopKey));
-			centred(bf, bfs * 0.9f, y, Theme::Cream(), keys);
+			std::vector<std::pair<std::string, std::string>> rows;
+			rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), "Pick" });
+			rows.push_back({ fmt::format("{} / Click", Config::KeyName(k.barOpenKey)), v.level == 0 ? "Open" : "Take it out" });
+			if (v.level == 1) {
+				rows.push_back({ fmt::format("{} / Right-click", Config::KeyName(k.barBackKey)), "Back" });
+			}
+			rows.push_back({ Config::KeyName(k.workshopKey), "Close" });
+			DrawKeysPanel(rows);
 		}
 
 		// ---- the menu: pauses the game while the ledger is open

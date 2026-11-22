@@ -44,6 +44,7 @@ namespace Placement
 			float               tilt = 0.0f;    // a good turned end over end (quarter turns about its own X: the flip key)
 			float               oldTilt = 0.0f;
 			bool                onBoard = false;  // a good snapped onto a board of a shelf, table or case (this frame)
+			bool                fineTurn = false; // turned a degree at a time: its facing isn't snapped to 15 degrees
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
@@ -318,7 +319,9 @@ namespace Placement
 				const float step = a_p.good ? 1.0f : 8.0f;  // (goods anywhere on a board; furniture on a grid)
 				a_out.x = Snap(a_out.x, step);
 				a_out.y = Snap(a_out.y, step);
-				a_yaw = Snap(a_yaw, kPi / 12.0f);
+				if (!a_p.fineTurn) {
+					a_yaw = Snap(a_yaw, kPi / 12.0f);
+				}
 			}
 			return true;  // anywhere you put it: raise or lower it to sit right
 		}
@@ -685,22 +688,27 @@ namespace Placement
 
 	bool LayoutBlocked() { return Customers::LayoutBlocked(); }
 
-	std::string Hint()
+	std::vector<std::pair<std::string, std::string>> Keys()
 	{
 		const auto& c = Config::Get();
-		std::string flip;
+		std::vector<std::pair<std::string, std::string>> k;
+		k.push_back({ "Click", "Put it down" });
+		k.push_back({ fmt::format("Right-click / {}", Config::KeyName(c.ledgerKey)), "Cancel" });
+		k.push_back({ "Wheel", "Turn (hold Ctrl: finely)" });
+		k.push_back({ fmt::format("{} / {}", Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey)), "Turn" });
+		k.push_back({ "Shift + wheel", "Nearer / further" });
+		k.push_back({ fmt::format("{} / {} (hold)", Config::KeyName(c.raiseKey), Config::KeyName(c.lowerKey)), "Up / down" });
 		if (g_preview && g_preview->good) {
 			if (c.flipKey > 0) {
-				flip += fmt::format("    {}: flip", Config::KeyName(c.flipKey));
+				k.push_back({ Config::KeyName(c.flipKey), "Flip" });
 			}
 			if (c.fillKey > 0) {
-				flip += fmt::format("    {}: fill the board", Config::KeyName(c.fillKey));
+				k.push_back({ Config::KeyName(c.fillKey), g_preview->onBoard ? "Fill this board" : "Fill a board (aim at one)" });
 			}
 		}
-		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel: further, nearer    Shift + wheel, {} {}: turn    {} {} (hold): up, "
-		                   "down    Middle-click{}: look around{}",
-			Config::KeyName(c.ledgerKey), Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey), Config::KeyName(c.raiseKey),
-			Config::KeyName(c.lowerKey), c.lookKey > 0 ? fmt::format(" / {}", Config::KeyName(c.lookKey)) : std::string(), flip);
+		k.push_back({ c.lookKey > 0 ? fmt::format("Middle-click / {}", Config::KeyName(c.lookKey)) : std::string("Middle-click"),
+			g_preview && g_preview->looking ? "Back to aiming" : "Look around it" });
+		return k;
 	}
 
 	void Tick(float a_dt)
@@ -844,10 +852,14 @@ namespace Placement
 			}
 			return;
 		}
+		const bool  fine = (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+		const float turnBy = fine ? kPi / 180.0f : step;
 		if (a_scan == c.rotateLeftKey) {
-			g_preview->turn -= step;
+			g_preview->turn -= turnBy;
+			g_preview->fineTurn = g_preview->fineTurn || fine;
 		} else if (a_scan == c.rotateRightKey) {
-			g_preview->turn += step;
+			g_preview->turn += turnBy;
+			g_preview->fineTurn = g_preview->fineTurn || fine;
 		} else if (a_scan == 0x01 || a_scan == c.ledgerKey) {  // Esc, or the ledger key: never mind
 			Cancel();
 		}
@@ -918,11 +930,14 @@ namespace Placement
 		if (!g_preview) {
 			return;
 		}
-		if ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0) {  // Shift + wheel: turn
-			g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * Config::Get().rotateStep * kPi / 180.0f;
+		if ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0) {  // the wheel: turn (Ctrl: a degree at a time)
+			const bool  fine = (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+			const float step = fine ? 1.0f : Config::Get().rotateStep;
+			g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * step * kPi / 180.0f;
+			g_preview->fineTurn = g_preview->fineTurn || fine;
 			return;
 		}
-		// the wheel: further (up), nearer (down)
+		// Shift + wheel: further (up), nearer (down)
 		const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
 		const float step = building ? 100.0f : 20.0f;
 		g_preview->push = std::clamp(g_preview->push + (a_dir > 0 ? step : -step), -2000.0f, 3000.0f);

@@ -85,7 +85,7 @@ namespace Menu
 			c |= KeyRow("Bar: pick up (unbound: activate)", v.barPickUpKey);
 			c |= KeyRow("Bar: put away (twice)", v.barRemoveKey);
 			c |= KeyRow("Bar: dress a mannequin", v.barDressKey);
-			Hint("While placing, the mouse wheel moves things further or nearer; Shift + wheel turns them.");
+			Hint("While placing, the mouse wheel turns things (hold Ctrl: a degree at a time); Shift + wheel moves them further or nearer.");
 			UI::SeparatorText("Customers");
 			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);
 			c |= UI::SliderFloat("How often they come", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");

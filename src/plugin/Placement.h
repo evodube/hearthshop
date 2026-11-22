@@ -33,7 +33,7 @@ namespace Placement
 	void                     RemovePiece(RE::FormID a_ref);    // take it away (what's on it goes in your pack)
 	RE::FormID               LookedAtWhenOpened();             // the piece under the crosshair when the ledger opened
 	void                     NoteLookedAt();                   // (called as the ledger opens)
-	std::string              Hint();                           // the keys while something is being placed
+	std::vector<std::pair<std::string, std::string>> Keys();     // the keys while something is being placed (key, what it does)
 	bool                     LayoutBlocked();                  // the last check found no way from the door to the counter
 
 	void Tick(float a_dt);
