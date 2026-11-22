@@ -489,18 +489,67 @@ namespace Ledger
 			ImGui::EndTable();
 		}
 
+		// a piece's name: the one you gave it, else the catalog's, else the game's
 		std::string NameOf(RE::TESObjectREFR* a_r)
 		{
-			auto*       b = a_r ? a_r->GetBaseObject() : nullptr;
+			if (!a_r) {
+				return "Piece";
+			}
+			for (const auto& s : Shops::All()) {
+				if (const auto it = s.names.find(a_r->GetFormID()); it != s.names.end() && !it->second.empty()) {
+					return it->second;
+				}
+			}
+			auto* b = a_r->GetBaseObject();
+			if (b) {
+				for (const auto& e : EspIds::kCatalog) {
+					if (e.id && b->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id)) && e.name && *e.name) {
+						return e.name;
+					}
+				}
+			}
 			const char* n = b ? b->GetName() : nullptr;
 			return n && *n ? n : "Piece";
 		}
+
+		RE::FormID g_renaming = 0;  // the piece being renamed on the Furnish page
+		char       g_renameBuf[48]{};
 
 		void PieceRow(RE::FormID a_id, const std::string& a_label, const std::string& a_detail)
 		{
 			ImGui::PushID(static_cast<int>(a_id));
 			const float h = S(34.0f);
 			ImGui::AlignTextToFramePadding();
+			if (g_renaming == a_id) {
+				// its name, typed: Enter or Save keeps it, empty gives it back its own
+				ImGui::SetNextItemWidth(S(260.0f));
+				const bool enter = ImGui::InputTextWithHint("##piece", "Its name", g_renameBuf, sizeof g_renameBuf, ImGuiInputTextFlags_EnterReturnsTrue);
+				ImGui::SameLine();
+				const bool save = Theme::Button("Save", ImVec2(ButtonW("Save"), 0), true);
+				ImGui::SameLine();
+				const bool cancel = Theme::Button("Cancel", ImVec2(ButtonW("Cancel"), 0));
+				if (enter || save) {
+					std::string n = g_renameBuf;
+					while (!n.empty() && n.back() == ' ') {
+						n.pop_back();
+					}
+					while (!n.empty() && n.front() == ' ') {
+						n.erase(n.begin());
+					}
+					if (auto* s = Shops::Current()) {
+						if (n.empty()) {
+							s->names.erase(a_id);
+						} else {
+							s->names[a_id] = n;
+						}
+					}
+					g_renaming = 0;
+				} else if (cancel) {
+					g_renaming = 0;
+				}
+				ImGui::PopID();
+				return;
+			}
 			ImGui::TextUnformatted(a_label.c_str());
 			if (!a_detail.empty()) {
 				ImGui::SameLine();
@@ -516,10 +565,15 @@ namespace Ledger
 					g_confirmRemove = a_id;
 				}
 			}
+			const float mw = ButtonW("Move");
 			if (RightButton("Move", h, false, true, rw + S(8.0f))) {
 				if (Placement::MovePiece(a_id)) {
 					Close();
 				}
+			}
+			if (RightButton("Rename", h, false, true, rw + mw + S(16.0f))) {
+				g_renaming = a_id;
+				std::snprintf(g_renameBuf, sizeof g_renameBuf, "%s", a_label.c_str());
 			}
 			ImGui::PopID();
 		}

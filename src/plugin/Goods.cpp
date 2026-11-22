@@ -382,11 +382,6 @@ namespace Goods
 		}
 		if (g_arrivedAt >= 0.0f && g_clock - g_arrivedAt > 2.0f) {
 			g_arrivedAt = -1.0f;
-			if (!s->hires.empty() && !s->gaps.empty()) {
-				if (const int n = FillGaps(*s, 64); n > 0) {
-					Shops::AddLog(*s, fmt::format("Your hands put {} thing{} back out where things sold", n, n == 1 ? "" : "s"), 0);
-				}
-			}
 		}
 	}
 }

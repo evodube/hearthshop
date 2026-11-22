@@ -38,6 +38,7 @@ namespace Shops
 
 		// inside (or around a stall): what the player put there
 		std::vector<RE::FormID> furniture;
+		std::map<RE::FormID, std::string> names;  // furniture you've named (the Furnish page)
 
 		// the business
 		sim::ShopState state;
@@ -123,6 +124,9 @@ namespace Shops
 	};
 	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks);
 	bool                        NothingOut(const Shop& a_shop);  // no goods put out: it can't open (and shuts)
+	// what's in its chests and barrels, as stock: sold while you're away, once nothing's left out
+	std::vector<sim::StockItem> StorageStock(const Shop& a_shop, std::vector<Stack>& a_stacks);
+	bool                        SomethingToSell(const Shop& a_shop);  // goods out; or, away, in storage
 	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);
 
 	// A sale happened (a customer in the shop, or the away-simulation): the item leaves the shelf, the gold goes in the till

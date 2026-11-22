@@ -408,27 +408,7 @@ namespace Staff
 				break;
 			case Job::AtPost:
 				a_w.untilRestock -= a_dt;
-				if (a_w.untilRestock <= 0.0f && (a_w.index == 1 || a_s.hires.size() == 1)) {
-					a_w.untilRestock = 10.0f + static_cast<float>(g_rng() % 6);  // (looked for often: a sale's gap soon filled)
-					RE::TESObjectREFR* from = nullptr;
-					if (!Display::kLayout) {
-						// goods put out by hand: another of the same where one sold, fetched from storage
-						if (Goods::GapToFill(a_s, &from) && from) {
-							spdlog::info("Staff: {} off to {:08X} for another of what sold", NameOf(a_w.actor), from->GetFormID());
-							a_w.from = from->GetFormID();
-							a_w.target = from->GetFormID();
-							a_w.job = Job::ToStorage;
-							a_w.age = 0.0f;
-							WalkTo(a, from);
-						}
-					} else if (auto* storage = StorageWithGoods(a_s)) {
-						a_w.from = storage->GetFormID();
-						a_w.target = storage->GetFormID();
-						a_w.job = Job::ToStorage;
-						a_w.age = 0.0f;
-						WalkTo(a, storage);
-					}
-				}
+				// (hands don't stock: what's put out is yours to put out)
 				// every 30 s, a walk round the shop: to one of its pieces (not the counter), a moment there, then back
 				a_w.untilWander -= a_dt;
 				if (a_w.job == Job::AtPost && a_w.untilWander <= 0.0f) {
@@ -523,7 +503,7 @@ namespace Staff
 				}
 				// the hours: open in the morning, shut at night
 				const bool in = sim::InHours(s.kind, hour);
-				if (in && !s.state.open && !s.heldShut && !Shops::NothingOut(s)) {
+				if (in && !s.state.open && !s.heldShut && Shops::SomethingToSell(s)) {
 					Shops::SetOpen(s, true);
 					Shops::AddLog(s, fmt::format("{} opened up", NameOf(s.hires.front().actor)), 0);
 				} else if (!in && s.state.open) {

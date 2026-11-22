@@ -984,6 +984,38 @@ namespace Shops
 		return out;
 	}
 
+	std::vector<sim::StockItem> StorageStock(const Shop& a_shop, std::vector<Stack>& a_stacks)
+	{
+		a_stacks.clear();
+		std::vector<sim::StockItem> out;
+		auto*                       gold = World::Gold();
+		for (auto* c : Goods::Storage(a_shop)) {
+			for (auto& [item, data] : c->GetInventory()) {
+				const auto count = data.first;
+				if (!item || item == gold || count <= 0 || (data.second && data.second->IsQuestObject()) || !sim::Sells(a_shop.kind, CatOf(item))) {
+					continue;
+				}
+				sim::StockItem s;
+				s.key = static_cast<std::uint32_t>(a_stacks.size());
+				s.cat = CatOf(item);
+				s.value = (std::max)(1, item->GetGoldValue());
+				s.count = count;
+				out.push_back(s);
+				a_stacks.push_back({ c->GetFormID(), item, count });
+			}
+		}
+		return out;
+	}
+
+	bool SomethingToSell(const Shop& a_shop)
+	{
+		if (!NothingOut(a_shop)) {
+			return true;
+		}
+		std::vector<Stack> st;
+		return !a_shop.present && !StorageStock(a_shop, st).empty();  // (away: what's in the chests sells too)
+	}
+
 	void AddLog(Shop& a_shop, std::string a_text, int a_gold)
 	{
 		a_shop.log.push_front({ World::Hours(), std::move(a_text), a_gold });
@@ -1055,23 +1087,34 @@ namespace Shops
 			a_shop.lastSim = now;  // the real customers are the trade while you're here
 			return;
 		}
-		Staff::WorkAway(a_shop, now - a_shop.lastSim);  // (goods out of storage onto the shelves first)
-		std::vector<Stack> stacks;
-		auto               stock = Stock(a_shop, stacks);
-		auto               r = sim::SimulateAway(a_shop.state, stock, a_shop.lastSim, now, g_rng);
-		a_shop.lastSim = now;
-		for (const auto& sale : r.sales) {
-			if (sale.key < stacks.size()) {
-				Sold(a_shop, stacks[sale.key], sale.count, sale.gold, sale.who, nullptr, false);
+		// The time away, an hour or so at a time: customers buy what's out on the shelves, and once nothing's left out,
+		// what's in the chests and barrels (only while you're away: in the shop, only what's out)
+		const double span = now - a_shop.lastSim;
+		const double step = (std::max)(1.0, span / 72.0);
+		int          gold = 0, visitors = 0;
+		for (double t = a_shop.lastSim; t < now;) {
+			const double t2 = (std::min)(now, t + step);
+			std::vector<Stack> stacks;
+			auto               stock = Stock(a_shop, stacks);
+			if (stock.empty()) {
+				stock = StorageStock(a_shop, stacks);
 			}
+			if (!stock.empty()) {
+				auto r = sim::SimulateAway(a_shop.state, stock, t, t2, g_rng);
+				for (const auto& sale : r.sales) {
+					if (sale.key < stacks.size()) {
+						Sold(a_shop, stacks[sale.key], sale.count, sale.gold, sale.who, nullptr, false);
+						gold += sale.gold;
+					}
+				}
+				a_shop.state.reputation = sim::ClampRep(a_shop.state.reputation + r.repDelta);
+				visitors += r.visitors;
+			}
+			t = t2;
 		}
-		a_shop.state.reputation = sim::ClampRep(a_shop.state.reputation + r.repDelta);
-		a_shop.visitorsTotal += r.visitors;
-		a_shop.awayVisitors += r.visitors;
-		int gold = 0;
-		for (const auto& sale : r.sales) {
-			gold += sale.gold;
-		}
+		a_shop.lastSim = now;
+		a_shop.visitorsTotal += visitors;
+		a_shop.awayVisitors += visitors;
 		a_shop.awayGold += gold;
 		if (a_report && a_shop.awayVisitors > 0) {
 			World::Notify(fmt::format("{}: {} customers while you were away, {} gold in the till", a_shop.name, a_shop.awayVisitors, a_shop.till));
@@ -1500,7 +1543,7 @@ namespace Shops
 		for (auto& s : g_shops) {
 			RollDay(s, now);
 			// nothing out to sell (the last sold, or all put away): it shuts
-			if (s.state.open && !s.packed && NothingOut(s)) {
+			if (s.state.open && !s.packed && !SomethingToSell(s)) {
 				CatchUp(s, false);
 				s.state.open = false;
 				AddLog(s, "Closed: nothing left out to sell", 0);
@@ -1535,7 +1578,7 @@ namespace Shops
 	// 7: goods put out by hand, and where some sold)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 8)) {
+		if (!a_i->OpenRecord('SHPS', 9)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1620,6 +1663,12 @@ namespace Shops
 				W(a_i, g.on);
 				W(a_i, g.tilt);  // (version 8)
 			}
+			// version 9: furniture's names
+			W(a_i, static_cast<std::uint32_t>(s.names.size()));
+			for (const auto& [id, nm] : s.names) {
+				W(a_i, id);
+				WS(a_i, nm);
+			}
 		}
 	}
 
@@ -1629,7 +1678,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 8) {
+			if (a_version < 1 || a_version > 9) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1739,6 +1788,16 @@ namespace Shops
 							if (g.base) {
 								s.gaps.push_back(g);
 							}
+						}
+					}
+				}
+				if (std::uint32_t nn = 0; ok && a_version >= 9 && (ok = R(a_i, nn) && nn < 10000)) {
+					for (std::uint32_t j = 0; ok && j < nn; ++j) {
+						RE::FormID  id = 0, now = 0;
+						std::string nm;
+						ok = R(a_i, id) && RS(a_i, nm);
+						if (ok && id && a_i->ResolveFormID(id, now) && !nm.empty()) {
+							s.names[now] = nm;
 						}
 					}
 				}

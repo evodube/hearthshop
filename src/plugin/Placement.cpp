@@ -896,6 +896,7 @@ namespace Placement
 		}
 		Display::Clear(a_id);
 		s->furniture.erase(std::remove(s->furniture.begin(), s->furniture.end(), a_id), s->furniture.end());
+		s->names.erase(a_id);
 		World::Remove(a_ref);
 		if (g_lookedAt == a_id) {
 			g_lookedAt = 0;
