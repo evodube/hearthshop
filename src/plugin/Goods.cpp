@@ -239,6 +239,21 @@ namespace Goods
 
 	void Sold(Shops::Shop& a_s, RE::FormID a_id)
 	{
+		// from a stack: the one on top goes (never one from under the others, leaving them in the air)
+		if (auto* r = World::ByID(a_id); r && r->GetBaseObject()) {
+			for (bool higher = true; higher;) {
+				higher = false;
+				for (const auto& g : a_s.goods) {
+					auto* o = World::ByID(g.ref);
+					if (o && o != r && o->GetBaseObject() == r->GetBaseObject() && o->GetPosition().z > r->GetPosition().z + 0.5f &&
+						World::Dist2D(o->GetPosition(), r->GetPosition()) < 6.0f) {
+						r = o;
+						higher = true;
+					}
+				}
+			}
+			a_id = r->GetFormID();
+		}
 		auto* ref = World::ByID(a_id);
 		auto  it = std::find_if(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_id; });
 		if (it == a_s.goods.end()) {
