@@ -47,6 +47,8 @@ namespace Placement
 			bool                fineTurn = false; // turned a degree at a time: its facing isn't snapped to 15 degrees
 			RE::NiAVObject*     ghost = nullptr;  // (the 3D made to touch nothing: done again if it's loaded anew)
 			bool                wall = false;     // made to hang on a wall (wall candles, sconces, Wall Hangers): it snaps to one
+			bool                ceiling = false;  // made to hang from a ceiling (chandeliers): it snaps up to the one above
+			bool                rug = false;      // a rug: on the floor itself, never on the furniture over it
 			float               wallTurn = 0.0f;  // (on a wall: turned from facing straight out)
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
@@ -293,6 +295,31 @@ namespace Placement
 		}
 
 		// something made to hang on a wall: a wall candle or sconce, or anything under Decorations' Wall Hangers
+		const EspIds::CatalogEntry* CatalogOf(const RE::TESBoundObject* a_base)
+		{
+			if (!a_base) {
+				return nullptr;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && (e.vanilla ? e.id : World::Ours(e.id)) == a_base->GetFormID()) {
+					return &e;
+				}
+			}
+			return nullptr;
+		}
+
+		bool IsCeilingPiece(const RE::TESBoundObject* a_base)
+		{
+			const auto* e = CatalogOf(a_base);
+			return e && e->cat == EspIds::Cat::Light && std::string_view(e->name).find("Chandelier") != std::string_view::npos;
+		}
+
+		bool IsRug(const RE::TESBoundObject* a_base)
+		{
+			const auto* e = CatalogOf(a_base);
+			return e && e->sub && std::string_view(e->sub) == "Rugs";
+		}
+
 		bool IsWallPiece(const RE::TESBoundObject* a_base)
 		{
 			if (!a_base) {
@@ -421,7 +448,28 @@ namespace Placement
 				const float  dist = (std::max)(60.0f, Config::Get().placeDistance + a_p.push);
 				World::Hit   h;
 				at = cp + cd * dist;
-				if (World::Ray(cp, at, h, a_ref)) {
+				const bool aimed = World::Ray(cp, at, h, a_ref);
+				if (a_p.ceiling) {
+					// straight up from where it's aimed (the ceiling itself, or the floor under it) to the ceiling,
+					// or the underside of a floor above: hung from it by its top
+					RE::NiPoint3 from = aimed ? (h.normal.z < -0.5f ? h.point - RE::NiPoint3(0, 0, 2.0f) : h.point - cd * 4.0f + RE::NiPoint3(0, 0, 2.0f)) : at;
+					World::Hit   upHit;
+					if (World::Ray(from, from + RE::NiPoint3(0, 0, 3000.0f), upHit, a_ref) && upHit.normal.z < -0.3f) {
+						a_out = upHit.point;
+						a_out.z -= static_cast<float>(a_p.base->boundData.boundMax.z);
+						a_out.z += a_p.raise;
+						if (Config::Get().snap) {
+							a_out.x = Snap(a_out.x, 8.0f);
+							a_out.y = Snap(a_out.y, 8.0f);
+							if (!a_p.fineTurn) {
+								a_yaw = Snap(a_yaw, kPi / 12.0f);
+							}
+						}
+						a_p.onBoard = false;
+						return true;
+					}
+				}
+				if (aimed) {
 					if (a_p.wall && std::fabs(h.normal.z) < 0.5f && OnWall(a_p, h.point, h.normal, a_out, a_yaw)) {
 						return true;  // (flat on the wall it's aimed at)
 					}
@@ -439,6 +487,33 @@ namespace Placement
 				a_out = down.point;
 			} else {
 				a_out = at;
+			}
+			if (a_p.rug) {
+				// a rug lies on the floor itself: past the shop's furniture (it went onto a table, a bench, another rug,
+				// and seemed gone), and a hair above it (level with the floor, the floor hid it)
+				std::vector<RE::TESObjectREFR*> pieces;
+				if (auto* s = Shops::Current()) {
+					for (const auto id : s->furniture) {
+						if (auto* r = World::ByID(id)) {
+							pieces.push_back(r);
+						}
+					}
+				}
+				RE::NiPoint3 from = at + RE::NiPoint3(0, 0, up);
+				const RE::NiPoint3 to = at - RE::NiPoint3(0, 0, 3000.0f);
+				for (int k = 0; k < 8; ++k) {
+					World::Hit fh;
+					if (!World::Ray(from, to, fh, a_ref)) {
+						break;
+					}
+					if (fh.ref && std::find(pieces.begin(), pieces.end(), fh.ref) != pieces.end()) {
+						from = fh.point - RE::NiPoint3(0, 0, 2.0f);
+						continue;
+					}
+					a_out = fh.point;
+					break;
+				}
+				a_out.z += 0.8f;
 			}
 			// a shop sits by its doorstep: its door's threshold on the ground there (each building has its own height
 			// above or below its door: in the game they stand on separate foundations)
@@ -620,6 +695,8 @@ namespace Placement
 		p.catalog = a_catalog;
 		p.good = a_purpose == Purpose::Good || (a_purpose == Purpose::Move && Goods::IsGood(World::ByID(a_moving)));
 		p.wall = (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) && IsWallPiece(a_base);
+		p.ceiling = (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) && IsCeilingPiece(a_base);
+		p.rug = (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) && IsRug(a_base);
 		if ((a_purpose == Purpose::Furniture || a_purpose == Purpose::Good) && a_base) {
 			if (const auto it = g_lastTurn.find(a_base->GetFormID()); it != g_lastTurn.end()) {
 				p.turn = it->second.turn;  // (as the last of these was put down)

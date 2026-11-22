@@ -563,7 +563,24 @@ namespace Ledger
 				PieceRow(looked, NameOf(World::ByID(looked)), "");
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
-			Theme::SectionLabel(fmt::format("In the shop \xC2\xB7 {}", s.furniture.size()).c_str());
+			Theme::SectionLabel(fmt::format("Placed Furniture \xC2\xB7 {}", s.furniture.size()).c_str());
+			if (!s.furniture.empty()) {
+				// (a piece gone into a wall, or out of reach: away from here, without walking up to it)
+				static bool s_sureAll = false;
+				ImGui::AlignTextToFramePadding();
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), "Stuck in a wall or out of reach? Remove it below, or all of it:");
+				if (RightButton(s_sureAll ? "Sure? Remove all" : "Remove all", S(34.0f), s_sureAll)) {
+					if (s_sureAll) {
+						for (const auto id : std::vector<RE::FormID>(s.furniture)) {
+							Placement::RemovePiece(id);
+						}
+						s_sureAll = false;
+					} else {
+						s_sureAll = true;
+					}
+				}
+				ImGui::Dummy(ImVec2(0, S(4.0f)));
+			}
 			auto*                   player = RE::PlayerCharacter::GetSingleton();
 			std::vector<RE::FormID> pieces;
 			for (const auto id : s.furniture) {
