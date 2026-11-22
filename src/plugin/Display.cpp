@@ -100,10 +100,14 @@ namespace Display
 					const float lx = bx0 + (i + 0.5f) * cs, ly = by0 + (j + 0.5f) * cs;
 					float       top = bz1 + 4.0f;
 					float       above = 1e9f;  // the last thing of the furniture's the ray went through
-					for (int k = 0; k < 8 && top > bz0; ++k) {
+					for (int k = 0; k < 16 && top > bz0; ++k) {
 						World::Hit h;
-						if (!World::Ray(toWorld(lx, ly, top), toWorld(lx, ly, bz0 - 2.0f), h) || h.ref != a_shelf) {
+						if (!World::Ray(toWorld(lx, ly, top), toWorld(lx, ly, bz0 - 2.0f), h)) {
 							break;
+						}
+						if (h.ref != a_shelf) {
+							top = h.point.z - origin.z - 0.5f;  // (something else on it, goods, a customer: on down past it)
+							continue;
 						}
 						if (h.normal.z > 0.8f) {
 							cells[j * nx + i].push_back({ h.point.z, above - h.point.z });
@@ -274,19 +278,40 @@ namespace Display
 			return false;
 		}
 		const auto& sf = *best;
-		int         il = bi, ir = bi, jl = bj, jr = bj;
-		while (il > 0 && sf.ok[bj * sf.nx + il - 1]) {
-			--il;
-		}
-		while (ir + 1 < sf.nx && sf.ok[bj * sf.nx + ir + 1]) {
-			++ir;
-		}
-		while (jl > 0 && sf.ok[(jl - 1) * sf.nx + bi]) {
-			--jl;
-		}
-		while (jr + 1 < sf.ny && sf.ok[(jr + 1) * sf.nx + bi]) {
-			++jr;
-		}
+		// how far it runs: across gaps up to a hand's width (a slatted board is one board)
+		const int gap = (std::max)(1, static_cast<int>(std::ceil(10.0f / sf.cs)));
+		auto      okAt = [&](int i, int j) { return i >= 0 && j >= 0 && i < sf.nx && j < sf.ny && sf.ok[j * sf.nx + i]; };
+		// (along it: any row of its depth at that column will do, so a gap in one slat doesn't stop it)
+		auto colOk = [&](int i) {
+			for (int j = 0; j < sf.ny; ++j) {
+				if (okAt(i, j)) {
+					return true;
+				}
+			}
+			return false;
+		};
+		auto rowOk = [&](int j) {
+			for (int di = -2; di <= 2; ++di) {
+				if (okAt(bi + di, j)) {
+					return true;
+				}
+			}
+			return false;
+		};
+		auto reach = [&](int a_from, int a_step, int a_lim, auto&& a_ok) {
+			int last = a_from, miss = 0;
+			for (int k = a_from + a_step; k != a_lim; k += a_step) {
+				if (a_ok(k)) {
+					last = k;
+					miss = 0;
+				} else if (++miss > gap) {
+					break;
+				}
+			}
+			return last;
+		};
+		const int il = reach(bi, -1, -1, colOk), ir = reach(bi, 1, sf.nx, colOk);
+		const int jl = reach(bj, -1, -1, rowOk), jr = reach(bj, 1, sf.ny, rowOk);
 		b.z = sf.z;
 		b.x0 = sf.x0 + il * sf.cs, b.x1 = sf.x0 + (ir + 1) * sf.cs;
 		b.y0 = sf.y0 + jl * sf.cs, b.y1 = sf.y0 + (jr + 1) * sf.cs;
