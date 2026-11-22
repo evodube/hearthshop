@@ -60,6 +60,7 @@ namespace Customers
 			float                     timer = 0.0f;
 			float                     still = 0.0f;
 			float                     wander = 0.0f;  // seconds left of looking round on coming in
+			float                     age = 0.0f;     // seconds since they came in
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
@@ -93,6 +94,23 @@ namespace Customers
 
 		RE::Actor* ActorOf(const Visitor& a_v) { return RE::TESForm::LookupByID<RE::Actor>(a_v.actor); }
 
+		// held where they are (their own AI would take them straight back out to whatever they were doing), or let go
+		void Hold(RE::Actor* a_a, bool a_hold)
+		{
+			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+			if (!policy || !a_a) {
+				return;
+			}
+			const auto handle = policy->GetHandleForObject(RE::Actor::FORMTYPE, a_a);
+			if (handle == policy->EmptyHandle()) {
+				return;
+			}
+			auto*                                                    args = RE::MakeFunctionArguments(static_cast<bool>(a_hold));
+			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+			vm->DispatchMethodCall2(handle, "Actor", "SetDontMove", args, none);
+		}
+
 		bool WalkTo(Visitor& a_v, const sim::Vec2& a_p)
 		{
 			auto* actor = ActorOf(a_v);
@@ -100,6 +118,7 @@ namespace Customers
 			if (!actor || !marker) {
 				return false;
 			}
+			Hold(actor, false);  // (free to walk this leg; held again where it ends)
 			World::MoveRef(marker, RE::NiPoint3(a_p.x, a_p.y, actor->GetPosition().z), 0.0f);
 			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
 			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
@@ -366,6 +385,7 @@ namespace Customers
 		{
 			auto* actor = ActorOf(a_v);
 			auto* home = World::ByID(a_v.home);
+			Hold(actor, false);
 			if (actor && a_v.interior && home) {
 				actor->MoveTo(home);
 			}
@@ -402,6 +422,7 @@ namespace Customers
 				}
 				v.home = home->GetFormID();
 				a_a->MoveTo(entry);
+				Hold(a_a, true);  // (in, and staying: not straight back out to what they were doing)
 				if (auto* door = ExitDoor(a_s)) {
 					RE::BGSOpenCloseForm::SetOpenState(door, true, false);
 					v.closeDoorIn = 2.5f;
@@ -560,6 +581,16 @@ namespace Customers
 				a_done = true;
 				return;
 			}
+			a_v.age += a_dt;
+			if (a_v.interior && a_v.age > 2.0f && a_v.phase != Phase::Leaving) {
+				auto* player = RE::PlayerCharacter::GetSingleton();
+				if (player && actor->GetParentCell() != player->GetParentCell()) {
+					const char* n = actor->GetDisplayFullName();
+					Log(fmt::format("{} went off out of the shop: the visit's over", n ? n : "?"));
+					a_done = true;  // (nothing bought by someone who isn't here)
+					return;
+				}
+			}
 			if (a_v.closeDoorIn > 0.0f && (a_v.closeDoorIn -= a_dt) <= 0.0f) {
 				if (auto* door = ExitDoor(a_s)) {
 					RE::BGSOpenCloseForm::SetOpenState(door, false, false);
@@ -631,6 +662,7 @@ namespace Customers
 						if (a_v.leg >= a_v.path.size()) {
 							a_v.flag.reset();
 							a_v.path.clear();
+							Hold(actor, true);  // (there: they stay while they look, pay, or look round)
 							a_v.phase = a_v.after;
 							a_v.timer = 0.0f;
 							if (a_v.looking) {
