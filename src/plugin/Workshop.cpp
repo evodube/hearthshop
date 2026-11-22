@@ -340,10 +340,7 @@ namespace Workshop
 			}
 			return false;  // turning, raising, cancelling it: as ever
 		}
-		auto*     cm = RE::ControlMap::GetSingleton();
-		const int pickUp = c.barPickUpKey > 0 ? c.barPickUpKey :
-		                   cm                 ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) :
-		                                        0x12;
+		const int pickUp = c.barPickUpKey;  // (only a key you bind: your activate key no longer picks things up)
 		auto is = [&](int a_k) { return a_k > 0 && a_scan == a_k; };
 		if (is(c.barLeftKey) || is(c.barRightKey)) {
 			const int d = is(c.barRightKey) ? 1 : -1;
@@ -389,7 +386,7 @@ namespace Workshop
 			}
 			return true;
 		}
-		if (a_scan == pickUp && g_v.target) {
+		if (pickUp > 0 && a_scan == pickUp && g_v.target) {
 			if (Placement::MovePiece(g_v.target)) {  // picked up: put it down where it goes
 				g_fromBar = true;
 				Sound("UIMenuOK");

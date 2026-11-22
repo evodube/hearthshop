@@ -758,7 +758,7 @@ namespace Ledger
 			KeyRow("Bar: right", "The workshop bar: the card to the right.", v.barRightKey);
 			KeyRow("Bar: open / take out", "The workshop bar: open the group picked, or take the piece picked out to place it. A click does it too.", v.barOpenKey);
 			KeyRow("Bar: back", "The workshop bar: from the pieces back to the groups. Backspace and right-click do it too.", v.barBackKey);
-			KeyRow("Bar: pick up", "The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key.", v.barPickUpKey);
+			KeyRow("Bar: pick up", "The workshop bar: pick up the piece you're looking at, to put it somewhere else (Move on the Furnish page does it too). Unbound: none.", v.barPickUpKey);
 			KeyRow("Bar: put away", "The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack.", v.barRemoveKey);
 			KeyRow("Bar: dress", "The workshop bar: open the inventory of the mannequin you're looking at, to dress it.", v.barDressKey);
 
@@ -1220,13 +1220,10 @@ namespace Ledger
 			// what you're looking at, and the keys
 			float y = cy + ch + S(14.0f);
 			const auto& k = Config::Get();
-			auto*       cm = RE::ControlMap::GetSingleton();
-			const int   act = k.barPickUpKey > 0 ? k.barPickUpKey :
-			                  cm                 ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) :
-			                                       0x12;
 			if (v.target && !Placement::Active()) {
 				auto*       r = World::ByID(v.target);
-				std::string t = fmt::format("{}:  {} pick up    {}", r ? NameOf(r) : std::string("This"), Config::KeyName(act),
+				std::string t = fmt::format("{}:  {}{}", r ? NameOf(r) : std::string("This"),
+					k.barPickUpKey > 0 ? fmt::format("{} pick up    ", Config::KeyName(k.barPickUpKey)) : std::string(),
 					Goods::IsGood(r) ? fmt::format("{}: back into storage", Config::KeyName(k.barRemoveKey)) :
 					v.confirmRemove  ? fmt::format("{} again: put it away (what's in it to your pack)", Config::KeyName(k.barRemoveKey)) :
 				                       fmt::format("{}: put away", Config::KeyName(k.barRemoveKey)));

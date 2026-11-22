@@ -81,7 +81,7 @@ namespace Menu
 			c |= KeyRow("Bar: right", v.barRightKey);
 			c |= KeyRow("Bar: open / take out", v.barOpenKey);
 			c |= KeyRow("Bar: back", v.barBackKey);
-			c |= KeyRow("Bar: pick up (unbound: activate)", v.barPickUpKey);
+			c |= KeyRow("Bar: pick up (unbound: none)", v.barPickUpKey);
 			c |= KeyRow("Bar: put away (twice)", v.barRemoveKey);
 			c |= KeyRow("Bar: dress a mannequin", v.barDressKey);
 			Hint("While placing, the mouse wheel turns things (hold Ctrl: a degree at a time); Shift + wheel moves them further or nearer.");
