@@ -846,7 +846,7 @@ namespace Customers
 				}
 			}
 		}
-		if (shop->state.open && walkers && !g_blocked) {
+		if (shop->state.open && walkers) {  // (a layout that looks blocked only warns: they look over what they can reach)
 			// (the stock's counted every few seconds, not every frame: it reads every shelf's inventory)
 			static float s_rateAge = 1e9f;
 			static int   s_rateShop = 0;
