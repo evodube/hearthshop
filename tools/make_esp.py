@@ -41,7 +41,7 @@ NAVI_ID = 0x00012FB4
 FIRST = 0x800
 OVERFLOW = 0xD00   # forms that don't fit their shop's block (and after everything added last)
 OWN = 0x01000000
-NO_INVENTORY = ("Shelf", "Display", "Counter", "Table")  # catalog kinds with no inventory of their own (goods are put on them by hand)   # (one master: Skyrim.esm)
+NO_INVENTORY = ("Shelf", "Display", "Counter", "Table", "Decor")  # catalog kinds with no inventory of their own (goods are put on them by hand)   # (one master: Skyrim.esm)
 PERSISTENT = 0x400
 TAMRIEL = 0x3C      # WRLD: Skyrim
 DOOR_NUDGE = 3.0    # how far a room's door to the street is moved to its right (seen from inside), over the gap
@@ -133,6 +133,23 @@ def nice_name(model):
     words = [str(int(w)) if w.isdigit() else w[:1].upper() + w[1:] for w in words]
     name = (style + " ".join(words)).strip()
     return name
+
+
+STYLED = ("Shelf", "Table", "Seat")  # groups shown in subgroups by style (Common, Fine, Noble, Orcish, Rustic...)
+
+
+def style_sub(cat, model):
+    """A shelf's, table's or seat's subgroup, by its model's style (only the catalog's labels: no form changes)."""
+    if cat not in STYLED:
+        return ""
+    m = (model or "").lower()
+    if "bookcase" in m:
+        return "Bookcases"
+    for k, v in (("noble", "Noble"), ("upper", "Fine"), ("orc", "Orcish"), ("highhrothgar", "Rustic"), ("farm", "Rustic"),
+                 ("exteriorwooden", "Rustic"), ("wooden", "Rustic")):
+        if k in m:
+            return v
+    return "Common"
 
 
 def matches(model, spec):
@@ -486,9 +503,9 @@ def build(p, picks, out_esp, out_h):
             if spec.get("as_container"):
                 rid = new_cont(f"HS_{cat}{n:02}", name, r, opens=cat not in NO_INVENTORY)  # (made even if hidden: IDs kept)
                 if not hidden:
-                    catalog_h.append((rid, False, cat, name))
+                    catalog_h.append((rid, False, cat, name, style_sub(cat, r.model)))
             else:
-                catalog_h.append((r.formid, True, cat, name))
+                catalog_h.append((r.formid, True, cat, name, style_sub(cat, r.model)))
 
     # ---- stalls
     crate = next((r for r in p.by_type.get("CONT", []) if any(k in r.model.lower() for k in picks["stock_chest_model_has"]) and not r.formid >> 24), None)
@@ -846,11 +863,12 @@ def build(p, picks, out_esp, out_h):
 
     # furniture added to the catalog later (at the very end: every other form keeps its ID). The player homes' glass
     # display cases (Breezehome, the Hearthfire houses use them too): Hearthshop's own containers wearing their meshes
-    by_edid = {r.edid: r for t in ("ACTI", "STAT", "CONT", "DOOR") for r in p.by_type.get(t, [])}
+    by_edid = {r.edid: r for t in ("ACTI", "STAT", "CONT", "DOOR", "FURN") for r in p.by_type.get(t, [])}
     for k, e in enumerate(picks.get("late_catalog", [])):
         if e.get("vanilla_id"):
             # the game's own form, used as it is (a mannequin: an actor, with its scripts)
-            catalog_h.append((int(e["vanilla_id"], 16), True, e["cat"], e["name"]))
+            vr = p.records.get(int(e["vanilla_id"], 16))
+            catalog_h.append((int(e["vanilla_id"], 16), True, e["cat"], e["name"], e.get("sub") or style_sub(e["cat"], vr.model if vr else "")))
             print(f"catalog: {e['name']} (Skyrim.esm {e['vanilla_id']})")
             continue
         r = by_edid.get(e["edid"])
@@ -858,7 +876,7 @@ def build(p, picks, out_esp, out_h):
             print(f"!! late catalog: {e['edid']} not found")
             continue
         rid = new_cont(f"HS_Late{k:02}", e["name"], r, int(e["id"], 16) if e.get("id") else None, opens=e["cat"] not in NO_INVENTORY)
-        catalog_h.append((rid, False, e["cat"], e["name"]))
+        catalog_h.append((rid, False, e["cat"], e["name"], e.get("sub") or style_sub(e["cat"], r.model)))
         print(f"catalog: {e['name']} ({r.model})")
 
     # ---- light fixtures: a light of the game's, with a fixture's model (as its torch is): placed, it shines

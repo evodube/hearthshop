@@ -448,6 +448,300 @@
       "name": "Hired Counter",
       "cat": "Counter",
       "id": "C7A"
+    },
+    {
+      "edid": "NobleTableSquare01",
+      "name": "Noble Table Square",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D00"
+    },
+    {
+      "edid": "NobleTableLow01",
+      "name": "Noble Table Low 1",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D01"
+    },
+    {
+      "edid": "NobleTableLow02",
+      "name": "Noble Table Low 2",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D02"
+    },
+    {
+      "edid": "NobleTableThin01",
+      "name": "Noble Table Thin",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D03"
+    },
+    {
+      "edid": "NobleTableRound01",
+      "name": "Noble Table Round",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D04"
+    },
+    {
+      "edid": "NobleTableLong01",
+      "name": "Noble Table Long 1",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D05"
+    },
+    {
+      "edid": "NobleTableLong02",
+      "name": "Noble Table Long 2",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D06"
+    },
+    {
+      "edid": "NobleTableLong03",
+      "name": "Noble Table Long 3",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D07"
+    },
+    {
+      "edid": "NobleTableLong04",
+      "name": "Noble Table Long 4",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D08"
+    },
+    {
+      "edid": "NobleTableShort01",
+      "name": "Noble Table Short",
+      "cat": "Table",
+      "sub": "Noble",
+      "id": "D09"
+    },
+    {
+      "edid": "FarmTable01",
+      "name": "Farmhouse Table",
+      "cat": "Table",
+      "sub": "Rustic",
+      "id": "D0A"
+    },
+    {
+      "edid": "OrcTable01",
+      "name": "Orcish Table",
+      "cat": "Table",
+      "sub": "Orcish",
+      "id": "D0B"
+    },
+    {
+      "edid": "OrcTableRound01",
+      "name": "Orcish Table Round",
+      "cat": "Table",
+      "sub": "Orcish",
+      "id": "D0C"
+    },
+    {
+      "edid": "OrcTableSquare01",
+      "name": "Orcish Table Square",
+      "cat": "Table",
+      "sub": "Orcish",
+      "id": "D0D"
+    },
+    {
+      "edid": "HHFurnitureTable01",
+      "name": "Carved Table",
+      "cat": "Table",
+      "sub": "Rustic",
+      "id": "D0E"
+    },
+    {
+      "edid": "HHFurnitureTableRound01",
+      "name": "Carved Table Round",
+      "cat": "Table",
+      "sub": "Rustic",
+      "id": "D0F"
+    },
+    {
+      "edid": "WinterholdBookCase01",
+      "name": "Bookcase",
+      "cat": "Shelf",
+      "sub": "Bookcases",
+      "id": "D10"
+    },
+    {
+      "edid": "NobleCornerShelf",
+      "name": "Noble Corner Shelf",
+      "cat": "Shelf",
+      "sub": "Bookcases",
+      "id": "D11"
+    },
+    {
+      "edid": "NobleChestDrawersShelf01",
+      "name": "Noble Drawers and Shelf",
+      "cat": "Shelf",
+      "sub": "Bookcases",
+      "id": "D12"
+    },
+    {
+      "edid": "OrcShelf01",
+      "name": "Orcish Shelf",
+      "cat": "Shelf",
+      "sub": "Orcish",
+      "id": "D13"
+    },
+    {
+      "edid": "WinhelmBurialUrn",
+      "name": "Large Urn with Stand",
+      "cat": "Decor",
+      "sub": "Urns",
+      "id": "D14"
+    },
+    {
+      "edid": "DA05Skinbox",
+      "name": "Large Urn",
+      "cat": "Decor",
+      "sub": "Urns",
+      "id": "D15"
+    },
+    {
+      "edid": "SBurialUrn01",
+      "name": "Burial Urn",
+      "cat": "Decor",
+      "sub": "Urns",
+      "id": "D16"
+    },
+    {
+      "edid": "WRBurialUrn01",
+      "name": "Whiterun Urn",
+      "cat": "Decor",
+      "sub": "Urns",
+      "id": "D17"
+    },
+    {
+      "vanilla_id": "0C9F4E",
+      "name": "Glazed Pot 1",
+      "cat": "Decor",
+      "sub": "Urns"
+    },
+    {
+      "vanilla_id": "0C9F51",
+      "name": "Glazed Pot 2",
+      "cat": "Decor",
+      "sub": "Urns"
+    },
+    {
+      "vanilla_id": "0CBF3C",
+      "name": "Glazed Pot 3",
+      "cat": "Decor",
+      "sub": "Urns"
+    },
+    {
+      "vanilla_id": "0B0104",
+      "name": "Table with Two Benches",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0B0105",
+      "name": "Table with a Bench",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0A4ABB",
+      "name": "Farmhouse Table and Bench 1",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0A4ABA",
+      "name": "Farmhouse Table and Bench 2",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0C07F2",
+      "name": "Noble Long Table and Benches 1",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0C07F3",
+      "name": "Noble Long Table and Benches 2",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0C07F4",
+      "name": "Fine Table and Bench 1",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0C07F5",
+      "name": "Fine Table and Bench 2",
+      "cat": "Table",
+      "sub": "Tables & Benches"
+    },
+    {
+      "vanilla_id": "0BAD0C",
+      "name": "Alchemy Lab",
+      "cat": "Table",
+      "sub": "Workstations"
+    },
+    {
+      "vanilla_id": "0D54FF",
+      "name": "Alchemy Lab (Tabletop)",
+      "cat": "Table",
+      "sub": "Workstations"
+    },
+    {
+      "vanilla_id": "0BAD0D",
+      "name": "Arcane Enchanter",
+      "cat": "Table",
+      "sub": "Workstations"
+    },
+    {
+      "vanilla_id": "0D5501",
+      "name": "Arcane Enchanter (Tabletop)",
+      "cat": "Table",
+      "sub": "Workstations"
+    },
+    {
+      "vanilla_id": "036340",
+      "name": "Wooden Chair",
+      "cat": "Seat",
+      "sub": "Rustic"
+    },
+    {
+      "vanilla_id": "074EC6",
+      "name": "Bar Stool",
+      "cat": "Seat",
+      "sub": "Common"
+    },
+    {
+      "vanilla_id": "042D2F",
+      "name": "Orcish Chair",
+      "cat": "Seat",
+      "sub": "Orcish"
+    },
+    {
+      "vanilla_id": "102733",
+      "name": "Carved Chair 1",
+      "cat": "Seat",
+      "sub": "Rustic"
+    },
+    {
+      "vanilla_id": "0EFFDA",
+      "name": "Carved Chair 2",
+      "cat": "Seat",
+      "sub": "Rustic"
+    },
+    {
+      "vanilla_id": "02FCBB",
+      "name": "Carved Bench",
+      "cat": "Seat",
+      "sub": "Rustic"
     }
   ],
   "extras": {
