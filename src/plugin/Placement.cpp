@@ -460,7 +460,7 @@ namespace Placement
 				break;
 			}
 			if (p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop && LayoutBlocked()) {
-				World::Notify("Customers can't get from the door to the counter now");
+				World::Notify("Customers may not get from the door to the counter now (they'll look from where they can)");
 			}
 		}
 

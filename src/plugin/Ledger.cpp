@@ -532,7 +532,7 @@ namespace Ledger
 				return;
 			}
 			if (Placement::LayoutBlocked()) {
-				ImGui::TextColored(kRed, "Customers can't reach the counter or the shelves from the door. Move something.");
+				ImGui::TextColored(kRed, "Customers may not reach the counter or every shelf from the door: they'll look from where they can.");
 				ImGui::Dummy(ImVec2(0, S(6.0f)));
 			}
 			if (!ImGui::BeginTable("##furnish", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {

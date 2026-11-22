@@ -832,8 +832,6 @@ namespace Customers
 					why = fmt::format("outside its hours (it's {:.0f}:00)", World::HourOfDay());
 				} else if (stock.empty()) {
 					why = "nothing for sale (put goods out from the workshop bar's Goods)";
-				} else if (g_blocked) {
-					why = "no way from the door to the counter";
 				} else if (!walkers) {
 					why = "passers-by are off for stalls (Settings)";
 				} else {
