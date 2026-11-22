@@ -13,6 +13,31 @@ namespace Display
 	// them by itself (copies left from older saves are taken away as their rooms load)
 	inline constexpr bool kLayout = false;
 
+	// A board of a shelf, table or case where a point on it is: its height, and how far it runs either way from there
+	// (in the furniture's own frame: x along it, y front to back, from its origin)
+	struct Board
+	{
+		RE::FormID   shelf = 0;
+		RE::NiPoint3 origin;
+		float        yaw = 0.0f;
+		float        z = 0.0f;          // world height of its top
+		float        lx = 0.0f, ly = 0.0f;  // the point, in the furniture's frame
+		float        x0 = 0.0f, x1 = 0.0f;  // the board's run along it, through the point
+		float        y0 = 0.0f, y1 = 0.0f;  // its depth at the point
+		RE::NiPoint3 ToWorld(float a_lx, float a_ly, float a_z) const
+		{
+			const float s = std::sin(yaw), c = std::cos(yaw);
+			return RE::NiPoint3(origin.x + a_lx * c + a_ly * s, origin.y - a_lx * s + a_ly * c, a_z);
+		}
+		void ToLocal(const RE::NiPoint3& a_p, float& a_lx, float& a_ly) const
+		{
+			const float s = std::sin(yaw), c = std::cos(yaw), dx = a_p.x - origin.x, dy = a_p.y - origin.y;
+			a_lx = dx * c - dy * s;
+			a_ly = dx * s + dy * c;
+		}
+	};
+	bool BoardAt(RE::TESObjectREFR* a_shelf, const RE::NiPoint3& a_point, Board& a_out);
+
 	void Refresh(RE::TESObjectREFR* a_shelf);  // lay it out again (after its contents changed)
 	void Clear(RE::FormID a_shelf);           // take its copies away
 	void RefreshCell(RE::TESObjectCELL* a_cell);  // every shelf of ours in it (on arriving)

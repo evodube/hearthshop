@@ -74,6 +74,7 @@ namespace Config
 		v.lowerKey = Int("Keys", "Lower", v.lowerKey);
 		v.lookKey = Int("Keys", "LookAround", v.lookKey);
 		v.flipKey = Int("Keys", "Flip", v.flipKey);
+		v.fillKey = Int("Keys", "FillBoard", v.fillKey);
 		v.workshopKey = Int("Keys", "Workshop", v.workshopKey);
 		v.barLeftKey = Int("Keys", "BarLeft", v.barLeftKey);
 		v.barRightKey = Int("Keys", "BarRight", v.barRightKey);
@@ -118,6 +119,7 @@ namespace Config
 		PutK("Keys", "Lower", v.lowerKey);
 		PutK("Keys", "LookAround", v.lookKey);
 		PutK("Keys", "Flip", v.flipKey);
+		PutK("Keys", "FillBoard", v.fillKey);
 		PutK("Keys", "Workshop", v.workshopKey);
 		PutK("Keys", "BarLeft", v.barLeftKey);
 		PutK("Keys", "BarRight", v.barRightKey);

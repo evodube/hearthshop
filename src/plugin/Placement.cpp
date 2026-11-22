@@ -43,6 +43,9 @@ namespace Placement
 			bool                good = false;   // a good (new from storage, or one put out being moved): small, held still
 			float               tilt = 0.0f;    // a good turned end over end (quarter turns about its own X: the flip key)
 			float               oldTilt = 0.0f;
+			bool                onBoard = false;  // a good snapped onto a board of a shelf, table or case (this frame)
+			Display::Board      board;
+			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
 		};
 		std::optional<Preview> g_preview;
@@ -121,7 +124,128 @@ namespace Placement
 		// Where the preview goes this frame. A shop or stall: straight ahead of you, its near side Config's distance away
 		// (10 m), on the ground there. Furniture: where you look, on what's there. Both flat (only ever turned about the
 		// vertical), raised or lowered by the player, pushed nearer or further with the wheel.
-		bool Aim(const Preview& a_p, RE::TESObjectREFR* a_ref, RE::NiPoint3& a_out, float& a_yaw)
+		// a thing's box, turned as it would stand on a board (tipped over by a_tilt, turned a_turn from the furniture)
+		void ItemBox(const RE::TESBoundObject* a_b, float a_tilt, float a_turn, float a_lo[3], float a_hi[3])
+		{
+			const auto&   bd = a_b->boundData;
+			RE::NiMatrix3 m;
+			m.EulerAnglesToAxesZXY(a_tilt, 0.0f, a_turn);
+			for (int r = 0; r < 3; ++r) {
+				a_lo[r] = 1e9f;
+				a_hi[r] = -1e9f;
+			}
+			for (int k = 0; k < 8; ++k) {
+				const float v[3] = { static_cast<float>((k & 1) ? bd.boundMax.x : bd.boundMin.x), static_cast<float>((k & 2) ? bd.boundMax.y : bd.boundMin.y),
+					static_cast<float>((k & 4) ? bd.boundMax.z : bd.boundMin.z) };
+				for (int r = 0; r < 3; ++r) {
+					const float t = m.entry[r][0] * v[0] + m.entry[r][1] * v[1] + m.entry[r][2] * v[2];
+					a_lo[r] = (std::min)(a_lo[r], t);
+					a_hi[r] = (std::max)(a_hi[r], t);
+				}
+			}
+		}
+
+		// a good put out on the same board, where it is along it (its middle, its width, how far back)
+		struct OnBoard
+		{
+			float c, w, y;
+		};
+		std::vector<OnBoard> GoodsOn(const Display::Board& a_b, const RE::TESObjectREFR* a_self)
+		{
+			std::vector<OnBoard> out;
+			auto*                s = Shops::Current();
+			if (!s) {
+				return out;
+			}
+			for (const auto& g : s->goods) {
+				auto* r = World::ByID(g.ref);
+				auto* gb = r ? r->GetBaseObject() : nullptr;
+				if (!r || !gb || r == a_self || g.on != a_b.shelf) {
+					continue;
+				}
+				float lo[3], hi[3];
+				ItemBox(gb, r->GetAngleX(), r->GetAngleZ() - a_b.yaw, lo, hi);
+				if (std::fabs(r->GetPosition().z + lo[2] - a_b.z) > 4.0f) {
+					continue;  // (another board, or stacked)
+				}
+				float gx, gy;
+				a_b.ToLocal(r->GetPosition(), gx, gy);
+				out.push_back({ gx + (lo[0] + hi[0]) * 0.5f, hi[0] - lo[0], gy });
+			}
+			return out;
+		}
+
+		// A good aimed at a shelf, table or case of yours: onto the board under the crosshair, lined up with the
+		// furniture (to the back of a narrow shelf), beside a good already there if it's close, or on top of one of the
+		// same if it's flat (a stack)
+		bool SnapGood(Preview& a_p, RE::TESObjectREFR* a_hit, const RE::NiPoint3& a_point, RE::TESObjectREFR* a_self, RE::NiPoint3& a_out, float& a_yaw)
+		{
+			a_p.onBoard = false;
+			auto* s = Shops::Current();
+			if (!s || !a_hit || !a_p.base) {
+				return false;
+			}
+			float lo[3], hi[3];
+			ItemBox(a_p.base, a_p.tilt, 0.0f, lo, hi);
+			if (Shops::Shop* gs = nullptr; Goods::IsGood(a_hit, &gs) && gs == s) {
+				const float h = hi[2] - lo[2];
+				const bool  flat = h <= 14.0f && h <= 0.6f * (std::min)(hi[0] - lo[0], hi[1] - lo[1]);
+				if (a_hit->GetBaseObject() == a_p.base && flat && std::fabs(a_hit->GetAngleX() - a_p.tilt) < 0.01f) {
+					a_out = a_hit->GetPosition();  // on top of it: a stack
+					a_out.z += h + 0.3f;
+					a_yaw = a_hit->GetAngleZ();
+					return true;
+				}
+				RE::FormID on = 0;
+				for (const auto& g : s->goods) {
+					if (g.ref == a_hit->GetFormID()) {
+						on = g.on;
+					}
+				}
+				a_hit = World::ByID(on);  // (aimed at a good: the board it's on)
+			}
+			if (!a_hit || std::find(s->furniture.begin(), s->furniture.end(), a_hit->GetFormID()) == s->furniture.end()) {
+				return false;
+			}
+			Display::Board b;
+			if (!Display::BoardAt(a_hit, a_point, b)) {
+				return false;
+			}
+			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi);
+			const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
+			auto        keepOn = [&](float a_x) {
+                const float a = b.x0 - lo[0] + 0.5f, e = b.x1 - hi[0] - 0.5f;
+                return a <= e ? std::clamp(a_x, a, e) : (b.x0 + b.x1) * 0.5f - cxo;
+			};
+			float lx = keepOn(b.lx);
+			float ly;
+			if (b.y1 - b.y0 <= 70.0f) {
+				ly = b.y0 - lo[1] + 2.0f;  // a shelf: against the back
+			} else {
+				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
+				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
+			}
+			// close to a good already on this board: right beside it, in line with it
+			for (const auto& g : GoodsOn(b, a_self)) {
+				if (std::fabs(g.y - ly) > 40.0f) {
+					continue;
+				}
+				const float mc = lx + cxo, touch = (g.w + w) * 0.5f + 3.0f;
+				if (std::fabs(mc - g.c) < touch + 10.0f) {
+					lx = keepOn(g.c + (mc >= g.c ? touch : -touch) - cxo);
+					ly = g.y;
+					break;
+				}
+			}
+			a_p.onBoard = true;
+			a_p.board = b;
+			a_p.boardLy = ly;
+			a_out = b.ToWorld(lx, ly, b.z - lo[2] + 0.3f);
+			a_yaw = b.yaw + a_p.turn;
+			return true;
+		}
+
+		bool Aim(Preview& a_p, RE::TESObjectREFR* a_ref, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
 			RE::NiPoint3 cp, cd;
@@ -149,8 +273,12 @@ namespace Placement
 				World::Hit   h;
 				at = cp + cd * dist;
 				if (World::Ray(cp, at, h, a_ref)) {
+					if (a_p.good && SnapGood(a_p, h.ref, h.point, a_ref, a_out, a_yaw)) {
+						return true;  // (on a board, beside another, or on a stack)
+					}
 					at = h.point - cd * 4.0f;
 				}
+				a_p.onBoard = false;
 			}
 			// the ground under it (from well above, so a hillside or a floor above the player is found too)
 			World::Hit down;
@@ -551,7 +679,15 @@ namespace Placement
 	std::string Hint()
 	{
 		const auto& c = Config::Get();
-		const std::string flip = g_preview && g_preview->good && c.flipKey > 0 ? fmt::format("    {}: flip", Config::KeyName(c.flipKey)) : std::string();
+		std::string flip;
+		if (g_preview && g_preview->good) {
+			if (c.flipKey > 0) {
+				flip += fmt::format("    {}: flip", Config::KeyName(c.flipKey));
+			}
+			if (c.fillKey > 0) {
+				flip += fmt::format("    {}: fill the board", Config::KeyName(c.fillKey));
+			}
+		}
 		return fmt::format("Click: put it down    Right-click / {}: cancel    Wheel: further, nearer    Shift + wheel, {} {}: turn    {} {} (hold): up, "
 		                   "down    Middle-click{}: look around{}",
 			Config::KeyName(c.ledgerKey), Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey), Config::KeyName(c.raiseKey),
@@ -633,6 +769,49 @@ namespace Placement
 
 	void ToggleLook();
 
+	// the fill key: a row of what's being placed along the board it's on, as many as fit and are in storage
+	void FillBoard()
+	{
+		if (!g_preview || !g_preview->good) {
+			return;
+		}
+		auto& p = *g_preview;
+		auto* s = Shops::Current();
+		if (!s || !p.onBoard) {
+			World::Notify("Aim it at a shelf, a table or a case first");
+			return;
+		}
+		const auto& b = p.board;
+		float       lo[3], hi[3];
+		ItemBox(p.base, p.tilt, p.turn, lo, hi);
+		const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
+		const auto  there = GoodsOn(b, nullptr);
+		int         put = 0;
+		bool        out = false;
+		for (float lx = b.x0 - lo[0] + 1.0f; lx + hi[0] <= b.x1 - 0.5f; lx += w + 3.0f) {
+			bool clash = false;
+			for (const auto& g : there) {
+				if (std::fabs(g.y - p.boardLy) < 30.0f && std::fabs(lx + cxo - g.c) < (g.w + w) * 0.5f + 1.0f) {
+					clash = true;
+					break;
+				}
+			}
+			if (clash) {
+				continue;
+			}
+			if (!Goods::PutOut(*s, p.base, b.ToWorld(lx, p.boardLy, b.z - lo[2] + 0.3f), b.yaw + p.turn, p.tilt)) {
+				out = true;
+				break;
+			}
+			++put;
+		}
+		World::Notify(put > 0 ? fmt::format("{} put out along the board{}", put, out ? " (that's all of them)" : "") :
+		                        std::string(out ? "There's none of that left in storage" : "No room left on that board"));
+		if (out) {
+			Cancel();
+		}
+	}
+
 	void OnKey(int a_scan)
 	{
 		if (!g_preview) {
@@ -642,6 +821,10 @@ namespace Placement
 		const float step = c.rotateStep * kPi / 180.0f;
 		if (c.lookKey > 0 && a_scan == c.lookKey) {
 			ToggleLook();
+			return;
+		}
+		if (g_preview->good && c.fillKey > 0 && a_scan == c.fillKey) {
+			FillBoard();
 			return;
 		}
 		if (g_preview->good && c.flipKey > 0 && a_scan == c.flipKey) {

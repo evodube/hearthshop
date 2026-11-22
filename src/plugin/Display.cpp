@@ -217,6 +217,66 @@ namespace Display
 		}
 	}
 
+	bool BoardAt(RE::TESObjectREFR* a_shelf, const RE::NiPoint3& a_point, Board& a_out)
+	{
+		if (!a_shelf || !a_shelf->Is3DLoaded()) {
+			return false;
+		}
+		const auto* surfaces = SurfacesOf(a_shelf);
+		if (!surfaces || surfaces->empty()) {
+			return false;
+		}
+		Board b;
+		b.shelf = a_shelf->GetFormID();
+		b.origin = a_shelf->GetPosition();
+		b.yaw = a_shelf->GetAngleZ();
+		b.ToLocal(a_point, b.lx, b.ly);
+		// the highest board at or just under the point that's there under it (or a cell or two off)
+		const Surface* best = nullptr;
+		int            bi = 0, bj = 0;
+		for (const auto& sf : *surfaces) {
+			if (sf.z > a_point.z + 4.0f || (best && sf.z <= best->z)) {
+				continue;
+			}
+			const int i0 = static_cast<int>(std::floor((b.lx - sf.x0) / sf.cs)), j0 = static_cast<int>(std::floor((b.ly - sf.y0) / sf.cs));
+			bool      found = false;
+			for (int r = 0; r <= 2 && !found; ++r) {
+				for (int dj = -r; dj <= r && !found; ++dj) {
+					for (int di = -r; di <= r && !found; ++di) {
+						const int i = i0 + di, j = j0 + dj;
+						if (i >= 0 && j >= 0 && i < sf.nx && j < sf.ny && sf.ok[j * sf.nx + i]) {
+							best = &sf;
+							bi = i, bj = j;
+							found = true;
+						}
+					}
+				}
+			}
+		}
+		if (!best) {
+			return false;
+		}
+		const auto& sf = *best;
+		int         il = bi, ir = bi, jl = bj, jr = bj;
+		while (il > 0 && sf.ok[bj * sf.nx + il - 1]) {
+			--il;
+		}
+		while (ir + 1 < sf.nx && sf.ok[bj * sf.nx + ir + 1]) {
+			++ir;
+		}
+		while (jl > 0 && sf.ok[(jl - 1) * sf.nx + bi]) {
+			--jl;
+		}
+		while (jr + 1 < sf.ny && sf.ok[(jr + 1) * sf.nx + bi]) {
+			++jr;
+		}
+		b.z = sf.z;
+		b.x0 = sf.x0 + il * sf.cs, b.x1 = sf.x0 + (ir + 1) * sf.cs;
+		b.y0 = sf.y0 + jl * sf.cs, b.y1 = sf.y0 + (jr + 1) * sf.cs;
+		a_out = b;
+		return true;
+	}
+
 	void Clear(RE::FormID a_shelf)
 	{
 		auto it = g_copies.find(a_shelf);
