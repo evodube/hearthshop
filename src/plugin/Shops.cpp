@@ -931,13 +931,24 @@ namespace Shops
 			if (!item || !sim::Sells(a_shop.kind, CatOf(item))) {
 				continue;
 			}
+			// the same thing on the same furniture: one lot (a customer may take a few, from the top of the piles)
+			const RE::FormID at = g.on ? g.on : g.ref;
+			auto it = std::find_if(a_stacks.begin(), a_stacks.end(), [&](const Stack& a_s) { return a_s.good && a_s.item == item && a_s.shelf == at; });
+			if (it != a_stacks.end()) {
+				++it->count;
+				it->goods.push_back(g.ref);
+				++out[static_cast<std::size_t>(it - a_stacks.begin())].count;
+				continue;
+			}
 			sim::StockItem s;
 			s.key = static_cast<std::uint32_t>(a_stacks.size());
 			s.cat = CatOf(item);
 			s.value = (std::max)(1, item->GetGoldValue());
 			s.count = 1;
 			out.push_back(s);
-			a_stacks.push_back({ g.on ? g.on : g.ref, item, 1, g.ref });
+			Stack st{ at, item, 1, g.ref };
+			st.goods.push_back(g.ref);
+			a_stacks.push_back(std::move(st));
 		}
 		if (!Display::kLayout) {
 			return out;
@@ -988,8 +999,18 @@ namespace Shops
 			return;
 		}
 		if (a_stack.good) {
-			Goods::Sold(a_shop, a_stack.good);  // the thing itself goes (its place kept for a hand to fill)
-			a_count = 1;
+			// the things themselves go (each from the top of its pile; their places kept for a hand to fill)
+			int sold = 0;
+			for (const auto id : a_stack.goods) {
+				if (sold >= a_count) {
+					break;
+				}
+				if (World::ByID(id) && std::any_of(a_shop.goods.begin(), a_shop.goods.end(), [&](const Shop::Good& g) { return g.ref == id; })) {
+					Goods::Sold(a_shop, id);
+					++sold;
+				}
+			}
+			a_count = (std::max)(sold, 1);
 		} else if (!shelf) {
 			return;
 		} else {

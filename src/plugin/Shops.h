@@ -117,6 +117,7 @@ namespace Shops
 		RE::TESBoundObject* item = nullptr;
 		int                 count = 0;
 		RE::FormID          good = 0;     // a good put out by hand: the thing itself
+		std::vector<RE::FormID> goods;    // (all of that kind put out on that furniture: a sale of several takes from them)
 	};
 	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks);
 	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);

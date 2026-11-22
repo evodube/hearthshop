@@ -627,7 +627,8 @@ namespace Customers
 			}
 			const auto pos = actor->GetPosition();
 			// standing still a long time while meant to be walking: stuck on something
-			if (World::Dist2D(pos, a_v.lastPos) < 4.0f) {
+			// (only while walking: standing at a shelf or the counter isn't being stuck, and it isn't counted)
+			if (a_v.phase == Phase::Walking && !a_v.path.empty() && World::Dist2D(pos, a_v.lastPos) < 4.0f) {
 				a_v.still += a_dt;
 			} else {
 				a_v.still = 0.0f;

@@ -42,11 +42,11 @@ namespace sim
 		};
 		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc Tome Tool Hide
 		const KindTraits kTraits[kCustomerKinds] = {
-			{ 20, 160, 1.00f, 2, { 0.6f, 0.6f, 1.0f, 0.6f, 1.0f, 0.3f, 1.0f, 1.4f, 1.3f, 0.7f, 0.4f, 0.4f, 0.8f, 1.3f, 0.4f, 1.2f, 1.0f } },    // Local
-			{ 40, 260, 1.10f, 2, { 0.9f, 0.9f, 1.0f, 0.8f, 1.2f, 0.5f, 0.7f, 1.3f, 1.4f, 1.0f, 0.8f, 0.6f, 0.4f, 0.8f, 0.6f, 0.8f, 0.7f } },    // Traveler
-			{ 250, 1200, 1.45f, 3, { 0.6f, 0.6f, 1.5f, 1.8f, 0.8f, 0.6f, 0.4f, 0.8f, 1.0f, 1.3f, 0.8f, 0.8f, 0.2f, 0.6f, 1.0f, 0.3f, 0.4f } },  // Noble
-			{ 120, 700, 1.20f, 3, { 1.6f, 1.6f, 0.5f, 0.7f, 1.7f, 1.4f, 0.8f, 0.8f, 0.9f, 0.9f, 1.5f, 1.5f, 0.6f, 0.6f, 1.5f, 0.8f, 0.9f } },   // Adventurer
-			{ 60, 400, 0.90f, 2, { 0.8f, 0.6f, 0.8f, 1.2f, 1.2f, 1.2f, 1.5f, 1.0f, 0.9f, 0.6f, 0.6f, 1.0f, 0.8f, 1.0f, 0.8f, 0.9f, 1.0f } },    // Khajiit: haggle hard
+			{ 20, 160, 1.00f, 3, { 0.6f, 0.6f, 1.0f, 0.6f, 1.0f, 0.3f, 1.0f, 1.4f, 1.3f, 0.7f, 0.4f, 0.4f, 0.8f, 1.3f, 0.4f, 1.2f, 1.0f } },    // Local
+			{ 40, 260, 1.10f, 3, { 0.9f, 0.9f, 1.0f, 0.8f, 1.2f, 0.5f, 0.7f, 1.3f, 1.4f, 1.0f, 0.8f, 0.6f, 0.4f, 0.8f, 0.6f, 0.8f, 0.7f } },    // Traveler
+			{ 250, 1200, 1.45f, 5, { 0.6f, 0.6f, 1.5f, 1.8f, 0.8f, 0.6f, 0.4f, 0.8f, 1.0f, 1.3f, 0.8f, 0.8f, 0.2f, 0.6f, 1.0f, 0.3f, 0.4f } },  // Noble
+			{ 120, 700, 1.20f, 4, { 1.6f, 1.6f, 0.5f, 0.7f, 1.7f, 1.4f, 0.8f, 0.8f, 0.9f, 0.9f, 1.5f, 1.5f, 0.6f, 0.6f, 1.5f, 0.8f, 0.9f } },   // Adventurer
+			{ 60, 400, 0.90f, 3, { 0.8f, 0.6f, 0.8f, 1.2f, 1.2f, 1.2f, 1.5f, 1.0f, 0.9f, 0.6f, 0.6f, 1.0f, 0.8f, 1.0f, 0.8f, 0.9f, 1.0f } },    // Khajiit: haggle hard
 		};
 
 		float Uniform(std::mt19937& a_rng, float a_lo, float a_hi) { return std::uniform_real_distribution<float>(a_lo, a_hi)(a_rng); }
