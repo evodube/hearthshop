@@ -148,7 +148,7 @@ namespace Customers
 																			proc->currentPackage.package->GetFormID() == 0x000654E2) {
 				actor->EvaluatePackage(false, false);
 			}
-			World::MoveRef(marker, RE::NiPoint3(a_p.x, a_p.y, actor->GetPosition().z), 0.0f);
+			World::MoveRef(marker, RE::NiPoint3(a_p.x, a_p.y, a_p.z + 4.0f), 0.0f);  // (on its floor: upstairs too)
 			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
 			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
 			if (!policy) {
@@ -169,7 +169,7 @@ namespace Customers
 			return ok;
 		}
 
-		sim::Vec2 V2(const RE::NiPoint3& a_p) { return { a_p.x, a_p.y }; }
+		sim::Vec2 V2(const RE::NiPoint3& a_p) { return { a_p.x, a_p.y, a_p.z }; }
 
 		// a piece of furniture's footprint on the grid: its bounds' centre, half sizes and facing
 		bool Footprint(RE::TESObjectREFR* a_ref, sim::Vec2& a_c, float& a_hx, float& a_hy, float& a_yaw)
@@ -186,7 +186,7 @@ namespace Customers
 			a_yaw = a_ref->GetAngleZ();
 			const float s = std::sin(a_yaw), c = std::cos(a_yaw);
 			const auto  p = a_ref->GetPosition();
-			a_c = { p.x + cx * c + cy * s, p.y - cx * s + cy * c };
+			a_c = { p.x + cx * c + cy * s, p.y - cx * s + cy * c, p.z };
 			return true;
 		}
 
@@ -256,47 +256,69 @@ namespace Customers
 			g_floorZ = z;
 			const int w = (std::max)(1, static_cast<int>((x1 - x0) / cell));
 			const int h = (std::max)(1, static_cast<int>((y1 - y0) / cell));
-			g_grid.Reset(x0, y0, w, h, cell);
+			g_grid.Reset(x0, y0, w, h, cell, false);
 			const bool outdoors = sim::IsStall(a_s.kind);
 			int        freeCells = 0;
+			std::vector<RE::TESObjectREFR*> pieces;  // (the shop's furniture: its tops aren't floors)
+			for (const auto id : a_s.furniture) {
+				if (auto* r = World::ByID(id)) {
+					pieces.push_back(r);
+				}
+			}
 			for (int gy = 0; gy < h; ++gy) {
 				for (int gx = 0; gx < w; ++gx) {
 					const auto p = g_grid.ToWorld(gx, gy);
 					World::Hit hit;
-					bool       free = false;
 					if (outdoors) {
+						bool free = false;
+						float gz = z;
 						if (World::Ray(RE::NiPoint3(p.x, p.y, z + 300.0f), RE::NiPoint3(p.x, p.y, z - 300.0f), hit)) {
 							free = hit.normal.z > 0.75f && std::fabs(hit.point.z - z) < 80.0f && hit.ref == nullptr;  // open ground
+							gz = hit.point.z;
 						}
-					} else {
-						// the floor itself, not a table top or a wall; through a chandelier, a lamp, a rug or a wall hanging
-						// (one hung over the way in had cut the room off from its door: "can't reach the counter")
-						RE::NiPoint3 from(p.x, p.y, z + 120.0f);
-						const RE::NiPoint3 to(p.x, p.y, z - 40.0f);
-						for (int k = 0; k < 6; ++k) {
-							if (!World::Ray(from, to, hit)) {
+						g_grid.AddFloor(gx, gy, gz, !free);
+						freeCells += free ? 1 : 0;
+						continue;
+					}
+					// Every floor in the column, from the top down: the ground floor, a stair, an upper floor. A floor is
+					// a surface facing up that isn't one of your pieces' tops, with room to stand under what's above it
+					// (a table top, the floor above's underside). Lights, rugs and wall hangings are looked through (one
+					// hung over the way in had cut the room off from its door)
+					RE::NiPoint3       from(p.x, p.y, z + 700.0f);
+					const RE::NiPoint3 to(p.x, p.y, z - 40.0f);
+					float              over = from.z;  // the nearest thing above (open air to start)
+					for (int k = 0; k < 12; ++k) {
+						if (!World::Ray(from, to, hit)) {
+							break;
+						}
+						const float hz = hit.point.z;
+						from = hit.point - RE::NiPoint3(0, 0, 1.0f);
+						if (hit.ref && WalkedUnder(hit.ref)) {
+							if (from.z <= to.z) {
 								break;
 							}
-							if (hit.ref && WalkedUnder(hit.ref)) {
-								from = hit.point - RE::NiPoint3(0, 0, 1.0f);
-								if (from.z <= to.z) {
-									break;
-								}
-								continue;
-							}
-							free = hit.point.z < z + 12.0f && hit.normal.z > 0.7f;
+							continue;
+						}
+						const bool piece = hit.ref && std::find(pieces.begin(), pieces.end(), hit.ref) != pieces.end();
+						// (the first thing from above is the roof or a ceiling's top, unless it's low enough to be a floor
+						// with nothing over it)
+						if (!piece && hit.normal.z > 0.6f && (over < z + 699.0f || hz < z + 500.0f)) {
+							const bool room = over - hz >= 100.0f;
+							g_grid.AddFloor(gx, gy, hz, !room);
+							freeCells += room ? 1 : 0;
+						}
+						over = hz;
+						if (from.z <= to.z) {
 							break;
 						}
 					}
-					g_grid.SetBlocked(gx, gy, !free);
-					freeCells += free ? 1 : 0;
 				}
 			}
 			// outdoors the ground under the stall's counter is still ground: block the furniture's footprints as well
 			for (const auto id : a_s.furniture) {
 				sim::Vec2 c;
 				float     hx, hy, yaw;
-				if (auto* r = World::ByID(id); r && Footprint(r, c, hx, hy, yaw)) {
+				if (auto* r = World::ByID(id); r && !WalkedUnder(r) && Footprint(r, c, hx, hy, yaw)) {
 					g_grid.BlockBox(c, hx, hy, yaw);
 				}
 			}
@@ -843,7 +865,7 @@ namespace Customers
 						const float ang = std::uniform_real_distribution<float>(0.0f, 6.2832f)(g_rng);
 						const float d = std::uniform_real_distribution<float>(70.0f, 180.0f)(g_rng);
 						bool        ok = false;
-						const auto  spot = g_grid.NearestFree({ from.x + std::sin(ang) * d, from.y + std::cos(ang) * d }, ok, 6);
+						const auto  spot = g_grid.NearestFree({ from.x + std::sin(ang) * d, from.y + std::cos(ang) * d, from.z }, ok, 6);
 						if (!ok) {
 							continue;
 						}
@@ -909,7 +931,7 @@ namespace Customers
 						Log(fmt::format("{}: nudged on ({:.0f} s without moving, {:.0f} s on this leg)",
 							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.still, a_v.legAge));
 						const auto& p = a_v.path[a_v.leg];
-						actor->SetPosition(RE::NiPoint3(p.x, p.y, g_floorZ + (a_v.interior ? 2.0f : pos.z - g_floorZ)), true);
+						actor->SetPosition(RE::NiPoint3(p.x, p.y, p.z + 2.0f), true);
 						a_v.still = 0.0f;
 						a_v.flag.reset();
 						++a_v.leg;

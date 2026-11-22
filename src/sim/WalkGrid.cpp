@@ -8,29 +8,92 @@
 
 namespace sim
 {
-	void WalkGrid::Reset(float a_originX, float a_originY, int a_w, int a_h, float a_cell)
+	void WalkGrid::Reset(float a_originX, float a_originY, int a_w, int a_h, float a_cell, bool a_flat)
 	{
 		ox_ = a_originX;
 		oy_ = a_originY;
 		w_ = (std::max)(a_w, 0);
 		h_ = (std::max)(a_h, 0);
 		cell_ = a_cell > 1.0f ? a_cell : 1.0f;
-		blocked_.assign(static_cast<std::size_t>(w_) * h_, 0);
+		f_.assign(static_cast<std::size_t>(w_) * h_ * kLevels, Floor{});
+		if (a_flat) {
+			for (int c = 0; c < w_ * h_; ++c) {
+				f_[static_cast<std::size_t>(c) * kLevels] = { 0.0f, 1 };
+			}
+		}
+	}
+
+	void WalkGrid::AddFloor(int a_x, int a_y, float a_z, bool a_blocked)
+	{
+		if (!In(a_x, a_y)) {
+			return;
+		}
+		const std::size_t base = static_cast<std::size_t>(Col(a_x, a_y)) * kLevels;
+		for (int k = 0; k < kLevels; ++k) {
+			auto& f = f_[base + k];
+			if (f.state == 0) {
+				f = { a_z, static_cast<std::uint8_t>(a_blocked ? 2 : 1) };
+				return;
+			}
+			if (std::fabs(f.z - a_z) < 1.0f) {
+				f.state = a_blocked ? 2 : f.state;  // (the same floor again)
+				return;
+			}
+		}
 	}
 
 	void WalkGrid::SetBlocked(int a_x, int a_y, bool a_blocked)
 	{
-		if (a_x >= 0 && a_y >= 0 && a_x < w_ && a_y < h_) {
-			blocked_[static_cast<std::size_t>(a_y) * w_ + a_x] = a_blocked ? 1 : 0;
+		if (!In(a_x, a_y)) {
+			return;
+		}
+		const std::size_t base = static_cast<std::size_t>(Col(a_x, a_y)) * kLevels;
+		bool              any = false;
+		for (int k = 0; k < kLevels; ++k) {
+			if (f_[base + k].state != 0) {
+				f_[base + k].state = a_blocked ? 2 : 1;
+				any = true;
+			}
+		}
+		if (!any && !a_blocked) {
+			f_[base] = { 0.0f, 1 };
 		}
 	}
 
 	bool WalkGrid::Blocked(int a_x, int a_y) const
 	{
-		if (a_x < 0 || a_y < 0 || a_x >= w_ || a_y >= h_) {
+		if (!In(a_x, a_y)) {
 			return true;
 		}
-		return blocked_[static_cast<std::size_t>(a_y) * w_ + a_x] != 0;
+		const std::size_t base = static_cast<std::size_t>(Col(a_x, a_y)) * kLevels;
+		for (int k = 0; k < kLevels; ++k) {
+			if (f_[base + k].state == 1) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	int WalkGrid::Near(int a_x, int a_y, float a_z, float a_tol, bool a_freeOnly) const
+	{
+		if (!In(a_x, a_y)) {
+			return -1;
+		}
+		const int base = Col(a_x, a_y) * kLevels;
+		int       best = -1;
+		float     bd = a_tol;
+		for (int k = 0; k < kLevels; ++k) {
+			const auto& f = f_[static_cast<std::size_t>(base + k)];
+			if (f.state == 0 || (a_freeOnly && f.state != 1)) {
+				continue;
+			}
+			const float d = std::fabs(f.z - a_z);
+			if (d <= bd) {
+				bd = d;
+				best = base + k;
+			}
+		}
+		return best;
 	}
 
 	void WalkGrid::Inflate(int a_cells)
@@ -38,17 +101,48 @@ namespace sim
 		if (a_cells <= 0) {
 			return;
 		}
-		const auto src = blocked_;
+		const auto src = f_;
+		auto       srcNear = [&](int x, int y, float z, float tol) {
+            if (!In(x, y)) {
+                return -1;
+            }
+            const int base = Col(x, y) * kLevels;
+            int       best = -1;
+            float     bd = tol;
+            for (int k = 0; k < kLevels; ++k) {
+                const auto& f = src[static_cast<std::size_t>(base + k)];
+                if (f.state == 0) {
+                    continue;
+                }
+                const float d = std::fabs(f.z - z);
+                if (d <= bd) {
+                    bd = d;
+                    best = base + k;
+                }
+            }
+            return best;
+		};
 		for (int y = 0; y < h_; ++y) {
 			for (int x = 0; x < w_; ++x) {
-				if (!src[static_cast<std::size_t>(y) * w_ + x]) {
-					continue;
-				}
-				for (int dy = -a_cells; dy <= a_cells; ++dy) {
-					for (int dx = -a_cells; dx <= a_cells; ++dx) {
-						if (dx * dx + dy * dy <= a_cells * a_cells + a_cells) {
-							SetBlocked(x + dx, y + dy, true);
+				for (int k = 0; k < kLevels; ++k) {
+					const std::size_t n = static_cast<std::size_t>(Col(x, y)) * kLevels + k;
+					if (src[n].state != 1) {
+						continue;
+					}
+					// beside something in the way on its own floor (or beside no floor at all: a wall, a drop)
+					bool near = false;
+					for (int dy = -a_cells; dy <= a_cells && !near; ++dy) {
+						for (int dx = -a_cells; dx <= a_cells && !near; ++dx) {
+							if ((dx == 0 && dy == 0) || dx * dx + dy * dy > a_cells * a_cells + a_cells || !In(x + dx, y + dy)) {
+								continue;
+							}
+							const float tol = kStep * static_cast<float>((std::max)(std::abs(dx), std::abs(dy)));
+							const int   o = srcNear(x + dx, y + dy, src[n].z, tol);
+							near = o < 0 || src[static_cast<std::size_t>(o)].state != 1;
 						}
+					}
+					if (near) {
+						f_[n].state = 2;
 					}
 				}
 			}
@@ -71,7 +165,13 @@ namespace sim
 				const float lx = dx * c - dy * s;
 				const float ly = dx * s + dy * c;
 				if (std::fabs(lx) <= a_hx + cell_ * 0.5f && std::fabs(ly) <= a_hy + cell_ * 0.5f) {
-					SetBlocked(x, y, true);
+					const std::size_t base = static_cast<std::size_t>(Col(x, y)) * kLevels;
+					for (int k = 0; k < kLevels; ++k) {
+						auto& f = f_[base + k];
+						if (f.state != 0 && std::fabs(f.z - a_c.z) < 120.0f) {
+							f.state = 2;
+						}
+					}
 				}
 			}
 		}
@@ -81,43 +181,77 @@ namespace sim
 	{
 		a_x = static_cast<int>(std::floor((a_p.x - ox_) / cell_));
 		a_y = static_cast<int>(std::floor((a_p.y - oy_) / cell_));
-		return a_x >= 0 && a_y >= 0 && a_x < w_ && a_y < h_;
+		return In(a_x, a_y);
 	}
 
-	Vec2 WalkGrid::ToWorld(int a_x, int a_y) const { return { ox_ + (a_x + 0.5f) * cell_, oy_ + (a_y + 0.5f) * cell_ }; }
+	Vec2 WalkGrid::ToWorld(int a_x, int a_y) const
+	{
+		Vec2 p{ ox_ + (a_x + 0.5f) * cell_, oy_ + (a_y + 0.5f) * cell_, 0.0f };
+		if (In(a_x, a_y)) {
+			p.z = f_[static_cast<std::size_t>(Col(a_x, a_y)) * kLevels].z;
+		}
+		return p;
+	}
+
+	Vec2 WalkGrid::NodePoint(int a_node) const
+	{
+		const int col = a_node / kLevels;
+		return { ox_ + (col % w_ + 0.5f) * cell_, oy_ + (col / w_ + 0.5f) * cell_, At(a_node).z };
+	}
+
+	int WalkGrid::Floors() const
+	{
+		int n = 0;
+		for (const auto& f : f_) {
+			n += f.state == 1 ? 1 : 0;
+		}
+		return n;
+	}
+
+	bool WalkGrid::NearestNode(Vec2 a_p, int a_maxCells, int& a_node) const
+	{
+		a_node = -1;
+		int cx, cy;
+		ToCell(a_p, cx, cy);
+		// rings outward; the closest (height counting more, a floor above the point most) within the ring; first a floor
+		// a little above it or under it (the one it stands on: someone's feet, a shelf's goods over the floor), then any
+		for (const float reach : { 250.0f, 1e9f }) {
+			for (int r = 0; r <= a_maxCells; ++r) {
+				float best = 1e30f;
+				for (int dy = -r; dy <= r; ++dy) {
+					for (int dx = -r; dx <= r; ++dx) {
+						if ((std::max)(std::abs(dx), std::abs(dy)) != r || !In(cx + dx, cy + dy)) {
+							continue;
+						}
+						const int base = Col(cx + dx, cy + dy) * kLevels;
+						for (int k = 0; k < kLevels; ++k) {
+							const auto& f = f_[static_cast<std::size_t>(base + k)];
+							if (f.state != 1 || f.z - a_p.z > (reach < 1e8f ? 40.0f : reach) || a_p.z - f.z > reach) {
+								continue;
+							}
+							const Vec2  p = NodePoint(base + k);
+							const float dz = (p.z - a_p.z) * (p.z > a_p.z ? 6.0f : 2.0f);
+							const float d = (p.x - a_p.x) * (p.x - a_p.x) + (p.y - a_p.y) * (p.y - a_p.y) + dz * dz;
+							if (d < best) {
+								best = d;
+								a_node = base + k;
+							}
+						}
+					}
+				}
+				if (a_node >= 0) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
 
 	Vec2 WalkGrid::NearestFree(Vec2 a_p, bool& a_ok, int a_maxCells) const
 	{
-		a_ok = false;
-		int cx, cy;
-		ToCell(a_p, cx, cy);
-		if (!Blocked(cx, cy)) {
-			a_ok = true;
-			return ToWorld(cx, cy);
-		}
-		// rings outward; the closest by real distance within the ring
-		for (int r = 1; r <= a_maxCells; ++r) {
-			float best = 1e30f;
-			Vec2  out{};
-			for (int dy = -r; dy <= r; ++dy) {
-				for (int dx = -r; dx <= r; ++dx) {
-					if ((std::max)(std::abs(dx), std::abs(dy)) != r || Blocked(cx + dx, cy + dy)) {
-						continue;
-					}
-					const Vec2  p = ToWorld(cx + dx, cy + dy);
-					const float d = (p.x - a_p.x) * (p.x - a_p.x) + (p.y - a_p.y) * (p.y - a_p.y);
-					if (d < best) {
-						best = d;
-						out = p;
-					}
-				}
-			}
-			if (best < 1e29f) {
-				a_ok = true;
-				return out;
-			}
-		}
-		return a_p;
+		int n = -1;
+		a_ok = NearestNode(a_p, a_maxCells, n);
+		return a_ok ? NodePoint(n) : a_p;
 	}
 
 	bool WalkGrid::LineFree(Vec2 a_a, Vec2 a_b) const
@@ -125,41 +259,48 @@ namespace sim
 		const float dx = a_b.x - a_a.x, dy = a_b.y - a_a.y;
 		const float len = std::sqrt(dx * dx + dy * dy);
 		const int   steps = (std::max)(1, static_cast<int>(std::ceil(len / (cell_ * 0.25f))));
+		float       z = a_a.z;
+		int         lx = -1, ly = -1;
 		for (int i = 0; i <= steps; ++i) {
 			const float t = static_cast<float>(i) / steps;
 			int         x, y;
 			ToCell({ a_a.x + dx * t, a_a.y + dy * t }, x, y);
-			if (Blocked(x, y)) {
+			if (x == lx && y == ly) {
+				continue;
+			}
+			// along the floor: the one within a step of where the line was (stairs up or down, never a jump)
+			const int n = Near(x, y, z, (lx < 0) ? kStep * 2.0f : kStep, true);
+			if (n < 0) {
 				return false;
 			}
+			z = At(n).z;
+			lx = x;
+			ly = y;
 		}
-		return true;
+		return std::fabs(z - a_b.z) <= kStep * 2.0f;
 	}
 
 	std::vector<Vec2> WalkGrid::FindPath(Vec2 a_from, Vec2 a_to) const
 	{
 		std::vector<Vec2> out;
-		bool              okA = false, okB = false;
-		const Vec2        a = NearestFree(a_from, okA), b = NearestFree(a_to, okB);
-		if (!okA || !okB || w_ == 0) {
+		int               start = -1, goal = -1;
+		if (w_ == 0 || !NearestNode(a_from, 24, start) || !NearestNode(a_to, 24, goal)) {
 			return out;
 		}
-		int ax, ay, bx, by;
-		ToCell(a, ax, ay);
-		ToCell(b, bx, by);
-		const int                 n = w_ * h_;
+		const int                 n = static_cast<int>(f_.size());
 		std::vector<float>        g(n, 1e30f);
 		std::vector<int>          from(n, -1);
 		std::vector<std::uint8_t> closed(n, 0);
 		using Node = std::pair<float, int>;
 		std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
-		auto h = [&](int x, int y) {
-			const int dx = std::abs(x - bx), dy = std::abs(y - by);
-			return static_cast<float>((std::max)(dx, dy)) + 0.41421356f * static_cast<float>((std::min)(dx, dy));
+		const int bcol = goal / kLevels, bx = bcol % w_, by = bcol / w_;
+		auto      h = [&](int a_node) {
+            const int col = a_node / kLevels, x = col % w_, y = col / w_;
+            const int dx = std::abs(x - bx), dy = std::abs(y - by);
+            return static_cast<float>((std::max)(dx, dy)) + 0.41421356f * static_cast<float>((std::min)(dx, dy));
 		};
-		const int start = ay * w_ + ax, goal = by * w_ + bx;
 		g[start] = 0.0f;
-		open.push({ h(ax, ay), start });
+		open.push({ h(start), start });
 		static const int   kDx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
 		static const int   kDy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
 		static const float kCost[8] = { 1, 1, 1, 1, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
@@ -175,21 +316,22 @@ namespace sim
 				found = true;
 				break;
 			}
-			const int cx = cur % w_, cy = cur / w_;
+			const int   col = cur / kLevels, cx = col % w_, cy = col / w_;
+			const float cz = At(cur).z;
 			for (int k = 0; k < 8; ++k) {
 				const int nx = cx + kDx[k], ny = cy + kDy[k];
-				if (Blocked(nx, ny)) {
+				const int ni = Near(nx, ny, cz, kStep, true);
+				if (ni < 0) {
 					continue;
 				}
-				if (k >= 4 && (Blocked(cx + kDx[k], cy) || Blocked(cx, cy + kDy[k]))) {
+				if (k >= 4 && (Near(cx + kDx[k], cy, cz, kStep * 1.5f, true) < 0 || Near(cx, cy + kDy[k], cz, kStep * 1.5f, true) < 0)) {
 					continue;  // no squeezing past a corner
 				}
-				const int   ni = ny * w_ + nx;
-				const float ng = g[cur] + kCost[k];
+				const float ng = g[cur] + kCost[k] + std::fabs(At(ni).z - cz) / cell_;
 				if (ng < g[ni]) {
 					g[ni] = ng;
 					from[ni] = cur;
-					open.push({ ng + h(nx, ny), ni });
+					open.push({ ng + h(ni), ni });
 				}
 			}
 		}
@@ -198,7 +340,7 @@ namespace sim
 		}
 		std::vector<Vec2> raw;
 		for (int c = goal; c != -1; c = from[c]) {
-			raw.push_back(ToWorld(c % w_, c / w_));
+			raw.push_back(NodePoint(c));
 		}
 		std::reverse(raw.begin(), raw.end());
 		// pull it tight: from each kept point, skip ahead to the furthest one in a clear straight line
@@ -222,20 +364,23 @@ namespace sim
 		// local directions: front (+Y), then the sides, then the back
 		const float lx[4] = { 0.0f, 1.0f, -1.0f, 0.0f };
 		const float ly[4] = { 1.0f, 0.0f, 0.0f, -1.0f };
-		int         fx, fy;
-		ToCell(a_from, fx, fy);
 		for (int k = 0; k < 4; ++k) {
 			const float off = (lx[k] != 0.0f ? a_hx : a_hy) + a_gap;
 			const float px = lx[k] * off, py = ly[k] * off;
-			// local -> world (the inverse of BlockBox's turn)
-			const Vec2 p{ a_c.x + px * c + py * s, a_c.y - px * s + py * c };
+			// local -> world (the inverse of BlockBox's turn), on the piece's own floor
+			const Vec2 p{ a_c.x + px * c + py * s, a_c.y - px * s + py * c, a_c.z };
 			int        x, y;
-			if (!ToCell(p, x, y) || Blocked(x, y)) {
+			if (!ToCell(p, x, y)) {
 				continue;
 			}
-			if (!FindPath(a_from, p).empty()) {
+			const int nd = Near(x, y, a_c.z, kStep * 2.0f, true);
+			if (nd < 0) {
+				continue;
+			}
+			const Vec2 at = NodePoint(nd);
+			if (!FindPath(a_from, at).empty()) {
 				a_ok = true;
-				return ToWorld(x, y);
+				return at;
 			}
 		}
 		return a_c;
@@ -243,30 +388,28 @@ namespace sim
 
 	int WalkGrid::Reachable(Vec2 a_from) const
 	{
-		bool       ok = false;
-		const Vec2 a = NearestFree(a_from, ok);
-		if (!ok) {
+		int start = -1;
+		if (!NearestNode(a_from, 24, start)) {
 			return 0;
 		}
-		int sx, sy;
-		ToCell(a, sx, sy);
-		std::vector<std::uint8_t> seen(static_cast<std::size_t>(w_) * h_, 0);
-		std::vector<int>          stack{ sy * w_ + sx };
-		seen[stack.back()] = 1;
+		std::vector<std::uint8_t> seen(f_.size(), 0);
+		std::vector<int>          stack{ start };
+		seen[static_cast<std::size_t>(start)] = 1;
 		int count = 0;
 		while (!stack.empty()) {
 			const int cur = stack.back();
 			stack.pop_back();
 			++count;
-			const int cx = cur % w_, cy = cur / w_;
-			const int nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+			const int   col = cur / kLevels, cx = col % w_, cy = col / w_;
+			const float cz = At(cur).z;
+			const int   nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 			for (const auto& d : nb) {
-				const int nx = cx + d[0], ny = cy + d[1];
-				if (Blocked(nx, ny) || seen[static_cast<std::size_t>(ny) * w_ + nx]) {
+				const int ni = Near(cx + d[0], cy + d[1], cz, kStep, true);
+				if (ni < 0 || seen[static_cast<std::size_t>(ni)]) {
 					continue;
 				}
-				seen[static_cast<std::size_t>(ny) * w_ + nx] = 1;
-				stack.push_back(ny * w_ + nx);
+				seen[static_cast<std::size_t>(ni)] = 1;
+				stack.push_back(ni);
 			}
 		}
 		return count;

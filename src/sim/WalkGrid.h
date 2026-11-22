@@ -3,8 +3,12 @@
 #pragma once
 
 // Customers' own pathfinding inside a shop. Skyrim's navmesh is baked into the cell and doesn't know about furniture
-// the player moves around, so the plugin samples the floor (one ray straight down per cell: floor, or something in the
-// way) into this grid whenever the layout changes, and customers walk the path found here, waypoint by waypoint.
+// the player moves around, so the plugin samples the floors (rays straight down per cell: every floor under it, the
+// ground floor, a stair, an upper floor, each with room to stand or not) into this grid whenever the layout changes,
+// and customers walk the path found here, waypoint by waypoint.
+//
+// Each cell (a column) holds up to kLevels floors, each at its own height. Moving to a neighbouring column goes to its
+// floor within a step's height of this one (kStep): stairs join the floors, a table top or the floor above doesn't.
 
 #include <cstdint>
 #include <vector>
@@ -14,49 +18,74 @@ namespace sim
 	struct Vec2
 	{
 		float x = 0.0f, y = 0.0f;
+		float z = 0.0f;  // (the floor's height; 0 in a flat grid)
 	};
 
 	class WalkGrid
 	{
 	public:
-		// a_originX/Y: the world position of cell (0,0)'s corner; a_cell: its size in game units
-		void Reset(float a_originX, float a_originY, int a_w, int a_h, float a_cell);
+		static constexpr int   kLevels = 4;
+		static constexpr float kStep = 26.0f;  // the most a body steps up or down from one cell to the next
 
+		// a_originX/Y: the world position of cell (0,0)'s corner; a_cell: its size in game units. a_flat: every column
+		// one free floor at height 0 (else none: AddFloor them)
+		void Reset(float a_originX, float a_originY, int a_w, int a_h, float a_cell, bool a_flat = true);
+
+		// a floor in a column at a height (free, or blocked: something there, or no room to stand)
+		void AddFloor(int a_x, int a_y, float a_z, bool a_blocked);
+
+		// (a flat grid's way: every floor of the column)
 		void SetBlocked(int a_x, int a_y, bool a_blocked);
-		bool Blocked(int a_x, int a_y) const;  // outside the grid counts as blocked
-		// Grow every blocked cell by a_cells (so a body, not a point, fits through what's left)
+		bool Blocked(int a_x, int a_y) const;  // no free floor in the column (outside the grid: blocked)
+		// Grow every blocked cell by a_cells (so a body, not a point, fits through what's left), floor by floor
 		void Inflate(int a_cells);
-		// Block an oriented box (a piece of furniture's footprint): centre, half sizes, yaw (radians, game convention:
-		// 0 faces +Y, clockwise)
+		// Block an oriented box (a piece of furniture's footprint): centre (and its height), half sizes, yaw (radians,
+		// game convention: 0 faces +Y, clockwise). Only the floors near the centre's height
 		void BlockBox(Vec2 a_c, float a_hx, float a_hy, float a_yaw);
 
 		int   Width() const { return w_; }
 		int   Height() const { return h_; }
 		float Cell() const { return cell_; }
 
-		bool  ToCell(Vec2 a_p, int& a_x, int& a_y) const;
-		Vec2  ToWorld(int a_x, int a_y) const;  // the cell's centre
+		bool ToCell(Vec2 a_p, int& a_x, int& a_y) const;
+		Vec2 ToWorld(int a_x, int a_y) const;  // the cell's centre (on its first floor)
 
-		// The nearest free cell's centre to a point (a_ok false if the grid has none within a_maxCells)
+		// The nearest free floor to a point (near its height first; a_ok false if none within a_maxCells)
 		Vec2 NearestFree(Vec2 a_p, bool& a_ok, int a_maxCells = 24) const;
 
-		// A* from one point to another, 8-way, no cutting corners; then pulled tight (straight runs where nothing is in the
-		// way). Empty if there's no way through. The first point is the start (snapped to a free cell), the last the goal.
+		// A* from one point to another, 8-way, no cutting corners, up and down stairs; then pulled tight (straight runs
+		// where nothing is in the way). Empty if there's no way. The first point is the start (on a free floor), the
+		// last the goal; each point carries its floor's height.
 		std::vector<Vec2> FindPath(Vec2 a_from, Vec2 a_to) const;
 
-		// Nothing blocked on the straight line between two points
+		// Nothing blocked on the straight line between two points, along the floor from the first's height
 		bool LineFree(Vec2 a_a, Vec2 a_b) const;
 
 		// Where a customer stands to look at a piece of furniture: in front of it (the side its yaw faces, then the
-		// others), a_gap units off its footprint's edge, on a free cell reachable from a_from. a_ok false if none.
+		// others), a_gap units off its footprint's edge, on a free floor reachable from a_from. a_ok false if none.
 		Vec2 BrowseSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok) const;
 
-		// How many free cells can be reached from a point (for the layout check)
+		// How many free floors can be reached from a point (for the layout check)
 		int Reachable(Vec2 a_from) const;
 
+		int Floors() const;  // free floors in all
+
 	private:
-		float                     ox_ = 0, oy_ = 0, cell_ = 32;
-		int                       w_ = 0, h_ = 0;
-		std::vector<std::uint8_t> blocked_;
+		struct Floor
+		{
+			float        z = 0.0f;
+			std::uint8_t state = 0;  // 0 none, 1 free, 2 blocked
+		};
+		int  Col(int a_x, int a_y) const { return a_y * w_ + a_x; }
+		bool In(int a_x, int a_y) const { return a_x >= 0 && a_y >= 0 && a_x < w_ && a_y < h_; }
+		// the floor in a column within a_tol of a height (any state, or free only); -1 if none
+		int  Near(int a_x, int a_y, float a_z, float a_tol, bool a_freeOnly) const;
+		const Floor& At(int a_node) const { return f_[static_cast<std::size_t>(a_node)]; }
+		bool NearestNode(Vec2 a_p, int a_maxCells, int& a_node) const;
+		Vec2 NodePoint(int a_node) const;
+
+		float              ox_ = 0, oy_ = 0, cell_ = 32;
+		int                w_ = 0, h_ = 0;
+		std::vector<Floor> f_;  // (column * kLevels + level)
 	};
 }

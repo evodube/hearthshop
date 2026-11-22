@@ -204,6 +204,38 @@ static void TestGrid()
 	k.SetBlocked(5, 5, true);
 	k.Inflate(1);
 	CHECK(k.Blocked(4, 5) && k.Blocked(6, 6) && !k.Blocked(3, 5));
+	// two floors joined by a stair: a ground floor (z 0) x 0..9, a stair up along x 10..19 (rising 20 a cell) in rows
+	// 0..3, an upper floor (z 220) over x 0..9 too, reached only by the stair
+	WalkGrid u;
+	u.Reset(0, 0, 25, 10, 24, false);
+	for (int y = 0; y < 10; ++y) {
+		for (int x = 0; x < 25; ++x) {
+			if (x < 10) {
+				u.AddFloor(x, y, 0.0f, false);
+				u.AddFloor(x, y, 220.0f, false);  // (the floor above, over the same ground)
+			} else if (x < 21 && y < 4) {
+				u.AddFloor(x, y, 20.0f * static_cast<float>(x - 10), false);  // the stair
+			} else if (x >= 21 && y < 4) {
+				u.AddFloor(x, y, 220.0f, false);  // the landing at the top
+			}
+		}
+	}
+	const Vec2 down{ 12, 200, 0 }, up{ 12, 200, 220 };
+	auto       sp = u.FindPath(down, { 21 * 24 + 12, 50, 220 });
+	CHECK(!sp.empty());
+	CHECK(!sp.empty() && std::fabs(sp.back().z - 220.0f) < 1.0f);
+	// the upper floor over the ground floor is a different place: no way there from below, but for the stair
+	u.Reset(0, 0, 25, 10, 24, false);
+	for (int y = 0; y < 10; ++y) {
+		for (int x = 0; x < 10; ++x) {
+			u.AddFloor(x, y, 0.0f, false);
+			u.AddFloor(x, y, 220.0f, false);
+		}
+	}
+	CHECK(u.FindPath(down, up).empty() || std::fabs(u.FindPath(down, up).back().z - 220.0f) > 1.0f);
+	bool ok2 = false;
+	CHECK(std::fabs(u.NearestFree(up, ok2).z - 220.0f) < 1.0f && ok2);
+	CHECK(std::fabs(u.NearestFree(down, ok2).z) < 1.0f && ok2);
 }
 
 int main()
