@@ -191,8 +191,13 @@ namespace Placement
 				const float h = hi[2] - lo[2];
 				const bool  flat = h <= 14.0f && h <= 0.6f * (std::min)(hi[0] - lo[0], hi[1] - lo[1]);
 				if (a_hit->GetBaseObject() == a_p.base && flat && std::fabs(a_hit->GetAngleX() - a_p.tilt) < 0.01f) {
-					a_out = a_hit->GetPosition();  // on top of it: a stack
-					a_out.z += h + 0.3f;
+					// on top of it: a stack. Its top: its box's, or where the aim touched it if that's higher (a box in
+					// the game's files can be a little shallower than the thing itself)
+					float l2[3], h2[3];
+					ItemBox(a_p.base, a_hit->GetAngleX(), 0.0f, l2, h2);
+					const float top = (std::max)(a_hit->GetPosition().z + h2[2], a_point.z);
+					a_out = a_hit->GetPosition();
+					a_out.z = top - lo[2] + 0.8f;
 					a_yaw = a_hit->GetAngleZ();
 					return true;
 				}
