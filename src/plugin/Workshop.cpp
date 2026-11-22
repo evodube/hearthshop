@@ -314,6 +314,20 @@ namespace Workshop
 
 	void Toggle() { g_v.open ? Close() : Open(); }
 
+	// a piece with an inventory (a chest, a barrel, a mannequin): your activate key opens it, never picks it up
+	bool HasInventory(const RE::TESObjectREFR* a_ref)
+	{
+		auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		if (!base) {
+			return false;
+		}
+		if (a_ref->As<RE::Actor>()) {
+			return true;  // (a mannequin)
+		}
+		const char* n = base->GetName();
+		return base->Is(RE::FormType::Container) && n && *n;  // (the ones that open: shelves, cases, counters have none)
+	}
+
 	bool OnKey(int a_scan)
 	{
 		if (!g_v.open) {
@@ -340,7 +354,10 @@ namespace Workshop
 			}
 			return false;  // turning, raising, cancelling it: as ever
 		}
-		const int pickUp = c.barPickUpKey;  // (only a key you bind: your activate key no longer picks things up)
+		auto*     cm = RE::ControlMap::GetSingleton();
+		const int pickUp = c.barPickUpKey > 0 ? c.barPickUpKey :
+		                   cm                 ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) :
+		                                        0x12;
 		auto is = [&](int a_k) { return a_k > 0 && a_scan == a_k; };
 		if (is(c.barLeftKey) || is(c.barRightKey)) {
 			const int d = is(c.barRightKey) ? 1 : -1;
@@ -386,7 +403,7 @@ namespace Workshop
 			}
 			return true;
 		}
-		if (pickUp > 0 && a_scan == pickUp && g_v.target) {
+		if (pickUp > 0 && a_scan == pickUp && g_v.target && !HasInventory(World::ByID(g_v.target))) {
 			if (Placement::MovePiece(g_v.target)) {  // picked up: put it down where it goes
 				g_fromBar = true;
 				Sound("UIMenuOK");

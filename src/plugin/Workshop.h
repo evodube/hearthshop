@@ -37,6 +37,7 @@ namespace Workshop
 	const View& Get();
 
 	bool OnKey(int a_scan);     // true: the bar used it
+	bool HasInventory(const RE::TESObjectREFR* a_ref);  // a chest, a barrel, a mannequin: it opens, never picked up
 	bool OnMouse(int a_button); // true: the bar used it
 	void Tick(float a_dt);
 
