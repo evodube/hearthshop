@@ -70,6 +70,12 @@ namespace sim
 
 		int Floors() const;  // free floors in all
 
+		// (for the log's map) a column's floors, and which free floors are reached from a point
+		bool                      FloorAt(int a_x, int a_y, int a_level, float& a_z, bool& a_free) const;
+		std::vector<std::uint8_t> ReachMask(Vec2 a_from) const;  // (per column * kLevels + level)
+		// somewhere the game couldn't walk anyone: off the grid (and round it), on that floor
+		void BlockAround(Vec2 a_p, int a_cells);
+
 	private:
 		struct Floor
 		{

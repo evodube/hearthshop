@@ -236,6 +236,17 @@ static void TestGrid()
 	bool ok2 = false;
 	CHECK(std::fabs(u.NearestFree(up, ok2).z - 220.0f) < 1.0f && ok2);
 	CHECK(std::fabs(u.NearestFree(down, ok2).z) < 1.0f && ok2);
+	// a piece upstairs blocks the upper floor under it: its nearest floor is still upstairs, beside it, not the ground
+	// floor right under it
+	u.Reset(0, 0, 25, 10, 24, false);
+	for (int y = 0; y < 10; ++y) {
+		for (int x = 0; x < 10; ++x) {
+			u.AddFloor(x, y, 0.0f, false);
+			u.AddFloor(x, y, 220.0f, x == 5 && y == 5);  // (the piece's spot upstairs: blocked)
+		}
+	}
+	const auto beside = u.NearestFree({ 5 * 24 + 12, 5 * 24 + 12, 220.0f }, ok2);
+	CHECK(ok2 && std::fabs(beside.z - 220.0f) < 1.0f);
 }
 
 int main()

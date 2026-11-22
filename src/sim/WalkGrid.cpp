@@ -211,6 +211,58 @@ namespace sim
 		return { ox_ + (col % w_ + 0.5f) * cell_, oy_ + (col / w_ + 0.5f) * cell_, At(a_node).z };
 	}
 
+	bool WalkGrid::FloorAt(int a_x, int a_y, int a_level, float& a_z, bool& a_free) const
+	{
+		if (!In(a_x, a_y) || a_level < 0 || a_level >= kLevels) {
+			return false;
+		}
+		const auto& f = f_[static_cast<std::size_t>(Col(a_x, a_y)) * kLevels + a_level];
+		a_z = f.z;
+		a_free = f.state == 1;
+		return f.state != 0;
+	}
+
+	std::vector<std::uint8_t> WalkGrid::ReachMask(Vec2 a_from) const
+	{
+		std::vector<std::uint8_t> seen(f_.size(), 0);
+		int                       start = -1;
+		if (!NearestNode(a_from, 24, start)) {
+			return seen;
+		}
+		std::vector<int> stack{ start };
+		seen[static_cast<std::size_t>(start)] = 1;
+		while (!stack.empty()) {
+			const int cur = stack.back();
+			stack.pop_back();
+			const int   col = cur / kLevels, cx = col % w_, cy = col / w_;
+			const float cz = At(cur).z;
+			const int   nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+			for (const auto& d : nb) {
+				const int ni = Near(cx + d[0], cy + d[1], cz, kStep, true);
+				if (ni < 0 || seen[static_cast<std::size_t>(ni)]) {
+					continue;
+				}
+				seen[static_cast<std::size_t>(ni)] = 1;
+				stack.push_back(ni);
+			}
+		}
+		return seen;
+	}
+
+	void WalkGrid::BlockAround(Vec2 a_p, int a_cells)
+	{
+		int cx, cy;
+		ToCell(a_p, cx, cy);
+		for (int dy = -a_cells; dy <= a_cells; ++dy) {
+			for (int dx = -a_cells; dx <= a_cells; ++dx) {
+				const int n = Near(cx + dx, cy + dy, a_p.z, kStep * 2.0f, false);
+				if (n >= 0) {
+					f_[static_cast<std::size_t>(n)].state = 2;
+				}
+			}
+		}
+	}
+
 	int WalkGrid::Floors() const
 	{
 		int n = 0;
@@ -225,9 +277,11 @@ namespace sim
 		a_node = -1;
 		int cx, cy;
 		ToCell(a_p, cx, cy);
-		// rings outward; the closest (height counting more, a floor above the point most) within the ring; first a floor
-		// a little above it or under it (the one it stands on: someone's feet, a shelf's goods over the floor), then any
-		for (const float reach : { 250.0f, 1e9f }) {
+		// rings outward; the closest (height counting more, a floor above the point most) within the ring. First the floor
+		// it's on (a piece's own floor, someone's feet: an upstairs shelf's floor upstairs, not the ground floor under it,
+		// which the ring nearest it had found first), then one a little under it (a shelf's goods over the floor), then
+		// any
+		for (const float reach : { 60.0f, 250.0f, 1e9f }) {
 			for (int r = 0; r <= a_maxCells; ++r) {
 				float best = 1e30f;
 				for (int dy = -r; dy <= r; ++dy) {

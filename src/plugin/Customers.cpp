@@ -233,6 +233,66 @@ namespace Customers
 			return a_s.pos;
 		}
 
+		// ---- the walk grid, drawn into the log (north at the top): the ground floor, and what's above it (stairs, the
+		// upper floor). D the door, C a counter, S a shelf or other piece; o free and reached from the door, . free but
+		// not reached, # no room there (something in the way, or beside a wall), blank no floor. Above: a letter for
+		// the height (a 20 units up, b 40...), capital if it's reached from the door, lower case if not
+		void LogMap(const Shops::Shop& a_s, float a_floorZ, const sim::Vec2& a_from)
+		{
+			if (!Config::Get().logCustomers) {
+				return;
+			}
+			const auto mask = g_grid.ReachMask(a_from);
+			const int  w = g_grid.Width(), h = g_grid.Height(), K = sim::WalkGrid::kLevels;
+			std::vector<std::string> ground(h, std::string(w, ' ')), above(h, std::string(w, ' '));
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					for (int k = 0; k < K; ++k) {
+						float z = 0.0f;
+						bool  free = false;
+						if (!g_grid.FloorAt(x, y, k, z, free)) {
+							continue;
+						}
+						const bool reached = mask[static_cast<std::size_t>((y * w + x) * K + k)] != 0;
+						const int  row = h - 1 - y;  // (north at the top)
+						if (std::fabs(z - a_floorZ) <= 30.0f) {
+							ground[row][x] = !free ? '#' : reached ? 'o' : '.';
+						} else if (z > a_floorZ) {
+							const int band = std::clamp(static_cast<int>(std::lround((z - a_floorZ) / 20.0f)), 1, 26);
+							const char c = static_cast<char>((reached ? 'A' : 'a') + band - 1);
+							char&      at = above[row][x];
+							if (!free) {
+								at = at == ' ' ? '#' : at;
+							} else if (at == ' ' || at == '#' || (reached && std::islower(static_cast<unsigned char>(at)))) {
+								at = c;
+							}
+						}
+					}
+				}
+			}
+			auto mark = [&](const RE::NiPoint3& a_p, char a_c) {
+				int x, y;
+				if (g_grid.ToCell({ a_p.x, a_p.y, a_p.z }, x, y)) {
+					auto& rows = std::fabs(a_p.z - a_floorZ) <= 60.0f ? ground : above;
+					rows[h - 1 - y][x] = a_c;
+				}
+			};
+			for (const auto id : a_s.furniture) {
+				if (auto* r = World::ByID(id); r && !WalkedUnder(r)) {
+					mark(r->GetPosition(), IsCounter(r) ? 'C' : 'S');
+				}
+			}
+			mark(EntryPoint(a_s), 'D');
+			Log("  the ground floor:");
+			for (const auto& row : ground) {
+				Log("  |" + row + "|");
+			}
+			Log("  above it (stairs, the floor upstairs):");
+			for (const auto& row : above) {
+				Log("  |" + row + "|");
+			}
+		}
+
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
 		void BuildGrid(const Shops::Shop& a_s)
 		{
@@ -315,7 +375,9 @@ namespace Customers
 				}
 			}
 			// outdoors the ground under the stall's counter is still ground: block the furniture's footprints as well
-			for (const auto id : a_s.furniture) {
+			// (indoors the rays down find the pieces themselves: their footprints padded as well closed the ways
+			// between them, and cut the room off from its door)
+			for (const auto id : outdoors ? a_s.furniture : std::vector<RE::FormID>{}) {
 				sim::Vec2 c;
 				float     hx, hy, yaw;
 				if (auto* r = World::ByID(id); r && !WalkedUnder(r) && Footprint(r, c, hx, hy, yaw)) {
@@ -366,6 +428,9 @@ namespace Customers
 			Log(fmt::format("walk grid {}x{} for {}: {} free floor cells ({} after keeping off walls, {} reached from the door), {}/{} shelves reachable{}",
 				w, h, a_s.name, freeCells, g_grid.Floors(), g_grid.Reachable(from), reachable, shelves,
 				g_blocked ? " (BLOCKED)" : ""));
+			if (!outdoors) {
+				LogMap(a_s, z, from);
+			}
 		}
 
 		// ---- who can come in
@@ -946,6 +1011,8 @@ namespace Customers
 					// couldn't get there, or stuck: a nudge to the waypoint, but only where you can't see it
 					if (st == 2 && !a_v.toldStuck) {
 						a_v.toldStuck = true;
+						// (somewhere the game itself can't walk anyone, under a stair, say: off our grid from now on)
+						g_grid.BlockAround(a_v.path[a_v.leg], 1);
 						Log(fmt::format("{}: the game couldn't walk them to {:.0f},{:.0f}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y));
 					}

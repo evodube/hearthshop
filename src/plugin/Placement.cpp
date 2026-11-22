@@ -862,12 +862,18 @@ namespace Placement
 				ref->Enable(false);
 			}
 		}
-		// straight to where it goes (before its 3D is in, so it never shows up on top of you)
+		// one already in the world (being moved): touching nothing from now, before it's moved in front of you
+		if (auto* node = ref->Get3D()) {
+			node->SetCollisionLayer(RE::COL_LAYER::kNonCollidable);
+			p.ghost = node;
+		}
+		// Where it goes. A new one: well under you till its model's in and touches nothing (its first frame in, solid,
+		// where you stood, could shove you down through a stair), then to where it goes
 		{
 			RE::NiPoint3 pos;
 			float        yaw = 0.0f;
 			Aim(p, ref, pos, yaw);
-			Put(p, ref, pos, yaw);
+			Put(p, ref, p.ghost || p.arriving || ref->As<RE::Actor>() ? pos : player->GetPosition() - RE::NiPoint3(0.0f, 0.0f, 4000.0f), yaw);
 			p.last = pos;
 		}
 		{
@@ -1129,6 +1135,13 @@ namespace Placement
 		RE::NiPoint3 pos;
 		float        yaw = 0.0f;
 		g_preview->valid = Aim(*g_preview, ref, pos, yaw);
+		if (!g_preview->ghost && !ref->As<RE::Actor>()) {
+			// (its model not in yet: kept well under you till it is, and touches nothing)
+			Put(*g_preview, ref, RE::PlayerCharacter::GetSingleton()->GetPosition() - RE::NiPoint3(0.0f, 0.0f, 4000.0f), yaw);
+			g_preview->last = pos;
+			g_preview->valid = false;
+			return;
+		}
 		Put(*g_preview, ref, pos, yaw);
 		g_preview->last = pos;
 		FollowParts(*g_preview, pos, yaw);
