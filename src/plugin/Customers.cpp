@@ -754,8 +754,18 @@ namespace Customers
 				g_arrival -= 1.0f;
 				g_sinceArrival = 0.0f;
 				if (auto* a = PickSomeone(*shop)) {
+					const char* n = a->GetDisplayFullName();
+					spdlog::info("Customers at {}: {} is coming in", shop->name, n && *n ? n : "someone");
 					Arrive(*shop, a);
 					++shop->visitorsTotal;
+				} else {
+					static double s_toldAt = -1e9;
+					if (now - s_toldAt > 1.0) {  // (once a game hour at most)
+						s_toldAt = now;
+						spdlog::info("Customers at {}: a customer was due, but nobody who could come is within {:.0f} units of the shop "
+									 "(Settings: search radius)",
+							shop->name, Config::Get().searchRadius);
+					}
 				}
 			}
 			g_arrival = (std::min)(g_arrival, 2.0f);
