@@ -61,6 +61,7 @@ namespace Customers
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
+			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
 			sim::Customer             wants;
 			int                       bought = 0;
@@ -483,6 +484,18 @@ namespace Customers
 				if (goTo(a_v.plan[a_v.planAt++], Phase::Browsing)) {
 					return;
 				}
+				Log(fmt::format("{}: no way to walk to {:08X}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
+					a_v.plan[a_v.planAt - 1]));
+			}
+			// nowhere they could walk to: they look the goods over from where they are (and may still buy)
+			if (a_v.bought == 0 && !a_v.lookedFromHere && !a_v.plan.empty() && a_v.after != Phase::Paying) {
+				a_v.lookedFromHere = true;
+				a_v.looking = 0;
+				a_v.timer = 0.0f;
+				a_v.phase = Phase::Browsing;
+				a_v.path.clear();
+				Log("  looking the goods over from where they stand");
+				return;
 			}
 			if (a_v.bought > 0 && a_v.after != Phase::Paying) {
 				for (const auto id : a_s.furniture) {
@@ -515,7 +528,7 @@ namespace Customers
 			auto                      all = Shops::Stock(a_s, stacks);
 			std::vector<sim::StockItem> here;
 			for (const auto& s : all) {
-				if (stacks[s.key].shelf == a_v.looking) {
+				if (a_v.looking == 0 || stacks[s.key].shelf == a_v.looking) {  // (0: all of it, seen from where they stand)
 					here.push_back(s);
 				}
 			}

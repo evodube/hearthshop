@@ -54,7 +54,7 @@ namespace Config
 		// Diagnostics
 		bool debugGrid = false;          // show the customers' walk grid on the Furnish page
 		bool logInput = false;
-		bool logCustomers = false;
+		bool logCustomers = true;
 	};
 
 	const Values& Get();
