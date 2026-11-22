@@ -539,7 +539,74 @@
       "fixture": "ImpBrazier01",
       "name": "Brazier",
       "light": "DefaultTorch01NS",
-      "id": "C8B"
+      "id": "C8B",
+      "hidden": true
+    },
+    {
+      "fixture": "ImpWallSconceCandle02",
+      "name": "Wall Sconce 2",
+      "light": "DefaultCandleLight01NS",
+      "id": "C8C"
+    },
+    {
+      "fixture": "SilverCandleStick01",
+      "name": "Silver Candlestick",
+      "light": "SolitudeInnCandleDefault",
+      "id": "C8D"
+    },
+    {
+      "fixture": "SilverCandleStick02",
+      "name": "Double Silver Candlestick",
+      "light": "SolitudeInnCandleDefault",
+      "id": "C8E"
+    },
+    {
+      "fixture": "SilverCandleStick03",
+      "name": "Short Silver Candlestick",
+      "light": "SolitudeInnCandleDefault",
+      "id": "C8F"
+    },
+    {
+      "fixture": "ImpCandelabraCandle02",
+      "name": "Tall Candelabra",
+      "light": "DefaultCandleLight01NS",
+      "id": "C90"
+    },
+    {
+      "fixture": "GlazedCandlesStatic",
+      "name": "Small Glazed Candle",
+      "light": "WRCandleFlickerNS",
+      "id": "C91"
+    },
+    {
+      "fixture": "CandleHornChandelier02",
+      "name": "Small Antler Chandelier",
+      "light": "WRCandleFlickerNS",
+      "id": "C92"
+    },
+    {
+      "fixture": "ImpChandellierCandle02",
+      "name": "Large Iron Chandelier",
+      "light": "SolitudeInnCandleDefault",
+      "id": "C93"
+    },
+    {
+      "fixture": "Lantern",
+      "name": "Lantern",
+      "light": "DefaultCandleLight01NS",
+      "id": "C94"
+    },
+    {
+      "fixture": "CaveLamp02",
+      "name": "Hanging Oil Lamp",
+      "light": "DefaultTorch01NS",
+      "id": "C95"
+    },
+    {
+      "fixture": "CaveLamp01",
+      "name": "Standing Oil Lamp",
+      "light": "DefaultTorch01NS",
+      "id": "C96"
     }
   ]
 }

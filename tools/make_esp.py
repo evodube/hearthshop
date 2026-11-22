@@ -822,7 +822,8 @@ def build(p, picks, out_esp, out_h):
                 subs.append(s)
         r.subs = subs
         tops["LIGH"].append(r)
-        catalog_h.append((r.formid, False, "Light", e["name"]))
+        if not e.get("hidden"):  # (out of the catalog: its record kept, so ones already put up stay)
+            catalog_h.append((r.formid, False, "Light", e["name"]))
         print(f"light: {e['name']} ({fx.model}, {e['light']})")
 
     # ---- write

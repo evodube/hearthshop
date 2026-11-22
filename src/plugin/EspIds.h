@@ -247,6 +247,16 @@ namespace EspIds
 		{ 0x00000C88, false, Cat::Light, "Double Wall Sconce", "" },
 		{ 0x00000C89, false, Cat::Light, "Candle", "" },
 		{ 0x00000C8A, false, Cat::Light, "Glazed Candles", "" },
-		{ 0x00000C8B, false, Cat::Light, "Brazier", "" },
+		{ 0x00000C8C, false, Cat::Light, "Wall Sconce 2", "" },
+		{ 0x00000C8D, false, Cat::Light, "Silver Candlestick", "" },
+		{ 0x00000C8E, false, Cat::Light, "Double Silver Candlestick", "" },
+		{ 0x00000C8F, false, Cat::Light, "Short Silver Candlestick", "" },
+		{ 0x00000C90, false, Cat::Light, "Tall Candelabra", "" },
+		{ 0x00000C91, false, Cat::Light, "Small Glazed Candle", "" },
+		{ 0x00000C92, false, Cat::Light, "Small Antler Chandelier", "" },
+		{ 0x00000C93, false, Cat::Light, "Large Iron Chandelier", "" },
+		{ 0x00000C94, false, Cat::Light, "Lantern", "" },
+		{ 0x00000C95, false, Cat::Light, "Hanging Oil Lamp", "" },
+		{ 0x00000C96, false, Cat::Light, "Standing Oil Lamp", "" },
 	};
 }
