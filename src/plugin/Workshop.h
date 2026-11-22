@@ -13,11 +13,15 @@ namespace Workshop
 	struct View
 	{
 		bool                    open = false;
-		int                     level = 0;    // 0 the groups, 1 the pieces in one
+		int                     level = 0;    // 0 the groups, 1 the pieces in one (Goods: the kinds of thing), 2 Goods' things of a kind
 		int                     group = 0;    // index into groups
 		int                     piece = 0;    // index into pieces
 		std::vector<int>        groups;       // EspIds::Cat values with something in them; kGoods first (what's in storage)
-		std::vector<std::pair<RE::TESBoundObject*, int>> goods;  // the Goods group's pieces: things in storage, how many
+		std::vector<std::pair<RE::TESBoundObject*, int>> goods;  // Goods' things of the kind picked: in storage, how many
+		std::vector<int>        kinds;        // Goods' kinds of thing in storage (sim::ItemCat), and how many of each
+		std::vector<int>        kindCounts;
+		std::vector<RE::TESBoundObject*> kindPics;  // (one of each, for its card's picture)
+		int                     kind = 0;
 		std::vector<int>        pieces;       // catalog indices in the open group
 		RE::FormID              target = 0;   // a piece of yours under the crosshair
 		bool                    confirmRemove = false;

@@ -974,7 +974,7 @@ namespace Ledger
 			ImFont*     lf = Theme::Label();
 			ImFont*     bf = Theme::Body();
 			const float lfs = lf->FontSize, bfs = bf->FontSize;
-			const float cw = S(176.0f), ch = v.level == 1 ? S(196.0f) : S(74.0f), gap = S(10.0f);
+			const float cw = S(176.0f), ch = v.level >= 1 ? S(196.0f) : S(74.0f), gap = S(10.0f);
 			const float cy = io.DisplaySize.y - S(84.0f) - ch;
 			const float mid = io.DisplaySize.x * 0.5f;
 			auto centred = [&](ImFont* a_f, float a_fs, float a_y, ImU32 a_col, const std::string& a_t) {
@@ -988,12 +988,19 @@ namespace Ledger
 			std::vector<std::string> names;
 			std::vector<RE::FormID>  pics;  // (each card's picture: the thing's base form)
 			int                      sel = 0;
+			const bool inGoods = v.group < static_cast<int>(v.groups.size()) && v.groups[v.group] == Workshop::kGoods;
 			if (v.level == 0) {
 				for (const int c : v.groups) {
 					names.emplace_back(groupName(c));
 				}
 				sel = v.group;
-			} else if (!v.goods.empty()) {
+			} else if (inGoods && v.level == 1) {
+				for (std::size_t i = 0; i < v.kinds.size(); ++i) {
+					names.emplace_back(fmt::format("{}  \xC3\x97{}", sim::CatName(static_cast<sim::ItemCat>(v.kinds[i])), v.kindCounts[i]));
+					pics.push_back(v.kindPics[i] ? v.kindPics[i]->GetFormID() : 0);
+				}
+				sel = v.kind;
+			} else if (inGoods) {
 				for (const auto& [item, n] : v.goods) {
 					const char* nm = item->GetName();
 					names.emplace_back(fmt::format("{}{}", nm && *nm ? nm : "Something", n > 1 ? fmt::format("  \xC3\x97{}", n) : std::string()));
@@ -1011,8 +1018,11 @@ namespace Ledger
 			// the title above the cards
 			{
 				std::string title = "Workshop";
-				if (v.level == 1 && v.group < static_cast<int>(v.groups.size())) {
+				if (v.level >= 1 && v.group < static_cast<int>(v.groups.size())) {
 					title += std::string("  \xC2\xB7  ") + groupName(v.groups[v.group]);
+				}
+				if (v.level == 2 && v.kind < static_cast<int>(v.kinds.size())) {
+					title += std::string("  \xC2\xB7  ") + sim::CatName(static_cast<sim::ItemCat>(v.kinds[v.kind]));
 				}
 				if (!names.empty()) {
 					title += fmt::format("    {} / {}", sel + 1, names.size());
@@ -1035,7 +1045,7 @@ namespace Ledger
 				}
 				// a piece: its picture (the model itself, as Fallout 4's workshop), its name under it
 				const float wrap = cw - S(20.0f);
-				if (v.level == 1) {
+				if (v.level >= 1) {
 					const RE::FormID cat = i < static_cast<int>(pics.size()) ? pics[i] : 0;
 					if (cat) {
 						Icons::Want(cat);
@@ -1083,8 +1093,9 @@ namespace Ledger
 			}
 			std::vector<std::pair<std::string, std::string>> rows;
 			rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), "Pick" });
-			rows.push_back({ fmt::format("{} / Click", Config::KeyName(k.barOpenKey)), v.level == 0 ? "Open" : "Take it out" });
-			if (v.level == 1) {
+			const bool kindsUp = v.level == 1 && v.group < static_cast<int>(v.groups.size()) && v.groups[v.group] == Workshop::kGoods;
+			rows.push_back({ fmt::format("{} / Click", Config::KeyName(k.barOpenKey)), v.level == 0 || kindsUp ? "Open" : "Take it out" });
+			if (v.level >= 1) {
 				rows.push_back({ fmt::format("{} / Right-click", Config::KeyName(k.barBackKey)), "Back" });
 			}
 			rows.push_back({ Config::KeyName(k.workshopKey), "Close" });

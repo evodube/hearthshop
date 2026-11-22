@@ -60,22 +60,76 @@ namespace Workshop
 			g_v.group = std::clamp(g_v.group, 0, (std::max)(0, static_cast<int>(g_v.groups.size()) - 1));
 		}
 
+		bool InGoods() { return g_v.group < static_cast<int>(g_v.groups.size()) && g_v.groups[g_v.group] == kGoods; }
+
+		// how many cards there are where you are now
+		int Count()
+		{
+			if (g_v.level == 0) {
+				return static_cast<int>(g_v.groups.size());
+			}
+			if (InGoods()) {
+				return static_cast<int>(g_v.level == 1 ? g_v.kinds.size() : g_v.goods.size());
+			}
+			return static_cast<int>(g_v.pieces.size());
+		}
+		int& Index() { return g_v.level == 0 ? g_v.group : (InGoods() && g_v.level == 1 ? g_v.kind : g_v.piece); }
+
 		void Pieces()
 		{
 			g_v.pieces.clear();
 			g_v.goods.clear();
+			g_v.kinds.clear();
+			g_v.kindCounts.clear();
+			g_v.kindPics.clear();
 			if (g_v.group < static_cast<int>(g_v.groups.size())) {
-				if (g_v.groups[g_v.group] == kGoods) {
-					if (auto* s = Shops::Current()) {
-						for (const auto& k : Goods::InStorage(*s)) {
-							g_v.goods.push_back({ k.item, k.count });
+				if (InGoods()) {
+					// the kinds of thing in storage (weapons, armour, clothes...), and the things of the kind picked
+					const auto all = Shops::Current() ? Goods::InStorage(*Shops::Current()) : std::vector<Goods::Kind>{};
+					for (const auto& k : all) {
+						const int c = static_cast<int>(Shops::CatOf(k.item));
+						auto      it = std::find(g_v.kinds.begin(), g_v.kinds.end(), c);
+						if (it == g_v.kinds.end()) {
+							g_v.kinds.push_back(c);
+							g_v.kindCounts.push_back(k.count);
+							g_v.kindPics.push_back(k.item);
+						} else {
+							g_v.kindCounts[it - g_v.kinds.begin()] += k.count;
+						}
+					}
+					// (in the game's order of kinds)
+					std::vector<std::size_t> order(g_v.kinds.size());
+					for (std::size_t i = 0; i < order.size(); ++i) {
+						order[i] = i;
+					}
+					std::sort(order.begin(), order.end(), [](std::size_t a, std::size_t b) { return g_v.kinds[a] < g_v.kinds[b]; });
+					auto k0 = g_v.kinds;
+					auto c0 = g_v.kindCounts;
+					auto p0 = g_v.kindPics;
+					for (std::size_t i = 0; i < order.size(); ++i) {
+						g_v.kinds[i] = k0[order[i]];
+						g_v.kindCounts[i] = c0[order[i]];
+						g_v.kindPics[i] = p0[order[i]];
+					}
+					g_v.kind = std::clamp(g_v.kind, 0, (std::max)(0, static_cast<int>(g_v.kinds.size()) - 1));
+					if (g_v.level == 2 && g_v.kind < static_cast<int>(g_v.kinds.size())) {
+						for (const auto& k : all) {
+							if (static_cast<int>(Shops::CatOf(k.item)) == g_v.kinds[g_v.kind]) {
+								g_v.goods.push_back({ k.item, k.count });
+							}
 						}
 					}
 				} else {
 					g_v.pieces = Placement::InCategory(g_v.groups[g_v.group]);
 				}
 			}
-			const int n = static_cast<int>(g_v.goods.empty() ? g_v.pieces.size() : g_v.goods.size());
+			if (g_v.level == 2 && g_v.goods.empty()) {
+				g_v.level = 1;  // (that kind's all put out)
+			}
+			if (g_v.level >= 1 && InGoods() && g_v.kinds.empty()) {
+				g_v.level = 0;
+			}
+			const int n = static_cast<int>(InGoods() ? g_v.goods.size() : g_v.pieces.size());
 			g_v.piece = std::clamp(g_v.piece, 0, (std::max)(0, n - 1));
 		}
 
@@ -128,7 +182,7 @@ namespace Workshop
 
 		void TakeOut()
 		{
-			if (!g_v.goods.empty()) {
+			if (InGoods()) {
 				if (g_v.piece < static_cast<int>(g_v.goods.size()) && Placement::PlaceGood(g_v.goods[g_v.piece].first)) {
 					g_fromBar = true;
 					Sound("UIMenuOK");
@@ -153,11 +207,28 @@ namespace Workshop
 				if (!g_v.groups.empty()) {
 					g_v.level = 1;
 					g_v.piece = 0;
+					g_v.kind = 0;
+					Pieces();
+					Sound("UIMenuOK");
+				}
+			} else if (g_v.level == 1 && InGoods()) {
+				if (!g_v.kinds.empty()) {
+					g_v.level = 2;  // into a kind of thing
+					g_v.piece = 0;
 					Pieces();
 					Sound("UIMenuOK");
 				}
 			} else {
 				TakeOut();
+			}
+		}
+
+		void Back()
+		{
+			if (g_v.level > 0) {
+				--g_v.level;
+				Pieces();
+				Sound("UIMenuCancel");
 			}
 		}
 	}
@@ -221,8 +292,8 @@ namespace Workshop
 		auto is = [&](int a_k) { return a_k > 0 && a_scan == a_k; };
 		if (is(c.barLeftKey) || is(c.barRightKey)) {
 			const int d = is(c.barRightKey) ? 1 : -1;
-			int&      i = g_v.level == 0 ? g_v.group : g_v.piece;
-			const int n = static_cast<int>(g_v.level == 0 ? g_v.groups.size() : (g_v.goods.empty() ? g_v.pieces.size() : g_v.goods.size()));
+			int&      i = Index();
+			const int n = Count();
 			if (n > 0 && i + d >= 0 && i + d < n) {
 				i += d;
 				Sound("UIMenuFocus");
@@ -238,10 +309,7 @@ namespace Workshop
 			return true;
 		}
 		if (is(c.barBackKey) || a_scan == 0x0E) {  // (Backspace always)
-			if (g_v.level == 1) {
-				g_v.level = 0;
-				Sound("UIMenuCancel");
-			}
+			Back();
 			return true;
 		}
 		if (is(c.barRemoveKey)) {  // put the piece you're looking at away (twice)
@@ -251,7 +319,7 @@ namespace Workshop
 					g_v.target = 0;
 					g_v.confirmRemove = false;
 					Groups();
-					if (g_v.level == 1) {
+					if (g_v.level >= 1) {
 						Pieces();
 					}
 					Sound("UIMenuCancel");
@@ -286,9 +354,8 @@ namespace Workshop
 			return true;
 		}
 		if (a_button == 1) {
-			if (g_v.level == 1) {
-				g_v.level = 0;
-				Sound("UIMenuCancel");
+			if (g_v.level > 0) {
+				Back();
 			} else {
 				Close();
 			}
@@ -317,7 +384,7 @@ namespace Workshop
 			} else {
 				g_v.group = static_cast<int>(it - g_v.groups.begin());
 			}
-			if (g_v.level == 1) {
+			if (g_v.level >= 1) {
 				Pieces();
 			}
 		}
