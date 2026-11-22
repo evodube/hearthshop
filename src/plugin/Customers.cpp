@@ -808,6 +808,9 @@ namespace Customers
 				if (auto* a = PickSomeone(*shop)) {
 					const char* n = a->GetDisplayFullName();
 					spdlog::info("Customers at {}: {} is coming in", shop->name, n && *n ? n : "someone");
+					if (Config::Get().toasts) {
+						World::Notify(fmt::format("{} comes into {}", n && *n ? n : "Someone", shop->name));
+					}
 					Arrive(*shop, a);
 					++shop->visitorsTotal;
 				} else {
