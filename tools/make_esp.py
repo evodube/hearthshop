@@ -397,6 +397,7 @@ def build(p, picks, out_esp, out_h):
     extras_h = []  # (shop index, vanilla base, x, y, yaw, edid): working furniture placed round a building
     dead_doors = []  # door references that led to other cells: given a nameless base (made last, keeping IDs)
     late_fires = []  # (the room's temporary list, the game's reference, its room's remap): burning fires, made last
+    backings = []    # (the room's temporary list, a door out to the street, the room's middle): a backing behind each, made last
     later_entries = []  # (index into more_exits_h, the cell's persistent list, x, y, z, yaw): arrival markers made last
     world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
     navi_entries = []
@@ -544,6 +545,8 @@ def build(p, picks, out_esp, out_h):
                     if found and r.formid == found[0].formid:
                         entry_door = r
         out_p, out_t = [], out_t_ref
+        pts = [ref_pos(r)[:2] for r in kept_p + kept_t if r.get("DATA")]
+        middle = (sum(x for x, _ in pts) / max(1, len(pts)), sum(y for _, y in pts) / max(1, len(pts)))
         for src_list, dst in ((kept_p, out_p), (kept_t, out_t)):
             for r in src_list:
                 n = r.copy(remap[r.formid])
@@ -588,6 +591,7 @@ def build(p, picks, out_esp, out_h):
                 if r is entry_door or street_door:
                     n.flags |= PERSISTENT  # the DLL looks it up (and links it) while the room isn't loaded
                     out_p.append(n)
+                    backings.append((out_t, r, middle))
                 else:
                     dst.append(n)
         # where you arrive: just inside the front door, facing in (the side of the door the navmesh is on)
@@ -825,6 +829,29 @@ def build(p, picks, out_esp, out_h):
         if not e.get("hidden"):  # (out of the catalog: its record kept, so ones already put up stay)
             catalog_h.append((r.formid, False, "Light", e["name"]))
         print(f"light: {e['name']} ({fx.model}, {e['light']})")
+
+    # ---- behind each door out to the street, a copy of the door a little outside it and a little bigger: the gap
+    # round a closed door showed the bright nothing outside the room (last: every other form keeps its ID)
+    back_bases = {}
+    for tlist, d, mid in backings:
+        db = DOOR_RECORDS.get(base_of(d))
+        if db is None or not db.get("MODL"):
+            continue
+        if db.formid not in back_bases:
+            bid = ids()
+            tops["STAT"].append(Record("STAT", 0, bid, [Sub("EDID", zstr(f"HS_DoorBacking_{db.edid}")), Sub("OBND", db.get("OBND")),
+                                                         Sub("MODL", db.get("MODL"))]))
+            back_bases[db.formid] = bid
+        x, y, z, rx, ry, rz = ref_pos(d)
+        fx, fy = door_facing(d, rz)
+        if (x - mid[0]) * fx + (y - mid[1]) * fy < 0:  # (outward: away from the room's middle)
+            fx, fy = -fx, -fy
+        rid = ids()
+        tlist.append(Record("REFR", 0, rid, [Sub("NAME", struct.pack("<I", back_bases[db.formid])),
+                                             Sub("XSCL", struct.pack("<f", 1.12)),
+                                             Sub("DATA", struct.pack("<6f", x + fx * 7.0, y + fy * 7.0, z - 2.0, rx, ry, rz))]))
+    if backings:
+        print(f"{len(backings)} door(s) to the street backed ({len(back_bases)} backing base(s))")
 
     # ---- write
     recs = []
