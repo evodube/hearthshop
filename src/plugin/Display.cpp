@@ -217,6 +217,23 @@ namespace Display
 		}
 	}
 
+	bool ToggleLid(RE::TESObjectREFR* a_case)
+	{
+		static std::set<RE::FormID> s_open;
+		if (!HasLid(a_case)) {
+			return false;
+		}
+		const auto id = a_case->GetFormID();
+		if (s_open.count(id)) {
+			a_case->PlayAnimation("Open", "Close");
+			s_open.erase(id);
+		} else {
+			a_case->PlayAnimation("Close", "Open");
+			s_open.insert(id);
+		}
+		return true;
+	}
+
 	bool BoardAt(RE::TESObjectREFR* a_shelf, const RE::NiPoint3& a_point, Board& a_out)
 	{
 		if (!a_shelf || !a_shelf->Is3DLoaded()) {

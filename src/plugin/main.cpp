@@ -176,6 +176,19 @@ namespace
 						Placement::OnKey(code);  // turning it, or the ledger key / Esc to give up
 					} else if (Config::Get().workshopKey > 0 && code == Config::Get().workshopKey) {
 						Workshop::Open();
+					} else if (auto* cm = RE::ControlMap::GetSingleton();
+							   cm && code == static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard))) {
+						// a display case of yours, aimed at: its lid up or down (it has no name: the game does nothing with it)
+						RE::NiPoint3 cp, cd;
+						World::Hit   h;
+						if (World::Camera(cp, cd) && World::Ray(cp, cp + cd * 300.0f, h, RE::PlayerCharacter::GetSingleton()) && h.ref) {
+							for (const auto& s : Shops::All()) {
+								if (std::find(s.furniture.begin(), s.furniture.end(), h.ref->GetFormID()) != s.furniture.end()) {
+									Display::ToggleLid(h.ref);
+									break;
+								}
+							}
+						}
 					} else if (Config::Get().ledgerKey > 0 && code == Config::Get().ledgerKey) {
 						Ledger::Toggle();
 					}

@@ -133,6 +133,11 @@ namespace Customers
 				return false;
 			}
 			Hold(actor, false);  // (free to walk this leg; held again where it ends)
+			// the do-nothing package lifted, or it overrides the walk too (they accepted it and stood there)
+			if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc && proc->currentPackage.package &&
+																			proc->currentPackage.package->GetFormID() == 0x000654E2) {
+				actor->EvaluatePackage(false, false);
+			}
 			World::MoveRef(marker, RE::NiPoint3(a_p.x, a_p.y, actor->GetPosition().z), 0.0f);
 			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
 			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
@@ -713,6 +718,8 @@ namespace Customers
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y));
 					}
 					if ((a_v.still > 8.0f || a_v.legAge > 25.0f || (st == 2 && a_v.legAge > 4.0f)) && !World::InView(pos)) {
+						Log(fmt::format("{}: nudged on ({:.0f} s without moving, {:.0f} s on this leg)",
+							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.still, a_v.legAge));
 						const auto& p = a_v.path[a_v.leg];
 						actor->SetPosition(RE::NiPoint3(p.x, p.y, g_floorZ + (a_v.interior ? 2.0f : pos.z - g_floorZ)), true);
 						a_v.still = 0.0f;

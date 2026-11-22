@@ -45,6 +45,7 @@ namespace Placement
 			float               oldTilt = 0.0f;
 			bool                onBoard = false;  // a good snapped onto a board of a shelf, table or case (this frame)
 			bool                fineTurn = false; // turned a degree at a time: its facing isn't snapped to 15 degrees
+			RE::NiAVObject*     ghost = nullptr;  // (the 3D made to touch nothing: done again if it's loaded anew)
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
@@ -730,6 +731,13 @@ namespace Placement
 		}
 		Perf::Timed t("placing (each frame)");
 		g_preview->age += a_dt;
+		// a preview touches nothing: its collision on the layer nothing hits (switching collision off didn't hold)
+		if (auto* r = World::ByID(g_preview->ref)) {
+			if (auto* node = r->Get3D(); node && node != g_preview->ghost) {
+				node->SetCollisionLayer(RE::COL_LAYER::kNonCollidable);
+				g_preview->ghost = node;
+			}
+		}
 		if (g_preview->age - a_dt < 2.0f && g_preview->age >= 2.0f && !g_preview->arriving) {
 			if (auto* r = World::ByID(g_preview->ref); r && !r->Get3D()) {
 				spdlog::warn("Placing: {:08X}'s model hasn't loaded after 2 s", r->GetFormID());
