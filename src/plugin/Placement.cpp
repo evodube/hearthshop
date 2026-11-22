@@ -44,6 +44,7 @@ namespace Placement
 			float               tilt = 0.0f;    // a good turned end over end (quarter turns about its own X: the flip key)
 			float               oldTilt = 0.0f;
 			bool                onBoard = false;  // a good snapped onto a board of a shelf, table or case (this frame)
+			float               slopeX = 0.0f, slopeY = 0.0f;  // a good on a slanted board: tipped to lie along it
 			bool                fineTurn = false; // turned a degree at a time: its facing isn't snapped to 15 degrees
 			RE::NiAVObject*     ghost = nullptr;  // (the 3D made to touch nothing: done again if it's loaded anew)
 			bool                wall = false;     // made to hang on a wall (wall candles, sconces, Wall Hangers): it snaps to one
@@ -110,7 +111,7 @@ namespace Placement
 		void Put(const Preview& a_p, RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw)
 		{
 			if (a_p.good) {
-				World::MoveRefAngled(a_ref, a_pos, RE::NiPoint3(a_p.tilt, 0.0f, a_yaw));
+				World::MoveRefAngled(a_ref, a_pos, RE::NiPoint3(a_p.tilt + a_p.slopeX, a_p.slopeY, a_yaw));
 			} else {
 				World::MoveRef(a_ref, a_pos, a_yaw);
 			}
@@ -194,6 +195,7 @@ namespace Placement
 		bool SnapGood(Preview& a_p, RE::TESObjectREFR* a_hit, const RE::NiPoint3& a_point, RE::TESObjectREFR* a_self, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			a_p.onBoard = false;
+			a_p.slopeX = a_p.slopeY = 0.0f;
 			auto* s = Shops::Current();
 			if (!s || !a_hit || !a_p.base) {
 				return false;
@@ -274,16 +276,26 @@ namespace Placement
 			a_p.board = b;
 			a_p.boardLy = ly;
 			a_out = b.ToWorld(lx, ly, b.z - lo[2] + 0.3f);
-			// seated on the board just where it'll stand (a board's height is its average: tops have rims, planks)
+			a_yaw = b.yaw + a_p.turn;
+			// seated on the board just where it'll stand (a board's height is its average: tops have rims, planks), and
+			// on a slanted one (a case's sloping bed) tipped to lie along it, as the surface it touches there slopes
 			{
 				World::Hit       dh;
 				const RE::NiPoint3 c = b.ToWorld(lx + cxo, ly + (lo[1] + hi[1]) * 0.5f, b.z);
-				if (World::Ray(c + RE::NiPoint3(0, 0, 12.0f), c - RE::NiPoint3(0, 0, 12.0f), dh, a_self) && dh.ref == World::ByID(b.shelf) &&
-					dh.normal.z > 0.7f) {
+				if (World::Ray(c + RE::NiPoint3(0, 0, 16.0f), c - RE::NiPoint3(0, 0, 16.0f), dh, a_self) && dh.ref == World::ByID(b.shelf) &&
+					dh.normal.z > 0.5f) {
 					a_out.z = dh.point.z - lo[2] + 0.3f;
+					RE::NiPoint3 n = dh.normal;
+					n.Unitize();
+					if (n.z < 0.9976f) {  // (more than 4 degrees: a slope, not a plank's grain)
+						// (the game's turns: +X tips its up toward its front, +Y tips its up toward its left)
+						const float s = std::sin(a_yaw), co = std::cos(a_yaw);
+						const float nf = n.x * s + n.y * co, nr = n.x * co - n.y * s;
+						a_p.slopeX = std::atan2(nf, n.z);
+						a_p.slopeY = std::atan2(-nr, n.z);
+					}
 				}
 			}
-			a_yaw = b.yaw + a_p.turn;
 			return true;
 		}
 
@@ -472,6 +484,7 @@ namespace Placement
 					at = h.point - cd * 4.0f;
 				}
 				a_p.onBoard = false;
+				a_p.slopeX = a_p.slopeY = 0.0f;
 			}
 			// the ground under it (from well above, so a hillside or a floor above the player is found too)
 			World::Hit down;
@@ -613,7 +626,7 @@ namespace Placement
 				const float yaw = ref->GetAngleZ();
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
-					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt)) {
+					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.slopeY)) {
 						World::Notify("There's none of that left in storage");
 					}
 				}

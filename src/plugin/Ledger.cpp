@@ -11,6 +11,7 @@
 #include "EspIds.h"
 #include "Overlay.h"
 #include "Placement.h"
+#include "Display.h"
 #include "Shops.h"
 #include "Staff.h"
 #include "Terrain.h"
@@ -1000,6 +1001,31 @@ namespace Ledger
 
 		void DrawPlacingHud() { DrawKeysPanel(Placement::Keys()); }
 
+		// a display case under the crosshair: "E  Open Display Case", a little under the middle of the screen, as the
+		// game's own prompts (it has no name, so the game shows none)
+		void DrawLidPrompt(RE::FormID a_case)
+		{
+			auto* r = World::ByID(a_case);
+			auto* cm = RE::ControlMap::GetSingleton();
+			if (!r || !cm) {
+				return;
+			}
+			auto&             io = ImGui::GetIO();
+			const std::string key = Config::KeyName(static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)));
+			const std::string what = fmt::format("{} {}", Display::IsLidOpen(r) ? "Close" : "Open", NameOf(r));
+			ImFont*      kf = Theme::Label();
+			ImFont*      tf = Theme::Body();
+			const float  ks = kf->FontSize * 1.1f, ts = tf->FontSize * 1.1f;
+			const float  kw = kf->CalcTextSizeA(ks, FLT_MAX, 0.0f, key.c_str()).x, tw = tf->CalcTextSizeA(ts, FLT_MAX, 0.0f, what.c_str()).x;
+			const float  pad = S(12.0f), gap = S(12.0f);
+			const float  w = pad * 2 + kw + gap + tw, h = pad * 2 + (std::max)(ks, ts);
+			const ImVec2 a(io.DisplaySize.x * 0.5f - w * 0.5f, io.DisplaySize.y * 0.5f + S(70.0f)), b(a.x + w, a.y + h);
+			auto*        dl = ImGui::GetForegroundDrawList();
+			Glass(dl, a, b, false);
+			dl->AddText(kf, ks, ImVec2(a.x + pad, a.y + pad), Theme::Gold(), key.c_str());
+			dl->AddText(tf, ts, ImVec2(a.x + pad + kw + gap, a.y + pad + (ks - ts) * 0.5f), Theme::Cream(), what.c_str());
+		}
+
 		// ---- the workshop bar: a strip of cards along the bottom of the screen, the picked one in the middle
 		void DrawWorkshopBar()
 		{
@@ -1361,6 +1387,8 @@ namespace Ledger
 			DrawWorkshopBar();  // (with what's in your hand from it, if anything: the placing keys in its panel)
 		} else if (Placement::Active()) {
 			DrawPlacingHud();
+		} else if (const auto lid = Display::LidAimed()) {
+			DrawLidPrompt(lid);
 		}
 	}
 }

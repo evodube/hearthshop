@@ -117,7 +117,11 @@ namespace
 		Display::Tick(dt);
 		Staff::Tick(dt);
 		Terrain::Tick(dt);
-		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
+		if (!Placement::Active() && !Workshop::IsOpen()) {
+			Display::LookForLid();
+		}
+		// (the placing hints, the workshop bar, or a display case's prompt)
+		Overlay::SetHud(Placement::Active() || Workshop::IsOpen() || (!Placement::Active() && !Workshop::IsOpen() && Display::LidAimed()));
 		Ledger::Tick();
 	}
 

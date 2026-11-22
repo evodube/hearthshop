@@ -189,14 +189,14 @@ namespace Goods
 		Hold(a_ref);
 	}
 
-	RE::TESObjectREFR* PutOut(Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw, float a_tilt)
+	RE::TESObjectREFR* PutOut(Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw, float a_tilt, float a_roll)
 	{
 		RE::ExtraDataList* xl = nullptr;
 		auto*              from = StorageWith(a_s, a_item, &xl);
 		if (!from) {
 			return nullptr;
 		}
-		const RE::NiPoint3 rot(a_tilt, 0.0f, a_yaw);
+		const RE::NiPoint3 rot(a_tilt, a_roll, a_yaw);
 		auto               h = from->RemoveItem(a_item, 1, RE::ITEM_REMOVE_REASON::kDropping, xl, nullptr, &a_pos, &rot);
 		auto               ptr = h.get();
 		RE::TESObjectREFR* ref = ptr.get();
