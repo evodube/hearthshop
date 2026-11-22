@@ -499,14 +499,16 @@ namespace Placement
 						}
 					}
 				}
-				RE::NiPoint3 from = at + RE::NiPoint3(0, 0, up);
+				// (from where it's aimed, not from above it: aimed up high, from above went through the ceiling and onto
+				// it; and only a floor, facing up)
+				RE::NiPoint3 from = at;
 				const RE::NiPoint3 to = at - RE::NiPoint3(0, 0, 3000.0f);
 				for (int k = 0; k < 8; ++k) {
 					World::Hit fh;
 					if (!World::Ray(from, to, fh, a_ref)) {
 						break;
 					}
-					if (fh.ref && std::find(pieces.begin(), pieces.end(), fh.ref) != pieces.end()) {
+					if ((fh.ref && std::find(pieces.begin(), pieces.end(), fh.ref) != pieces.end()) || fh.normal.z < 0.5f) {
 						from = fh.point - RE::NiPoint3(0, 0, 2.0f);
 						continue;
 					}
