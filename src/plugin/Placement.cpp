@@ -218,17 +218,21 @@ namespace Placement
                 return a <= e ? std::clamp(a_x, a, e) : (b.x0 + b.x1) * 0.5f - cxo;
 			};
 			float lx = keepOn(b.lx);
-			float ly;
+			float       ly;
+			const float d = hi[1] - lo[1];
 			if (b.y1 - b.y0 <= 70.0f) {
-				ly = b.y0 - lo[1] + 2.0f;  // a shelf: against the back
+				// a shelf: two rows, at the back and at the front (the half you aim at), if two fit; else against the back
+				const float back = b.y0 - lo[1] + 2.0f, front = b.y1 - hi[1] - 2.0f;
+				const bool  two = b.y1 - b.y0 >= 2.0f * d + 3.0f;
+				ly = two && b.ly > (b.y0 + b.y1) * 0.5f ? front : back;
 			} else {
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
 				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
 			}
 			// close to a good already on this board: right beside it, in line with it
 			for (const auto& g : GoodsOn(b, a_self)) {
-				if (std::fabs(g.y - ly) > 40.0f) {
-					continue;
+				if (std::fabs(g.y - ly) > (std::max)(d * 0.6f, 4.0f)) {
+					continue;  // (the other row)
 				}
 				const float mc = lx + cxo, touch = (g.w + w) * 0.5f + 3.0f;
 				if (std::fabs(mc - g.c) < touch + 10.0f) {
@@ -791,7 +795,7 @@ namespace Placement
 		for (float lx = b.x0 - lo[0] + 1.0f; lx + hi[0] <= b.x1 - 0.5f; lx += w + 3.0f) {
 			bool clash = false;
 			for (const auto& g : there) {
-				if (std::fabs(g.y - p.boardLy) < 30.0f && std::fabs(lx + cxo - g.c) < (g.w + w) * 0.5f + 1.0f) {
+				if (std::fabs(g.y - p.boardLy) < (std::max)((hi[1] - lo[1]) * 0.6f, 4.0f) && std::fabs(lx + cxo - g.c) < (g.w + w) * 0.5f + 1.0f) {
 					clash = true;
 					break;
 				}
