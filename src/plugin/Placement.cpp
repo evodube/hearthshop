@@ -553,8 +553,7 @@ namespace Placement
 		g_preview = p;
 		Controls(true);
 		Overlay::SetHud(true);  // the keys, at the bottom of the screen
-		World::Notify(a_purpose == Purpose::Building ? "Turn to where it should stand. Click to build, right-click to cancel." :
-		                                               "Click to put it down, right-click to cancel.");
+		// (the keys are in the panel in the corner: no note each time something's in hand)
 		return true;
 	}
 
