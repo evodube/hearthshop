@@ -7,14 +7,14 @@ namespace Shops
 	struct Shop;
 }
 
-// Hired hands: up to two per shop, anyone from the town who isn't busy with a quest. Paid a daily wage from the
+// Hired hands: one per shop, anyone from the town who isn't busy with a quest. Paid a daily wage from the
 // till (two days unpaid and they quit). They keep the shop's hours (open in the morning, shut at night), serve while
 // you're away (more trade), and while you're in the shop and it's open they're at work: behind the counter, and now
 // and then carrying goods from storage (a chest, a barrel) to the shelves. Out of hours, or once you leave, they go
 // back to their own lives.
 namespace Staff
 {
-	constexpr int kMaxHires = 2;
+	constexpr int kMaxHires = 1;
 
 	struct Candidate
 	{

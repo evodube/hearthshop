@@ -1092,9 +1092,15 @@ namespace Shops
 		a_shop.till = 0;
 	}
 
+	bool NothingOut(const Shop& a_shop) { return a_shop.goods.empty(); }
+
 	void SetOpen(Shop& a_shop, bool a_open)
 	{
 		if (a_shop.state.open == a_open) {
+			return;
+		}
+		if (a_open && NothingOut(a_shop)) {
+			World::Notify(fmt::format("{} has nothing out to sell: put goods out first", a_shop.name));
 			return;
 		}
 		CatchUp(a_shop, false);  // the time before counts as it was
@@ -1317,6 +1323,13 @@ namespace Shops
 		Shop*        cur = nullptr;
 		for (auto& s : g_shops) {
 			RollDay(s, now);
+			// nothing out to sell (the last sold, or all put away): it shuts
+			if (s.state.open && !s.packed && NothingOut(s)) {
+				CatchUp(s, false);
+				s.state.open = false;
+				AddLog(s, "Closed: nothing left out to sell", 0);
+				World::Notify(fmt::format("{} closed: nothing left out to sell", s.name));
+			}
 			const bool here = IsPresent(s);
 			if (here && !s.present) {
 				// coming back: what happened while you were away, then the shelves laid out

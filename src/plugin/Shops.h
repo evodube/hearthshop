@@ -51,7 +51,7 @@ namespace Shops
 		int            lastUpkeepDay = -1;
 		int            awayVisitors = 0, awayGold = 0;  // since the player was last here (told when they come back)
 		bool           present = false;
-		// hired hands (up to 2): paid from the till each day, keep the hours, serve and restock
+		// a hired hand (one): paid from the till each day, keep the hours, serve and restock
 		struct Hire
 		{
 			RE::FormID actor = 0;
@@ -120,6 +120,7 @@ namespace Shops
 		std::vector<RE::FormID> goods;    // (all of that kind put out on that furniture: a sale of several takes from them)
 	};
 	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks);
+	bool                        NothingOut(const Shop& a_shop);  // no goods put out: it can't open (and shuts)
 	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);
 
 	// A sale happened (a customer in the shop, or the away-simulation): the item leaves the shelf, the gold goes in the till

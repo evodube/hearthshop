@@ -152,6 +152,7 @@ namespace Staff
 			int        shop = 0;
 			int        index = 0;      // 0: the counter; 1: the shelves
 			RE::FormID home = 0;       // where they were (a marker), to go back to
+			RE::FormID behind = 0;     // a marker behind the counter, facing the shop: where they stand
 			Job        job = Job::ToPost;
 			RE::FormID target = 0;
 			RE::FormID from = 0;       // the storage the goods come from
@@ -178,6 +179,49 @@ namespace Staff
 			}
 			World::Remove(World::ByID(a_w.home));
 			a_w.home = 0;
+			World::Remove(World::ByID(a_w.behind));
+			a_w.behind = 0;
+		}
+
+		// The spot behind a counter: off its long side away from the door you come in by (the customers' side is the
+		// door's), a little past its back edge, facing the door. If a wall is that side, the other.
+		bool BehindCounter(RE::TESObjectREFR* a_counter, RE::TESObjectREFR* a_entry, RE::NiPoint3& a_pos, float& a_yaw)
+		{
+			auto* base = a_counter ? a_counter->GetBaseObject() : nullptr;
+			if (!base) {
+				return false;
+			}
+			const auto&  bd = base->boundData;
+			const float  yaw = a_counter->GetAngleZ();
+			const float  c = std::cos(yaw), s = std::sin(yaw);
+			const float  ex = static_cast<float>(bd.boundMax.x - bd.boundMin.x), ey = static_cast<float>(bd.boundMax.y - bd.boundMin.y);
+			const float  mx = 0.5f * (bd.boundMax.x + bd.boundMin.x), my = 0.5f * (bd.boundMax.y + bd.boundMin.y);
+			const float  scale = a_counter->GetScale();
+			const auto   p = a_counter->GetPosition();
+			// (the game's heading: local x is (cos, -sin), local y is (sin, cos))
+			const RE::NiPoint3 mid(p.x + scale * (mx * c + my * s), p.y + scale * (-mx * s + my * c), p.z);
+			const bool   thinY = ey <= ex;
+			const float  half = 0.5f * scale * (thinY ? ey : ex);
+			RE::NiPoint3 dir = thinY ? RE::NiPoint3(s, c, 0.0f) : RE::NiPoint3(c, -s, 0.0f);
+			const auto   door = a_entry ? a_entry->GetPosition() : mid;
+			if ((door.x - mid.x) * dir.x + (door.y - mid.y) * dir.y > 0.0f) {
+				dir = RE::NiPoint3(-dir.x, -dir.y, 0.0f);  // (away from the door)
+			}
+			const float out = half + 45.0f;
+			for (int side = 0; side < 2; ++side) {
+				const RE::NiPoint3 d = side == 0 ? dir : RE::NiPoint3(-dir.x, -dir.y, 0.0f);
+				const RE::NiPoint3 at(mid.x + d.x * out, mid.y + d.y * out, mid.z);
+				World::Hit hit;
+				const RE::NiPoint3 from(mid.x + d.x * half, mid.y + d.y * half, mid.z + 60.0f);
+				const RE::NiPoint3 to(at.x + d.x * 25.0f, at.y + d.y * 25.0f, at.z + 60.0f);
+				if (side == 0 && World::Ray(from, to, hit, a_counter) && hit.fraction < 1.0f) {
+					continue;  // a wall (or something) there: the other side
+				}
+				a_pos = at;
+				a_yaw = World::Yaw(at, RE::NiPoint3(at.x - d.x, at.y - d.y, at.z));
+				return true;
+			}
+			return false;
 		}
 
 		RE::TESObjectREFR* PostOf(const Shops::Shop& a_s, int a_index)
@@ -192,6 +236,39 @@ namespace Staff
 			}
 			const auto* f = Shops::Forms(a_s.kind);
 			return f ? World::ByID(World::Ours(f->entry)) : nullptr;
+		}
+
+		// Where this one stands: behind the counter (a marker there, moved along if the counter was), else PostOf's
+		RE::TESObjectREFR* PostFor(Work& a_w, const Shops::Shop& a_s)
+		{
+			auto* post = PostOf(a_s, a_w.index);
+			if (!post || a_w.index != 0 || !EntryOf(post) || EntryOf(post)->cat != EspIds::Cat::Counter) {
+				return post;
+			}
+			const auto*  f = Shops::Forms(a_s.kind);
+			RE::NiPoint3 at;
+			float        yaw = 0.0f;
+			if (!BehindCounter(post, f ? World::ByID(World::Ours(f->entry)) : nullptr, at, yaw)) {
+				return post;
+			}
+			auto* mark = World::ByID(a_w.behind);
+			if (!mark) {
+				mark = World::Place(post, World::XMarker(), false);
+				a_w.behind = mark ? mark->GetFormID() : 0;
+			}
+			if (!mark) {
+				return post;
+			}
+			World::MoveRef(mark, at, yaw);
+			return mark;
+		}
+
+		// facing the way their spot faces (the shop, from behind the counter)
+		void Face(RE::Actor* a_a, RE::TESObjectREFR* a_spot)
+		{
+			if (a_a && a_spot) {
+				Call(a_a, "SetAngle", 0.0f, 0.0f, a_spot->GetAngleZ() * 57.29578f);
+			}
 		}
 
 		bool Near(RE::Actor* a_a, RE::TESObjectREFR* a_r, float a_d)
@@ -217,7 +294,7 @@ namespace Staff
 				}
 				a_a->MoveTo(entry);  // (they came in to work)
 			}
-			if (auto* post = PostOf(a_s, a_index)) {
+			if (auto* post = PostFor(w, a_s)) {
 				w.target = post->GetFormID();
 				WalkTo(a_a, post);
 			}
@@ -236,9 +313,12 @@ namespace Staff
 			auto* target = World::ByID(a_w.target);
 			switch (a_w.job) {
 			case Job::ToPost:
-				if (!target || Near(a, target, 170.0f) || a_w.age > 25.0f) {
-					if (target && !Near(a, target, 400.0f)) {
+				if (!target || Near(a, target, a_w.behind && target->GetFormID() == a_w.behind ? 60.0f : 170.0f) || a_w.age > 25.0f) {
+					if (target && !Near(a, target, a_w.behind && target->GetFormID() == a_w.behind ? 120.0f : 400.0f)) {
 						a->MoveTo(target);  // (stuck: there now)
+					}
+					if (target && target->GetFormID() == a_w.behind) {
+						Face(a, target);
 					}
 					StandStill(a, true);
 					a_w.job = Job::AtPost;
@@ -288,7 +368,7 @@ namespace Staff
 						Shops::AddLog(a_s, fmt::format("{} put {} thing{} out {}", NameOf(a_w.actor), n, n == 1 ? "" : "s",
 							Display::kLayout ? "on the shelves" : "where things sold"), 0);
 					}
-					if (auto* post = PostOf(a_s, a_w.index)) {
+					if (auto* post = PostFor(a_w, a_s)) {
 						a_w.target = post->GetFormID();
 						WalkTo(a, post);
 					}
@@ -314,7 +394,7 @@ namespace Staff
 				}
 				// the hours: open in the morning, shut at night
 				const bool in = sim::InHours(s.kind, hour);
-				if (in && !s.state.open) {
+				if (in && !s.state.open && !Shops::NothingOut(s)) {
 					Shops::SetOpen(s, true);
 					Shops::AddLog(s, fmt::format("{} opened up", NameOf(s.hires.front().actor)), 0);
 				} else if (!in && s.state.open) {
@@ -435,7 +515,7 @@ namespace Staff
 			return false;
 		}
 		if (static_cast<int>(a_shop.hires.size()) >= kMaxHires) {
-			a_why = "Two hands is all a shop needs";
+			a_why = "A shop has one hand: let the one you have go first";
 			return false;
 		}
 		if (IsHired(a)) {
@@ -514,6 +594,14 @@ namespace Staff
 		if (g_clock >= 5.0f) {
 			g_clock = 0.0f;
 			Books();
+			// one hand a shop now: a second, hired before, let go (with a word)
+			for (auto& s : Shops::All()) {
+				while (static_cast<int>(s.hires.size()) > kMaxHires) {
+					const RE::FormID gone = s.hires.back().actor;
+					World::Notify(fmt::format("{} no longer works at {}: a shop has one hand now", NameOf(gone), s.name));
+					LetGo(s, gone);
+				}
+			}
 		}
 		// at work: while you're in the shop, it's open and it's their hours
 		auto* cur = Shops::Current();

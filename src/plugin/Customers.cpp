@@ -66,6 +66,7 @@ namespace Customers
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
+			bool                      paid = false;            // been to the counter: next, the way out
 			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
 			sim::Customer             wants;
@@ -542,7 +543,7 @@ namespace Customers
 					a_v.plan[a_v.planAt - 1]));
 			}
 			// nowhere they could walk to: they look the goods over from where they are (and may still buy)
-			if (a_v.bought == 0 && !a_v.lookedFromHere && !a_v.plan.empty() && a_v.after != Phase::Paying) {
+			if (a_v.bought == 0 && !a_v.lookedFromHere && !a_v.plan.empty() && !a_v.paid) {
 				a_v.lookedFromHere = true;
 				a_v.looking = 0;
 				a_v.timer = 0.0f;
@@ -551,7 +552,7 @@ namespace Customers
 				Log("  looking the goods over from where they stand");
 				return;
 			}
-			if (a_v.bought > 0 && a_v.after != Phase::Paying) {
+			if (a_v.bought > 0 && !a_v.paid) {
 				for (const auto id : a_s.furniture) {
 					if (IsCounter(World::ByID(id)) && goTo(id, Phase::Paying)) {
 						return;
@@ -766,7 +767,8 @@ namespace Customers
 				a_v.timer += a_dt;
 				if (a_v.timer >= 2.5f) {
 					a_v.planAt = a_v.plan.size();
-					a_v.after = Phase::Leaving;  // (so the counter isn't picked again)
+					a_v.paid = true;  // (paid: the counter isn't picked again; they had gone back to it, over and over)
+					a_v.after = Phase::Leaving;
 					PlanNext(a_v, a_s);
 				}
 				break;
