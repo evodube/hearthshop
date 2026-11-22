@@ -742,6 +742,366 @@
       "name": "Carved Bench",
       "cat": "Seat",
       "sub": "Rustic"
+    },
+    {
+      "vanilla_id": "070D88",
+      "name": "Solitude Planter 1",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "0C8CFC",
+      "name": "Solitude Planter 2",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "0C8CFF",
+      "name": "Solitude Planter 3",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "02FD82",
+      "name": "Carved Planter",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "074EDD",
+      "name": "Temple Planter",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "1044D7",
+      "name": "Stone Planter",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "0B9BEA",
+      "name": "Herb Drying Rack",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "0DCCA1",
+      "name": "Hanging Herb Rack",
+      "cat": "Decor",
+      "sub": "Plants"
+    },
+    {
+      "vanilla_id": "10EA43",
+      "name": "Markarth Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0C65BF",
+      "name": "Solitude Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0C5699",
+      "name": "Solitude Banner Long",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0C5698",
+      "name": "Solitude Banner Tall",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0A6E56",
+      "name": "Solitude Banner Rod",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "10967C",
+      "name": "Winterhold Banner Rod",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0E60FD",
+      "name": "Riften Banner Rod",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "070BB9",
+      "name": "War Map 1",
+      "cat": "Decor",
+      "sub": "Maps"
+    },
+    {
+      "vanilla_id": "070BC2",
+      "name": "War Map 2",
+      "cat": "Decor",
+      "sub": "Maps"
+    },
+    {
+      "edid": "ShrineofTalos",
+      "name": "Shrine of Talos",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D18",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineofMara",
+      "name": "Shrine of Mara",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D19",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineofJulianos",
+      "name": "Shrine of Julianos",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D1A",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineofAkatosh",
+      "name": "Shrine of Akatosh",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D1B",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineofDibella",
+      "name": "Shrine of Dibella",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D1C",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineOfKynareth",
+      "name": "Shrine of Kynareth",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D1D",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineofStendarr",
+      "name": "Shrine of Stendarr",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D1E",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineOfZenithar",
+      "name": "Shrine of Zenithar",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D1F",
+      "as_static": true
+    },
+    {
+      "edid": "ShrineofArkay",
+      "name": "Shrine of Arkay",
+      "cat": "Decor",
+      "sub": "Shrines",
+      "id": "D20",
+      "as_static": true
+    },
+    {
+      "vanilla_id": "092DE5",
+      "name": "Dibella Statuette",
+      "cat": "Decor",
+      "sub": "Shrines"
+    },
+    {
+      "vanilla_id": "10D3DB",
+      "name": "Cooking Spit (Riften)",
+      "cat": "Decor",
+      "sub": "Hearth"
+    },
+    {
+      "vanilla_id": "10C73A",
+      "name": "Cooking Spit (Farmhouse)",
+      "cat": "Decor",
+      "sub": "Hearth"
+    },
+    {
+      "vanilla_id": "1018E3",
+      "name": "Cooking Spit Small",
+      "cat": "Decor",
+      "sub": "Hearth"
+    },
+    {
+      "vanilla_id": "10411B",
+      "name": "Spit",
+      "cat": "Decor",
+      "sub": "Hearth"
+    },
+    {
+      "vanilla_id": "10411D",
+      "name": "Wall Spit",
+      "cat": "Decor",
+      "sub": "Hearth"
+    },
+    {
+      "vanilla_id": "0F5837",
+      "name": "Silver Platter",
+      "cat": "Decor",
+      "sub": "Hearth"
+    },
+    {
+      "vanilla_id": "0E3FF4",
+      "name": "Offering Bowl",
+      "cat": "Decor",
+      "sub": "Hearth"
+    },
+    {
+      "vanilla_id": "07A603",
+      "name": "Crate 1",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "07A609",
+      "name": "Crate 2",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "07A617",
+      "name": "Crate 3",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "07A619",
+      "name": "Crate 4",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "07A605",
+      "name": "Long Crate 1",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "07A60B",
+      "name": "Long Crate 2",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "07A60D",
+      "name": "Long Crate 3",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "07A610",
+      "name": "Long Crate 4",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0DAE80",
+      "name": "Flat Crate",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0DAE82",
+      "name": "Flat Crate Small",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0185B6",
+      "name": "Firewood Small",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0185B5",
+      "name": "Firewood",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0185B2",
+      "name": "Firewood Large",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "01C0C0",
+      "name": "Hand Cart",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0DEDDE",
+      "name": "Castle Runner C End",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0DEDDC",
+      "name": "Castle Runner C Middle",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0DEDDD",
+      "name": "Castle Runner C End (Right)",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0DEDF4",
+      "name": "Castle Runner D End",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0DEDF5",
+      "name": "Castle Runner D Middle",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0DEDF6",
+      "name": "Castle Runner D End (Right)",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0E3ED1",
+      "name": "Castle Runner E End",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0E3ED2",
+      "name": "Castle Runner E Middle",
+      "cat": "Decor",
+      "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "0E3ED3",
+      "name": "Castle Runner E End (Right)",
+      "cat": "Decor",
+      "sub": "Rugs"
     }
   ],
   "extras": {

@@ -875,6 +875,13 @@ def build(p, picks, out_esp, out_h):
         if not r or not r.model:
             print(f"!! late catalog: {e['edid']} not found")
             continue
+        if e.get("as_static"):
+            # a plain static wearing the game's model (a shrine without its blessing): no name, nothing to use
+            rid = OWN | int(e["id"], 16)
+            tops["STAT"].append(Record("STAT", 0, rid, [Sub("EDID", zstr(f"HS_Late{k:02}")), Sub("OBND", r.get("OBND")), Sub("MODL", r.get("MODL"))]))
+            catalog_h.append((rid, False, e["cat"], e["name"], e.get("sub") or ""))
+            print(f"catalog: {e['name']} ({r.model}, a static)")
+            continue
         rid = new_cont(f"HS_Late{k:02}", e["name"], r, int(e["id"], 16) if e.get("id") else None, opens=e["cat"] not in NO_INVENTORY)
         catalog_h.append((rid, False, e["cat"], e["name"], e.get("sub") or style_sub(e["cat"], r.model)))
         print(f"catalog: {e['name']} ({r.model})")

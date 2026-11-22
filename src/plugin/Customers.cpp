@@ -204,7 +204,7 @@ namespace Customers
 			for (const auto& e : EspIds::kCatalog) {
 				if (e.id && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
 					const std::string_view sub = e.sub ? e.sub : "";
-					return e.cat == EspIds::Cat::Light || sub == "Rugs" || sub == "Wall Hangers";
+					return e.cat == EspIds::Cat::Light || sub == "Rugs" || sub == "Wall Hangers" || sub == "Banners";
 				}
 			}
 			return false;
