@@ -673,6 +673,15 @@ def build(p, picks, out_esp, out_h):
                 continue
             if s.tag == "EDID":
                 s.data = zstr(f"HS_Shop{kind}")
+            if s.tag == "XCLL" and len(s.data) >= 92:
+                # the nothing outside the room is drawn in its fog's colour (the lighting template's: a light tan), and
+                # showed as a bright line round the doors: its own fog colour, near black, not the template's
+                x = bytearray(s.data)
+                x[8:12] = bytes((10, 9, 8, 0))     # fog near colour
+                x[72:76] = bytes((10, 9, 8, 0))    # fog far colour
+                flags = struct.unpack_from("<I", x, 88)[0] & ~0x4  # (fog colour no longer inherited)
+                struct.pack_into("<I", x, 88, flags)
+                s.data = bytes(x)
             keep.append(s)
         keep.insert(1, Sub("FULL", zstr(picks["interior_names"][kind])))
         c.subs = keep
@@ -860,28 +869,17 @@ def build(p, picks, out_esp, out_h):
             catalog_h.append((r.formid, False, "Light", e["name"]))
         print(f"light: {e['name']} ({fx.model}, {e['light']})")
 
-    # ---- behind each door out to the street, a copy of the door a little outside it and a little bigger: the gap
-    # round a closed door showed the bright nothing outside the room (last: every other form keeps its ID)
-    back_bases = {}
+    # ---- (the doors to the street were once backed by a copy of each, a little outside it: it showed as a second door.
+    # Gone; the room's fog colour is dark now instead. Their IDs stay taken, so the map markers after keep theirs)
+    back_bases = set()
     for tlist, d, mid in backings:
         db = DOOR_RECORDS.get(base_of(d))
         if db is None or not db.get("MODL"):
             continue
         if db.formid not in back_bases:
-            bid = ids()
-            tops["STAT"].append(Record("STAT", 0, bid, [Sub("EDID", zstr(f"HS_DoorBacking_{db.edid}")), Sub("OBND", db.get("OBND")),
-                                                         Sub("MODL", db.get("MODL"))]))
-            back_bases[db.formid] = bid
-        x, y, z, rx, ry, rz = ref_pos(d)
-        fx, fy = door_facing(d, rz)
-        if (x - mid[0]) * fx + (y - mid[1]) * fy < 0:  # (outward: away from the room's middle)
-            fx, fy = -fx, -fy
-        rid = ids()
-        tlist.append(Record("REFR", 0, rid, [Sub("NAME", struct.pack("<I", back_bases[db.formid])),
-                                             Sub("XSCL", struct.pack("<f", 1.12)),
-                                             Sub("DATA", struct.pack("<6f", x + fx * 7.0, y + fy * 7.0, z - 2.0, rx, ry, rz))]))
-    if backings:
-        print(f"{len(backings)} door(s) to the street backed ({len(back_bases)} backing base(s))")
+            ids()
+            back_bases.add(db.formid)
+        ids()
 
     # ---- map markers: one for each kind of shop, in Skyrim's (Tamriel's) persistent cell, hidden till the DLL moves it
     # to a shop and shows it (named for the shop, travelled to). Made last: every other form keeps its ID
