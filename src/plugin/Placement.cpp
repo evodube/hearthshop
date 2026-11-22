@@ -46,6 +46,7 @@ namespace Placement
 			bool                onBoard = false;  // a good snapped onto a board of a shelf, table or case (this frame)
 			bool                fineTurn = false; // turned a degree at a time: its facing isn't snapped to 15 degrees
 			RE::NiAVObject*     ghost = nullptr;  // (the 3D made to touch nothing: done again if it's loaded anew)
+			bool                wall = false;     // made to hang on a wall (wall candles, sconces, Wall Hangers): it snaps to one
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
@@ -290,6 +291,66 @@ namespace Placement
 			return true;
 		}
 
+		// something made to hang on a wall: a wall candle or sconce, or anything under Decorations' Wall Hangers
+		bool IsWallPiece(const RE::TESBoundObject* a_base)
+		{
+			if (!a_base) {
+				return false;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				const RE::FormID id = e.vanilla ? e.id : World::Ours(e.id);
+				if (e.id && id == a_base->GetFormID()) {
+					return (e.sub && std::string_view(e.sub) == "Wall Hangers") || (e.cat == EspIds::Cat::Light && std::string_view(e.name).find("Wall") != std::string_view::npos);
+				}
+			}
+			return false;
+		}
+
+		// flat against the wall it's aimed at, facing out: its back is the side its model starts right at its origin
+		// (a mounted head's, a sconce's), else its thinnest side
+		bool OnWall(const Preview& a_p, const RE::NiPoint3& a_hit, const RE::NiPoint3& a_n, RE::NiPoint3& a_out, float& a_yaw)
+		{
+			const auto& bd = a_p.base->boundData;
+			const float x0 = bd.boundMin.x, x1 = bd.boundMax.x, y0 = bd.boundMin.y, y1 = bd.boundMax.y;
+			// which side is its back: (axis, sign), and how far that side is from its origin
+			struct Side
+			{
+				int   axis;   // 0 x, 1 y
+				float sign;   // +1: the + side is the back
+				float at;     // that side's coordinate
+				float score;  // (nearest its origin, of the deepest axis, wins)
+			};
+			const Side sides[4] = { { 0, 1.0f, x1, std::fabs(x1) - 0.01f * (x1 - x0) }, { 0, -1.0f, x0, std::fabs(x0) - 0.01f * (x1 - x0) },
+				{ 1, 1.0f, y1, std::fabs(y1) - 0.01f * (y1 - y0) }, { 1, -1.0f, y0, std::fabs(y0) - 0.01f * (y1 - y0) } };
+			Side best = sides[0];
+			for (const auto& s : sides) {
+				if (s.score < best.score) {
+					best = s;
+				}
+			}
+			if (std::fabs(best.at) > 3.0f) {
+				// none at its origin: the thinner axis, the side nearer it
+				const bool xThin = (x1 - x0) < (y1 - y0);
+				best = xThin ? (std::fabs(x1) < std::fabs(x0) ? sides[0] : sides[1]) : (std::fabs(y1) < std::fabs(y0) ? sides[2] : sides[3]);
+			}
+			// turned so its back points into the wall (the game turns local (x, y) to (x c + y s, -x s + y c))
+			RE::NiPoint3 n(a_n.x, a_n.y, 0.0f);
+			if (n.Length() < 0.01f) {
+				return false;
+			}
+			n.Unitize();
+			float yaw;
+			if (best.axis == 1) {
+				yaw = best.sign > 0 ? std::atan2(-n.x, -n.y) : std::atan2(n.x, n.y);
+			} else {
+				yaw = best.sign > 0 ? std::atan2(n.y, -n.x) : std::atan2(-n.y, n.x);
+			}
+			a_yaw = yaw;
+			a_out = a_hit + n * (std::fabs(best.at) + 0.5f);
+			a_out.z = a_hit.z + a_p.raise;
+			return true;
+		}
+
 		bool Aim(Preview& a_p, RE::TESObjectREFR* a_ref, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
@@ -318,6 +379,9 @@ namespace Placement
 				World::Hit   h;
 				at = cp + cd * dist;
 				if (World::Ray(cp, at, h, a_ref)) {
+					if (a_p.wall && std::fabs(h.normal.z) < 0.5f && OnWall(a_p, h.point, h.normal, a_out, a_yaw)) {
+						return true;  // (flat on the wall it's aimed at)
+					}
 					if (a_p.good && SnapGood(a_p, h.ref, h.point, a_ref, a_out, a_yaw)) {
 						return true;  // (on a board, beside another, or on a stack)
 					}
@@ -512,6 +576,7 @@ namespace Placement
 		p.kind = a_kind;
 		p.catalog = a_catalog;
 		p.good = a_purpose == Purpose::Good || (a_purpose == Purpose::Move && Goods::IsGood(World::ByID(a_moving)));
+		p.wall = (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) && IsWallPiece(a_base);
 		if ((a_purpose == Purpose::Furniture || a_purpose == Purpose::Good) && a_base) {
 			if (const auto it = g_lastTurn.find(a_base->GetFormID()); it != g_lastTurn.end()) {
 				p.turn = it->second.turn;  // (as the last of these was put down)
