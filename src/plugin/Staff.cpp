@@ -36,7 +36,7 @@ namespace Staff
 		void WalkTo(RE::Actor* a_a, RE::TESObjectREFR* a_to)
 		{
 			Call(a_a, "SetDontMove", false);
-			Call(a_a, "PathToReference", static_cast<RE::TESObjectREFR*>(a_to), 0.0f);  // walking
+			Call(a_a, "PathToReference", static_cast<RE::TESObjectREFR*>(a_to), 0.5f);  // (a share of walking pace: 0 was standing still)
 		}
 
 		void StandStill(RE::Actor* a_a, bool a_still) { Call(a_a, "SetDontMove", a_still); }

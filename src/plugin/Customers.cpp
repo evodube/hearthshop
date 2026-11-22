@@ -150,7 +150,10 @@ namespace Customers
 			}
 			a_v.flag = std::make_shared<PathFlag>();
 			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new PathDone(a_v.flag));
-			auto* args = RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(marker), 0.0f);  // walking, not running
+			// the speed is a share of their walking pace (the game's own PathToReference: 0x94BC80 -> 0x603660 puts it,
+			// unchanged, as the path's wanted speed): 0 was asking them to walk at no speed at all, so they took the
+			// walk and stood there. 0.5, as the game's own examples use
+			auto* args = RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(marker), 0.5f);
 			const bool ok = vm->DispatchMethodCall2(handle, "Actor", "PathToReference", args, cb);  // (the VM packs the arguments)
 			a_v.legAge = 0.0f;
 			return ok;
