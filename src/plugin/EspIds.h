@@ -114,7 +114,6 @@ namespace EspIds
 		{ 0x838, 0x835, 0.0f, -51.0f, 0.0f, 0.0000f, 110.0f, 85.0f },  // StallWinterhold
 	};
 	inline constexpr CatalogEntry kCatalog[] = {
-		{ 0x00000801, false, Cat::Shelf, "Solitude Shelf 1" },
 		{ 0x00000804, false, Cat::Shelf, "Shelf 1" },
 		{ 0x00000805, false, Cat::Shelf, "Shelf 3" },
 		{ 0x00000806, false, Cat::Shelf, "Shelf 4" },
