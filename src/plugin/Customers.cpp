@@ -67,6 +67,7 @@ namespace Customers
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
 			bool                      paid = false;            // been to the counter: next, the way out
+			bool                      mustBuy = false;         // looked round and bought nothing: they take one thing anyway
 			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
 			sim::Customer             wants;
@@ -552,6 +553,22 @@ namespace Customers
 				Log("  looking the goods over from where they stand");
 				return;
 			}
+			// looked round and bought nothing: back to the shelf with the thing they want most, and they take it
+			if (a_v.bought == 0 && !a_v.paid && !a_v.mustBuy) {
+				a_v.mustBuy = true;
+				std::vector<Shops::Stack> stacks;
+				const auto                all = Shops::Stock(a_s, stacks);
+				if (const auto* fav = Favourite(a_v, all, a_s.state.markup); fav && fav->key < stacks.size()) {
+					if (stacks[fav->key].shelf && goTo(stacks[fav->key].shelf, Phase::Browsing)) {
+						return;
+					}
+					a_v.looking = 0;  // (no way there: they take it from where they stand)
+					a_v.timer = 0.0f;
+					a_v.phase = Phase::Browsing;
+					a_v.path.clear();
+					return;
+				}
+			}
 			if (a_v.bought > 0 && !a_v.paid) {
 				for (const auto id : a_s.furniture) {
 					if (IsCounter(World::ByID(id)) && goTo(id, Phase::Paying)) {
@@ -574,6 +591,26 @@ namespace Customers
 			a_v.looking = 0;
 			a_v.phase = Phase::Walking;
 			a_v.after = Phase::Leaving;
+		}
+
+		// what they'd take of these, if made to choose: what they want most, the cheapest of those
+		const sim::StockItem* Favourite(const Visitor& a_v, const std::vector<sim::StockItem>& a_items, float a_markup)
+		{
+			const sim::StockItem* best = nullptr;
+			for (const auto& it : a_items) {
+				if (it.count <= 0) {
+					continue;
+				}
+				if (!best) {
+					best = &it;
+					continue;
+				}
+				const float wi = a_v.wants.want[static_cast<int>(it.cat)], wb = a_v.wants.want[static_cast<int>(best->cat)];
+				if (wi > wb + 0.001f || (std::fabs(wi - wb) <= 0.001f && sim::PriceOf(it.value, a_markup) < sim::PriceOf(best->value, a_markup))) {
+					best = &it;
+				}
+			}
+			return best;
 		}
 
 		void Browse(Visitor& a_v, Shops::Shop& a_s)
@@ -601,6 +638,16 @@ namespace Customers
 					Shops::Sold(a_s, stacks[sale.key], sale.count, sale.gold, sale.who, name, true);
 					a_v.wants.purse -= sale.gold;
 					a_v.bought += 1;
+				}
+			}
+			// nobody leaves empty-handed: made to choose, one of what they want most (the cheapest of those)
+			if (a_v.mustBuy && a_v.bought == 0) {
+				if (const auto* fav = Favourite(a_v, here, a_s.state.markup); fav && fav->key < stacks.size()) {
+					const int price = sim::PriceOf(fav->value, a_s.state.markup);
+					Shops::Sold(a_s, stacks[fav->key], 1, price, a_v.wants.kind, name, true);
+					a_v.wants.purse -= price;
+					a_v.bought += 1;
+					Log("  bought one thing anyway (nobody leaves empty-handed)");
 				}
 			}
 		}
