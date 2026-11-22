@@ -1007,6 +1007,79 @@ namespace Shops
 		return out;
 	}
 
+	Shop* YardAt(const RE::NiPoint3& a_pos, RE::FormID a_worldspace)
+	{
+		const float half = Config::Get().yardSize;
+		Shop*       best = nullptr;
+		float       bestD = 1e30f;
+		for (auto& s : g_shops) {
+			if (s.packed || sim::IsStall(s.kind) || s.worldspace != a_worldspace || !World::ByID(s.building)) {
+				continue;
+			}
+			const float dx = a_pos.x - s.pos.x, dy = a_pos.y - s.pos.y;
+			const float c = std::cos(s.yaw), sn = std::sin(s.yaw);
+			const float lx = dx * c - dy * sn, ly = dx * sn + dy * c;  // (into the building's own axes)
+			if (std::fabs(lx) <= half && std::fabs(ly) <= half && std::fabs(a_pos.z - s.pos.z) < 2000.0f) {
+				const float d = dx * dx + dy * dy;
+				if (d < bestD) {
+					bestD = d;
+					best = &s;
+				}
+			}
+		}
+		return best;
+	}
+
+	bool InYard(const Shop& a_shop, const RE::NiPoint3& a_pos, std::string* a_why)
+	{
+		auto fail = [&](const char* a_s) {
+			if (a_why) {
+				*a_why = a_s;
+			}
+			return false;
+		};
+		auto* b = World::ByID(a_shop.building);
+		auto* base = b ? b->GetBaseObject() : nullptr;
+		if (!base) {
+			return fail("Its building isn't here");
+		}
+		const float dx = a_pos.x - a_shop.pos.x, dy = a_pos.y - a_shop.pos.y;
+		const float c = std::cos(a_shop.yaw), sn = std::sin(a_shop.yaw);
+		const float lx = dx * c - dy * sn, ly = dx * sn + dy * c;
+		const float half = Config::Get().yardSize;
+		if (std::fabs(lx) > half || std::fabs(ly) > half) {
+			return fail("Keep it in the yard: inside the square round the shop");
+		}
+		// not on or against the building: its footprint and a metre round it
+		const auto& bd = base->boundData;
+		const float gap = 70.0f, sc = b->GetScale();
+		if (lx > bd.boundMin.x * sc - gap && lx < bd.boundMax.x * sc + gap && ly > bd.boundMin.y * sc - gap && ly < bd.boundMax.y * sc + gap) {
+			return fail("Not against the building: a little further off it");
+		}
+		return true;
+	}
+
+	Shop* Furnishing(bool* a_outside)
+	{
+		if (a_outside) {
+			*a_outside = false;
+		}
+		if (auto* s = Current()) {
+			return s;
+		}
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		auto* cell = player ? player->GetParentCell() : nullptr;
+		auto* ws = player ? player->GetWorldspace() : nullptr;
+		if (!cell || cell->IsInteriorCell() || !ws) {
+			return nullptr;
+		}
+		auto* s = YardAt(player->GetPosition(), ws->GetFormID());
+		if (s && a_outside) {
+			*a_outside = true;
+		}
+		return s;
+	}
+
 	bool SomethingToSell(const Shop& a_shop)
 	{
 		if (!NothingOut(a_shop)) {
@@ -1578,7 +1651,7 @@ namespace Shops
 	// 7: goods put out by hand, and where some sold)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 9)) {
+		if (!a_i->OpenRecord('SHPS', 10)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1669,6 +1742,11 @@ namespace Shops
 				W(a_i, id);
 				WS(a_i, nm);
 			}
+			// version 10: the yard
+			W(a_i, static_cast<std::uint32_t>(s.yard.size()));
+			for (const auto id : s.yard) {
+				W(a_i, id);
+			}
 		}
 	}
 
@@ -1678,7 +1756,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 9) {
+			if (a_version < 1 || a_version > 10) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1798,6 +1876,15 @@ namespace Shops
 						ok = R(a_i, id) && RS(a_i, nm);
 						if (ok && id && a_i->ResolveFormID(id, now) && !nm.empty()) {
 							s.names[now] = nm;
+						}
+					}
+				}
+				if (std::uint32_t ny = 0; ok && a_version >= 10 && (ok = R(a_i, ny) && ny < 10000)) {
+					for (std::uint32_t j = 0; ok && j < ny; ++j) {
+						RE::FormID id = 0, now = 0;
+						ok = R(a_i, id);
+						if (ok && id && a_i->ResolveFormID(id, now)) {
+							s.yard.push_back(now);
 						}
 					}
 				}

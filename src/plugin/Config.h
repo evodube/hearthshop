@@ -48,6 +48,8 @@ namespace Config
 		float buildDistance = 700.0f;    // shops and stalls: their near side, in front of you (700 = 10 m)
 		float rotateStep = 15.0f;        // degrees a turn (the wheel and the arrow keys)
 		bool  snap = true;               // furniture snaps to 15 degrees and 8 units
+		float yardSize = 1800.0f;        // the yard round a shop you can furnish outside: out this far each way (25 m)
+		bool  showYard = true;           // its edge drawn on the ground while furnishing outside
 		bool  shapeGround = true;        // the ground meets each shop: level with its doorstep under it, blended out
 		float groundBlend = 384.0f;      // how far round a shop the ground is blended back into the land
 		bool  settleNow = true;          // reshaping the ground right away: a hop into a small room and back

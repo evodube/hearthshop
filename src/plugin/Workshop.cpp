@@ -177,10 +177,11 @@ namespace Workshop
 
 		bool Owned(const RE::TESObjectREFR* a_r)
 		{
-			auto*        s = Shops::Current();
+			auto*        s = Shops::Furnishing();
 			Shops::Shop* gs = nullptr;
 			return s && a_r &&
-			       (std::find(s->furniture.begin(), s->furniture.end(), a_r->GetFormID()) != s->furniture.end() || (Goods::IsGood(a_r, &gs) && gs == s));
+			       (std::find(s->furniture.begin(), s->furniture.end(), a_r->GetFormID()) != s->furniture.end() ||
+					   std::find(s->yard.begin(), s->yard.end(), a_r->GetFormID()) != s->yard.end() || (Goods::IsGood(a_r, &gs) && gs == s));
 		}
 
 		// the piece of yours you're looking at: under the crosshair, or (if the game isn't picking anything with
@@ -444,8 +445,8 @@ namespace Workshop
 		if (!g_v.open) {
 			return;
 		}
-		if (!Shops::Current() || Ledger::IsOpen()) {
-			Close();  // out of the shop, or the ledger's up
+		if (!Shops::Furnishing() || Ledger::IsOpen()) {
+			Close();  // out of the shop (or its yard), or the ledger's up
 			return;
 		}
 		const bool placing = Placement::Active();

@@ -52,6 +52,7 @@ namespace Placement
 			bool                wall = false;     // made to hang on a wall (wall candles, sconces, Wall Hangers): it snaps to one
 			bool                ceiling = false;  // made to hang from a ceiling (chandeliers): it snaps up to the one above
 			bool                rug = false;      // a rug: on the floor itself, never on the furniture over it
+			bool                outside = false;  // furnishing a shop's yard, outside
 			float               wallTurn = 0.0f;  // (on a wall: turned from facing straight out)
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
@@ -803,7 +804,10 @@ namespace Placement
 				break;
 			case Purpose::Furniture:
 				Workshop::Placed(ref);
-				if (auto* s = Shops::Current()) {
+				if (auto* s = p.outside ? Shops::Furnishing() : nullptr) {
+					s->yard.push_back(ref->GetFormID());  // (outside: the yard's, not the customers')
+					spdlog::info("Furniture: {} put in {}'s yard ({} pieces)", p.base && p.base->GetName() ? p.base->GetName() : "?", s->name, s->yard.size());
+				} else if (auto* s = Shops::Current()) {
 					s->furniture.push_back(ref->GetFormID());
 					spdlog::info("Furniture: {} added to {} ({} pieces)", p.base && p.base->GetName() ? p.base->GetName() : "?", s->name,
 						s->furniture.size());
@@ -845,9 +849,10 @@ namespace Placement
 
 		bool OwnedPiece(const RE::TESObjectREFR* a_ref)
 		{
-			auto* s = Shops::Current();
+			auto* s = Shops::Furnishing();
 			Shops::Shop* gs = nullptr;
 			return s && a_ref && (std::find(s->furniture.begin(), s->furniture.end(), a_ref->GetFormID()) != s->furniture.end() ||
+									 std::find(s->yard.begin(), s->yard.end(), a_ref->GetFormID()) != s->yard.end() ||
 									 (Goods::IsGood(a_ref, &gs) && gs == s));
 		}
 
@@ -866,6 +871,9 @@ namespace Placement
 		p.catalog = a_catalog;
 		p.good = a_purpose == Purpose::Good || (a_purpose == Purpose::Move && Goods::IsGood(World::ByID(a_moving)));
 		p.wall = (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) && IsWallPiece(a_base);
+		if (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) {
+			Shops::Furnishing(&p.outside);
+		}
 		p.ceiling = (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) && IsCeilingPiece(a_base);
 		p.rug = (a_purpose == Purpose::Furniture || a_purpose == Purpose::Move) && IsRug(a_base);
 		if ((a_purpose == Purpose::Furniture || a_purpose == Purpose::Good) && a_base) {
@@ -966,8 +974,8 @@ namespace Placement
 		if (!EspIds::kGenerated) {
 			return fail("Hearthshop.esp hasn't been built for this version yet");
 		}
-		if (!Shops::Current()) {
-			return fail("Stand in your shop (or at your stall) to furnish it");
+		if (!Shops::Furnishing()) {
+			return fail("Stand in your shop (or at your stall, or in a shop's yard outside) to furnish it");
 		}
 		if (g_preview) {
 			return fail("You're already placing something");
@@ -990,7 +998,7 @@ namespace Placement
 
 	bool PlaceNew(int a_catalog)
 	{
-		auto* s = Shops::Current();
+		auto* s = Shops::Furnishing();
 		auto* base = CatalogBaseOf(a_catalog);
 		if (!CanFurnish() || !s || !base) {
 			return false;
@@ -1034,7 +1042,7 @@ namespace Placement
 
 	bool MovePiece(RE::FormID a_ref)
 	{
-		auto* s = Shops::Current();
+		auto* s = Shops::Furnishing();
 		auto* r = World::ByID(a_ref);
 		if (!CanFurnish() || !s || !r || !OwnedPiece(r)) {
 			return false;
@@ -1044,7 +1052,7 @@ namespace Placement
 
 	void RemovePiece(RE::FormID a_id)
 	{
-		auto* s = Shops::Current();
+		auto* s = Shops::Furnishing();
 		auto* a_ref = World::ByID(a_id);
 		auto* player = RE::PlayerCharacter::GetSingleton();
 		if (!s || !a_ref || !player || !OwnedPiece(a_ref)) {
@@ -1066,6 +1074,7 @@ namespace Placement
 		Display::Clear(a_id);
 		s->furniture.erase(std::remove(s->furniture.begin(), s->furniture.end(), a_id), s->furniture.end());
 		s->names.erase(a_id);
+		s->yard.erase(std::remove(s->yard.begin(), s->yard.end(), a_id), s->yard.end());
 		World::Remove(a_ref);
 		if (g_lookedAt == a_id) {
 			g_lookedAt = 0;
@@ -1189,13 +1198,19 @@ namespace Placement
 			g_preview->still = true;
 		}
 		const bool furniture = g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move || g_preview->purpose == Purpose::Good;
-		if (!ref || (furniture && !Shops::Current())) {
-			Cancel();  // gone, or (furniture) you walked out of the shop
+		bool outsideNow = false;
+		if (!ref || (furniture && !Shops::Furnishing(&outsideNow)) || (furniture && outsideNow != g_preview->outside) ||
+			(g_preview->purpose == Purpose::Good && !Shops::Current())) {
+			Cancel();  // gone, or (furniture) you walked out of the shop, or out of its yard
 			return;
 		}
 		RE::NiPoint3 pos;
 		float        yaw = 0.0f;
 		g_preview->valid = Aim(*g_preview, ref, pos, yaw);
+		if (g_preview->outside && furniture) {
+			auto* s = Shops::Furnishing();
+			g_preview->valid = g_preview->valid && s && Shops::InYard(*s, pos);  // (in its yard, off the building)
+		}
 		if (!g_preview->ghost && !ref->As<RE::Actor>()) {
 			// (its model not in yet: kept well under you till it is, and touches nothing)
 			Put(*g_preview, ref, RE::PlayerCharacter::GetSingleton()->GetPosition() - RE::NiPoint3(0.0f, 0.0f, 4000.0f), yaw);
@@ -1296,15 +1311,22 @@ namespace Placement
 				return;  // (the click that started it, or it isn't here yet)
 			}
 			if (!g_preview->valid) {
-				World::Notify("It won't stand there");
+				std::string why;
+				auto*       s = g_preview->outside ? Shops::Furnishing() : nullptr;
+				auto*       ref = World::ByID(g_preview->ref);
+				World::Notify(s && ref && !Shops::InYard(*s, ref->GetPosition(), &why) ? why : std::string("It won't stand there"));
 				return;
 			}
 			if (g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move || g_preview->purpose == Purpose::Good) {
-				// furniture stays inside the shop: in its room, or near the stall
-				auto* s = Shops::Current();
+				// furniture stays inside the shop: in its room, or near the stall, or in its yard
+				auto* s = Shops::Furnishing();
 				auto* ref = World::ByID(g_preview->ref);
 				if (!s || !ref) {
 					Cancel();
+					return;
+				}
+				if (std::string why; g_preview->outside && !Shops::InYard(*s, ref->GetPosition(), &why)) {
+					World::Notify(why);
 					return;
 				}
 				if (sim::IsStall(s->kind) && World::Dist2D(ref->GetPosition(), s->pos) > 900.0f) {

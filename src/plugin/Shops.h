@@ -39,6 +39,7 @@ namespace Shops
 		// inside (or around a stall): what the player put there
 		std::vector<RE::FormID> furniture;
 		std::map<RE::FormID, std::string> names;  // furniture you've named (the Furnish page)
+		std::vector<RE::FormID> yard;  // pieces put outside, round the building (not the customers': only for show)
 
 		// the business
 		sim::ShopState state;
@@ -127,6 +128,12 @@ namespace Shops
 	// what's in its chests and barrels, as stock: sold while you're away, once nothing's left out
 	std::vector<sim::StockItem> StorageStock(const Shop& a_shop, std::vector<Stack>& a_stacks);
 	bool                        SomethingToSell(const Shop& a_shop);  // goods out; or, away, in storage
+	// ---- the yard: a square round a shop's building outside (Config's size out from its middle, turned with it),
+	// to furnish: never on or against the building itself
+	Shop* YardAt(const RE::NiPoint3& a_pos, RE::FormID a_worldspace);  // the shop whose yard that is (none: nullptr)
+	bool  InYard(const Shop& a_shop, const RE::NiPoint3& a_pos, std::string* a_why = nullptr);
+	// where you're furnishing: your shop's room or stall (Current), else the yard you stand in outside (a_outside)
+	Shop* Furnishing(bool* a_outside = nullptr);
 	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);
 
 	// A sale happened (a customer in the shop, or the away-simulation): the item leaves the shelf, the gold goes in the till
