@@ -49,8 +49,8 @@ namespace Goods
 			float      bestD = 260.0f;
 			for (const auto id : a_s.furniture) {
 				auto* r = World::ByID(id);
-				if (!r || Workshop::IsMannequin(r)) {
-					continue;
+				if (!r || Workshop::IsMannequin(r) || (r->GetBaseObject() && r->GetBaseObject()->Is(RE::FormType::Light))) {
+					continue;  // (not a mannequin or a light: something goods stand on)
 				}
 				const float d = World::Dist2D(r->GetPosition(), a_p);
 				if (d < bestD) {

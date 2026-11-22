@@ -437,5 +437,79 @@
         "z": 74
       }
     ]
-  }
+  },
+  "lights": [
+    {
+      "fixture": "CandleLanternwithCandle01",
+      "name": "Candle Lantern",
+      "light": "DefaultCandleLight01NS",
+      "id": "C80"
+    },
+    {
+      "fixture": "CandleHornTable01",
+      "name": "Table Candles",
+      "light": "DefaultCandleLight01NS",
+      "id": "C81"
+    },
+    {
+      "fixture": "CandleHornWall01",
+      "name": "Wall Candles",
+      "light": "DefaultCandleLight01NS",
+      "id": "C82"
+    },
+    {
+      "fixture": "CandleHornFloor01",
+      "name": "Standing Candles",
+      "light": "DefaultCandleLight01NS",
+      "id": "C83"
+    },
+    {
+      "fixture": "CandleHornChandelier01",
+      "name": "Antler Chandelier",
+      "light": "FarmInteriorLight01",
+      "id": "C84"
+    },
+    {
+      "fixture": "ImpCandelabraCandle01",
+      "name": "Candelabra",
+      "light": "DefaultCandleLight01NS",
+      "id": "C85"
+    },
+    {
+      "fixture": "ImpChandellierCandle01",
+      "name": "Iron Chandelier",
+      "light": "FarmInteriorLight01",
+      "id": "C86"
+    },
+    {
+      "fixture": "ImpWallSconceCandle01",
+      "name": "Wall Sconce",
+      "light": "DefaultCandleLight01NS",
+      "id": "C87"
+    },
+    {
+      "fixture": "ImpWallSconce02CandleOn01",
+      "name": "Double Wall Sconce",
+      "light": "DefaultCandleLight01NS",
+      "id": "C88"
+    },
+    {
+      "fixture": "ImpCandle01",
+      "name": "Candle",
+      "light": "DefaultCandleLight01NS",
+      "id": "C89"
+    },
+    {
+      "fixture": "GlazedCandlesStatic02",
+      "name": "Glazed Candles",
+      "light": "DefaultCandleLight01NS",
+      "id": "C8A"
+    },
+    {
+      "fixture": "ImpBrazier01",
+      "name": "Brazier",
+      "light": "DefaultTorch01NS",
+      "id": "C8B"
+    }
+  ]
 }

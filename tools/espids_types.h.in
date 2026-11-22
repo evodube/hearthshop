@@ -53,6 +53,7 @@
 		Seat,
 		Storage,
 		Decor,
+		Light,     // light fixtures: candles, lanterns, chandeliers (each a light with the fixture's model)
 		Count
 	};
 	struct CatalogEntry

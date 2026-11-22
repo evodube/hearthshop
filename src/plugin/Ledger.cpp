@@ -38,7 +38,7 @@ namespace Ledger
 		RE::FormID            g_confirmRemove = 0;  // "Sure?" on a piece's Remove
 		std::atomic<bool>     g_openPending{ false };
 
-		const char* kCatNames[] = { "Shelves", "Displays", "Counters", "Tables", "Seats", "Storage", "Decor" };
+		const char* kCatNames[] = { "Shelves", "Displays", "Counters", "Tables", "Seats", "Storage", "Decor", "Lighting" };
 
 		// ------------------------------------------------------------ colours and text (as Hearthsworn)
 		ImU32 Accent() { return Theme::Gold(); }

@@ -390,7 +390,7 @@ def build(p, picks, out_esp, out_h):
     for e in picks.get("late_catalog", []):
         if e.get("id"):
             ids.pinned.add(int(e["id"], 16))
-    tops = {"STAT": [], "DOOR": [], "CONT": [], "NAVI": []}
+    tops = {"STAT": [], "DOOR": [], "CONT": [], "NAVI": [], "LIGH": []}
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
@@ -791,10 +791,35 @@ def build(p, picks, out_esp, out_h):
         catalog_h.append((rid, False, e["cat"], e["name"]))
         print(f"catalog: {e['name']} ({r.model})")
 
+    # ---- light fixtures: a light of the game's, with a fixture's model (as its torch is): placed, it shines
+    by_any = {r.edid: r for r in p.records.values() if r.edid}
+    for e in picks.get("lights", []):
+        fx, li = by_any.get(e["fixture"]), by_any.get(e["light"])
+        if not fx or not li or li.tag != "LIGH":
+            print(f"!! light fixture {e['name']}: {e['fixture']} / {e['light']} not found")
+            continue
+        r = li.copy(OWN | int(e["id"], 16))
+        subs = []
+        for s in r.subs:
+            if s.tag == "EDID":
+                subs.append(Sub("EDID", zstr("HS_Light_" + e["fixture"])))
+            elif s.tag == "OBND":
+                subs.append(Sub("OBND", fx.get("OBND")))
+                subs.append(Sub("MODL", fx.get("MODL")))
+                subs.append(Sub("FULL", zstr(e["name"])))
+            elif s.tag in ("MODL", "MODT", "FULL", "VMAD"):
+                continue
+            else:
+                subs.append(s)
+        r.subs = subs
+        tops["LIGH"].append(r)
+        catalog_h.append((r.formid, False, "Light", e["name"]))
+        print(f"light: {e['name']} ({fx.model}, {e['light']})")
+
     # ---- write
     recs = []
     payload = b""
-    for tag in ("STAT", "DOOR", "CONT"):
+    for tag in ("STAT", "DOOR", "CONT", "LIGH"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]
@@ -923,7 +948,7 @@ def main():
     a = ap.parse_args()
     picks = json.load(open(os.path.join(ROOT, "tools", "picks.json")))
     print("reading", a.esm, "...")
-    p = esm.Plugin(a.esm, types=("STAT", "FURN", "CONT", "DOOR", "LIGH", "MSTT", "NAVI", "ACTI"))
+    p = esm.Plugin(a.esm, types=("STAT", "FURN", "CONT", "DOOR", "LIGH", "MSTT", "NAVI", "ACTI", "MISC"))
     print(f"  {len(p.records)} base objects, {len(p.cells)} interior cells, {len(p.world_refs)} exterior references")
     if a.list:
         list_picks(p, picks)

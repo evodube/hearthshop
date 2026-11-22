@@ -63,6 +63,7 @@ namespace EspIds
 		Seat,
 		Storage,
 		Decor,
+		Light,     // light fixtures: candles, lanterns, chandeliers (each a light with the fixture's model)
 		Count
 	};
 	struct CatalogEntry
@@ -189,5 +190,17 @@ namespace EspIds
 		{ 0x00089A85, true, Cat::Display, "Mannequin" },
 		{ 0x00000C70, false, Cat::Display, "Flat Display Case" },
 		{ 0x00000C71, false, Cat::Display, "Small Flat Case" },
+		{ 0x00000C80, false, Cat::Light, "Candle Lantern" },
+		{ 0x00000C81, false, Cat::Light, "Table Candles" },
+		{ 0x00000C82, false, Cat::Light, "Wall Candles" },
+		{ 0x00000C83, false, Cat::Light, "Standing Candles" },
+		{ 0x00000C84, false, Cat::Light, "Antler Chandelier" },
+		{ 0x00000C85, false, Cat::Light, "Candelabra" },
+		{ 0x00000C86, false, Cat::Light, "Iron Chandelier" },
+		{ 0x00000C87, false, Cat::Light, "Wall Sconce" },
+		{ 0x00000C88, false, Cat::Light, "Double Wall Sconce" },
+		{ 0x00000C89, false, Cat::Light, "Candle" },
+		{ 0x00000C8A, false, Cat::Light, "Glazed Candles" },
+		{ 0x00000C8B, false, Cat::Light, "Brazier" },
 	};
 }

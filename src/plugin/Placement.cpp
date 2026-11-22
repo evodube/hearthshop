@@ -277,6 +277,15 @@ namespace Placement
 			a_p.board = b;
 			a_p.boardLy = ly;
 			a_out = b.ToWorld(lx, ly, b.z - lo[2] + 0.3f);
+			// seated on the board just where it'll stand (a board's height is its average: tops have rims, planks)
+			{
+				World::Hit       dh;
+				const RE::NiPoint3 c = b.ToWorld(lx + cxo, ly + (lo[1] + hi[1]) * 0.5f, b.z);
+				if (World::Ray(c + RE::NiPoint3(0, 0, 12.0f), c - RE::NiPoint3(0, 0, 12.0f), dh, a_self) && dh.ref == World::ByID(b.shelf) &&
+					dh.normal.z > 0.7f) {
+					a_out.z = dh.point.z - lo[2] + 0.3f;
+				}
+			}
 			a_yaw = b.yaw + a_p.turn;
 			return true;
 		}
@@ -858,7 +867,16 @@ namespace Placement
 			if (clash) {
 				continue;
 			}
-			if (!Goods::PutOut(*s, p.base, b.ToWorld(lx, p.boardLy, b.z - lo[2] + 0.3f), b.yaw + p.turn, p.tilt)) {
+			RE::NiPoint3 at = b.ToWorld(lx, p.boardLy, b.z - lo[2] + 0.3f);
+			{
+				World::Hit       dh;
+				const RE::NiPoint3 c = b.ToWorld(lx + cxo, p.boardLy + (lo[1] + hi[1]) * 0.5f, b.z);
+				if (World::Ray(c + RE::NiPoint3(0, 0, 12.0f), c - RE::NiPoint3(0, 0, 12.0f), dh, World::ByID(p.ref)) &&
+					dh.ref == World::ByID(b.shelf) && dh.normal.z > 0.7f) {
+					at.z = dh.point.z - lo[2] + 0.3f;  // (on the board just there)
+				}
+			}
+			if (!Goods::PutOut(*s, p.base, at, b.yaw + p.turn, p.tilt)) {
 				out = true;
 				break;
 			}
