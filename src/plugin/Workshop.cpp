@@ -22,7 +22,9 @@ namespace Workshop
 		View g_v;
 		bool g_wasPlacing = false;
 		bool g_controlsOff = false;
-		bool g_fromBar = false;  // the piece being placed was taken out of the bar (put down: another comes out? no: back to the bar)
+		bool g_fromBar = false;
+		float g_handAt = 0.0f;   // (when something can next be put in your hand from the picked card)
+		float g_clock = 0.0f;  // the piece being placed was taken out of the bar (put down: another comes out? no: back to the bar)
 
 		void Sound(const char* a_s) { RE::PlaySound(a_s); }
 
@@ -74,6 +76,9 @@ namespace Workshop
 			return static_cast<int>(g_v.pieces.size());
 		}
 		int& Index() { return g_v.level == 0 ? g_v.group : (InGoods() && g_v.level == 1 ? g_v.kind : g_v.piece); }
+
+		// the cards are things to place (a group's pieces, or goods of a kind): the picked one is in your hand
+		bool Holding() { return (g_v.level == 1 && !InGoods()) || (g_v.level == 2 && InGoods()); }
 
 		void Pieces()
 		{
@@ -283,6 +288,19 @@ namespace Workshop
 			return true;
 		}
 		if (Placement::Active()) {
+			// in your hand from the bar: left and right pick another (it's swapped in your hand); the rest as ever
+			if (g_fromBar && Holding() && (a_scan == c.barLeftKey || a_scan == c.barRightKey) && a_scan > 0) {
+				const int d = a_scan == c.barRightKey ? 1 : -1;
+				int&      i = Index();
+				if (i + d >= 0 && i + d < Count()) {
+					i += d;
+					Placement::Cancel();
+					g_fromBar = false;
+					g_handAt = 0.0f;
+					Sound("UIMenuFocus");
+				}
+				return true;
+			}
 			return false;  // turning, raising, cancelling it: as ever
 		}
 		auto*     cm = RE::ControlMap::GetSingleton();
@@ -346,8 +364,14 @@ namespace Workshop
 
 	bool OnMouse(int a_button)
 	{
+		if (g_v.open && Placement::Active() && g_fromBar && Holding() && a_button == 1) {
+			Placement::Cancel();  // (right-click with a card's thing in hand: put it back, and back a step)
+			g_fromBar = false;
+			Back();
+			return true;
+		}
 		if (!g_v.open || Placement::Active()) {
-			return false;  // (placing: click puts it down, right-click puts it back)
+			return false;  // (placing: click puts it down)
 		}
 		if (a_button == 0) {
 			OpenOrTakeOut();
@@ -364,7 +388,7 @@ namespace Workshop
 		return a_button == 2;
 	}
 
-	void Tick(float)
+	void Tick(float a_dt)
 	{
 		if (!g_v.open) {
 			return;
@@ -376,6 +400,7 @@ namespace Workshop
 		const bool placing = Placement::Active();
 		if (g_wasPlacing && !placing) {
 			g_fromBar = false;  // put down, or put back: the bar again, as it was
+			g_handAt = 0.0f;    // (and the next one in your hand straight away)
 			const int was = g_v.group < static_cast<int>(g_v.groups.size()) ? g_v.groups[g_v.group] : 0;
 			Groups();
 			const auto it = std::find(g_v.groups.begin(), g_v.groups.end(), was);
@@ -389,6 +414,12 @@ namespace Workshop
 			}
 		}
 		g_wasPlacing = placing;
+		g_clock += a_dt;
+		// the picked card's thing in your hand (again, once one's put down), as Fallout 4's workshop
+		if (!placing && Holding() && g_clock >= g_handAt) {
+			g_handAt = g_clock + 1.0f;  // (if it can't be had: not every frame)
+			TakeOut();
+		}
 		Icons::Prepare();      // (the cards' pictures: their models, one a frame)
 		Controls(true);        // (placing gives them back when it's done)
 		Overlay::SetHud(true);

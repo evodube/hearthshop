@@ -1079,7 +1079,7 @@ namespace Ledger
 			const int   act = k.barPickUpKey > 0 ? k.barPickUpKey :
 			                  cm                 ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) :
 			                                       0x12;
-			if (v.target) {
+			if (v.target && !Placement::Active()) {
 				auto*       r = World::ByID(v.target);
 				std::string t = fmt::format("{}:  {} pick up    {}", r ? NameOf(r) : std::string("This"), Config::KeyName(act),
 					Goods::IsGood(r) ? fmt::format("{}: back into storage", Config::KeyName(k.barRemoveKey)) :
@@ -1092,6 +1092,24 @@ namespace Ledger
 				y += lfs + S(6.0f);
 			}
 			std::vector<std::pair<std::string, std::string>> rows;
+			if (Placement::Active()) {
+				// something in hand from the bar: placing's keys, with left and right picking another, right-click back
+				const std::string turnKeys = fmt::format("{} / {}", Config::KeyName(k.rotateLeftKey), Config::KeyName(k.rotateRightKey));
+				for (auto& r : Placement::Keys()) {
+					if (r.first == turnKeys) {
+						continue;  // (the arrows pick, while the bar's up)
+					}
+					if (r.first.rfind("Right-click / ", 0) == 0) {
+						r.first = r.first.substr(14);  // (right-click goes back)
+					}
+					rows.push_back(r);
+				}
+				rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), "Pick another" });
+				rows.push_back({ "Right-click", "Back" });
+				rows.push_back({ Config::KeyName(k.workshopKey), "Close" });
+				DrawKeysPanel(rows);
+				return;
+			}
 			rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), "Pick" });
 			const bool kindsUp = v.level == 1 && v.group < static_cast<int>(v.groups.size()) && v.groups[v.group] == Workshop::kGoods;
 			rows.push_back({ fmt::format("{} / Click", Config::KeyName(k.barOpenKey)), v.level == 0 || kindsUp ? "Open" : "Take it out" });
@@ -1298,10 +1316,10 @@ namespace Ledger
 			}
 			return;
 		}
-		if (Placement::Active()) {
+		if (Workshop::IsOpen()) {
+			DrawWorkshopBar();  // (with what's in your hand from it, if anything: the placing keys in its panel)
+		} else if (Placement::Active()) {
 			DrawPlacingHud();
-		} else if (Workshop::IsOpen()) {
-			DrawWorkshopBar();
 		}
 	}
 }
