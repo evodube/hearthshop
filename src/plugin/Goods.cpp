@@ -11,6 +11,12 @@ namespace Goods
 	namespace
 	{
 		std::set<RE::FormID> g_held;           // held still this session (keyframed once loaded)
+		struct Fresh
+		{
+			RE::NiPoint3 pos, rot;
+			float        age = 0.0f;
+		};
+		std::map<RE::FormID, Fresh> g_fresh;   // just put down: no collision, no physics, until it's held exactly there
 		float                g_clock = 0.0f;
 		int                  g_arrivedIn = 0;  // the shop you came into (a hand restocks what sold while you were away)
 		float                g_arrivedAt = -1.0f;
@@ -202,8 +208,10 @@ namespace Goods
 				return nullptr;
 			}
 		}
+		ref->SetCollision(false);  // (doesn't drop into or knock what's under and beside it before it's held)
 		World::MoveRefAngled(ref, a_pos, rot);
 		Placed(a_s, ref);
+		g_fresh[ref->GetFormID()] = { a_pos, rot, 0.0f };
 		return ref;
 	}
 
@@ -278,6 +286,31 @@ namespace Goods
 	void Tick(float a_dt)
 	{
 		g_clock += a_dt;
+		// just put down: once its 3D is in, exactly where it was put, held still, then solid again (every frame)
+		for (auto it = g_fresh.begin(); it != g_fresh.end();) {
+			auto* r = World::ByID(it->first);
+			it->second.age += a_dt;
+			if (!r || it->second.age > 10.0f) {
+				if (r) {
+					r->SetCollision(true);
+				}
+				it = g_fresh.erase(it);
+				continue;
+			}
+			if (!r->Is3DLoaded()) {
+				++it;
+				continue;
+			}
+			World::MoveRefAngled(r, it->second.pos, it->second.rot);
+			r->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
+			g_held.insert(r->GetFormID());
+			if (it->second.age > 0.15f) {
+				r->SetCollision(true);
+				it = g_fresh.erase(it);
+			} else {
+				++it;
+			}
+		}
 		static float s_last = 0.0f;
 		if (g_clock - s_last < 0.5f) {
 			return;
