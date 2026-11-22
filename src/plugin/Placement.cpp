@@ -248,9 +248,14 @@ namespace Placement
 			const float d = hi[1] - lo[1];
 			if (b.y1 - b.y0 <= 70.0f) {
 				// a shelf: two rows, at the back and at the front (the half you aim at), if two fit; else against the back
-				// (a little off the wall: round things are wider than their boxes)
-				const float back = b.y0 - lo[1] + 7.0f, front = b.y1 - hi[1] - 2.0f;
-				const bool  two = b.y1 - b.y0 >= 2.0f * d + 8.0f;
+				// rows by the board's depth, not the wall: the back row's middle a quarter in from the back, the front
+				// row's a quarter in from the front (round things, bottles, are wider than their boxes); always on it
+				const float depth = b.y1 - b.y0, cyo = (lo[1] + hi[1]) * 0.5f;
+				const bool  two = depth >= 2.0f * d + 8.0f;
+				const float lo_ = b.y0 - lo[1] + 1.0f, hi_ = b.y1 - hi[1] - 1.0f;  // (the item kept on the board)
+				auto        keep = [&](float a_y) { return lo_ <= hi_ ? std::clamp(a_y, lo_, hi_) : (b.y0 + b.y1) * 0.5f - cyo; };
+				const float back = keep(b.y0 + depth * (two ? 0.27f : 0.5f) - cyo);
+				const float front = keep(b.y0 + depth * 0.73f - cyo);
 				ly = two && b.ly > (b.y0 + b.y1) * 0.5f ? front : back;
 			} else {
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
