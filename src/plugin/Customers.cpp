@@ -504,12 +504,19 @@ namespace Customers
                 if (!r || !Footprint(r, c, hx, hy, yaw)) {
                     return false;
                 }
-                bool       ok = false;
-                const auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
-                if (!ok) {
-                    return false;
+                bool ok = false;
+                auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+                if (ok) {
+                    a_v.path = g_grid.FindPath(from, spot);
                 }
-                a_v.path = g_grid.FindPath(from, spot);
+                if (!ok || a_v.path.empty()) {
+                    // no way to its front: the nearest open floor beside it, whichever side
+                    spot = g_grid.NearestFree(c, ok, 24);
+                    if (!ok) {
+                        return false;
+                    }
+                    a_v.path = g_grid.FindPath(from, spot);
+                }
                 if (a_v.path.empty()) {
                     return false;
                 }
