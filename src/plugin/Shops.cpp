@@ -1378,8 +1378,16 @@ namespace Shops
 				}
 				RE::NiPoint3 at;
 				if (!s || !ArrivalOf(*s, at)) {
+					// none (or packed): off the map, and off the compass: disabled (only hidden, it was found again and
+					// again as you went by, a note each time)
 					d->flags.reset(RE::MapMarkerData::Flag::kVisible, RE::MapMarkerData::Flag::kCanTravelTo);
+					if (!m->IsDisabled()) {
+						m->Disable();
+					}
 					continue;
+				}
+				if (m->IsDisabled()) {
+					m->Enable(false);
 				}
 				if (m->GetPosition().GetDistance(at) > 5.0f) {
 					m->SetPosition(at);

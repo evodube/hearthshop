@@ -889,7 +889,7 @@ def build(p, picks, out_esp, out_h):
     if tamriel is not None and tam_cell is not None:
         for k in KINDS + STALLS:
             mid = ids()
-            map_markers.append(Record("REFR", PERSISTENT, mid, [
+            map_markers.append(Record("REFR", PERSISTENT | 0x800, mid, [  # (initially disabled: off the compass till shown)
                 Sub("EDID", zstr(f"HS_MapMarker_{k}")), Sub("NAME", struct.pack("<I", MAP_MARKER)),
                 Sub("XMRK", b""), Sub("FNAM", struct.pack("<B", 0)), Sub("FULL", zstr("Hearthshop")),
                 Sub("TNAM", struct.pack("<BB", 3, 0)),  # (a settlement's icon)
