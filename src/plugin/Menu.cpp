@@ -90,7 +90,7 @@ namespace Menu
 			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);
 			c |= UI::SliderFloat("How often they come", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
 			c |= UI::SliderFloat("Time at each shelf", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
-			c |= UI::SliderFloat("Town radius", &v.searchRadius, 1000.0f, 30000.0f, "%.0f units");
+			c |= UI::SliderFloat("Town radius", &v.searchRadius, 1000.0f, 200000.0f, "%.0f units");
 			c |= UI::Checkbox("Essential people shop too", &v.allowEssential);
 			Hint("Anyone on a quest never does.");
 			c |= UI::Checkbox("People walk up to stalls", &v.stallWalkers);

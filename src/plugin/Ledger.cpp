@@ -670,7 +670,7 @@ namespace Ledger
 				sliderF("##browse", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
 			}
 			if (SetRow("Town radius", "How far from the shop's door people are taken from.")) {
-				sliderF("##radius", &v.searchRadius, 1000.0f, 30000.0f, "%.0f");
+				sliderF("##radius", &v.searchRadius, 1000.0f, 200000.0f, "%.0f");
 			}
 			if (SetRow("Essential people shop too", "Anyone on a quest never does.")) {
 				toggle("##ess", &v.allowEssential);
