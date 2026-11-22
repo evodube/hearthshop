@@ -519,6 +519,13 @@ namespace Ledger
 		{
 			ImGui::PushID(static_cast<int>(a_id));
 			const float h = S(34.0f);
+			// the row's own right edge (in the page's column: the window's edge was off past it, the buttons unseen)
+			const float rowX = ImGui::GetCursorPosX(), rowR = rowX + ImGui::GetContentRegionAvail().x;
+			auto        rightButton = [&](const char* a_text, bool a_primary, float a_pad) {
+                const float w = ButtonW(a_text);
+                ImGui::SameLine(rowR - w - a_pad);
+                return Theme::Button(a_text, ImVec2(w, h), a_primary);
+			};
 			ImGui::AlignTextToFramePadding();
 			if (g_renaming == a_id) {
 				// its name, typed: Enter or Save keeps it, empty gives it back its own
@@ -557,7 +564,7 @@ namespace Ledger
 			}
 			const bool  confirm = g_confirmRemove == a_id;
 			const float rw = ButtonW(confirm ? "Sure?" : "Remove");
-			if (RightButton(confirm ? "Sure?" : "Remove", h, confirm)) {
+			if (rightButton(confirm ? "Sure?" : "Remove", confirm, 0.0f)) {
 				if (confirm) {
 					Placement::RemovePiece(a_id);
 					g_confirmRemove = 0;
@@ -566,12 +573,12 @@ namespace Ledger
 				}
 			}
 			const float mw = ButtonW("Move");
-			if (RightButton("Move", h, false, true, rw + S(8.0f))) {
+			if (rightButton("Move", false, rw + S(8.0f))) {
 				if (Placement::MovePiece(a_id)) {
 					Close();
 				}
 			}
-			if (RightButton("Rename", h, false, true, rw + mw + S(16.0f))) {
+			if (rightButton("Rename", false, rw + mw + S(16.0f))) {
 				g_renaming = a_id;
 				std::snprintf(g_renameBuf, sizeof g_renameBuf, "%s", a_label.c_str());
 			}
@@ -622,9 +629,12 @@ namespace Ledger
 			if (!s.furniture.empty()) {
 				// (a piece gone into a wall, or out of reach: away from here, without walking up to it)
 				static bool s_sureAll = false;
+				const float rowR = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
 				ImGui::AlignTextToFramePadding();
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), "Stuck in a wall or out of reach? Remove it below, or all of it:");
-				if (RightButton(s_sureAll ? "Sure? Remove all" : "Remove all", S(34.0f), s_sureAll)) {
+				const char* allText = s_sureAll ? "Sure? Remove all" : "Remove all";
+				ImGui::SameLine(rowR - ButtonW(allText));
+				if (Theme::Button(allText, ImVec2(ButtonW(allText), S(34.0f)), s_sureAll)) {
 					if (s_sureAll) {
 						for (const auto id : std::vector<RE::FormID>(s.furniture)) {
 							Placement::RemovePiece(id);
