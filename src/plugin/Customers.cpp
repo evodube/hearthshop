@@ -348,10 +348,10 @@ namespace Customers
 				bool ok = false;
 				g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
 				if (!ok) {
-					bool       near = false;
-					const auto nf = g_grid.NearestFree(c, near, 6);
+					bool       floorNear = false;
+					const auto nf = g_grid.NearestFree(c, floorNear, 6);
 					Log(fmt::format("  can't reach {:08X} ({}) at {:.0f},{:.0f},{:.0f}: {}", r->GetFormID(), r->GetBaseObject()->GetName(), c.x, c.y, c.z,
-						near ? fmt::format("nearest free floor {:.0f},{:.0f},{:.0f}, no way there from the door", nf.x, nf.y, nf.z) :
+						floorNear ? fmt::format("nearest free floor {:.0f},{:.0f},{:.0f}, no way there from the door", nf.x, nf.y, nf.z) :
 							   std::string("no free floor near it")));
 				}
 				if (IsCounter(r) && !ok) {

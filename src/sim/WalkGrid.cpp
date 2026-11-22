@@ -130,16 +130,16 @@ namespace sim
 						continue;
 					}
 					// beside something in the way on its own floor (or beside no floor at all: a wall, a drop)
-					bool near = false;
-					for (int dy = -a_cells; dy <= a_cells && !near; ++dy) {
-						for (int dx = -a_cells; dx <= a_cells && !near; ++dx) {
+					bool isNear = false;
+					for (int dy = -a_cells; dy <= a_cells && !isNear; ++dy) {
+						for (int dx = -a_cells; dx <= a_cells && !isNear; ++dx) {
 							if ((dx == 0 && dy == 0) || dx * dx + dy * dy > a_cells * a_cells + a_cells || !In(x + dx, y + dy)) {
 								continue;
 							}
 							const float tol = kStep * static_cast<float>((std::max)(std::abs(dx), std::abs(dy)));
 							const int   o = srcNear(x + dx, y + dy, src[n].z, tol);
 							if (o >= 0) {
-								near = src[static_cast<std::size_t>(o)].state != 1;  // something in the way on this floor
+								isNear = src[static_cast<std::size_t>(o)].state != 1;  // something in the way on this floor
 								continue;
 							}
 							// no floor at its height there: a wall (nothing, or only above) keeps a body off it; a drop
@@ -150,10 +150,10 @@ namespace sim
 								const auto& f2 = src[static_cast<std::size_t>(base + k2)];
 								drop = drop || (f2.state == 1 && f2.z < src[n].z - tol);
 							}
-							near = !drop;
+							isNear = !drop;
 						}
 					}
-					if (near) {
+					if (isNear) {
 						f_[n].state = 2;
 					}
 				}
