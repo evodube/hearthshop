@@ -932,9 +932,6 @@ namespace Placement
 			if (c.flipKey > 0) {
 				k.push_back({ Config::KeyName(c.flipKey), "Flip" });
 			}
-			if (c.fillKey > 0) {
-				k.push_back({ Config::KeyName(c.fillKey), g_preview->onBoard ? "Fill this board" : "Fill a board (aim at one)" });
-			}
 		}
 		k.push_back({ c.lookKey > 0 ? fmt::format("Middle-click / {}", Config::KeyName(c.lookKey)) : std::string("Middle-click"),
 			g_preview && g_preview->looking ? "Back to aiming" : "Look around it" });
@@ -1023,58 +1020,6 @@ namespace Placement
 
 	void ToggleLook();
 
-	// the fill key: a row of what's being placed along the board it's on, as many as fit and are in storage
-	void FillBoard()
-	{
-		if (!g_preview || !g_preview->good) {
-			return;
-		}
-		auto& p = *g_preview;
-		auto* s = Shops::Current();
-		if (!s || !p.onBoard) {
-			World::Notify("Aim it at a shelf, a table or a case first");
-			return;
-		}
-		const auto& b = p.board;
-		float       lo[3], hi[3];
-		ItemBox(p.base, p.tilt, p.turn, lo, hi);
-		const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
-		const auto  there = GoodsOn(b, nullptr);
-		int         put = 0;
-		bool        out = false;
-		for (float lx = b.x0 - lo[0] + 1.0f; lx + hi[0] <= b.x1 - 0.5f; lx += w + 3.0f) {
-			bool clash = false;
-			for (const auto& g : there) {
-				if (std::fabs(g.y - p.boardLy) < (std::max)((hi[1] - lo[1]) * 0.6f, 4.0f) && std::fabs(lx + cxo - g.c) < (g.w + w) * 0.5f + 1.0f) {
-					clash = true;
-					break;
-				}
-			}
-			if (clash) {
-				continue;
-			}
-			RE::NiPoint3 at = b.ToWorld(lx, p.boardLy, b.z - lo[2] + 0.3f);
-			{
-				World::Hit       dh;
-				const RE::NiPoint3 c = b.ToWorld(lx + cxo, p.boardLy + (lo[1] + hi[1]) * 0.5f, b.z);
-				if (World::Ray(c + RE::NiPoint3(0, 0, 12.0f), c - RE::NiPoint3(0, 0, 12.0f), dh, World::ByID(p.ref)) &&
-					dh.ref == World::ByID(b.shelf) && dh.normal.z > 0.7f) {
-					at.z = dh.point.z - lo[2] + 0.3f;  // (on the board just there)
-				}
-			}
-			if (!Goods::PutOut(*s, p.base, at, b.yaw + p.turn, p.tilt)) {
-				out = true;
-				break;
-			}
-			++put;
-		}
-		World::Notify(put > 0 ? fmt::format("{} put out along the board{}", put, out ? " (that's all of them)" : "") :
-		                        std::string(out ? "There's none of that left in storage" : "No room left on that board"));
-		if (out) {
-			Cancel();
-		}
-	}
-
 	void OnKey(int a_scan)
 	{
 		if (!g_preview) {
@@ -1084,10 +1029,6 @@ namespace Placement
 		const float step = c.rotateStep * kPi / 180.0f;
 		if (c.lookKey > 0 && a_scan == c.lookKey) {
 			ToggleLook();
-			return;
-		}
-		if (g_preview->good && c.fillKey > 0 && a_scan == c.fillKey) {
-			FillBoard();
 			return;
 		}
 		if (g_preview->good && c.flipKey > 0 && a_scan == c.flipKey) {

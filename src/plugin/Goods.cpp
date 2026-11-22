@@ -353,7 +353,7 @@ namespace Goods
 		if (g_arrivedIn != s->id) {
 			g_arrivedIn = s->id;
 			g_arrivedAt = g_clock;
-			// what an older version had in the shelves and cases (they've no inventory now): into storage, or your pack
+			// what an older version had in the shelves, cases and counters (they've no inventory now): into storage, or your pack
 			auto  st = Storage(*s);
 			auto* to = st.empty() ? static_cast<RE::TESObjectREFR*>(RE::PlayerCharacter::GetSingleton()) : st.front();
 			int   moved = 0;
@@ -376,7 +376,7 @@ namespace Goods
 				}
 			}
 			if (moved > 0) {
-				World::Notify(fmt::format("{} thing{} from the shelves and cases moved to {}", moved, moved == 1 ? "" : "s",
+				World::Notify(fmt::format("{} thing{} from the shelves, cases and counters moved to {}", moved, moved == 1 ? "" : "s",
 					to->IsPlayerRef() ? "your pack" : "storage"));
 			}
 		}

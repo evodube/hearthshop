@@ -673,7 +673,6 @@ namespace Ledger
 			KeyRow("Fine turn (hold)", "Held while turning (the turn keys or the wheel): a degree at a time.", v.fineKey);
 			KeyRow("Wheel moves it (hold)", "Held with the mouse wheel: it moves nearer or further instead of turning.", v.wheelMoveKey);
 			KeyRow("Flip", "While placing a good: a quarter turn end over end (press twice to turn it upside down).", v.flipKey);
-			KeyRow("Fill the board", "While placing a good on a shelf, table or case: a neat row of them along that board, as many as fit and you have in storage.", v.fillKey);
 			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
 			KeyRow("Workshop bar", "In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back.", v.workshopKey);
 			KeyRow("Bar: left", "The workshop bar: the card to the left.", v.barLeftKey);

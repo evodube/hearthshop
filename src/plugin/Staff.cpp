@@ -409,11 +409,12 @@ namespace Staff
 			case Job::AtPost:
 				a_w.untilRestock -= a_dt;
 				if (a_w.untilRestock <= 0.0f && (a_w.index == 1 || a_s.hires.size() == 1)) {
-					a_w.untilRestock = 45.0f + static_cast<float>(g_rng() % 30);
+					a_w.untilRestock = 10.0f + static_cast<float>(g_rng() % 6);  // (looked for often: a sale's gap soon filled)
 					RE::TESObjectREFR* from = nullptr;
 					if (!Display::kLayout) {
 						// goods put out by hand: another of the same where one sold, fetched from storage
 						if (Goods::GapToFill(a_s, &from) && from) {
+							spdlog::info("Staff: {} off to {:08X} for another of what sold", NameOf(a_w.actor), from->GetFormID());
 							a_w.from = from->GetFormID();
 							a_w.target = from->GetFormID();
 							a_w.job = Job::ToStorage;

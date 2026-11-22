@@ -339,6 +339,14 @@ namespace Customers
 			if (auto* player = RE::PlayerCharacter::GetSingleton(); player && a_a->IsHostileToActor(player)) {
 				return false;
 			}
+			// friendly folk only: no bandits, Forsworn, necromancers... (their factions are your enemies, and they
+			// attack on sight: aggressive, where townsfolk aren't; not yet fighting, they weren't counted hostile)
+			if (auto* player = RE::PlayerCharacter::GetSingleton(); player && a_a->GetFactionReaction(player) == RE::FIGHT_REACTION::kEnemy) {
+				return false;
+			}
+			if (auto* av = a_a->AsActorValueOwner(); av && av->GetActorValue(RE::ActorValue::kAggression) >= 1.0f) {
+				return false;
+			}
 			if (g_recent.count(a_a->GetFormID()) || IsCustomer(a_a) || OnQuest(a_a) || Staff::IsHired(a_a)) {
 				return false;
 			}
@@ -499,6 +507,26 @@ namespace Customers
 		}
 
 		// Next stop: a shelf, the counter, or the way out
+		// what they'd take of these, if made to choose: what they want most, the cheapest of those
+		const sim::StockItem* Favourite(const Visitor& a_v, const std::vector<sim::StockItem>& a_items, float a_markup)
+		{
+			const sim::StockItem* best = nullptr;
+			for (const auto& it : a_items) {
+				if (it.count <= 0) {
+					continue;
+				}
+				if (!best) {
+					best = &it;
+					continue;
+				}
+				const float wi = a_v.wants.want[static_cast<int>(it.cat)], wb = a_v.wants.want[static_cast<int>(best->cat)];
+				if (wi > wb + 0.001f || (std::fabs(wi - wb) <= 0.001f && sim::PriceOf(it.value, a_markup) < sim::PriceOf(best->value, a_markup))) {
+					best = &it;
+				}
+			}
+			return best;
+		}
+
 		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
 		{
 			auto* actor = ActorOf(a_v);
@@ -591,26 +619,6 @@ namespace Customers
 			a_v.looking = 0;
 			a_v.phase = Phase::Walking;
 			a_v.after = Phase::Leaving;
-		}
-
-		// what they'd take of these, if made to choose: what they want most, the cheapest of those
-		const sim::StockItem* Favourite(const Visitor& a_v, const std::vector<sim::StockItem>& a_items, float a_markup)
-		{
-			const sim::StockItem* best = nullptr;
-			for (const auto& it : a_items) {
-				if (it.count <= 0) {
-					continue;
-				}
-				if (!best) {
-					best = &it;
-					continue;
-				}
-				const float wi = a_v.wants.want[static_cast<int>(it.cat)], wb = a_v.wants.want[static_cast<int>(best->cat)];
-				if (wi > wb + 0.001f || (std::fabs(wi - wb) <= 0.001f && sim::PriceOf(it.value, a_markup) < sim::PriceOf(best->value, a_markup))) {
-					best = &it;
-				}
-			}
-			return best;
 		}
 
 		void Browse(Visitor& a_v, Shops::Shop& a_s)
