@@ -316,7 +316,8 @@ namespace Placement
 				// a shelf: two rows, back and front (the one nearer where it's aimed). A board of planks: each row down
 				// the middle of its plank. One solid board: a quarter in from its back and from its front, if two fit
 				const float cyo = (lo[1] + hi[1]) * 0.5f;
-				const auto  planks = Planks(b, lx + cxo, a_self);
+				auto        planks = Planks(b, lx + cxo, a_self);
+				planks.erase(std::remove_if(planks.begin(), planks.end(), [](const auto& pk) { return pk.second - pk.first < 7.0f; }), planks.end());
 				if (planks.size() >= 2) {
 					const std::pair<float, float>* best = &planks.front();
 					for (const auto& pk : planks) {
@@ -329,10 +330,15 @@ namespace Placement
 				} else {
 					const float depth = b.y1 - b.y0;
 					const bool  two = depth >= 2.0f * d + 8.0f;
-					const float back = b.y0 + depth * (two ? 0.27f : 0.5f) - cyo;
-					const float front = b.y0 + depth * 0.73f - cyo;
+					const float back = b.y0 + depth * (two ? 0.3f : 0.5f) - cyo;
+					const float front = b.y0 + depth * 0.7f - cyo;
 					ly = two && b.ly > (b.y0 + b.y1) * 0.5f ? front : back;
 				}
+				// all of it on the board, a little in from its back and front edges (a shelf with no back: the back
+				// row's plank at the very edge had it hanging off the back)
+				const float margin = (std::max)(3.0f, (b.y1 - b.y0) * 0.1f);
+				const float lyMin = b.y0 + margin - lo[1], lyMax = b.y1 - margin - hi[1];
+				ly = lyMin <= lyMax ? std::clamp(ly, lyMin, lyMax) : (b.y0 + b.y1) * 0.5f - cyo;
 			} else {
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
 				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
