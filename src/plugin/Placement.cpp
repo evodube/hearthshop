@@ -352,6 +352,48 @@ namespace Placement
 			return true;
 		}
 
+		// A ray down to the ground under a shop being moved, past its own parts (its doors, a stall's chest, a smithy's
+		// forge: they go along with it, so the ray found them, set it on them, they rose with it, the ray then found the
+		// ground: up and down, every frame)
+		bool GroundRay(const Preview& a_p, RE::NiPoint3 a_from, const RE::NiPoint3& a_to, World::Hit& a_hit, RE::TESObjectREFR* a_ref)
+		{
+			std::vector<RE::TESObjectREFR*> parts;
+			if (auto* s = a_p.purpose == Purpose::MoveShop ? Shops::ById(a_p.shopId) : nullptr) {
+				for (const auto id : { s->door, s->stock }) {
+					if (auto* r = World::ByID(id)) {
+						parts.push_back(r);
+					}
+				}
+				for (const auto& list : { s->moreDoors, s->extras }) {
+					for (const auto id : list) {
+						if (auto* r = World::ByID(id)) {
+							parts.push_back(r);
+						}
+					}
+				}
+			}
+			const auto  dir = a_to - a_from;
+			const float len = dir.Length();
+			if (len < 0.01f) {
+				return false;
+			}
+			const auto unit = dir / len;
+			for (int k = 0; k < 8; ++k) {
+				if (!World::Ray(a_from, a_to, a_hit, a_ref)) {
+					return false;
+				}
+				if (a_hit.ref && std::find(parts.begin(), parts.end(), a_hit.ref) != parts.end()) {
+					a_from = a_hit.point + unit * 2.0f;  // (past it)
+					if ((a_to - a_from).Dot(unit) <= 0.0f) {
+						return false;
+					}
+					continue;
+				}
+				return true;
+			}
+			return false;
+		}
+
 		bool Aim(Preview& a_p, RE::TESObjectREFR* a_ref, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
@@ -393,7 +435,7 @@ namespace Placement
 			// the ground under it (from well above, so a hillside or a floor above the player is found too)
 			World::Hit down;
 			const float up = building ? 2000.0f : 150.0f;
-			if (World::Ray(at + RE::NiPoint3(0, 0, up), at - RE::NiPoint3(0, 0, 3000.0f), down, a_ref)) {
+			if (GroundRay(a_p, at + RE::NiPoint3(0, 0, up), at - RE::NiPoint3(0, 0, 3000.0f), down, a_ref)) {
 				a_out = down.point;
 			} else {
 				a_out = at;
@@ -405,7 +447,7 @@ namespace Placement
 					const float  s = std::sin(a_yaw), c = std::cos(a_yaw);
 					const RE::NiPoint3 door(a_out.x + f->doorX * c + f->doorY * s, a_out.y - f->doorX * s + f->doorY * c, a_out.z);
 					World::Hit dh;
-					if (World::Ray(door + RE::NiPoint3(0, 0, 2000.0f), door - RE::NiPoint3(0, 0, 3000.0f), dh, a_ref)) {
+					if (GroundRay(a_p, door + RE::NiPoint3(0, 0, 2000.0f), door - RE::NiPoint3(0, 0, 3000.0f), dh, a_ref)) {
 						a_out.z = dh.point.z - Shops::DoorSill(a_p.kind);
 					}
 				}
@@ -802,11 +844,17 @@ namespace Placement
 	{
 		const auto& c = Config::Get();
 		std::vector<std::pair<std::string, std::string>> k;
-		k.push_back({ "Click", "Put it down" });
-		k.push_back({ fmt::format("Right-click / {}", Config::KeyName(c.ledgerKey)), "Cancel" });
-		k.push_back({ "Wheel", "Turn (hold Ctrl: finely)" });
+		k.push_back({ c.placeKey > 0 ? fmt::format("Click / {}", Config::KeyName(c.placeKey)) : std::string("Click"), "Put it down" });
+		k.push_back({ fmt::format("Right-click / {}{}", Config::KeyName(c.ledgerKey), c.cancelKey > 0 ? fmt::format(" / {}", Config::KeyName(c.cancelKey)) : std::string()),
+			"Cancel" });
+		k.push_back({ "Wheel", c.fineKey > 0 ? fmt::format("Turn (hold {}: finely)", Config::KeyName(c.fineKey)) : std::string("Turn") });
 		k.push_back({ fmt::format("{} / {}", Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey)), "Turn" });
-		k.push_back({ "Shift + wheel", "Nearer / further" });
+		if (c.wheelMoveKey > 0) {
+			k.push_back({ fmt::format("{} + wheel", Config::KeyName(c.wheelMoveKey)), "Nearer / further" });
+		}
+		if (c.nearerKey > 0 || c.furtherKey > 0) {
+			k.push_back({ fmt::format("{} / {}", Config::KeyName(c.nearerKey), Config::KeyName(c.furtherKey)), "Nearer / further" });
+		}
 		k.push_back({ fmt::format("{} / {} (hold)", Config::KeyName(c.raiseKey), Config::KeyName(c.lowerKey)), "Up / down" });
 		if (g_preview && g_preview->good) {
 			if (c.flipKey > 0) {
@@ -978,7 +1026,21 @@ namespace Placement
 			}
 			return;
 		}
-		const bool  fine = (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+		if (c.placeKey > 0 && a_scan == c.placeKey) {
+			OnMouse(0);  // (as a click)
+			return;
+		}
+		if (c.cancelKey > 0 && a_scan == c.cancelKey) {
+			Cancel();
+			return;
+		}
+		if ((c.nearerKey > 0 && a_scan == c.nearerKey) || (c.furtherKey > 0 && a_scan == c.furtherKey)) {
+			const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
+			const float by = building ? 100.0f : 20.0f;
+			g_preview->push = std::clamp(g_preview->push + (a_scan == c.furtherKey ? by : -by), -2000.0f, 3000.0f);
+			return;
+		}
+		const bool  fine = Config::IsHeld(c.fineKey);
 		const float turnBy = fine ? kPi / 180.0f : step;
 		if (a_scan == c.rotateLeftKey) {
 			g_preview->turn -= turnBy;
@@ -1058,15 +1120,15 @@ namespace Placement
 		if (!g_preview) {
 			return;
 		}
-		if ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) == 0) {  // the wheel: turn (Ctrl: a degree at a time)
-			const bool  fine = (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+		if (!Config::IsHeld(Config::Get().wheelMoveKey)) {  // the wheel: turn (the fine key held: a degree at a time)
+			const bool  fine = Config::IsHeld(Config::Get().fineKey);
 			const float step = fine ? 1.0f : Config::Get().rotateStep;
 			g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * step * kPi / 180.0f;
 			g_preview->wallTurn += (a_dir > 0 ? 1.0f : -1.0f) * step * kPi / 180.0f;
 			g_preview->fineTurn = g_preview->fineTurn || fine;
 			return;
 		}
-		// Shift + wheel: further (up), nearer (down)
+		// the modifier (Shift) + wheel: further (up), nearer (down)
 		const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
 		const float step = building ? 100.0f : 20.0f;
 		g_preview->push = std::clamp(g_preview->push + (a_dir > 0 ? step : -step), -2000.0f, 3000.0f);

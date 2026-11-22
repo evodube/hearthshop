@@ -645,10 +645,16 @@ namespace Ledger
 			g_pendingSection = "Keys";
 			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
 			                          "SKSE Menu Framework (Hearthshop > Settings).", v.ledgerKey);
-			KeyRow("Turn left", "While placing something (hold Ctrl: a degree at a time). The mouse wheel turns things too; Shift + wheel moves them nearer or further.", v.rotateLeftKey);
+			KeyRow("Put it down", "While placing something: put it down there. A click does it too.", v.placeKey);
+			KeyRow("Cancel", "While placing something: never mind. Right-click, Esc and the ledger key do it too.", v.cancelKey);
+			KeyRow("Turn left", "While placing something (hold the fine-turn key: a degree at a time). The mouse wheel turns things too.", v.rotateLeftKey);
 			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
 			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
+			KeyRow("Nearer", "While placing something: bring it nearer you.", v.nearerKey);
+			KeyRow("Further", "While placing something: push it further off.", v.furtherKey);
+			KeyRow("Fine turn (hold)", "Held while turning (the turn keys or the wheel): a degree at a time.", v.fineKey);
+			KeyRow("Wheel moves it (hold)", "Held with the mouse wheel: it moves nearer or further instead of turning.", v.wheelMoveKey);
 			KeyRow("Flip", "While placing a good: a quarter turn end over end (press twice to turn it upside down).", v.flipKey);
 			KeyRow("Fill the board", "While placing a good on a shelf, table or case: a neat row of them along that board, as many as fit and you have in storage.", v.fillKey);
 			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
@@ -707,7 +713,7 @@ namespace Ledger
 			}
 
 			g_pendingSection = "Placing things";
-			if (SetRow("Turn step", "Each click of Shift + wheel or the turn keys.")) {
+			if (SetRow("Turn step", "Each click of the mouse wheel or the turn keys.")) {
 				sliderF("##step", &v.rotateStep, 5.0f, 90.0f, "%.0f degrees");
 			}
 			if (SetRow("Furniture distance", "How far in front of you a piece appears.")) {

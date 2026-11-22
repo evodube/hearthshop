@@ -16,6 +16,12 @@ namespace Config
 		int lookKey = 0;           // while placing: look around the preview (free camera); middle-click does it too
 		int flipKey = 0xC7;        // Home (placing a good): a quarter turn end over end (twice: upside down)
 		int fillKey = 0xCF;        // End (placing a good on a board): a row of them along it, from storage
+		int placeKey = 0;          // while placing: put it down (a click does it too); 0 = the click only
+		int cancelKey = 0;         // while placing: never mind (right-click, Esc and the ledger key do it too)
+		int nearerKey = 0;         // while placing: bring it nearer (the modifier + wheel does it too)
+		int furtherKey = 0;        //                push it further
+		int fineKey = 0x1D;        // held while turning: a degree at a time (Left Ctrl)
+		int wheelMoveKey = 0x2A;   // held with the wheel: nearer / further instead of turning (Left Shift)
 		int workshopKey = 0x30;    // B: the workshop bar, in your shop (furnishing it); 0 = unbound
 		int barLeftKey = 0xCB;     // the bar: the card to the left (Left arrow)
 		int barRightKey = 0xCD;    //          the card to the right (Right arrow)
