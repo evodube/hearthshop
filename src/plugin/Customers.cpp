@@ -63,6 +63,7 @@ namespace Customers
 			float                     wander = 0.0f;  // seconds left of looking round on coming in
 			float                     age = 0.0f;     // seconds since they came in
 			bool                      toldStuck = false;
+			int                       retries = 0;  // walks asked for again, stuck on this leg
 			float                     torchCheck = 0.0f;
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
@@ -942,14 +943,20 @@ namespace Customers
 				}
 			}
 			const auto pos = actor->GetPosition();
-			// standing still a long time while meant to be walking: stuck on something
-			// (only while walking: standing at a shelf or the counter isn't being stuck, and it isn't counted)
-			if (a_v.phase == Phase::Walking && !a_v.path.empty() && World::Dist2D(pos, a_v.lastPos) < 4.0f) {
-				a_v.still += a_dt;
+			// standing still a long time while meant to be walking: stuck on something. Measured from where they last
+			// were 30 units off (frame to frame, someone walking moves under 4 units, and was counted as standing still:
+			// a long walk, up a stair, ended in a nudge). Only while walking.
+			if (a_v.phase == Phase::Walking && !a_v.path.empty()) {
+				if (pos.GetDistance(a_v.lastPos) > 30.0f) {
+					a_v.still = 0.0f;
+					a_v.lastPos = pos;
+				} else {
+					a_v.still += a_dt;
+				}
 			} else {
 				a_v.still = 0.0f;
+				a_v.lastPos = pos;
 			}
-			a_v.lastPos = pos;
 			// just in: looking round for a few seconds, then off to the first thing they want to see
 			if (a_v.wander > 0.0f && (a_v.wander -= a_dt) <= 0.0f) {
 				a_v.flag.reset();
@@ -1012,6 +1019,7 @@ namespace Customers
 					if (!started || st == 1 || close) {
 						if (started && (st == 1 || close)) {
 							++a_v.leg;
+							a_v.retries = 0;
 						}
 						if (a_v.leg >= a_v.path.size()) {
 							a_v.flag.reset();
@@ -1031,7 +1039,8 @@ namespace Customers
 						}
 						break;
 					}
-					// couldn't get there, or stuck: a nudge to the waypoint, but only where you can't see it
+					// couldn't get there, or stuck: asked again; still stuck, they give up on that stop and carry on from where
+					// they are (never moved there: no teleporting)
 					if (st == 2 && !a_v.toldStuck) {
 						a_v.toldStuck = true;
 						// (somewhere the game itself can't walk anyone, under a stair, say: off our grid from now on)
@@ -1039,21 +1048,36 @@ namespace Customers
 						Log(fmt::format("{}: the game couldn't walk them to {:.0f},{:.0f}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y));
 					}
-					if ((a_v.still > 8.0f || a_v.legAge > 25.0f || (st == 2 && a_v.legAge > 4.0f)) && !World::InView(pos)) {
-						Log(fmt::format("{}: nudged on ({:.0f} s without moving, {:.0f} s on this leg)",
-							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.still, a_v.legAge));
-						const auto& p = a_v.path[a_v.leg];
-						actor->SetPosition(RE::NiPoint3(p.x, p.y, p.z + 2.0f), true);
+					if (a_v.still > 8.0f || (st == 2 && a_v.legAge > 2.0f)) {
+						// (on their way out, in your sight: they keep trying, never vanishing in front of you)
+						if (++a_v.retries <= 3 || (a_v.after == Phase::Leaving && World::InView(pos))) {
+							a_v.still = 0.0f;
+							a_v.legAge = 0.0f;
+							WalkTo(a_v, a_v.path[a_v.leg]);  // try again
+							break;
+						}
+						Log(fmt::format("{}: stuck on the way: they carry on from where they are",
+							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+						a_v.retries = 0;
 						a_v.still = 0.0f;
 						a_v.flag.reset();
-						++a_v.leg;
-						if (a_v.leg >= a_v.path.size()) {
-							a_v.path.clear();
-							a_v.phase = a_v.after;
+						a_v.path.clear();
+						Hold(actor, true);
+						if (a_v.after == Phase::Leaving) {
+							a_v.phase = Phase::Leaving;  // (on their way out: gone, as they'd have been at the door)
+						} else if (a_v.after == Phase::Taking) {
+							// what they chose is out of reach: only what they can reach from here
+							a_v.picks.erase(std::remove_if(a_v.picks.begin(), a_v.picks.end(), [&](const Visitor::Pick& p) { return !InReach(actor, p.stack); }),
+								a_v.picks.end());
+							TakePicks(a_v, a_s);
+							PlanNext(a_v, a_s);
+						} else if (a_v.after == Phase::Browsing) {
+							a_v.looking = 0;  // (looking over what's in reach from here)
+							a_v.phase = Phase::Browsing;
 							a_v.timer = 0.0f;
+						} else {
+							PlanNext(a_v, a_s);
 						}
-					} else if (st == 2 && a_v.legAge > 2.0f) {
-						WalkTo(a_v, a_v.path[a_v.leg]);  // try again
 					}
 					break;
 				}
