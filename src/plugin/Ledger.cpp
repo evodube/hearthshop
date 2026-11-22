@@ -1064,52 +1064,72 @@ namespace Ledger
 
 		void DrawPlacingHud() { DrawKeysPanel(Placement::Keys()); }
 
-		// ---- the yard's edge, drawn on the ground while you furnish outside: a line round the square, on the ground
-		// (its heights read once for each shop and size, by rays down), seen through the camera
-		void DrawYard()
+		// ---- the yard's edge, drawn on the ground while you furnish outside: a line round the square, on the ground.
+		// Its heights are read by rays down on the game's own thread (YardTick), the line drawn here from that
+		std::mutex                g_yardMx;
+		std::vector<RE::NiPoint3> g_yardLine;  // (empty: none to draw)
+
+		void YardTick()
 		{
 			bool  outside = false;
-			auto* s = Config::Get().showYard ? Shops::Furnishing(&outside) : nullptr;
-			auto* cam = RE::Main::WorldRootCamera();
-			if (!s || !outside || !cam) {
+			auto* s = Config::Get().showYard && (Workshop::IsOpen() || Placement::Active()) ? Shops::Furnishing(&outside) : nullptr;
+			static int          s_for = 0;
+			static float        s_size = 0.0f;
+			static RE::NiPoint3 s_at;
+			if (!s || !outside) {
+				std::scoped_lock l(g_yardMx);
+				g_yardLine.clear();
+				s_for = 0;
 				return;
 			}
-			static int                       s_for = 0;
-			static float                     s_size = 0.0f;
-			static RE::NiPoint3              s_at;
-			static std::vector<RE::NiPoint3> s_line;
-			const float                      half = Config::Get().yardSize;
-			if (s_for != s->id || s_size != half || s_at.GetDistance(s->pos) > 1.0f) {
-				s_for = s->id;
-				s_size = half;
-				s_at = s->pos;
-				s_line.clear();
-				const float c = std::cos(s->yaw), sn = std::sin(s->yaw);
-				auto        world = [&](float lx, float ly) { return RE::NiPoint3(s->pos.x + lx * c + ly * sn, s->pos.y - lx * sn + ly * c, s->pos.z); };
-				const float corners[5][2] = { { -half, -half }, { half, -half }, { half, half }, { -half, half }, { -half, -half } };
-				const int   steps = (std::max)(8, static_cast<int>(half * 2.0f / 60.0f));
-				for (int e = 0; e < 4; ++e) {
-					for (int k = 0; k < steps; ++k) {
-						const float  t = static_cast<float>(k) / steps;
-						RE::NiPoint3 p = world(corners[e][0] + (corners[e + 1][0] - corners[e][0]) * t, corners[e][1] + (corners[e + 1][1] - corners[e][1]) * t);
-						World::Hit   h;
-						if (World::Ray(p + RE::NiPoint3(0, 0, 1500.0f), p - RE::NiPoint3(0, 0, 1500.0f), h)) {
-							p.z = h.point.z;
-						}
-						p.z += 6.0f;  // (just over the ground)
-						s_line.push_back(p);
+			const float half = Config::Get().yardSize;
+			if (s_for == s->id && s_size == half && s_at.GetDistance(s->pos) < 1.0f) {
+				return;  // (read already)
+			}
+			s_for = s->id;
+			s_size = half;
+			s_at = s->pos;
+			std::vector<RE::NiPoint3> line;
+			const float c = std::cos(s->yaw), sn = std::sin(s->yaw);
+			auto        world = [&](float lx, float ly) { return RE::NiPoint3(s->pos.x + lx * c + ly * sn, s->pos.y - lx * sn + ly * c, s->pos.z); };
+			const float corners[5][2] = { { -half, -half }, { half, -half }, { half, half }, { -half, half }, { -half, -half } };
+			const int   steps = (std::max)(8, static_cast<int>(half * 2.0f / 60.0f));
+			for (int e = 0; e < 4; ++e) {
+				for (int k = 0; k < steps; ++k) {
+					const float  t = static_cast<float>(k) / steps;
+					RE::NiPoint3 p = world(corners[e][0] + (corners[e + 1][0] - corners[e][0]) * t, corners[e][1] + (corners[e + 1][1] - corners[e][1]) * t);
+					World::Hit   h;
+					if (World::Ray(p + RE::NiPoint3(0, 0, 1500.0f), p - RE::NiPoint3(0, 0, 1500.0f), h)) {
+						p.z = h.point.z;
 					}
+					p.z += 6.0f;  // (just over the ground)
+					line.push_back(p);
 				}
-				if (!s_line.empty()) {
-					s_line.push_back(s_line.front());
-				}
+			}
+			if (!line.empty()) {
+				line.push_back(line.front());
+			}
+			std::scoped_lock l(g_yardMx);
+			g_yardLine = std::move(line);
+		}
+
+		void DrawYard()
+		{
+			auto* cam = RE::Main::WorldRootCamera();
+			std::vector<RE::NiPoint3> line;
+			{
+				std::scoped_lock l(g_yardMx);
+				line = g_yardLine;
+			}
+			if (!cam || line.empty()) {
+				return;
 			}
 			auto&      io = ImGui::GetIO();
 			auto*      dl = ImGui::GetBackgroundDrawList();
 			const auto col = Theme::Gold();
 			bool       had = false;
 			ImVec2     last;
-			for (const auto& p : s_line) {
+			for (const auto& p : line) {
 				float x = 0.0f, y = 0.0f, z = 0.0f;
 				const bool ok = cam->WorldPtToScreenPt3(p, x, y, z, 1e-5f) && z > 0.0f;
 				const ImVec2 at(x * io.DisplaySize.x, (1.0f - y) * io.DisplaySize.y);
@@ -1397,6 +1417,7 @@ namespace Ledger
 		if (g_openPending.exchange(false)) {
 			Open();
 		}
+		YardTick();
 	}
 
 	void Toggle()
