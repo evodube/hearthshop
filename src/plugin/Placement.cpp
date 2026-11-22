@@ -47,6 +47,7 @@ namespace Placement
 			bool                fineTurn = false; // turned a degree at a time: its facing isn't snapped to 15 degrees
 			RE::NiAVObject*     ghost = nullptr;  // (the 3D made to touch nothing: done again if it's loaded anew)
 			bool                wall = false;     // made to hang on a wall (wall candles, sconces, Wall Hangers): it snaps to one
+			float               wallTurn = 0.0f;  // (on a wall: turned from facing straight out)
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
@@ -345,7 +346,7 @@ namespace Placement
 			} else {
 				yaw = best.sign > 0 ? std::atan2(n.y, -n.x) : std::atan2(-n.y, n.x);
 			}
-			a_yaw = yaw;
+			a_yaw = yaw + a_p.wallTurn;  // (turned from facing out, as you turn it)
 			a_out = a_hit + n * (std::fabs(best.at) + 0.5f);
 			a_out.z = a_hit.z + a_p.raise;
 			return true;
@@ -981,9 +982,11 @@ namespace Placement
 		const float turnBy = fine ? kPi / 180.0f : step;
 		if (a_scan == c.rotateLeftKey) {
 			g_preview->turn -= turnBy;
+			g_preview->wallTurn -= turnBy;
 			g_preview->fineTurn = g_preview->fineTurn || fine;
 		} else if (a_scan == c.rotateRightKey) {
 			g_preview->turn += turnBy;
+			g_preview->wallTurn += turnBy;
 			g_preview->fineTurn = g_preview->fineTurn || fine;
 		} else if (a_scan == 0x01 || a_scan == c.ledgerKey) {  // Esc, or the ledger key: never mind
 			Cancel();
@@ -1059,6 +1062,7 @@ namespace Placement
 			const bool  fine = (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
 			const float step = fine ? 1.0f : Config::Get().rotateStep;
 			g_preview->turn += (a_dir > 0 ? 1.0f : -1.0f) * step * kPi / 180.0f;
+			g_preview->wallTurn += (a_dir > 0 ? 1.0f : -1.0f) * step * kPi / 180.0f;
 			g_preview->fineTurn = g_preview->fineTurn || fine;
 			return;
 		}
