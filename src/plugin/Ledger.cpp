@@ -38,7 +38,7 @@ namespace Ledger
 		RE::FormID            g_confirmRemove = 0;  // "Sure?" on a piece's Remove
 		std::atomic<bool>     g_openPending{ false };
 
-		const char* kCatNames[] = { "Shelves", "Displays", "Counters", "Tables", "Seats", "Storage", "Decor", "Lighting" };
+		const char* kCatNames[] = { "Shelves", "Displays", "Counters", "Tables", "Seats", "Storage", "Decorations", "Lighting" };
 
 		// ------------------------------------------------------------ colours and text (as Hearthsworn)
 		ImU32 Accent() { return Theme::Gold(); }
@@ -1005,9 +1005,11 @@ namespace Ledger
 					names.emplace_back(groupName(c));
 				}
 				sel = v.group;
-			} else if (inGoods && v.level == 1) {
+			} else if (v.subbed && v.level == 1) {
 				for (std::size_t i = 0; i < v.kinds.size(); ++i) {
-					names.emplace_back(fmt::format("{}  \xC3\x97{}", sim::CatName(static_cast<sim::ItemCat>(v.kinds[i])), v.kindCounts[i]));
+					const std::string kn = inGoods ? std::string(sim::CatName(static_cast<sim::ItemCat>(v.kinds[i]))) :
+					                       v.kinds[i] < static_cast<int>(v.subNames.size()) ? v.subNames[v.kinds[i]] : std::string("Other");
+					names.emplace_back(fmt::format("{}  \xC3\x97{}", kn, v.kindCounts[i]));
 					pics.push_back(v.kindPics[i] ? v.kindPics[i]->GetFormID() : 0);
 				}
 				sel = v.kind;
@@ -1033,7 +1035,8 @@ namespace Ledger
 					title += std::string("  \xC2\xB7  ") + groupName(v.groups[v.group]);
 				}
 				if (v.level == 2 && v.kind < static_cast<int>(v.kinds.size())) {
-					title += std::string("  \xC2\xB7  ") + sim::CatName(static_cast<sim::ItemCat>(v.kinds[v.kind]));
+					title += std::string("  \xC2\xB7  ") + (inGoods ? std::string(sim::CatName(static_cast<sim::ItemCat>(v.kinds[v.kind]))) :
+					                                           v.kinds[v.kind] < static_cast<int>(v.subNames.size()) ? v.subNames[v.kinds[v.kind]] : std::string());
 				}
 				if (!names.empty()) {
 					title += fmt::format("    {} / {}", sel + 1, names.size());
@@ -1122,7 +1125,7 @@ namespace Ledger
 				return;
 			}
 			rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), "Pick" });
-			const bool kindsUp = v.level == 1 && v.group < static_cast<int>(v.groups.size()) && v.groups[v.group] == Workshop::kGoods;
+			const bool kindsUp = v.level == 1 && v.subbed;
 			rows.push_back({ fmt::format("{} / Click", Config::KeyName(k.barOpenKey)), v.level == 0 || kindsUp ? "Open" : "Take it out" });
 			if (v.level >= 1) {
 				rows.push_back({ fmt::format("{} / Right-click", Config::KeyName(k.barBackKey)), "Back" });

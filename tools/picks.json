@@ -334,7 +334,37 @@
         "colcross"
       ],
       "as_container": false,
-      "max": 16
+      "max": 16,
+      "subs": {
+        "Rugs": {
+          "model_has_any": [
+            "clutter\\common\\rug",
+            "wrrugsmall"
+          ],
+          "model_not": [
+            "rolled",
+            "lod",
+            "snow"
+          ],
+          "min_height": 0,
+          "max": 30
+        },
+        "Wall Hangers": {
+          "model_has_any": [
+            "wallbasket",
+            "mountedantlers",
+            "deadanimals\\wallmounted",
+            "deadanimals\\mounted",
+            "wrintshield"
+          ],
+          "model_not": [
+            "rolled",
+            "lod",
+            "snow"
+          ],
+          "max": 30
+        }
+      }
     }
   },
   "buildings": {

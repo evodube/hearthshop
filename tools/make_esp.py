@@ -119,7 +119,7 @@ def candidates(p, spec):
             if not m or not matches(m, spec) or m.lower() in seen:
                 continue
             x0, y0, z0, x1, y1, z1 = r.obnd()
-            if (x1 - x0) < 10 or (z1 - z0) < 4:
+            if (x1 - x0) < 10 or (z1 - z0) < spec.get("min_height", 4):
                 continue
             seen.add(m.lower())
             out.append(r)
@@ -429,6 +429,15 @@ def build(p, picks, out_esp, out_h):
     for cat in CATS:
         spec = picks["catalog"][cat]
         hide = [h.lower() for h in picks.get("catalog_hide", [])]
+        if spec.get("subs"):
+            # a group of subgroups (the game's own forms, so nothing's made: no IDs used)
+            for subg, sspec in spec["subs"].items():
+                full = dict(spec, **sspec)
+                for r in candidates(p, full)[: full.get("max", 16)]:
+                    name = nice_name(r.model)
+                    if not any(h in name.lower() for h in hide):
+                        catalog_h.append((r.formid, True, cat, name, subg))
+            continue
         for n, r in enumerate(candidates(p, spec)[: spec.get("max", 12)]):
             name = nice_name(r.model)
             hidden = any(h in name.lower() for h in hide)
@@ -901,9 +910,11 @@ def build(p, picks, out_esp, out_h):
             L.append(f"\t\t{{ 0x{st:03X}, 0x{sk:03X}, {sx:.1f}f, {sy:.1f}f, {sz:.1f}f, {syaw:.4f}f, {hx:.1f}f, {hy:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
-    for rid, vanilla, cat, name in catalog_h:
+    for e in catalog_h:
+        rid, vanilla, cat, name = e[:4]
+        subg = e[4] if len(e) > 4 else ""
         rid = rid if vanilla else rid & 0xFFFFFF
-        L.append(f'\t\t{{ 0x{rid:08X}, {"true" if vanilla else "false"}, Cat::{cat}, "{name}" }},')
+        L.append(f'\t\t{{ 0x{rid:08X}, {"true" if vanilla else "false"}, Cat::{cat}, "{name}", "{subg}" }},')
     if not catalog_h:
         L.append('\t\t{ 0, false, Cat::Decor, "" },')
     L.append("\t};")

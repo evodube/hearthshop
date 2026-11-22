@@ -64,21 +64,33 @@ namespace Workshop
 
 		bool InGoods() { return g_v.group < static_cast<int>(g_v.groups.size()) && g_v.groups[g_v.group] == kGoods; }
 
+		// a catalog group whose pieces come in subgroups (Decor: Rugs, Wall Hangers)
+		bool HasSubs(int a_cat)
+		{
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && static_cast<int>(e.cat) == a_cat && e.sub && *e.sub) {
+					return true;
+				}
+			}
+			return false;
+		}
+		bool Subbed() { return InGoods() || (g_v.group < static_cast<int>(g_v.groups.size()) && HasSubs(g_v.groups[g_v.group])); }
+
 		// how many cards there are where you are now
 		int Count()
 		{
 			if (g_v.level == 0) {
 				return static_cast<int>(g_v.groups.size());
 			}
-			if (InGoods()) {
-				return static_cast<int>(g_v.level == 1 ? g_v.kinds.size() : g_v.goods.size());
+			if (Subbed() && g_v.level == 1) {
+				return static_cast<int>(g_v.kinds.size());
 			}
-			return static_cast<int>(g_v.pieces.size());
+			return static_cast<int>(InGoods() ? g_v.goods.size() : g_v.pieces.size());
 		}
-		int& Index() { return g_v.level == 0 ? g_v.group : (InGoods() && g_v.level == 1 ? g_v.kind : g_v.piece); }
+		int& Index() { return g_v.level == 0 ? g_v.group : (Subbed() && g_v.level == 1 ? g_v.kind : g_v.piece); }
 
-		// the cards are things to place (a group's pieces, or goods of a kind): the picked one is in your hand
-		bool Holding() { return (g_v.level == 1 && !InGoods()) || (g_v.level == 2 && InGoods()); }
+		// the cards are things to place (a group's pieces, or those of a subgroup): the picked one is in your hand
+		bool Holding() { return (g_v.level == 1 && !Subbed()) || (g_v.level == 2 && Subbed()); }
 
 		void Pieces()
 		{
@@ -124,14 +136,39 @@ namespace Workshop
 							}
 						}
 					}
+				} else if (HasSubs(g_v.groups[g_v.group])) {
+					// its subgroups (in the catalog's order), and the pieces of the one picked
+					g_v.subNames.clear();
+					const auto all = Placement::InCategory(g_v.groups[g_v.group]);
+					for (const int i : all) {
+						const std::string sn = EspIds::kCatalog[i].sub ? EspIds::kCatalog[i].sub : "";
+						auto              it = std::find(g_v.subNames.begin(), g_v.subNames.end(), sn);
+						if (it == g_v.subNames.end()) {
+							g_v.kinds.push_back(static_cast<int>(g_v.subNames.size()));
+							g_v.subNames.push_back(sn);
+							g_v.kindCounts.push_back(1);
+							g_v.kindPics.push_back(Placement::CatalogBase(i));
+						} else {
+							++g_v.kindCounts[it - g_v.subNames.begin()];
+						}
+					}
+					g_v.kind = std::clamp(g_v.kind, 0, (std::max)(0, static_cast<int>(g_v.kinds.size()) - 1));
+					if (g_v.level == 2 && g_v.kind < static_cast<int>(g_v.subNames.size())) {
+						for (const int i : all) {
+							if (g_v.subNames[g_v.kind] == (EspIds::kCatalog[i].sub ? EspIds::kCatalog[i].sub : "")) {
+								g_v.pieces.push_back(i);
+							}
+						}
+					}
 				} else {
 					g_v.pieces = Placement::InCategory(g_v.groups[g_v.group]);
 				}
 			}
-			if (g_v.level == 2 && g_v.goods.empty()) {
+			g_v.subbed = Subbed();
+			if (g_v.level == 2 && (InGoods() ? g_v.goods.empty() : g_v.pieces.empty())) {
 				g_v.level = 1;  // (that kind's all put out)
 			}
-			if (g_v.level >= 1 && InGoods() && g_v.kinds.empty()) {
+			if (g_v.level >= 1 && Subbed() && g_v.kinds.empty()) {
 				g_v.level = 0;
 			}
 			const int n = static_cast<int>(InGoods() ? g_v.goods.size() : g_v.pieces.size());
@@ -216,7 +253,7 @@ namespace Workshop
 					Pieces();
 					Sound("UIMenuOK");
 				}
-			} else if (g_v.level == 1 && InGoods()) {
+			} else if (g_v.level == 1 && Subbed()) {
 				if (!g_v.kinds.empty()) {
 					g_v.level = 2;  // into a kind of thing
 					g_v.piece = 0;

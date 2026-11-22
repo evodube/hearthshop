@@ -22,6 +22,8 @@ namespace Workshop
 		std::vector<int>        kindCounts;
 		std::vector<RE::TESBoundObject*> kindPics;  // (one of each, for its card's picture)
 		int                     kind = 0;
+		bool                    subbed = false;   // the open group opens on subgroups first (Goods' kinds, Decor's)
+		std::vector<std::string> subNames;        // (a catalog group's subgroups: kinds index into these)
 		std::vector<int>        pieces;       // catalog indices in the open group
 		RE::FormID              target = 0;   // a piece of yours under the crosshair
 		bool                    confirmRemove = false;

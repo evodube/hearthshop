@@ -62,4 +62,5 @@
 		bool          vanilla = false;
 		Cat           cat = Cat::Decor;
 		const char*   name = "";
+		const char*   sub = "";   // a group's subgroup (Decor: Rugs, Wall Hangers), or none
 	};
