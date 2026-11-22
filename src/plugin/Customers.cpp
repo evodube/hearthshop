@@ -399,8 +399,8 @@ namespace Customers
 			for (const auto id : a_s.furniture) {
 				auto* r = World::ByID(id);
 				auto* base = r ? r->GetBaseObject() : nullptr;
-				if (!base || !base->Is(RE::FormType::Container)) {
-					continue;
+				if (!base || !(base->Is(RE::FormType::Container) || base->Is(RE::FormType::Activator))) {
+					continue;  // (a glass case is an activator)
 				}
 				sim::Vec2 c;
 				float     hx, hy, yaw;

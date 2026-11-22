@@ -908,7 +908,7 @@ namespace Shops
 	bool ForSale(const RE::TESObjectREFR* a_ref)
 	{
 		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
-		if (!base || !base->Is(RE::FormType::Container)) {
+		if (!base || !(base->Is(RE::FormType::Container) || base->Is(RE::FormType::Activator))) {  // (a glass case: an activator)
 			return false;
 		}
 		for (const auto& e : EspIds::kCatalog) {

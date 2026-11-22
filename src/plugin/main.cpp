@@ -117,11 +117,7 @@ namespace
 		Display::Tick(dt);
 		Staff::Tick(dt);
 		Terrain::Tick(dt);
-		if (!Placement::Active() && !Workshop::IsOpen()) {
-			Display::LookForLid();
-		}
-		// (the placing hints, the workshop bar, or a display case's prompt)
-		Overlay::SetHud(Placement::Active() || Workshop::IsOpen() || (!Placement::Active() && !Workshop::IsOpen() && Display::LidAimed()));
+		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
 		Ledger::Tick();
 	}
 
@@ -183,7 +179,8 @@ namespace
 						Workshop::Open();
 					} else if (auto* cm = RE::ControlMap::GetSingleton();
 							   cm && code == static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard))) {
-						// a display case of yours, aimed at: its lid up or down (it has no name: the game does nothing with it)
+						// a display case of yours, aimed at: its lid up or down (an activator with the game's own "Open"
+						// prompt: the game does nothing else with it)
 						RE::NiPoint3 cp, cd;
 						World::Hit   h;
 						if (World::Camera(cp, cd) && World::Ray(cp, cp + cd * 300.0f, h, RE::PlayerCharacter::GetSingleton()) && h.ref) {

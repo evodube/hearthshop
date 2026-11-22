@@ -41,7 +41,7 @@ NAVI_ID = 0x00012FB4
 FIRST = 0x800
 OVERFLOW = 0xD00   # forms that don't fit their shop's block (and after everything added last)
 OWN = 0x01000000
-NO_INVENTORY = ("Shelf", "Display", "Counter")  # catalog kinds with no inventory of their own (goods are put on them by hand)   # (one master: Skyrim.esm)
+NO_INVENTORY = ("Shelf", "Display", "Counter", "Table")  # catalog kinds with no inventory of their own (goods are put on them by hand)   # (one master: Skyrim.esm)
 PERSISTENT = 0x400
 TAMRIEL = 0x3C      # WRLD: Skyrim
 DOOR_NUDGE = 3.0    # how far a room's door to the street is moved to its right (seen from inside), over the gap
@@ -421,7 +421,7 @@ def build(p, picks, out_esp, out_h):
     for e in picks.get("late_catalog", []):
         if e.get("id"):
             ids.pinned.add(int(e["id"], 16))
-    tops = {"STAT": [], "DOOR": [], "CONT": [], "NAVI": [], "LIGH": []}
+    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": []}
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
@@ -435,6 +435,14 @@ def build(p, picks, out_esp, out_h):
 
     def new_cont(edid, name, model_rec, fixed=None, opens=True):
         rid = OWN | fixed if fixed else ids()
+        model = (model_rec.model or "").lower()
+        if "displaycase" in model or "daggercase" in model:
+            # a glass case with a lid: an activator, named, with the game's own prompt ("Open Display Case"); the DLL
+            # lifts its lid when it's used. No inventory (a container with a name opens one)
+            subs = [Sub("EDID", zstr(edid)), Sub("OBND", model_rec.get("OBND")), Sub("FULL", zstr(name)),
+                    Sub("MODL", model_rec.get("MODL")), Sub("RNAM", zstr("Open"))]
+            tops["ACTI"].append(Record("ACTI", 0, rid, subs))
+            return rid
         # (no name: no prompt, it can't be opened; shelves and cases are for goods put on them, not an inventory)
         subs = [Sub("EDID", zstr(edid)), Sub("OBND", model_rec.get("OBND"))] + ([Sub("FULL", zstr(name))] if opens else []) + \
                [Sub("MODL", model_rec.get("MODL"))]
@@ -911,7 +919,7 @@ def build(p, picks, out_esp, out_h):
     # ---- write
     recs = []
     payload = b""
-    for tag in ("STAT", "DOOR", "CONT", "LIGH"):
+    for tag in ("STAT", "DOOR", "CONT", "ACTI", "LIGH"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]

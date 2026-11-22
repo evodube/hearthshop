@@ -45,9 +45,6 @@ namespace Display
 	bool HasLid(const RE::TESObjectREFR* a_ref);  // a glass display case (its lid opens; goods go inside, under it)
 	bool ToggleLid(RE::TESObjectREFR* a_case);    // its lid up, or down again (it has no inventory: just the lid)
 	bool IsLidOpen(const RE::TESObjectREFR* a_case);
-	// a case of yours under the crosshair (each frame): the prompt to open or close it is shown for it
-	void       LookForLid();
-	RE::FormID LidAimed();
 	void Install();                           // (kDataLoaded) shelves laid out again whenever their contents change
 	void Tick(float a_dt);                    // settle new copies (their physics, once their 3D is in); changed shelves
 

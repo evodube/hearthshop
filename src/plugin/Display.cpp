@@ -224,27 +224,10 @@ namespace Display
 	namespace
 	{
 		std::set<RE::FormID> s_open;      // cases whose lid is up
-		RE::FormID           g_lidAimed = 0;  // a case of yours you're looking at (its prompt shown)
 	}
 
 	bool IsLidOpen(const RE::TESObjectREFR* a_case) { return a_case && s_open.count(a_case->GetFormID()) != 0; }
-	RE::FormID LidAimed() { return g_lidAimed; }
 
-	void LookForLid()
-	{
-		g_lidAimed = 0;
-		auto* s = Shops::Current();
-		auto* ui = RE::UI::GetSingleton();
-		if (!s || !ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME)) {
-			return;
-		}
-		RE::NiPoint3 cp, cd;
-		World::Hit   h;
-		if (World::Camera(cp, cd) && World::Ray(cp, cp + cd * 300.0f, h, RE::PlayerCharacter::GetSingleton()) && h.ref && HasLid(h.ref) &&
-			std::find(s->furniture.begin(), s->furniture.end(), h.ref->GetFormID()) != s->furniture.end()) {
-			g_lidAimed = h.ref->GetFormID();
-		}
-	}
 
 	bool ToggleLid(RE::TESObjectREFR* a_case)
 	{
