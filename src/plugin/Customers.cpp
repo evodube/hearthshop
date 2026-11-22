@@ -21,6 +21,7 @@ namespace Customers
 			Browsing,  // looking over a shelf
 			Paying,    // at the counter
 			Leaving,   // back to the door (or off into the street)
+			Wandering, // just in: a few steps about, looking round, before heading anywhere
 		};
 
 		// Papyrus' Actor.PathToReference, called from here: it walks them on the navmesh to a marker and reports when
@@ -58,6 +59,7 @@ namespace Customers
 			float                     legAge = 0.0f;
 			float                     timer = 0.0f;
 			float                     still = 0.0f;
+			float                     wander = 0.0f;  // seconds left of looking round on coming in
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
@@ -439,7 +441,8 @@ namespace Customers
 			std::shuffle(shelves.begin(), shelves.end(), g_rng);
 			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(1 + g_rng() % 3)));
 			v.plan = shelves;
-			v.phase = Phase::Walking;
+			v.phase = Phase::Wandering;  // (a few seconds' looking round first)
+			v.wander = 3.0f;
 			v.after = Phase::Browsing;
 			v.path.clear();
 			g_recent.insert(v.actor);
@@ -570,7 +573,43 @@ namespace Customers
 				a_v.still = 0.0f;
 			}
 			a_v.lastPos = pos;
+			// just in: looking round for a few seconds, then off to the first thing they want to see
+			if (a_v.wander > 0.0f && (a_v.wander -= a_dt) <= 0.0f) {
+				a_v.flag.reset();
+				a_v.path.clear();
+				a_v.looking = 0;
+				a_v.after = Phase::Browsing;
+				a_v.phase = Phase::Walking;  // (no path: the next stop is planned)
+			}
 			switch (a_v.phase) {
+			case Phase::Wandering:
+				{
+					// a few steps to somewhere free nearby
+					const sim::Vec2 from = V2(pos);
+					for (int t = 0; t < 8; ++t) {
+						const float ang = std::uniform_real_distribution<float>(0.0f, 6.2832f)(g_rng);
+						const float d = std::uniform_real_distribution<float>(70.0f, 180.0f)(g_rng);
+						bool        ok = false;
+						const auto  spot = g_grid.NearestFree({ from.x + std::sin(ang) * d, from.y + std::cos(ang) * d }, ok, 6);
+						if (!ok) {
+							continue;
+						}
+						auto path = g_grid.FindPath(from, spot);
+						if (!path.empty()) {
+							a_v.path = std::move(path);
+							a_v.leg = 0;
+							a_v.legAge = 0.0f;
+							a_v.looking = 0;
+							a_v.phase = Phase::Walking;
+							a_v.after = Phase::Wandering;
+							break;
+						}
+					}
+					if (a_v.phase == Phase::Wandering) {
+						a_v.timer += a_dt;  // (nowhere to step to: they stand and look round)
+					}
+					break;
+				}
 			case Phase::Walking:
 				{
 					if (a_v.path.empty()) {
