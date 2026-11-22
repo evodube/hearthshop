@@ -62,6 +62,7 @@ namespace Customers
 			float                     wander = 0.0f;  // seconds left of looking round on coming in
 			float                     age = 0.0f;     // seconds since they came in
 			bool                      toldStuck = false;
+			float                     torchCheck = 0.0f;
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
@@ -623,6 +624,21 @@ namespace Customers
 			if (a_v.closeDoorIn > 0.0f && (a_v.closeDoorIn -= a_dt) <= 0.0f) {
 				if (auto* door = ExitDoor(a_s)) {
 					RE::BGSOpenCloseForm::SetOpenState(door, false, false);
+				}
+			}
+			// no torches in the shop (their AI lights one in a dim room): put away whenever one's in hand
+			{
+				a_v.torchCheck -= a_dt;
+				if (a_v.torchCheck <= 0.0f) {
+					a_v.torchCheck = 0.5f;
+					for (const bool left : { true, false }) {
+						auto* held = actor->GetEquippedObject(left);
+						if (held && held->Is(RE::FormType::Light)) {
+							if (auto* eq = RE::ActorEquipManager::GetSingleton()) {
+								eq->UnequipObject(actor, held->As<RE::TESBoundObject>(), nullptr, 1, nullptr, false, true, false, true);
+							}
+						}
+					}
 				}
 			}
 			const auto pos = actor->GetPosition();
