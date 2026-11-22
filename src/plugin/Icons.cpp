@@ -250,11 +250,18 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 				return;
 			}
 			using A = RE::BSGraphics::Vertex;
-			const bool          full = desc.HasFlag(A::VF_FULLPREC);
+			bool                full = desc.HasFlag(A::VF_FULLPREC);
 			const bool          hasUv = desc.HasFlag(A::VF_UV);
 			const bool          hasN = desc.HasFlag(A::VF_NORMAL);
 			// the position is always first (the descriptor's first field after the size is the 'dynamic' size, not an offset)
 			const std::uint32_t oP = 0, oUv = desc.GetAttributeOffset(A::VA_TEXCOORD0), oN = desc.GetAttributeOffset(A::VA_NORMAL);
+			// the position's own size says how it's kept: where the next thing starts (16 bytes: four floats; 8: halves).
+			// The flag isn't to be trusted: Special Edition keeps them full while the flag says half
+			if (const std::uint32_t next = hasUv ? oUv : hasN ? oN : stride; next >= 16) {
+				full = true;
+			} else if (next == 8) {
+				full = false;
+			}
 			if ((hasUv && oUv + 4 > stride) || (hasN && oN + 3 > stride) || (full ? 12u : 6u) > stride) {
 				return;  // (a layout it can't be)
 			}
