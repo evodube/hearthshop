@@ -891,6 +891,17 @@ namespace Ledger
 					if (!cur->packed && RightButton(cur->state.open ? "Close up" : "Open for business", 0.0f, !cur->state.open)) {
 						Shops::SetOpen(*cur, !cur->state.open);
 					}
+					// its hours, under its name
+					{
+						const auto& pf = sim::Profile(cur->kind);
+						auto        clock = [](int a_h) {
+                            a_h %= 24;
+                            return a_h == 0 ? std::string("midnight") : a_h == 12 ? std::string("noon") : fmt::format("{} {}", a_h % 12 == 0 ? 12 : a_h % 12, a_h < 12 ? "am" : "pm");
+						};
+						const bool now = sim::InHours(cur->kind, World::HourOfDay());
+						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), "Hours: %s to %s   (%s)", clock(pf.openHour).c_str(), clock(pf.closeHour).c_str(),
+							now ? "within its hours now" : "outside its hours now: nobody comes");
+					}
 					ImGui::Spacing();
 				}
 				{  // each page opens at its top

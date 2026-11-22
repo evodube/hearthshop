@@ -94,6 +94,18 @@ namespace Customers
 
 		RE::Actor* ActorOf(const Visitor& a_v) { return RE::TESForm::LookupByID<RE::Actor>(a_v.actor); }
 
+		// the game's own do-nothing package, given them directly: what they're doing, in place of their own plans
+		// (which would walk them straight back out to wherever they were)
+		void HoldStill(RE::Actor* a_a)
+		{
+			static auto* s_nothing = RE::TESForm::LookupByID<RE::TESPackage>(0x000654E2);  // Skyrim.esm: DoNothing
+			auto*        proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
+			if (!s_nothing || !proc || proc->currentPackage.package == s_nothing) {
+				return;
+			}
+			a_a->PutCreatedPackage(s_nothing, true, false, true);
+		}
+
 		// held where they are (their own AI would take them straight back out to whatever they were doing), or let go
 		void Hold(RE::Actor* a_a, bool a_hold)
 		{
@@ -109,6 +121,9 @@ namespace Customers
 			auto*                                                    args = RE::MakeFunctionArguments(static_cast<bool>(a_hold));
 			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
 			vm->DispatchMethodCall2(handle, "Actor", "SetDontMove", args, none);
+			if (a_hold) {
+				HoldStill(a_a);
+			}
 		}
 
 		bool WalkTo(Visitor& a_v, const sim::Vec2& a_p)
@@ -611,6 +626,14 @@ namespace Customers
 				a_v.looking = 0;
 				a_v.after = Phase::Browsing;
 				a_v.phase = Phase::Walking;  // (no path: the next stop is planned)
+			}
+			// standing (looking round, at a shelf, at the counter): on the do-nothing package, put back if it's lost
+			if (a_v.phase == Phase::Browsing || a_v.phase == Phase::Paying || (a_v.phase == Phase::Wandering && a_v.path.empty())) {
+				static float s_check = 0.0f;
+				if ((s_check += a_dt) > 0.5f) {
+					s_check = 0.0f;
+					HoldStill(actor);
+				}
 			}
 			switch (a_v.phase) {
 			case Phase::Wandering:
