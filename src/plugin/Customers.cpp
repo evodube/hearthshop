@@ -61,6 +61,7 @@ namespace Customers
 			float                     still = 0.0f;
 			float                     wander = 0.0f;  // seconds left of looking round on coming in
 			float                     age = 0.0f;     // seconds since they came in
+			bool                      toldStuck = false;
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
@@ -118,9 +119,7 @@ namespace Customers
 			if (handle == policy->EmptyHandle()) {
 				return;
 			}
-			auto*                                                    args = RE::MakeFunctionArguments(static_cast<bool>(a_hold));
-			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
-			vm->DispatchMethodCall2(handle, "Actor", "SetDontMove", args, none);
+			// (not SetDontMove: it can stop the game walking them at all, and then they were only ever nudged along)
 			if (a_hold) {
 				HoldStill(a_a);
 			}
@@ -708,7 +707,12 @@ namespace Customers
 						break;
 					}
 					// couldn't get there, or stuck: a nudge to the waypoint, but only where you can't see it
-					if ((st == 2 || a_v.still > 6.0f || a_v.legAge > 25.0f) && !World::InView(pos)) {
+					if (st == 2 && !a_v.toldStuck) {
+						a_v.toldStuck = true;
+						Log(fmt::format("{}: the game couldn't walk them to {:.0f},{:.0f}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
+							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y));
+					}
+					if ((a_v.still > 8.0f || a_v.legAge > 25.0f || (st == 2 && a_v.legAge > 4.0f)) && !World::InView(pos)) {
 						const auto& p = a_v.path[a_v.leg];
 						actor->SetPosition(RE::NiPoint3(p.x, p.y, g_floorZ + (a_v.interior ? 2.0f : pos.z - g_floorZ)), true);
 						a_v.still = 0.0f;
