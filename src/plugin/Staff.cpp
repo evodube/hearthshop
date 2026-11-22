@@ -374,6 +374,9 @@ namespace Staff
 				}
 				a_a->MoveTo(entry);  // (they came in to work, by the door)
 				OpenDoorAwhile(a_s);
+				spdlog::info("Staff: {} comes in to work at {} (from {})", NameOf(w.actor), a_s.name, w.home ? "where they were" : "somewhere unloaded");
+			} else {
+				spdlog::info("Staff: {} is in {} already: to the counter", NameOf(w.actor), a_s.name);
 			}
 			if (auto* post = PostFor(w, a_s)) {
 				w.target = post->GetFormID();
@@ -391,6 +394,15 @@ namespace Staff
 				return false;
 			}
 			a_w.age += a_dt;
+			// sent in to work and not here yet: sent again (an actor far off, its cell not loaded, can miss the move)
+			if (a_w.job == Job::ToPost) {
+				const auto* f = Shops::Forms(a_s.kind);
+				auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
+				if (entry && a->GetParentCell() != entry->GetParentCell() && a_w.age > 3.0f && a_w.age - a_dt <= 3.0f + 0.0001f) {
+					spdlog::info("Staff: {} isn't in the shop yet: moved in again", NameOf(a_w.actor));
+					a->MoveTo(entry);
+				}
+			}
 			auto* target = World::ByID(a_w.target);
 			switch (a_w.job) {
 			case Job::ToPost:
@@ -781,15 +793,34 @@ namespace Staff
 				++w;
 			}
 		}
+		{
+			// (in the log: when your hand's working here, and when not, and why)
+			static int s_was = -1;
+			const int  now = !cur || cur->hires.empty() ? -1 : working ? 1 : 0;
+			if (now != s_was && now >= 0) {
+				spdlog::info("Staff: {} {}", cur->name,
+					working ? "is open: your hand works here" :
+					cur->packed ? "is packed: your hand's off" :
+					sim::IsStall(cur->kind) ? "is a stall: your hand serves while you're away" :
+					cur->heldShut ? "is shut (you shut it): your hand stays out till you open it" :
+					"is shut: your hand stays out till it's open");
+			}
+			s_was = now;
+		}
 		if (!working) {
 			return;
 		}
+		static float s_told = 0.0f;
+		s_told -= a_dt;
 		for (int i = 0; i < static_cast<int>(cur->hires.size()); ++i) {
 			const RE::FormID id = cur->hires[i].actor;
 			if (std::none_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == id; })) {
 				auto* a = ActorOf(id);
 				if (a && !a->IsDead() && !a->IsInCombat()) {
 					Begin(*cur, i, a);
+				} else if (s_told <= 0.0f) {
+					s_told = 30.0f;
+					spdlog::info("Staff: {:08X} can't come in to work: {}", id, !a ? "not found" : a->IsDead() ? "dead" : "fighting");
 				}
 			}
 		}
