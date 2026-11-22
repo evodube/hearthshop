@@ -32,7 +32,10 @@ namespace sim
 		void Reset(float a_originX, float a_originY, int a_w, int a_h, float a_cell, bool a_flat = true);
 
 		// a floor in a column at a height (free, or blocked: something there, or no room to stand)
-		void AddFloor(int a_x, int a_y, float a_z, bool a_blocked);
+		void AddFloor(int a_x, int a_y, float a_z, bool a_blocked, int a_why = 1);
+		// why a floor's blocked (for the log): 0 it isn't, 1 something in the way, 2 beside a wall or something (kept
+		// off), 3 no room to stand under what's over it
+		int Why(int a_x, int a_y, int a_level) const;
 
 		// (a flat grid's way: every floor of the column)
 		void SetBlocked(int a_x, int a_y, bool a_blocked);
@@ -81,6 +84,7 @@ namespace sim
 		{
 			float        z = 0.0f;
 			std::uint8_t state = 0;  // 0 none, 1 free, 2 blocked
+			std::uint8_t why = 0;
 		};
 		int  Col(int a_x, int a_y) const { return a_y * w_ + a_x; }
 		bool In(int a_x, int a_y) const { return a_x >= 0 && a_y >= 0 && a_x < w_ && a_y < h_; }

@@ -235,8 +235,9 @@ namespace Customers
 
 		// ---- the walk grid, drawn into the log (north at the top): the ground floor, and what's above it (stairs, the
 		// upper floor). D the door, C a counter, S a shelf or other piece; o free and reached from the door, . free but
-		// not reached, # no room there (something in the way, or beside a wall), blank no floor. Above: a letter for
-		// the height (a 20 units up, b 40...), capital if it's reached from the door, lower case if not
+		// not reached, # something in the way, = no room to stand (something low over it), + beside a wall or
+		// something in the way, blank no floor. Above: a letter for the height (a 20 units up, b 40...), capital if
+		// it's reached from the door, lower case if not
 		void LogMap(const Shops::Shop& a_s, float a_floorZ, const sim::Vec2& a_from)
 		{
 			if (!Config::Get().logCustomers) {
@@ -244,7 +245,7 @@ namespace Customers
 			}
 			const auto mask = g_grid.ReachMask(a_from);
 			const int  w = g_grid.Width(), h = g_grid.Height(), K = sim::WalkGrid::kLevels;
-			std::vector<std::string> ground(h, std::string(w, ' ')), above(h, std::string(w, ' '));
+			std::vector<std::string> ground(h, std::string(w, ' ')), above(h, std::string(w, ' ')), heights(h, std::string(w, ' '));
 			for (int y = 0; y < h; ++y) {
 				for (int x = 0; x < w; ++x) {
 					for (int k = 0; k < K; ++k) {
@@ -255,14 +256,23 @@ namespace Customers
 						}
 						const bool reached = mask[static_cast<std::size_t>((y * w + x) * K + k)] != 0;
 						const int  row = h - 1 - y;  // (north at the top)
+						const int  why = g_grid.Why(x, y, k);
+						if (z > a_floorZ + 30.0f) {
+							// heights: the lowest floor above the ground floor (a stair's steps show as a run of letters)
+							const int band = std::clamp(static_cast<int>(std::lround((z - a_floorZ) / 20.0f)), 1, 26);
+							char&     hc = heights[row][x];
+							if (hc == ' ' || hc > static_cast<char>('a' + band - 1)) {
+								hc = static_cast<char>('a' + band - 1);
+							}
+						}
 						if (std::fabs(z - a_floorZ) <= 30.0f) {
-							ground[row][x] = !free ? '#' : reached ? 'o' : '.';
+							ground[row][x] = !free ? (why == 2 ? '+' : why == 3 ? '=' : '#') : reached ? 'o' : '.';
 						} else if (z > a_floorZ) {
 							const int band = std::clamp(static_cast<int>(std::lround((z - a_floorZ) / 20.0f)), 1, 26);
 							const char c = static_cast<char>((reached ? 'A' : 'a') + band - 1);
 							char&      at = above[row][x];
 							if (!free) {
-								at = at == ' ' ? '#' : at;
+								at = at == ' ' ? (why == 2 ? '+' : why == 3 ? '=' : '#') : at;
 							} else if (at == ' ' || at == '#' || (reached && std::islower(static_cast<unsigned char>(at)))) {
 								at = c;
 							}
@@ -289,6 +299,10 @@ namespace Customers
 			}
 			Log("  above it (stairs, the floor upstairs):");
 			for (const auto& row : above) {
+				Log("  |" + row + "|");
+			}
+			Log("  the height of the lowest floor above the ground floor (a 20 up, b 40, ... l 240):");
+			for (const auto& row : heights) {
 				Log("  |" + row + "|");
 			}
 		}
@@ -364,7 +378,7 @@ namespace Customers
 						// with nothing over it)
 						if (!piece && hit.normal.z > 0.6f && (over < z + 699.0f || hz < z + 500.0f)) {
 							const bool room = over - hz >= 100.0f;
-							g_grid.AddFloor(gx, gy, hz, !room);
+							g_grid.AddFloor(gx, gy, hz, !room, room ? 0 : 3);
 							freeCells += room ? 1 : 0;
 						}
 						over = hz;
@@ -693,6 +707,12 @@ namespace Customers
                     }
                     a_v.path = g_grid.FindPath(from, spot);
                 }
+                if (a_v.path.empty() && std::fabs(spot.z - from.z) > 60.0f) {
+                    // on another floor, and no way there on the grid (its stairs not read as walkable): the game's own
+                    // way, up or down its stairs, to the floor beside it
+                    a_v.path = { spot };
+                    Log(fmt::format("  {:08X} is on another floor: the game's own way there ({:.0f} up)", a_ref, spot.z - from.z));
+                }
                 if (a_v.path.empty()) {
                     return false;
                 }
@@ -866,6 +886,9 @@ namespace Customers
 				return false;
 			}
 			auto path = g_grid.FindPath(V2(pos), spot);
+			if (path.empty() && std::fabs(spot.z - pos.z) > 60.0f) {
+				path = { spot };  // (on another floor: the game's own way there)
+			}
 			if (path.empty()) {
 				return false;
 			}

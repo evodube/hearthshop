@@ -23,7 +23,7 @@ namespace sim
 		}
 	}
 
-	void WalkGrid::AddFloor(int a_x, int a_y, float a_z, bool a_blocked)
+	void WalkGrid::AddFloor(int a_x, int a_y, float a_z, bool a_blocked, int a_why)
 	{
 		if (!In(a_x, a_y)) {
 			return;
@@ -32,14 +32,26 @@ namespace sim
 		for (int k = 0; k < kLevels; ++k) {
 			auto& f = f_[base + k];
 			if (f.state == 0) {
-				f = { a_z, static_cast<std::uint8_t>(a_blocked ? 2 : 1) };
+				f = { a_z, static_cast<std::uint8_t>(a_blocked ? 2 : 1), static_cast<std::uint8_t>(a_blocked ? a_why : 0) };
 				return;
 			}
 			if (std::fabs(f.z - a_z) < 1.0f) {
-				f.state = a_blocked ? 2 : f.state;  // (the same floor again)
+				if (a_blocked) {
+					f.state = 2;  // (the same floor again)
+					f.why = static_cast<std::uint8_t>(a_why);
+				}
 				return;
 			}
 		}
+	}
+
+	int WalkGrid::Why(int a_x, int a_y, int a_level) const
+	{
+		if (!In(a_x, a_y) || a_level < 0 || a_level >= kLevels) {
+			return 0;
+		}
+		const auto& f = f_[static_cast<std::size_t>(Col(a_x, a_y)) * kLevels + a_level];
+		return f.state == 2 ? (f.why ? f.why : 1) : 0;
 	}
 
 	void WalkGrid::SetBlocked(int a_x, int a_y, bool a_blocked)
@@ -155,6 +167,7 @@ namespace sim
 					}
 					if (isNear) {
 						f_[n].state = 2;
+						f_[n].why = 2;
 					}
 				}
 			}
