@@ -22,6 +22,7 @@ namespace Customers
 			Paying,    // at the counter
 			Leaving,   // back to the door (or off into the street)
 			Wandering, // just in: a few steps about, looking round, before heading anywhere
+			Taking,    // beside the thing they're buying: picking it up
 		};
 
 		// Papyrus' Actor.PathToReference, called from here: it walks them on the navmesh to a marker and reports when
@@ -73,6 +74,12 @@ namespace Customers
 			sim::Customer             wants;
 			int                       bought = 0;
 			float                     closeDoorIn = 0.0f;
+			struct Pick
+			{
+				Shops::Stack stack;
+				sim::Sale    sale;
+			};
+			std::vector<Pick>         picks;  // what they've chosen at a shelf: taken once they're beside it
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -183,6 +190,25 @@ namespace Customers
 			return true;
 		}
 
+		// a piece nobody walks into: a light (hung, on a wall, on a table), a rug, a wall hanging
+		bool WalkedUnder(const RE::TESObjectREFR* a_ref)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return false;
+			}
+			if (base->Is(RE::FormType::Light)) {
+				return true;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
+					const std::string_view sub = e.sub ? e.sub : "";
+					return e.cat == EspIds::Cat::Light || sub == "Rugs" || sub == "Wall Hangers";
+				}
+			}
+			return false;
+		}
+
 		bool IsCounter(const RE::TESObjectREFR* a_ref)
 		{
 			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
@@ -242,8 +268,25 @@ namespace Customers
 						if (World::Ray(RE::NiPoint3(p.x, p.y, z + 300.0f), RE::NiPoint3(p.x, p.y, z - 300.0f), hit)) {
 							free = hit.normal.z > 0.75f && std::fabs(hit.point.z - z) < 80.0f && hit.ref == nullptr;  // open ground
 						}
-					} else if (World::Ray(RE::NiPoint3(p.x, p.y, z + 120.0f), RE::NiPoint3(p.x, p.y, z - 40.0f), hit)) {
-						free = hit.point.z < z + 12.0f && hit.normal.z > 0.7f;  // the floor itself, not a table top or a wall
+					} else {
+						// the floor itself, not a table top or a wall; through a chandelier, a lamp, a rug or a wall hanging
+						// (one hung over the way in had cut the room off from its door: "can't reach the counter")
+						RE::NiPoint3 from(p.x, p.y, z + 120.0f);
+						const RE::NiPoint3 to(p.x, p.y, z - 40.0f);
+						for (int k = 0; k < 6; ++k) {
+							if (!World::Ray(from, to, hit)) {
+								break;
+							}
+							if (hit.ref && WalkedUnder(hit.ref)) {
+								from = hit.point - RE::NiPoint3(0, 0, 1.0f);
+								if (from.z <= to.z) {
+									break;
+								}
+								continue;
+							}
+							free = hit.point.z < z + 12.0f && hit.normal.z > 0.7f;
+							break;
+						}
 					}
 					g_grid.SetBlocked(gx, gy, !free);
 					freeCells += free ? 1 : 0;
@@ -641,23 +684,92 @@ namespace Customers
 			const auto sales = sim::Visit(a_s.state, c, here, g_rng, d);
 			a_s.state.reputation = sim::ClampRep(a_s.state.reputation + d * 0.5f);
 			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
+			(void)name;
+			a_v.picks.clear();
 			for (const auto& sale : sales) {
 				if (sale.key < stacks.size()) {
-					Shops::Sold(a_s, stacks[sale.key], sale.count, sale.gold, sale.who, name, true);
-					a_v.wants.purse -= sale.gold;
-					a_v.bought += 1;
+					a_v.picks.push_back({ stacks[sale.key], sale });
 				}
 			}
 			// nobody leaves empty-handed: made to choose, one of what they want most (the cheapest of those)
-			if (a_v.mustBuy && a_v.bought == 0) {
+			if (a_v.mustBuy && a_v.bought == 0 && a_v.picks.empty()) {
 				if (const auto* fav = Favourite(a_v, here, a_s.state.markup); fav && fav->key < stacks.size()) {
-					const int price = sim::PriceOf(fav->value, a_s.state.markup);
-					Shops::Sold(a_s, stacks[fav->key], 1, price, a_v.wants.kind, name, true);
-					a_v.wants.purse -= price;
-					a_v.bought += 1;
-					Log("  bought one thing anyway (nobody leaves empty-handed)");
+					sim::Sale sale;
+					sale.key = fav->key;
+					sale.count = 1;
+					sale.gold = sim::PriceOf(fav->value, a_s.state.markup);
+					sale.who = a_v.wants.kind;
+					a_v.picks.push_back({ stacks[fav->key], sale });
+					Log("  takes one thing anyway (nobody leaves empty-handed)");
 				}
 			}
+		}
+
+		// the thing a pick is: the one on top of its pile
+		RE::TESObjectREFR* PickedThing(const Shops::Stack& a_st)
+		{
+			if (!a_st.goods.empty()) {
+				RE::TESObjectREFR* top = nullptr;
+				for (const auto id : a_st.goods) {
+					if (auto* r = World::ByID(id); r && (!top || r->GetPosition().z > top->GetPosition().z)) {
+						top = r;
+					}
+				}
+				if (top) {
+					return top;
+				}
+			}
+			return World::ByID(a_st.good);
+		}
+
+		// what they chose, paid for into the till (taken from where it stood)
+		void TakePicks(Visitor& a_v, Shops::Shop& a_s)
+		{
+			auto*       actor = ActorOf(a_v);
+			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
+			for (const auto& p : a_v.picks) {
+				Shops::Sold(a_s, p.stack, p.sale.count, p.sale.gold, p.sale.who, name, true);
+				a_v.wants.purse -= p.sale.gold;
+				a_v.bought += 1;
+			}
+			a_v.picks.clear();
+		}
+
+		// chosen at a shelf: over to stand beside the thing itself, to pick it up (none, or no way: taken from here)
+		bool GoToPick(Visitor& a_v, Shops::Shop& a_s)
+		{
+			auto* actor = ActorOf(a_v);
+			auto* thing = a_v.picks.empty() ? nullptr : PickedThing(a_v.picks.front().stack);
+			if (!actor || !thing) {
+				return false;
+			}
+			const auto pos = actor->GetPosition();
+			if (World::Dist2D(pos, thing->GetPosition()) < 75.0f) {
+				a_v.looking = thing->GetFormID();
+				actor->SetHeading(World::Yaw(pos, thing->GetPosition()));
+				a_v.phase = Phase::Taking;
+				a_v.timer = 0.0f;
+				return true;
+			}
+			bool ok = false;
+			const auto spot = g_grid.NearestFree(V2(thing->GetPosition()), ok, 8);
+			if (!ok) {
+				return false;
+			}
+			auto path = g_grid.FindPath(V2(pos), spot);
+			if (path.empty()) {
+				return false;
+			}
+			(void)a_s;
+			Hold(actor, false);
+			a_v.path = std::move(path);
+			a_v.leg = 0;
+			a_v.flag.reset();
+			a_v.legAge = 0.0f;
+			a_v.looking = thing->GetFormID();
+			a_v.phase = Phase::Walking;
+			a_v.after = Phase::Taking;
+			return true;
 		}
 
 		void Update(Visitor& a_v, Shops::Shop& a_s, float a_dt, bool& a_done)
@@ -815,6 +927,17 @@ namespace Customers
 				a_v.timer += a_dt;
 				if (a_v.timer >= Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.7f, 1.3f)(g_rng)) {
 					Browse(a_v, a_s);
+					if (!a_v.picks.empty() && GoToPick(a_v, a_s)) {
+						break;  // (over beside it first)
+					}
+					TakePicks(a_v, a_s);
+					PlanNext(a_v, a_s);
+				}
+				break;
+			case Phase::Taking:
+				a_v.timer += a_dt;
+				if (a_v.timer >= 1.2f) {
+					TakePicks(a_v, a_s);
 					PlanNext(a_v, a_s);
 				}
 				break;
