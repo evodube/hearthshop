@@ -36,10 +36,28 @@ namespace Staff
 		void WalkTo(RE::Actor* a_a, RE::TESObjectREFR* a_to)
 		{
 			Call(a_a, "SetDontMove", false);
+			// (the do-nothing package they're held with lifted, or it holds them through the walk too)
+			if (auto* proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
+				proc && proc->currentPackage.package && proc->currentPackage.package->GetFormID() == 0x000654E2) {
+				a_a->EvaluatePackage(false, false);
+			}
 			Call(a_a, "PathToReference", static_cast<RE::TESObjectREFR*>(a_to), 1.0f);  // (a share of walking pace: 0 was standing still)
 		}
 
-		void StandStill(RE::Actor* a_a, bool a_still) { Call(a_a, "SetDontMove", a_still); }
+		// Held where they are: the game's do-nothing package in place of their own plans (their day's plans walked
+		// them straight back out of the shop, between walks and once they'd got to the counter), or let go
+		void StandStill(RE::Actor* a_a, bool a_still)
+		{
+			if (!a_a) {
+				return;
+			}
+			if (a_still) {
+				Customers::HoldStill(a_a);
+			} else if (auto* proc = a_a->GetActorRuntimeData().currentProcess;
+					   proc && proc->currentPackage.package && proc->currentPackage.package->GetFormID() == 0x000654E2) {
+				a_a->EvaluatePackage(false, false);  // (back to their own life)
+			}
+		}
 
 		// ---- the shop's furniture by what it's for
 		const EspIds::CatalogEntry* EntryOf(const RE::TESObjectREFR* a_ref)
@@ -198,6 +216,7 @@ namespace Staff
 			float      age = 0.0f;     // seconds on this job
 			float      untilRestock = 20.0f;
 			float      untilWander = 30.0f;
+			float      watch = 0.0f;  // (since they were last told where to be)
 		};
 		std::vector<Work> g_work;
 		float             g_clock = 0.0f;
@@ -394,13 +413,28 @@ namespace Staff
 				return false;
 			}
 			a_w.age += a_dt;
-			// sent in to work and not here yet: sent again (an actor far off, its cell not loaded, can miss the move)
-			if (a_w.job == Job::ToPost) {
+			// At work and not in the shop (the move in missed, far off; or their own plans walked them out): in again by
+			// the door, and on to where they were going. Walking somewhere: told again now and then, so their own plans
+			// never take over (the walk can end short of it)
+			{
 				const auto* f = Shops::Forms(a_s.kind);
 				auto*       entry = f ? World::ByID(World::Ours(f->entry)) : nullptr;
-				if (entry && a->GetParentCell() != entry->GetParentCell() && a_w.age > 3.0f && a_w.age - a_dt <= 3.0f + 0.0001f) {
-					spdlog::info("Staff: {} isn't in the shop yet: moved in again", NameOf(a_w.actor));
+				a_w.watch += a_dt;
+				if (entry && a_w.job != Job::Leaving && a->GetParentCell() != entry->GetParentCell() && a_w.watch > 3.0f) {
+					a_w.watch = 0.0f;
+					spdlog::info("Staff: {} isn't in the shop: back in", NameOf(a_w.actor));
 					a->MoveTo(entry);
+					if (auto* t = World::ByID(a_w.target); t && a_w.job != Job::AtPost && a_w.job != Job::Looking) {
+						WalkTo(a, t);
+					}
+				} else if ((a_w.job == Job::ToPost || a_w.job == Job::ToLook || a_w.job == Job::Leaving) && a_w.watch > 4.0f) {
+					a_w.watch = 0.0f;
+					if (auto* t = World::ByID(a_w.target)) {
+						WalkTo(a, t);
+					}
+				} else if ((a_w.job == Job::AtPost || a_w.job == Job::Looking) && a_w.watch > 2.0f) {
+					a_w.watch = 0.0f;
+					StandStill(a, true);  // (still held: their own plans never take over)
 				}
 			}
 			auto* target = World::ByID(a_w.target);

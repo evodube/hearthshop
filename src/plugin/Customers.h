@@ -22,6 +22,8 @@ namespace Customers
 	bool LayoutBlocked();             // no way from the door to the counter (or the shelves) on the last sampling
 	const sim::WalkGrid* Grid();      // the current shop's (for the Furnish page's check and the debug view)
 	bool                 IsCustomer(const RE::Actor* a_actor);
+	// the game's own do-nothing package, given them in place of their own plans (which walk them back out)
+	void                 HoldStill(RE::Actor* a_actor);
 	bool                 BusyWithQuest(RE::Actor* a_actor);  // in a quest that's under way (one in the journal)
 
 	void Save(SKSE::SerializationInterface* a_intfc);

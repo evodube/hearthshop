@@ -106,17 +106,6 @@ namespace Customers
 
 		RE::Actor* ActorOf(const Visitor& a_v) { return RE::TESForm::LookupByID<RE::Actor>(a_v.actor); }
 
-		// the game's own do-nothing package, given them directly: what they're doing, in place of their own plans
-		// (which would walk them straight back out to wherever they were)
-		void HoldStill(RE::Actor* a_a)
-		{
-			static auto* s_nothing = RE::TESForm::LookupByID<RE::TESPackage>(0x000654E2);  // Skyrim.esm: DoNothing
-			auto*        proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
-			if (!s_nothing || !proc || proc->currentPackage.package == s_nothing) {
-				return;
-			}
-			a_a->PutCreatedPackage(s_nothing, true, false, true);
-		}
 
 		// held where they are (their own AI would take them straight back out to whatever they were doing), or let go
 		void Hold(RE::Actor* a_a, bool a_hold)
@@ -1133,6 +1122,16 @@ namespace Customers
 	}
 
 	bool BusyWithQuest(RE::Actor* a_actor) { return a_actor && OnQuest(a_actor); }
+
+	void HoldStill(RE::Actor* a_a)
+	{
+		static auto* s_nothing = RE::TESForm::LookupByID<RE::TESPackage>(0x000654E2);  // Skyrim.esm: DoNothing
+		auto*        proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
+		if (!s_nothing || !proc || proc->currentPackage.package == s_nothing) {
+			return;
+		}
+		a_a->PutCreatedPackage(s_nothing, true, false, true);
+	}
 
 	bool IsCustomer(const RE::Actor* a_actor)
 	{
