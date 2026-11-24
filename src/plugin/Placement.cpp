@@ -255,6 +255,51 @@ namespace Placement
 			return out;
 		}
 
+		// ---- a piece's parts (EspIds::kCompanions): a lamp post's light up at its lantern, a fire pit's flames and
+		// firelight. Placed with it (turned and sized as it is), taken away when it's moved or put away
+		void RemoveParts(Shops::Shop& a_s, RE::FormID a_piece)
+		{
+			if (const auto it = a_s.parts.find(a_piece); it != a_s.parts.end()) {
+				for (const auto id : it->second) {
+					World::Remove(World::ByID(id));
+				}
+				a_s.parts.erase(it);
+			}
+		}
+
+		void PlaceParts(Shops::Shop& a_s, RE::TESObjectREFR* a_ref)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return;
+			}
+			RemoveParts(a_s, a_ref->GetFormID());
+			std::vector<RE::FormID> made;
+			const float             yaw = a_ref->GetAngleZ(), sc = a_ref->GetScale();
+			const float             c = std::cos(yaw), s = std::sin(yaw);
+			const auto              at = a_ref->GetPosition();
+			for (const auto& k : EspIds::kCompanions) {
+				if (!k.part || (k.vanilla ? k.piece : World::Ours(k.piece)) != base->GetFormID()) {
+					continue;
+				}
+				auto* pb = RE::TESForm::LookupByID<RE::TESBoundObject>(k.part);
+				auto* r = pb ? World::Place(a_ref, pb, true) : nullptr;
+				if (!r) {
+					continue;
+				}
+				// (its offset in the piece's own frame: local x along (cos, -sin), local y along (sin, cos))
+				const RE::NiPoint3 pos(at.x + (k.x * c + k.y * s) * sc, at.y + (-k.x * s + k.y * c) * sc, at.z + k.z * sc);
+				World::MoveRefAngled(r, pos, RE::NiPoint3(0.0f, 0.0f, yaw));
+				if (!pb->Is(RE::FormType::Light) && std::fabs(sc - 1.0f) > 0.001f) {
+					r->SetScale(sc);
+				}
+				made.push_back(r->GetFormID());
+			}
+			if (!made.empty()) {
+				a_s.parts[a_ref->GetFormID()] = std::move(made);
+			}
+		}
+
 		// A glass case's bed where it's aimed: straight down inside the case from just under its top, past its glass
 		// (the case's own faces near its top), to the first face of the case that faces up. The board: the case's
 		// inside (its bounds, a little in), at that height
@@ -858,51 +903,6 @@ namespace Placement
 			// sat on once it's loaded properly too. The walk grid's read again when it's in.
 			if (!ref->As<RE::Actor>()) {
 				World::Reload(ref, [] { Customers::LayoutChanged(); });
-			}
-		}
-
-		// ---- a piece's parts (EspIds::kCompanions): a lamp post's light up at its lantern, a fire pit's flames and
-		// firelight. Placed with it (turned and sized as it is), taken away when it's moved or put away
-		void RemoveParts(Shops::Shop& a_s, RE::FormID a_piece)
-		{
-			if (const auto it = a_s.parts.find(a_piece); it != a_s.parts.end()) {
-				for (const auto id : it->second) {
-					World::Remove(World::ByID(id));
-				}
-				a_s.parts.erase(it);
-			}
-		}
-
-		void PlaceParts(Shops::Shop& a_s, RE::TESObjectREFR* a_ref)
-		{
-			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
-			if (!base) {
-				return;
-			}
-			RemoveParts(a_s, a_ref->GetFormID());
-			std::vector<RE::FormID> made;
-			const float             yaw = a_ref->GetAngleZ(), sc = a_ref->GetScale();
-			const float             c = std::cos(yaw), s = std::sin(yaw);
-			const auto              at = a_ref->GetPosition();
-			for (const auto& k : EspIds::kCompanions) {
-				if (!k.part || (k.vanilla ? k.piece : World::Ours(k.piece)) != base->GetFormID()) {
-					continue;
-				}
-				auto* pb = RE::TESForm::LookupByID<RE::TESBoundObject>(k.part);
-				auto* r = pb ? World::Place(a_ref, pb, true) : nullptr;
-				if (!r) {
-					continue;
-				}
-				// (its offset in the piece's own frame: local x along (cos, -sin), local y along (sin, cos))
-				const RE::NiPoint3 pos(at.x + (k.x * c + k.y * s) * sc, at.y + (-k.x * s + k.y * c) * sc, at.z + k.z * sc);
-				World::MoveRefAngled(r, pos, RE::NiPoint3(0.0f, 0.0f, yaw));
-				if (!pb->Is(RE::FormType::Light) && std::fabs(sc - 1.0f) > 0.001f) {
-					r->SetScale(sc);
-				}
-				made.push_back(r->GetFormID());
-			}
-			if (!made.empty()) {
-				a_s.parts[a_ref->GetFormID()] = std::move(made);
 			}
 		}
 
