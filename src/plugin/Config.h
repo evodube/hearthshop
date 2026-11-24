@@ -20,6 +20,8 @@ namespace Config
 		int nearerKey = 0;         // while placing: bring it nearer (the modifier + wheel does it too)
 		int furtherKey = 0;        //                push it further
 		int fineKey = 0x1D;        // held while turning: a degree at a time (Left Ctrl)
+		int scaleUpKey = 0x0D;     // = (while placing furniture or a decoration): bigger
+		int scaleDownKey = 0x0C;   // -: smaller
 		int wheelMoveKey = 0x2A;   // held with the wheel: nearer / further instead of turning (Left Shift)
 		int workshopKey = 0x30;    // B: the workshop bar, in your shop (furnishing it); 0 = unbound
 		int barLeftKey = 0xCB;     // the bar: the card to the left (Left arrow)

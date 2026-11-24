@@ -341,6 +341,16 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			}
 			const RE::NiPoint3 c = (lo + hi) * 0.5f;
 			RE::NiPoint3       back(-0.42f, 1.0f, 0.5f);  // camera side: +Y (the front), a little left, above
+			// A wall piece (a mounted head, a basket, a banner) starts at its origin, on the wall, and stands out one way:
+			// that way's its front (it had been drawn from behind, or the side)
+			{
+				const float rx = std::fabs(c.x) / (std::max)(hi.x - lo.x, 0.01f), ry = std::fabs(c.y) / (std::max)(hi.y - lo.y, 0.01f);
+				if (ry > 0.25f && ry >= rx) {
+					back = RE::NiPoint3(c.y > 0.0f ? -0.42f : 0.42f, c.y > 0.0f ? 1.0f : -1.0f, 0.5f);  // (out along +Y or -Y)
+				} else if (rx > 0.25f) {
+					back = RE::NiPoint3(c.x > 0.0f ? 1.0f : -1.0f, c.x > 0.0f ? 0.42f : -0.42f, 0.5f);  // (out along +X or -X)
+				}
+			}
 			back.Unitize();
 			const RE::NiPoint3 f = back * -1.0f;  // looking along
 			RE::NiPoint3       rt = f.UnitCross(RE::NiPoint3(0.0f, 0.0f, 1.0f));

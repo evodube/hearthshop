@@ -728,7 +728,9 @@ namespace Ledger
 			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
 			KeyRow("Nearer", "While placing something: bring it nearer you.", v.nearerKey);
 			KeyRow("Further", "While placing something: push it further off.", v.furtherKey);
-			KeyRow("Fine turn (hold)", "Held while turning (the turn keys or the wheel): a degree at a time.", v.fineKey);
+			KeyRow("Fine turn (hold)", "Held while turning (the turn keys or the wheel): a degree at a time. With Bigger / Smaller: 1% at a time.", v.fineKey);
+			KeyRow("Bigger", "While placing furniture or a decoration: 5% bigger (up to three times its size). Remembered for the next of it.", v.scaleUpKey);
+			KeyRow("Smaller", "While placing furniture or a decoration: 5% smaller (down to a quarter).", v.scaleDownKey);
 			KeyRow("Wheel moves it (hold)", "Held with the mouse wheel: it moves nearer or further instead of turning.", v.wheelMoveKey);
 			KeyRow("Flip", "While placing a good: a quarter turn end over end (press twice to turn it upside down).", v.flipKey);
 			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);

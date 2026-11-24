@@ -53,6 +53,7 @@ namespace Placement
 			bool                ceiling = false;  // made to hang from a ceiling (chandeliers): it snaps up to the one above
 			bool                rug = false;      // a rug: on the floor itself, never on the furniture over it
 			bool                outside = false;  // furnishing a shop's yard, outside
+			float               scale = 1.0f;     // its size (furniture and decorations: the scale keys)
 			float               wallTurn = 0.0f;  // (on a wall: turned from facing straight out)
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
@@ -64,6 +65,7 @@ namespace Placement
 		{
 			float turn = 0.0f, tilt = 0.0f;
 			bool  fine = false;
+			float scale = 1.0f;
 		};
 		std::map<RE::FormID, Turned> g_lastTurn;
 		bool                   g_controlsOff = false;
@@ -125,7 +127,7 @@ namespace Placement
 		{
 			const auto& bd = a_p.base->boundData;
 			if (!a_p.good || std::fabs(a_p.tilt) < 0.01f) {
-				return static_cast<float>(bd.boundMin.z);
+				return static_cast<float>(bd.boundMin.z) * a_p.scale;
 			}
 			const float c = std::cos(a_p.tilt), s = std::sin(a_p.tilt);
 			float       lo = 1e9f;
@@ -485,7 +487,8 @@ namespace Placement
 		bool OnWall(const Preview& a_p, const RE::NiPoint3& a_hit, const RE::NiPoint3& a_n, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			const auto& bd = a_p.base->boundData;
-			const float x0 = bd.boundMin.x, x1 = bd.boundMax.x, y0 = bd.boundMin.y, y1 = bd.boundMax.y;
+			const float sc = a_p.scale;  // (as big as it's made)
+			const float x0 = bd.boundMin.x * sc, x1 = bd.boundMax.x * sc, y0 = bd.boundMin.y * sc, y1 = bd.boundMax.y * sc;
 			// which side is its back: (axis, sign), and how far that side is from its origin
 			struct Side
 			{
@@ -606,7 +609,7 @@ namespace Placement
 					World::Hit   upHit;
 					if (World::Ray(from, from + RE::NiPoint3(0, 0, 3000.0f), upHit, a_ref) && upHit.normal.z < -0.3f) {
 						a_out = upHit.point;
-						a_out.z -= static_cast<float>(a_p.base->boundData.boundMax.z);
+						a_out.z -= static_cast<float>(a_p.base->boundData.boundMax.z) * a_p.scale;
 						a_out.z += a_p.raise;
 						if (Config::Get().snap) {
 							a_out.x = Snap(a_out.x, 8.0f);
@@ -782,7 +785,7 @@ namespace Placement
 				return;
 			}
 			if (p.base && p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop) {
-				g_lastTurn[p.base->GetFormID()] = { p.turn, p.tilt, p.fineTurn };  // (the next of these comes to hand like this)
+				g_lastTurn[p.base->GetFormID()] = { p.turn, p.tilt, p.fineTurn, p.scale };  // (the next of these comes to hand like this)
 			}
 			if (p.purpose == Purpose::Good) {
 				// the preview goes; the thing itself comes out of storage and stands there
@@ -883,6 +886,7 @@ namespace Placement
 				p.turn = it->second.turn;  // (as the last of these was put down)
 				p.tilt = it->second.tilt;
 				p.fineTurn = it->second.fine;
+				p.scale = a_purpose == Purpose::Furniture ? it->second.scale : 1.0f;
 			}
 		}
 		RE::TESObjectREFR* ref = nullptr;
@@ -924,6 +928,12 @@ namespace Placement
 			}
 		}
 		p.ref = ref->GetFormID();
+		// its size: one being moved as it is; a new one as the last of these was made
+		if (a_purpose == Purpose::Move) {
+			p.scale = ref->GetScale();
+		} else if (a_purpose == Purpose::Furniture && std::fabs(ref->GetScale() - p.scale) > 0.001f) {
+			ref->SetScale(p.scale);
+		}
 		// a preview has no collision (it doesn't push you or anyone about, and things don't land on it): the flag is
 		// only read as its model loads, so it's loaded again now; putting it down (Settle) gives it back
 		ref->SetCollision(false);
@@ -1115,6 +1125,11 @@ namespace Placement
 			"Cancel" });
 		k.push_back({ "Wheel", c.fineKey > 0 ? fmt::format("Turn (hold {}: finely)", Config::KeyName(c.fineKey)) : std::string("Turn") });
 		k.push_back({ fmt::format("{} / {}", Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey)), "Turn" });
+		if ((g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move) && (c.scaleUpKey > 0 || c.scaleDownKey > 0) &&
+			!(World::ByID(g_preview->ref) && World::ByID(g_preview->ref)->As<RE::Actor>())) {
+			k.push_back({ fmt::format("{} / {}", Config::KeyName(c.scaleUpKey), Config::KeyName(c.scaleDownKey)),
+				fmt::format("Bigger / smaller ({:.0f}%)", g_preview->scale * 100.0f) });
+		}
 		if (c.wheelMoveKey > 0) {
 			k.push_back({ fmt::format("{} + wheel", Config::KeyName(c.wheelMoveKey)), "Nearer / further" });
 		}
@@ -1236,6 +1251,19 @@ namespace Placement
 		const float step = c.rotateStep * kPi / 180.0f;
 		if (c.lookKey > 0 && a_scan == c.lookKey) {
 			ToggleLook();
+			return;
+		}
+		// bigger, smaller (furniture and decorations): 5% a press, 1% with the fine-turn key held; a quarter to three times
+		if ((c.scaleUpKey > 0 && a_scan == c.scaleUpKey) || (c.scaleDownKey > 0 && a_scan == c.scaleDownKey)) {
+			if (g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move) {
+				const float by = Config::IsHeld(c.fineKey) ? 0.01f : 0.05f;
+				float       s = g_preview->scale + (a_scan == c.scaleUpKey ? by : -by);
+				s = std::clamp(std::round(s * 100.0f) / 100.0f, 0.25f, 3.0f);
+				g_preview->scale = s;
+				if (auto* ref = World::ByID(g_preview->ref); ref && !ref->As<RE::Actor>()) {
+					ref->SetScale(s);
+				}
+			}
 			return;
 		}
 		if (g_preview->good && c.flipKey > 0 && a_scan == c.flipKey) {

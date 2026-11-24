@@ -79,6 +79,8 @@ namespace Config
 		v.nearerKey = Int("Keys", "Nearer", v.nearerKey);
 		v.furtherKey = Int("Keys", "Further", v.furtherKey);
 		v.fineKey = Int("Keys", "FineTurn", v.fineKey);
+		v.scaleUpKey = Int("Keys", "Bigger", v.scaleUpKey);
+		v.scaleDownKey = Int("Keys", "Smaller", v.scaleDownKey);
 		v.wheelMoveKey = Int("Keys", "WheelMoves", v.wheelMoveKey);
 		v.workshopKey = Int("Keys", "Workshop", v.workshopKey);
 		v.barLeftKey = Int("Keys", "BarLeft", v.barLeftKey);
@@ -131,6 +133,8 @@ namespace Config
 		PutK("Keys", "Nearer", v.nearerKey);
 		PutK("Keys", "Further", v.furtherKey);
 		PutK("Keys", "FineTurn", v.fineKey);
+		PutK("Keys", "Bigger", v.scaleUpKey);
+		PutK("Keys", "Smaller", v.scaleDownKey);
 		PutK("Keys", "WheelMoves", v.wheelMoveKey);
 		PutK("Keys", "Workshop", v.workshopKey);
 		PutK("Keys", "BarLeft", v.barLeftKey);
