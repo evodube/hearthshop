@@ -66,6 +66,14 @@ namespace EspIds
 		Light,     // light fixtures: candles, lanterns, chandeliers (each a light with the fixture's model)
 		Count
 	};
+	// a part placed with a catalog piece: a Skyrim.esm form, at an offset in the piece's own frame (scaled with it)
+	struct Companion
+	{
+		std::uint32_t piece = 0;  // the piece's form ID (local, or Skyrim.esm's if vanilla)
+		bool          vanilla = true;
+		std::uint32_t part = 0;   // a Skyrim.esm form ID
+		float         x = 0, y = 0, z = 0;
+	};
 	struct CatalogEntry
 	{
 		std::uint32_t id = 0;       // a local form ID in Hearthshop.esp (ours) or a Skyrim.esm form ID (vanilla)
@@ -117,6 +125,22 @@ namespace EspIds
 	};
 	// the shops' map markers (REFRs in Tamriel's persistent cell), by kind of shop: hidden till the DLL shows one
 	inline constexpr std::uint32_t kMapMarkers[9] = { 0xC76, 0xC77, 0xC78, 0xC79, 0xC7B, 0xC7C, 0xC7D, 0xC7E, 0xC7F };
+	// parts placed with a catalog piece (a lamp post's light, a fire pit's flames and light), in its own frame
+	inline constexpr Companion kCompanions[] = {
+		{ 0x001097E7, true, 0x0008278A, 0.0f, -92.0f, 225.0f },
+		{ 0x000D8759, true, 0x0008278A, 0.0f, 80.0f, 280.0f },
+		{ 0x000F4850, true, 0x00033DA4, 0.0f, 0.0f, 4.0f },
+		{ 0x000F4850, true, 0x00059B71, 0.0f, 0.0f, 70.0f },
+		{ 0x000F4854, true, 0x00033DA4, -60.0f, 0.0f, 4.0f },
+		{ 0x000F4854, true, 0x00033DA4, 60.0f, 0.0f, 4.0f },
+		{ 0x000F4854, true, 0x00059B71, 0.0f, 0.0f, 70.0f },
+		{ 0x000DFB41, true, 0x00033DA9, 0.0f, 0.0f, 4.0f },
+		{ 0x000DFB41, true, 0x00059B71, 0.0f, 0.0f, 60.0f },
+		{ 0x000C3D36, true, 0x000CD823, 0.0f, 0.0f, 0.0f },
+		{ 0x000C3D36, true, 0x00059B71, 0.0f, 0.0f, 50.0f },
+		{ 0x00035F49, true, 0x000AF8BA, 0.0f, 0.0f, 60.0f },
+		{ 0x00035F4A, true, 0x00059B71, 0.0f, 0.0f, 60.0f },
+	};
 	inline constexpr CatalogEntry kCatalog[] = {
 		{ 0x00000804, false, Cat::Shelf, "Shelf 1", "Common" },
 		{ 0x00000805, false, Cat::Shelf, "Shelf 3", "Common" },
@@ -348,24 +372,76 @@ namespace EspIds
 		{ 0x000C6CB5, true, Cat::Decor, "Noble Rack", "Clutter" },
 		{ 0x000C49EE, true, Cat::Decor, "Skull", "Clutter" },
 		{ 0x00073CBE, true, Cat::Decor, "Deer Skull", "Clutter" },
-		{ 0x00000C80, false, Cat::Light, "Candle Lantern", "" },
-		{ 0x00000C81, false, Cat::Light, "Table Candles", "" },
-		{ 0x00000C82, false, Cat::Light, "Wall Candles", "" },
-		{ 0x00000C83, false, Cat::Light, "Standing Candles", "" },
-		{ 0x00000C84, false, Cat::Light, "Antler Chandelier", "" },
-		{ 0x00000C85, false, Cat::Light, "Candelabra", "" },
-		{ 0x00000C86, false, Cat::Light, "Iron Chandelier", "" },
-		{ 0x00000C87, false, Cat::Light, "Wall Sconce", "" },
-		{ 0x00000C88, false, Cat::Light, "Double Wall Sconce", "" },
-		{ 0x00000C89, false, Cat::Light, "Candle", "" },
-		{ 0x00000C8A, false, Cat::Light, "Glazed Candles", "" },
-		{ 0x00000C8C, false, Cat::Light, "Wall Sconce 2", "" },
-		{ 0x00000C8D, false, Cat::Light, "Silver Candlestick", "" },
-		{ 0x00000C8E, false, Cat::Light, "Double Silver Candlestick", "" },
-		{ 0x00000C8F, false, Cat::Light, "Short Silver Candlestick", "" },
-		{ 0x00000C90, false, Cat::Light, "Tall Candelabra", "" },
-		{ 0x00000C91, false, Cat::Light, "Small Glazed Candle", "" },
-		{ 0x00000C92, false, Cat::Light, "Small Antler Chandelier", "" },
-		{ 0x00000C93, false, Cat::Light, "Large Iron Chandelier", "" },
+		{ 0x00064B87, true, Cat::Decor, "Market Stall", "Market" },
+		{ 0x000FA23B, true, Cat::Decor, "Market Stall Medium", "Market" },
+		{ 0x000FA23D, true, Cat::Decor, "Market Stall Small", "Market" },
+		{ 0x00064BE8, true, Cat::Decor, "Stall Awning", "Market" },
+		{ 0x000F3C72, true, Cat::Decor, "Covered Stall", "Market" },
+		{ 0x000F3C73, true, Cat::Decor, "Covered Stall 2", "Market" },
+		{ 0x000FE1F1, true, Cat::Decor, "Cart Canopy", "Market" },
+		{ 0x0001C0C5, true, Cat::Decor, "Hand Cart 2", "Market" },
+		{ 0x0007A615, true, Cat::Decor, "Wagon Wheel", "Market" },
+		{ 0x0009625E, true, Cat::Decor, "Sign Post (Whiterun)", "Signs" },
+		{ 0x000EA627, true, Cat::Decor, "Sign Post (Riften)", "Signs" },
+		{ 0x000EA697, true, Cat::Decor, "Sign Post (Windhelm)", "Signs" },
+		{ 0x0003AF9D, true, Cat::Decor, "Road Sign Post", "Signs" },
+		{ 0x0003AF9A, true, Cat::Decor, "Road Sign: Whiterun", "Signs" },
+		{ 0x0003AF99, true, Cat::Decor, "Road Sign: Solitude", "Signs" },
+		{ 0x0003AF9B, true, Cat::Decor, "Road Sign: Windhelm", "Signs" },
+		{ 0x0003AF98, true, Cat::Decor, "Road Sign: Riften", "Signs" },
+		{ 0x0003AF97, true, Cat::Decor, "Road Sign: Markarth", "Signs" },
+		{ 0x000ABED9, true, Cat::Decor, "Road Sign: Riverwood", "Signs" },
+		{ 0x000D8DAB, true, Cat::Decor, "Road Sign: Dawnstar", "Signs" },
+		{ 0x000D8D9B, true, Cat::Decor, "Road Sign: Falkreath", "Signs" },
+		{ 0x000D8DA7, true, Cat::Decor, "Road Sign: Morthal", "Signs" },
+		{ 0x000D8DA5, true, Cat::Decor, "Road Sign: Winterhold", "Signs" },
+		{ 0x000AAA35, true, Cat::Decor, "Practice Dummy 1", "Training" },
+		{ 0x000AAA36, true, Cat::Decor, "Practice Dummy 2", "Training" },
+		{ 0x000AAA37, true, Cat::Decor, "Practice Dummy 3", "Training" },
+		{ 0x00066AF6, true, Cat::Decor, "Archery Target", "Training" },
+		{ 0x00066AF4, true, Cat::Decor, "Archery Target on a Stand", "Training" },
+		{ 0x000008A6, true, Cat::Decor, "Woven Fence", "Fences" },
+		{ 0x000008A7, true, Cat::Decor, "Woven Fence Short", "Fences" },
+		{ 0x0006EAAD, true, Cat::Decor, "Farm Fence", "Fences" },
+		{ 0x0006EAAE, true, Cat::Decor, "Farm Fence Gate", "Fences" },
+		{ 0x0006EAAC, true, Cat::Decor, "Farm Fence Corner", "Fences" },
+		{ 0x0006EAA7, true, Cat::Decor, "Farm Fence Slope", "Fences" },
+		{ 0x0008C48E, true, Cat::Decor, "Railing", "Fences" },
+		{ 0x0004D7AF, true, Cat::Decor, "Wooden Step", "Stairs" },
+		{ 0x0004D7B0, true, Cat::Decor, "Wooden Stairs (3)", "Stairs" },
+		{ 0x0004D7B1, true, Cat::Decor, "Wooden Stairs (4)", "Stairs" },
+		{ 0x0004D7C1, true, Cat::Decor, "Wooden Stairs (8)", "Stairs" },
+		{ 0x0004D7C2, true, Cat::Decor, "Wooden Stairs (15)", "Stairs" },
+		{ 0x0001AE13, true, Cat::Decor, "Stockade Stairs", "Stairs" },
+		{ 0x0007EE42, true, Cat::Decor, "Windhelm Wooden Stairs", "Stairs" },
+		{ 0x00098F06, true, Cat::Decor, "Riften Stairs", "Stairs" },
+		{ 0x0006032D, true, Cat::Decor, "Dirt Steps", "Stairs" },
+		{ 0x00000C81, false, Cat::Light, "Table Candles", "Candles" },
+		{ 0x00000C83, false, Cat::Light, "Standing Candles", "Candles" },
+		{ 0x00000C85, false, Cat::Light, "Candelabra", "Candles" },
+		{ 0x00000C89, false, Cat::Light, "Candle", "Candles" },
+		{ 0x00000C8A, false, Cat::Light, "Glazed Candles", "Candles" },
+		{ 0x00000C8D, false, Cat::Light, "Silver Candlestick", "Candles" },
+		{ 0x00000C8E, false, Cat::Light, "Double Silver Candlestick", "Candles" },
+		{ 0x00000C8F, false, Cat::Light, "Short Silver Candlestick", "Candles" },
+		{ 0x00000C90, false, Cat::Light, "Tall Candelabra", "Candles" },
+		{ 0x00000C91, false, Cat::Light, "Small Glazed Candle", "Candles" },
+		{ 0x00000C82, false, Cat::Light, "Wall Candles", "Wall Lights" },
+		{ 0x00000C87, false, Cat::Light, "Wall Sconce", "Wall Lights" },
+		{ 0x00000C88, false, Cat::Light, "Double Wall Sconce", "Wall Lights" },
+		{ 0x00000C8C, false, Cat::Light, "Wall Sconce 2", "Wall Lights" },
+		{ 0x00000C84, false, Cat::Light, "Antler Chandelier", "Chandeliers" },
+		{ 0x00000C86, false, Cat::Light, "Iron Chandelier", "Chandeliers" },
+		{ 0x00000C92, false, Cat::Light, "Small Antler Chandelier", "Chandeliers" },
+		{ 0x00000C93, false, Cat::Light, "Large Iron Chandelier", "Chandeliers" },
+		{ 0x00000C80, false, Cat::Light, "Candle Lantern", "Lanterns" },
+		{ 0x001097E7, true, Cat::Light, "Riften Lamp Post", "Street Lamps" },
+		{ 0x000D8759, true, Cat::Light, "Solitude Lamp Post", "Street Lamps" },
+		{ 0x000F4850, true, Cat::Light, "Fire Pit", "Fires" },
+		{ 0x000F4854, true, Cat::Light, "Long Fire Pit", "Fires" },
+		{ 0x000DFB41, true, Cat::Light, "Riften Fire Pit", "Fires" },
+		{ 0x000C3D36, true, Cat::Light, "Small Fire Pit", "Fires" },
+		{ 0x00035F49, true, Cat::Light, "Campfire", "Fires" },
+		{ 0x00035F4A, true, Cat::Light, "Hearth Logs (Burning)", "Fires" },
 	};
 }

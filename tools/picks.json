@@ -1144,6 +1144,412 @@
       "name": "Deer Skull",
       "cat": "Decor",
       "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "064B87",
+      "name": "Market Stall",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "0FA23B",
+      "name": "Market Stall Medium",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "0FA23D",
+      "name": "Market Stall Small",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "064BE8",
+      "name": "Stall Awning",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "0F3C72",
+      "name": "Covered Stall",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "0F3C73",
+      "name": "Covered Stall 2",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "0FE1F1",
+      "name": "Cart Canopy",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "01C0C5",
+      "name": "Hand Cart 2",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "07A615",
+      "name": "Wagon Wheel",
+      "cat": "Decor",
+      "sub": "Market"
+    },
+    {
+      "vanilla_id": "09625E",
+      "name": "Sign Post (Whiterun)",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0EA627",
+      "name": "Sign Post (Riften)",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0EA697",
+      "name": "Sign Post (Windhelm)",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "03AF9D",
+      "name": "Road Sign Post",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "03AF9A",
+      "name": "Road Sign: Whiterun",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "03AF99",
+      "name": "Road Sign: Solitude",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "03AF9B",
+      "name": "Road Sign: Windhelm",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "03AF98",
+      "name": "Road Sign: Riften",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "03AF97",
+      "name": "Road Sign: Markarth",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0ABED9",
+      "name": "Road Sign: Riverwood",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0D8DAB",
+      "name": "Road Sign: Dawnstar",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0D8D9B",
+      "name": "Road Sign: Falkreath",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0D8DA7",
+      "name": "Road Sign: Morthal",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0D8DA5",
+      "name": "Road Sign: Winterhold",
+      "cat": "Decor",
+      "sub": "Signs"
+    },
+    {
+      "vanilla_id": "0AAA35",
+      "name": "Practice Dummy 1",
+      "cat": "Decor",
+      "sub": "Training"
+    },
+    {
+      "vanilla_id": "0AAA36",
+      "name": "Practice Dummy 2",
+      "cat": "Decor",
+      "sub": "Training"
+    },
+    {
+      "vanilla_id": "0AAA37",
+      "name": "Practice Dummy 3",
+      "cat": "Decor",
+      "sub": "Training"
+    },
+    {
+      "vanilla_id": "066AF6",
+      "name": "Archery Target",
+      "cat": "Decor",
+      "sub": "Training"
+    },
+    {
+      "vanilla_id": "066AF4",
+      "name": "Archery Target on a Stand",
+      "cat": "Decor",
+      "sub": "Training"
+    },
+    {
+      "vanilla_id": "0008A6",
+      "name": "Woven Fence",
+      "cat": "Decor",
+      "sub": "Fences"
+    },
+    {
+      "vanilla_id": "0008A7",
+      "name": "Woven Fence Short",
+      "cat": "Decor",
+      "sub": "Fences"
+    },
+    {
+      "vanilla_id": "06EAAD",
+      "name": "Farm Fence",
+      "cat": "Decor",
+      "sub": "Fences"
+    },
+    {
+      "vanilla_id": "06EAAE",
+      "name": "Farm Fence Gate",
+      "cat": "Decor",
+      "sub": "Fences"
+    },
+    {
+      "vanilla_id": "06EAAC",
+      "name": "Farm Fence Corner",
+      "cat": "Decor",
+      "sub": "Fences"
+    },
+    {
+      "vanilla_id": "06EAA7",
+      "name": "Farm Fence Slope",
+      "cat": "Decor",
+      "sub": "Fences"
+    },
+    {
+      "vanilla_id": "08C48E",
+      "name": "Railing",
+      "cat": "Decor",
+      "sub": "Fences"
+    },
+    {
+      "vanilla_id": "04D7AF",
+      "name": "Wooden Step",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "04D7B0",
+      "name": "Wooden Stairs (3)",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "04D7B1",
+      "name": "Wooden Stairs (4)",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "04D7C1",
+      "name": "Wooden Stairs (8)",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "04D7C2",
+      "name": "Wooden Stairs (15)",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "01AE13",
+      "name": "Stockade Stairs",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "07EE42",
+      "name": "Windhelm Wooden Stairs",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "098F06",
+      "name": "Riften Stairs",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "06032D",
+      "name": "Dirt Steps",
+      "cat": "Decor",
+      "sub": "Stairs"
+    },
+    {
+      "vanilla_id": "1097E7",
+      "name": "Riften Lamp Post",
+      "cat": "Light",
+      "sub": "Street Lamps",
+      "parts": [
+        {
+          "edid": "WRLightFireStreet01",
+          "x": 0,
+          "y": -92,
+          "z": 225
+        }
+      ]
+    },
+    {
+      "vanilla_id": "0D8759",
+      "name": "Solitude Lamp Post",
+      "cat": "Light",
+      "sub": "Street Lamps",
+      "parts": [
+        {
+          "edid": "WRLightFireStreet01",
+          "x": 0,
+          "y": 80,
+          "z": 280
+        }
+      ]
+    },
+    {
+      "vanilla_id": "0F4850",
+      "name": "Fire Pit",
+      "cat": "Light",
+      "sub": "Fires",
+      "parts": [
+        {
+          "edid": "FXfireWithEmbersHeavy",
+          "x": 0,
+          "y": 0,
+          "z": 4
+        },
+        {
+          "edid": "FarmInteriorFireLight01",
+          "x": 0,
+          "y": 0,
+          "z": 70
+        }
+      ]
+    },
+    {
+      "vanilla_id": "0F4854",
+      "name": "Long Fire Pit",
+      "cat": "Light",
+      "sub": "Fires",
+      "parts": [
+        {
+          "edid": "FXfireWithEmbersHeavy",
+          "x": -60,
+          "y": 0,
+          "z": 4
+        },
+        {
+          "edid": "FXfireWithEmbersHeavy",
+          "x": 60,
+          "y": 0,
+          "z": 4
+        },
+        {
+          "edid": "FarmInteriorFireLight01",
+          "x": 0,
+          "y": 0,
+          "z": 70
+        }
+      ]
+    },
+    {
+      "vanilla_id": "0DFB41",
+      "name": "Riften Fire Pit",
+      "cat": "Light",
+      "sub": "Fires",
+      "parts": [
+        {
+          "edid": "FXfireWithEmbersLight",
+          "x": 0,
+          "y": 0,
+          "z": 4
+        },
+        {
+          "edid": "FarmInteriorFireLight01",
+          "x": 0,
+          "y": 0,
+          "z": 60
+        }
+      ]
+    },
+    {
+      "vanilla_id": "0C3D36",
+      "name": "Small Fire Pit",
+      "cat": "Light",
+      "sub": "Fires",
+      "parts": [
+        {
+          "edid": "FXfireWithEmbers01_lite",
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "edid": "FarmInteriorFireLight01",
+          "x": 0,
+          "y": 0,
+          "z": 50
+        }
+      ]
+    },
+    {
+      "vanilla_id": "035F49",
+      "name": "Campfire",
+      "cat": "Light",
+      "sub": "Fires",
+      "parts": [
+        {
+          "edid": "LightCampFire01",
+          "x": 0,
+          "y": 0,
+          "z": 60
+        }
+      ]
+    },
+    {
+      "vanilla_id": "035F4A",
+      "name": "Hearth Logs (Burning)",
+      "cat": "Light",
+      "sub": "Fires",
+      "parts": [
+        {
+          "edid": "FarmInteriorFireLight01",
+          "x": 0,
+          "y": 0,
+          "z": 60
+        }
+      ]
     }
   ],
   "extras": {

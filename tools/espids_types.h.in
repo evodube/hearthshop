@@ -56,6 +56,14 @@
 		Light,     // light fixtures: candles, lanterns, chandeliers (each a light with the fixture's model)
 		Count
 	};
+	// a part placed with a catalog piece: a Skyrim.esm form, at an offset in the piece's own frame (scaled with it)
+	struct Companion
+	{
+		std::uint32_t piece = 0;  // the piece's form ID (local, or Skyrim.esm's if vanilla)
+		bool          vanilla = true;
+		std::uint32_t part = 0;   // a Skyrim.esm form ID
+		float         x = 0, y = 0, z = 0;
+	};
 	struct CatalogEntry
 	{
 		std::uint32_t id = 0;       // a local form ID in Hearthshop.esp (ours) or a Skyrim.esm form ID (vanilla)

@@ -1651,7 +1651,7 @@ namespace Shops
 	// 7: goods put out by hand, and where some sold)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 10)) {
+		if (!a_i->OpenRecord('SHPS', 11)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1747,6 +1747,15 @@ namespace Shops
 			for (const auto id : s.yard) {
 				W(a_i, id);
 			}
+			// version 11: pieces' parts
+			W(a_i, static_cast<std::uint32_t>(s.parts.size()));
+			for (const auto& [piece, list] : s.parts) {
+				W(a_i, piece);
+				W(a_i, static_cast<std::uint32_t>(list.size()));
+				for (const auto id : list) {
+					W(a_i, id);
+				}
+			}
 		}
 	}
 
@@ -1756,7 +1765,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 10) {
+			if (a_version < 1 || a_version > 11) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1885,6 +1894,24 @@ namespace Shops
 						ok = R(a_i, id);
 						if (ok && id && a_i->ResolveFormID(id, now)) {
 							s.yard.push_back(now);
+						}
+					}
+				}
+				if (std::uint32_t np = 0; ok && a_version >= 11 && (ok = R(a_i, np) && np < 10000)) {
+					for (std::uint32_t j = 0; ok && j < np; ++j) {
+						RE::FormID    piece = 0, nowPiece = 0;
+						std::uint32_t nl = 0;
+						ok = R(a_i, piece) && R(a_i, nl) && nl < 64;
+						std::vector<RE::FormID> list;
+						for (std::uint32_t q = 0; ok && q < nl; ++q) {
+							RE::FormID id = 0, now = 0;
+							ok = R(a_i, id);
+							if (ok && id && a_i->ResolveFormID(id, now)) {
+								list.push_back(now);
+							}
+						}
+						if (ok && piece && a_i->ResolveFormID(piece, nowPiece) && !list.empty()) {
+							s.parts[nowPiece] = std::move(list);
 						}
 					}
 				}

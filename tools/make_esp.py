@@ -152,6 +152,18 @@ def style_sub(cat, model):
     return "Common"
 
 
+def light_sub(name):
+    """A light's subgroup by what it is."""
+    n = name.lower()
+    if "chandelier" in n:
+        return "Chandeliers"
+    if "wall" in n or "sconce" in n:
+        return "Wall Lights"
+    if "lantern" in n or "lamp" in n or "brazier" in n:
+        return "Lanterns"
+    return "Candles"
+
+
 def matches(model, spec):
     m = model.lower()
     return any(k in m for k in spec.get("model_has_any", [])) and not any(k in m for k in spec.get("model_not", []))
@@ -864,11 +876,20 @@ def build(p, picks, out_esp, out_h):
     # furniture added to the catalog later (at the very end: every other form keeps its ID). The player homes' glass
     # display cases (Breezehome, the Hearthfire houses use them too): Hearthshop's own containers wearing their meshes
     by_edid = {r.edid: r for t in ("ACTI", "STAT", "CONT", "DOOR", "FURN") for r in p.by_type.get(t, [])}
+    by_any_edid = {r.edid: r for r in p.records.values() if r.edid}
+    companions_h = []
     for k, e in enumerate(picks.get("late_catalog", [])):
         if e.get("vanilla_id"):
             # the game's own form, used as it is (a mannequin: an actor, with its scripts)
             vr = p.records.get(int(e["vanilla_id"], 16))
             catalog_h.append((int(e["vanilla_id"], 16), True, e["cat"], e["name"], e.get("sub") or style_sub(e["cat"], vr.model if vr else "")))
+            # parts that come with it (a lamp post's light, a fire pit's flames and firelight): the game's own forms
+            for part in e.get("parts", []):
+                pr = by_any_edid.get(part["edid"])
+                if pr is None:
+                    print(f"!! {e['name']}: part {part['edid']} not found")
+                    continue
+                companions_h.append((int(e["vanilla_id"], 16), True, pr.formid, float(part["x"]), float(part["y"]), float(part["z"])))
             print(f"catalog: {e['name']} (Skyrim.esm {e['vanilla_id']})")
             continue
         r = by_edid.get(e["edid"])
@@ -909,7 +930,7 @@ def build(p, picks, out_esp, out_h):
         r.subs = subs
         tops["LIGH"].append(r)
         if not e.get("hidden"):  # (out of the catalog: its record kept, so ones already put up stay)
-            catalog_h.append((r.formid, False, "Light", e["name"]))
+            catalog_h.append((r.formid, False, "Light", e["name"], light_sub(e["name"])))
         print(f"light: {e['name']} ({fx.model}, {e['light']})")
 
     # ---- (the doors to the street were once backed by a copy of each, a little outside it: it showed as a second door.
@@ -1036,6 +1057,16 @@ def build(p, picks, out_esp, out_h):
     L.append("\t// the shops' map markers (REFRs in Tamriel's persistent cell), by kind of shop: hidden till the DLL shows one")
     L.append(f"\tinline constexpr std::uint32_t kMapMarkers[{len(KINDS) + len(STALLS)}] = {{ " +
              ", ".join(f"0x{(r.formid & 0xFFFFFF) if map_markers else 0:03X}" for r in (map_markers or [None] * (len(KINDS) + len(STALLS)))) + " };")
+    L.append("\t// parts placed with a catalog piece (a lamp post's light, a fire pit's flames and light), in its own frame")
+    L.append("\tinline constexpr Companion kCompanions[] = {")
+    for c in companions_h or [(0, True, 0, 0.0, 0.0, 0.0)]:
+        L.append(f"\t\t{{ 0x{c[0]:08X}, {'true' if c[1] else 'false'}, 0x{c[2]:08X}, {c[3]:.1f}f, {c[4]:.1f}f, {c[5]:.1f}f }},")
+    L.append("\t};")
+    # (the lights in the order of their subgroups: candles first, fires last)
+    light_order = ["Candles", "Wall Lights", "Chandeliers", "Lanterns", "Street Lamps", "Fires"]
+    lights_h = sorted((e for e in catalog_h if e[2] == "Light"),
+                      key=lambda e: light_order.index(e[4]) if len(e) > 4 and e[4] in light_order else len(light_order))
+    catalog_h = [e for e in catalog_h if e[2] != "Light"] + lights_h
     L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
     for e in catalog_h:
         rid, vanilla, cat, name = e[:4]

@@ -193,7 +193,24 @@ namespace Customers
 			for (const auto& e : EspIds::kCatalog) {
 				if (e.id && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
 					const std::string_view sub = e.sub ? e.sub : "";
-					return e.cat == EspIds::Cat::Light || sub == "Rugs" || sub == "Wall Hangers" || sub == "Banners";
+					// (a lamp post or a fire pit is in the Lighting group but stands in the way)
+					return sub == "Rugs" || sub == "Wall Hangers" || sub == "Banners" ||
+					       (e.cat == EspIds::Cat::Light && sub != "Street Lamps" && sub != "Fires");
+				}
+			}
+			return false;
+		}
+
+		// stairs you've put down: walked on, their treads are floor (not a piece's top)
+		bool WalkedOn(const RE::TESObjectREFR* a_ref)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return false;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
+					return e.sub && std::string_view(e.sub) == "Stairs";
 				}
 			}
 			return false;
@@ -363,7 +380,7 @@ namespace Customers
 							}
 							continue;
 						}
-						const bool piece = hit.ref && std::find(pieces.begin(), pieces.end(), hit.ref) != pieces.end();
+						const bool piece = hit.ref && std::find(pieces.begin(), pieces.end(), hit.ref) != pieces.end() && !WalkedOn(hit.ref);
 						// (the first thing from above is the roof or a ceiling's top, unless it's low enough to be a floor
 						// with nothing over it)
 						if (!piece && hit.normal.z > 0.6f && (over < z + 699.0f || hz < z + 500.0f)) {

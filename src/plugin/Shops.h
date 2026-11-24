@@ -40,6 +40,7 @@ namespace Shops
 		std::vector<RE::FormID> furniture;
 		std::map<RE::FormID, std::string> names;  // furniture you've named (the Furnish page)
 		std::vector<RE::FormID> yard;  // pieces put outside, round the building (not the customers': only for show)
+		std::map<RE::FormID, std::vector<RE::FormID>> parts;  // a piece's parts placed with it (a lamp's light, a pit's fire)
 
 		// the business
 		sim::ShopState state;
