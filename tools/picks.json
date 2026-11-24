@@ -804,36 +804,6 @@
       "sub": "Banners"
     },
     {
-      "vanilla_id": "0C5699",
-      "name": "Solitude Banner Long",
-      "cat": "Decor",
-      "sub": "Banners"
-    },
-    {
-      "vanilla_id": "0C5698",
-      "name": "Solitude Banner Tall",
-      "cat": "Decor",
-      "sub": "Banners"
-    },
-    {
-      "vanilla_id": "0A6E56",
-      "name": "Solitude Banner Rod",
-      "cat": "Decor",
-      "sub": "Banners"
-    },
-    {
-      "vanilla_id": "10967C",
-      "name": "Winterhold Banner Rod",
-      "cat": "Decor",
-      "sub": "Banners"
-    },
-    {
-      "vanilla_id": "0E60FD",
-      "name": "Riften Banner Rod",
-      "cat": "Decor",
-      "sub": "Banners"
-    },
-    {
       "vanilla_id": "070BB9",
       "name": "War Map 1",
       "cat": "Decor",
@@ -922,48 +892,6 @@
       "name": "Dibella Statuette",
       "cat": "Decor",
       "sub": "Shrines"
-    },
-    {
-      "vanilla_id": "10D3DB",
-      "name": "Cooking Spit (Riften)",
-      "cat": "Decor",
-      "sub": "Hearth"
-    },
-    {
-      "vanilla_id": "10C73A",
-      "name": "Cooking Spit (Farmhouse)",
-      "cat": "Decor",
-      "sub": "Hearth"
-    },
-    {
-      "vanilla_id": "1018E3",
-      "name": "Cooking Spit Small",
-      "cat": "Decor",
-      "sub": "Hearth"
-    },
-    {
-      "vanilla_id": "10411B",
-      "name": "Spit",
-      "cat": "Decor",
-      "sub": "Hearth"
-    },
-    {
-      "vanilla_id": "10411D",
-      "name": "Wall Spit",
-      "cat": "Decor",
-      "sub": "Hearth"
-    },
-    {
-      "vanilla_id": "0F5837",
-      "name": "Silver Platter",
-      "cat": "Decor",
-      "sub": "Hearth"
-    },
-    {
-      "vanilla_id": "0E3FF4",
-      "name": "Offering Bowl",
-      "cat": "Decor",
-      "sub": "Hearth"
     },
     {
       "vanilla_id": "07A603",
@@ -1102,6 +1030,120 @@
       "name": "Castle Runner E End (Right)",
       "cat": "Decor",
       "sub": "Rugs"
+    },
+    {
+      "vanilla_id": "10C0E3",
+      "name": "Barrel",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "01E3A3",
+      "name": "Mead Barrel",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0F026C",
+      "name": "Oil Barrel 1",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0F026D",
+      "name": "Oil Barrel 2",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0FC597",
+      "name": "Open Chest",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0EA65B",
+      "name": "Fishing Poles",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0DF1DC",
+      "name": "Pickaxe",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "05B8F6",
+      "name": "Hoe",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "02F590",
+      "name": "Chopping Block",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "075448",
+      "name": "Chopping Block 2",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "02F2F5",
+      "name": "Axe",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "06D611",
+      "name": "Saw Horse",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "05B8EF",
+      "name": "Cauldron",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "05B8F1",
+      "name": "Small Cauldron",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "05B8F3",
+      "name": "Cauldron Stand",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "01BCC2",
+      "name": "Anvil",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0C6CB5",
+      "name": "Noble Rack",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "0C49EE",
+      "name": "Skull",
+      "cat": "Decor",
+      "sub": "Clutter"
+    },
+    {
+      "vanilla_id": "073CBE",
+      "name": "Deer Skull",
+      "cat": "Decor",
+      "sub": "Clutter"
     }
   ],
   "extras": {
@@ -1254,19 +1296,22 @@
       "fixture": "Lantern",
       "name": "Lantern",
       "light": "DefaultCandleLight01NS",
-      "id": "C94"
+      "id": "C94",
+      "hidden": true
     },
     {
       "fixture": "CaveLamp02",
       "name": "Hanging Oil Lamp",
       "light": "DefaultTorch01NS",
-      "id": "C95"
+      "id": "C95",
+      "hidden": true
     },
     {
       "fixture": "CaveLamp01",
       "name": "Standing Oil Lamp",
       "light": "DefaultTorch01NS",
-      "id": "C96"
+      "id": "C96",
+      "hidden": true
     }
   ]
 }

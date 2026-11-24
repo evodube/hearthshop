@@ -474,7 +474,7 @@ namespace Placement
 				if (e.id && id == a_base->GetFormID()) {
 					return (e.sub && (std::string_view(e.sub) == "Wall Hangers" || std::string_view(e.sub) == "Banners")) ||
 					       (e.cat == EspIds::Cat::Light && std::string_view(e.name).find("Wall") != std::string_view::npos) ||
-					       std::string_view(e.name) == "Wall Spit" || std::string_view(e.name) == "Hanging Herb Rack";
+					       std::string_view(e.name) == "Hanging Herb Rack";
 				}
 			}
 			return false;
