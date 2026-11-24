@@ -387,17 +387,26 @@ namespace Staff
 			w.shop = a_s.id;
 			w.index = a_index;
 			w.untilRestock = 15.0f + 10.0f * a_index;
+			auto* post = PostFor(w, a_s);
 			if (a_a->GetParentCell() != entry->GetParentCell()) {
+				// Not in the shop (you've come in, and they live there now): already behind the counter as you arrive
 				if (auto* home = World::Place(a_a, World::XMarker(), true)) {
 					w.home = home->GetFormID();
 				}
-				a_a->MoveTo(entry);  // (they came in to work, by the door)
-				OpenDoorAwhile(a_s);
-				spdlog::info("Staff: {} comes in to work at {} (from {})", NameOf(w.actor), a_s.name, w.home ? "where they were" : "somewhere unloaded");
+				a_a->MoveTo(post ? post : entry);
+				spdlog::info("Staff: {} is at work in {} (behind the counter)", NameOf(w.actor), a_s.name);
+				if (post) {
+					w.target = post->GetFormID();
+					w.job = Job::AtPost;
+					StandStill(a_a, true);
+					Face(a_a, post);
+					g_work.push_back(w);
+					return;
+				}
 			} else {
 				spdlog::info("Staff: {} is in {} already: to the counter", NameOf(w.actor), a_s.name);
 			}
-			if (auto* post = PostFor(w, a_s)) {
+			if (post) {
 				w.target = post->GetFormID();
 				WalkTo(a_a, post);
 			}
@@ -780,7 +789,8 @@ namespace Staff
 		}
 		// at work: while you're in the shop, it's open and it's their hours
 		auto* cur = Shops::Current();
-		const bool working = cur && !sim::IsStall(cur->kind) && cur->state.open && !cur->packed;
+		// (there all the time, open or shut: only a packed shop or a stall has no hand standing in it)
+		const bool working = cur && !sim::IsStall(cur->kind) && !cur->packed;
 		// room behind the Hired Counter: looked at while you're in (a hand can be hired from anywhere after)
 		static float s_room = 0.0f;
 		if (cur && !sim::IsStall(cur->kind) && (s_room += a_dt) > 2.0f) {
@@ -833,7 +843,7 @@ namespace Staff
 			const int  now = !cur || cur->hires.empty() ? -1 : working ? 1 : 0;
 			if (now != s_was && now >= 0) {
 				spdlog::info("Staff: {} {}", cur->name,
-					working ? "is open: your hand works here" :
+					working ? "has your hand at work (open or shut)" :
 					cur->packed ? "is packed: your hand's off" :
 					sim::IsStall(cur->kind) ? "is a stall: your hand serves while you're away" :
 					cur->heldShut ? "is shut (you shut it): your hand stays out till you open it" :

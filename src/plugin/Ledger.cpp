@@ -982,7 +982,7 @@ namespace Ledger
 					if (!cur->packed && RightButton(cur->state.open ? "Close up" : "Open for business", 0.0f, !cur->state.open)) {
 						const bool opening = !cur->state.open;
 						Shops::SetOpen(*cur, opening);
-						cur->heldShut = !cur->state.open;  // (shut by you: your hand leaves it shut, and goes)
+						cur->heldShut = !cur->state.open;  // (shut by you: your hand leaves it shut, there all the same)
 					}
 					// its hours, under its name
 					{
