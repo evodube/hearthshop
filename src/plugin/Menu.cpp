@@ -86,7 +86,7 @@ namespace Menu
 			c |= KeyRow("Bar: dress a mannequin", v.barDressKey);
 			Hint("While placing, the mouse wheel turns things (hold Ctrl: a degree at a time); Shift + wheel moves them further or nearer.");
 			UI::SeparatorText("Customers");
-			c |= UI::SliderInt("In the shop at once", &v.maxCustomers, 0, 12);
+			Hint("How many people in a shop at once: each shop's own, on its Business page in the ledger.");
 			c |= UI::SliderFloat("How often they come", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
 			c |= UI::SliderFloat("Time at each shelf", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
 			c |= UI::SliderFloat("Town radius", &v.searchRadius, 1000.0f, 200000.0f, "%.0f units");

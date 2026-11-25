@@ -354,6 +354,7 @@ namespace Shops
 		Shop s;
 		s.id = g_nextId++;
 		s.kind = a_kind;
+		s.maxAtOnce = Config::Get().maxCustomers;  // (the ini's MaxAtOnce: a new shop's to start with)
 		s.name = sim::IsStall(a_kind) ? fmt::format("{}'s Stall", PlayerName()) : fmt::format("{}'s {}", PlayerName(), sim::KindName(a_kind));
 		s.building = a_building->GetFormID();
 		s.pos = a_building->GetPosition();
@@ -1648,10 +1649,10 @@ namespace Shops
 	}
 
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
-	// 7: goods put out by hand, and where some sold)
+	// 7: goods put out by hand, and where some sold; ... 11: pieces' parts; 12: each shop's customers at once)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 11)) {
+		if (!a_i->OpenRecord('SHPS', 12)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1756,6 +1757,8 @@ namespace Shops
 					W(a_i, id);
 				}
 			}
+			// version 12: how many customers at once
+			W(a_i, static_cast<std::uint8_t>(std::clamp(s.maxAtOnce, 0, 12)));
 		}
 	}
 
@@ -1765,7 +1768,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 11) {
+			if (a_version < 1 || a_version > 12) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1914,6 +1917,10 @@ namespace Shops
 							s.parts[nowPiece] = std::move(list);
 						}
 					}
+				}
+				s.maxAtOnce = Config::Get().maxCustomers;  // (saved before version 12: the one setting all shops had)
+				if (std::uint8_t mx = 0; ok && a_version >= 12 && (ok = R(a_i, mx))) {
+					s.maxAtOnce = (std::min)(static_cast<int>(mx), 12);
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

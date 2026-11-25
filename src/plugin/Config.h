@@ -34,7 +34,7 @@ namespace Config
 		int barDressKey = 0x1C;    //          dress the mannequin you look at (Enter)
 
 		// Customers
-		int   maxCustomers = 4;          // in the shop at once
+		int   maxCustomers = 4;          // in the shop at once: a new shop's (and an older save's) to start with; each shop has its own
 		float arrivalScale = 1.0f;       // x the economy's arrivals while you're there
 		float searchRadius = 6000.0f;    // how far around the shop's door people are picked from (game units)
 		bool  allowEssential = true;     // essential NPCs can shop (those in a quest never are)

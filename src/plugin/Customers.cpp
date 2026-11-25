@@ -1364,7 +1364,7 @@ namespace Customers
 			}
 			const float rate = s_rate;
 			g_arrival += rate * static_cast<float>(dh);
-			if (g_arrival >= 1.0f && g_sinceArrival > 8.0f && static_cast<int>(g_visitors.size()) < Config::Get().maxCustomers) {
+			if (g_arrival >= 1.0f && g_sinceArrival > 8.0f && static_cast<int>(g_visitors.size()) < shop->maxAtOnce) {  // (each shop's own)
 				g_arrival -= 1.0f;
 				g_sinceArrival = 0.0f;
 				if (auto* a = PickSomeone(*shop)) {

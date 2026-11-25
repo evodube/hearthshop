@@ -332,6 +332,12 @@ namespace Ledger
 				Soft(fmt::format("{} (fair is {}%)", word, static_cast<int>(std::round(fair * 100.0f))));
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			// ---- customers at once (this shop's own)
+			Theme::SectionLabel("Customers at Once");
+			Theme::SliderInt("##atonce", &s.maxAtOnce, 0, 12, s.maxAtOnce == 0 ? "Nobody comes in" : s.maxAtOnce == 1 ? "1 at a time" : "%d at a time",
+				ImGui::GetContentRegionAvail().x);
+			Soft(sim::IsStall(s.kind) ? "How many can be at the stall at the same time." : "How many people can be inside at the same time.");
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- reputation
 			Theme::SectionLabel("Reputation");
 			Strong(RepWord(s.state.reputation));
@@ -770,11 +776,7 @@ namespace Ledger
 			KeyRow("Bar: put away", "The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack.", v.barRemoveKey);
 			KeyRow("Bar: dress", "The workshop bar: open the inventory of the mannequin you're looking at, to dress it.", v.barDressKey);
 
-			g_pendingSection = "Customers";
-			if (SetRow("In the shop at once", "How many people can be inside (or at your stall) at the same time.")) {
-				c |= Theme::SliderInt("##max", &v.maxCustomers, 0, 12, "%d", ctlW);
-				SetRowEnd();
-			}
+			g_pendingSection = "Customers";  // (how many at once: each shop's own, on its Business page)
 			if (SetRow("How often they come", "On top of the shop's own trade: its kind, reputation, prices and stock.")) {
 				sliderF("##arr", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
 			}

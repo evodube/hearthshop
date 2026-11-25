@@ -82,6 +82,7 @@ namespace Shops
 		std::vector<Gap> gaps;
 		bool           heldShut = false;   // closed by you: a hand won't open it again till you do
 		bool           counterRoom = false;  // a Hired Counter with room behind it (as last seen in the shop)
+		int            maxAtOnce = 4;        // customers in it at the same time (its Business page; 0: nobody comes in)
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 	};
 
