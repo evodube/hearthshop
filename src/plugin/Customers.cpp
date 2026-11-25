@@ -499,19 +499,46 @@ namespace Customers
 		}
 
 		// Women only or men only (Settings): anyone else in the shop's room who isn't a customer, your hand or yours (a
-		// bodyguard who followed his wench in through the door: never picked, so never checked) is put back outside
+		// bodyguard who followed his wench in through the door: never picked, so never checked) is put back outside,
+		// and held there (the game's do-nothing package: his follow package brought him straight back in) till nobody's
+		// left in the shop for him to follow, or you leave
+		std::vector<RE::FormID> g_keptOut;
+
+		void LetBackIn()
+		{
+			for (const auto id : g_keptOut) {
+				auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
+				auto* proc = a ? a->GetActorRuntimeData().currentProcess : nullptr;
+				if (proc && proc->currentPackage.package && proc->currentPackage.package->GetFormID() == 0x000654E2) {
+					a->EvaluatePackage(false, false);  // (back to their own plans: following whoever they guard)
+				}
+			}
+			if (!g_keptOut.empty()) {
+				Log(fmt::format("{} kept outside let go", g_keptOut.size()));
+			}
+			g_keptOut.clear();
+		}
+
+		bool WrongSex(RE::Actor* a_a, int a_who)
+		{
+			auto* npc = a_a ? a_a->GetActorBase() : nullptr;
+			auto* race = a_a ? a_a->GetRace() : nullptr;
+			return a_who != 0 && npc && race && race->HasKeywordString("ActorTypeNPC") && (a_who == 1) != (npc->GetSex() == RE::SEX::kFemale);
+		}
+
 		void KeepOutWrongSex(Shops::Shop& a_s, float a_dt)
 		{
 			static float s_check = 0.0f;
-			const int    who = Config::Get().customerSex;
-			if (who == 0 || sim::IsStall(a_s.kind) || (s_check += a_dt) < 1.0f) {
+			if ((s_check += a_dt) < 1.0f) {
 				return;
 			}
 			s_check = 0.0f;
-			auto* player = RE::PlayerCharacter::GetSingleton();
-			auto* pl = RE::ProcessLists::GetSingleton();
-			auto* room = player ? player->GetParentCell() : nullptr;
-			if (!pl || !room || !room->IsInteriorCell()) {
+			const int who = Config::Get().customerSex;
+			auto*     player = RE::PlayerCharacter::GetSingleton();
+			auto*     pl = RE::ProcessLists::GetSingleton();
+			auto*     room = player ? player->GetParentCell() : nullptr;
+			if (who == 0 || sim::IsStall(a_s.kind) || !pl || !room || !room->IsInteriorCell() || g_visitors.empty()) {
+				LetBackIn();  // (the setting's off, or nobody's left in the shop for them to follow)
 				return;
 			}
 			std::vector<RE::Actor*> out;
@@ -519,22 +546,25 @@ namespace Customers
 				auto  ptr = h.get();
 				auto* a = ptr.get();
 				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || a->IsPlayerTeammate() || IsCustomer(a) ||
-					Staff::IsHired(a) || Workshop::IsMannequin(a)) {
+					Staff::IsHired(a) || Workshop::IsMannequin(a) || !WrongSex(a, who)) {
 					continue;
 				}
-				auto* npc = a->GetActorBase();
-				auto* race = a->GetRace();
-				if (!npc || !race || !race->HasKeywordString("ActorTypeNPC")) {
-					continue;
-				}
-				if ((who == 1) != (npc->GetSex() == RE::SEX::kFemale)) {
-					out.push_back(a);
-				}
+				out.push_back(a);
 			}
 			for (auto* a : out) {
-				Log(fmt::format("{} ({:08X}) came in with someone, but it's {} only: put back outside", a->GetDisplayFullName() ? a->GetDisplayFullName() : "?",
-					a->GetFormID(), who == 1 ? "women" : "men"));
+				const bool again = std::find(g_keptOut.begin(), g_keptOut.end(), a->GetFormID()) != g_keptOut.end();
+				Log(fmt::format("{} ({:08X}) came in{} with someone, but it's {} only: put back outside and held there",
+					a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", a->GetFormID(), again ? " again" : "", who == 1 ? "women" : "men"));
 				Shops::GoOutside(a_s, a);
+				if (!again) {
+					g_keptOut.push_back(a->GetFormID());
+				}
+			}
+			// held where they are outside, every check (their own package put back: they'd follow her in again)
+			for (const auto id : g_keptOut) {
+				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id); a && !a->IsDead()) {
+					HoldStill(a);
+				}
 			}
 		}
 
@@ -1249,6 +1279,7 @@ namespace Customers
 
 	void SendAllHome()
 	{
+		LetBackIn();  // (anyone kept outside: back to following whoever they guard)
 		for (auto& v : g_visitors) {
 			SendHome(v);
 		}
