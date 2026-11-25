@@ -68,6 +68,11 @@ namespace Shops
 		{
 			RE::FormID ref = 0;
 			RE::FormID on = 0;  // the furniture it stands on (customers come there to look), or 0
+			// where it was put, and turned (kept: each time its 3D comes in it's put back just so, before the game's
+			// physics moves it; in a case, on the sloping bed, things slid and turned each visit)
+			RE::NiPoint3 pos;
+			RE::NiPoint3 rot;
+			bool         placed = false;
 		};
 		std::vector<Good> goods;
 		// where a good sold: a hired hand puts another of the same there, when there's one in storage

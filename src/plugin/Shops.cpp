@@ -1779,10 +1779,11 @@ namespace Shops
 	}
 
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
-	// 7: goods put out by hand, and where some sold; ... 11: pieces' parts; 12: each shop's customers at once)
+	// 7: goods put out by hand, and where some sold; ... 11: pieces' parts; 12: each shop's customers at once;
+	// 13: where each good was put, and turned)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 12)) {
+		if (!a_i->OpenRecord('SHPS', 13)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1857,6 +1858,13 @@ namespace Shops
 				W(a_i, g.ref);
 				W(a_i, g.on);
 			}
+			// version 13: where each good was put, and turned
+			for (const auto& g : s.goods) {
+				W(a_i, static_cast<std::uint8_t>(g.placed ? 1 : 0));
+				for (const float v : { g.pos.x, g.pos.y, g.pos.z, g.rot.x, g.rot.y, g.rot.z }) {
+					W(a_i, v);
+				}
+			}
 			W(a_i, static_cast<std::uint32_t>(s.gaps.size()));
 			for (const auto& g : s.gaps) {
 				W(a_i, g.base);
@@ -1898,7 +1906,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 12) {
+			if (a_version < 1 || a_version > 13) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -1980,17 +1988,36 @@ namespace Shops
 					}
 				}
 				std::uint32_t ng = 0, np = 0;
+				std::vector<int> goodAt;  // (each saved good: its place in s.goods, or -1 if it's gone)
 				if (ok && a_version >= 7 && (ok = R(a_i, ng) && ng < 100000)) {
 					for (std::uint32_t j = 0; ok && j < ng; ++j) {
 						Shop::Good g;
 						RE::FormID on = 0;
 						ok = RF(a_i, g.ref) && R(a_i, on);
+						goodAt.push_back(-1);
 						if (ok) {
 							RE::FormID now = 0;
 							g.on = on && a_i->ResolveFormID(on, now) ? now : 0;
 							if (g.ref) {
+								goodAt.back() = static_cast<int>(s.goods.size());
 								s.goods.push_back(g);
 							}
+						}
+					}
+				}
+				if (ok && a_version >= 13) {
+					for (std::uint32_t j = 0; ok && j < ng; ++j) {
+						std::uint8_t placed = 0;
+						float        v[6]{};
+						ok = R(a_i, placed);
+						for (int q = 0; ok && q < 6; ++q) {
+							ok = R(a_i, v[q]);
+						}
+						if (ok && j < goodAt.size() && goodAt[j] >= 0) {
+							auto& g = s.goods[static_cast<std::size_t>(goodAt[j])];
+							g.placed = placed != 0;
+							g.pos = RE::NiPoint3(v[0], v[1], v[2]);
+							g.rot = RE::NiPoint3(v[3], v[4], v[5]);
 						}
 					}
 				}

@@ -11,6 +11,7 @@ namespace Goods
 	namespace
 	{
 		std::set<RE::FormID> g_held;           // held still this session (keyframed once loaded)
+		std::set<RE::FormID> g_loaded;         // goods whose 3D is in and that were put back where they were put
 		struct Fresh
 		{
 			RE::NiPoint3 pos, rot;
@@ -180,12 +181,17 @@ namespace Goods
 		const auto id = a_ref->GetFormID();
 		const auto on = OnWhat(a_s, a_ref->GetPosition());
 		auto       it = std::find_if(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == id; });
-		if (it != a_s.goods.end()) {
-			it->on = on;
-		} else {
+		if (it == a_s.goods.end()) {
 			a_s.goods.push_back({ id, on });
+			it = a_s.goods.end() - 1;
 		}
+		it->on = on;
+		// where it was put, and turned: it goes back just there each time it loads (before the game's physics moves it)
+		it->pos = a_ref->GetPosition();
+		it->rot = a_ref->GetAngle();
+		it->placed = true;
 		g_held.erase(id);
+		g_loaded.insert(id);
 		Hold(a_ref);
 	}
 
@@ -325,6 +331,34 @@ namespace Goods
 			} else {
 				++it;
 			}
+		}
+		// The moment each good's 3D comes in (the room loaded again, every visit): straight back where it was put, turned
+		// as it was, held still. It was held only every half second, and only once a session: back in the room, the
+		// game's physics had them slide and turn, in a case on its sloping bed most of all, and the save kept that
+		if (auto* cur = Shops::Current()) {
+			for (auto& g : cur->goods) {
+				auto* r = World::ByID(g.ref);
+				if (!r || !r->Is3DLoaded()) {
+					g_loaded.erase(g.ref);
+					continue;
+				}
+				if (g_loaded.count(g.ref) || g_fresh.count(g.ref)) {
+					continue;
+				}
+				if (!g.placed) {
+					// (put out before this was kept: where it is now, from here on)
+					g.pos = r->GetPosition();
+					g.rot = r->GetAngle();
+					g.placed = true;
+				} else {
+					World::MoveRefAngled(r, g.pos, g.rot);
+				}
+				r->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
+				g_held.insert(g.ref);
+				g_loaded.insert(g.ref);
+			}
+		} else if (!g_loaded.empty()) {
+			g_loaded.clear();
 		}
 		static float s_last = 0.0f;
 		if (g_clock - s_last < 0.5f) {
