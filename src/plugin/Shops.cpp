@@ -927,8 +927,12 @@ namespace Shops
 		std::vector<sim::StockItem> out;
 		// what's for sale: the goods put out by hand (the chests, shelves and cases are storage)
 		for (const auto& g : a_shop.goods) {
+			if (g.soldAway) {
+				continue;  // (sold while you were away: off the shelf when the room loads)
+			}
 			auto* ref = World::ByID(g.ref);
-			auto* item = ref && !ref->IsDisabled() ? ref->GetBaseObject() : nullptr;
+			auto* item = ref ? (!ref->IsDisabled() ? ref->GetBaseObject() : nullptr) :
+			                   (g.base ? RE::TESForm::LookupByID<RE::TESBoundObject>(g.base) : nullptr);  // (not loaded: what it is)
 			if (!item || !sim::Sells(a_shop.kind, CatOf(item))) {
 				continue;
 			}
@@ -1140,10 +1144,16 @@ namespace Shops
 				if (sold >= a_count) {
 					break;
 				}
-				if (World::ByID(id) && std::any_of(a_shop.goods.begin(), a_shop.goods.end(), [&](const Shop::Good& g) { return g.ref == id; })) {
-					Goods::Sold(a_shop, id);
-					++sold;
+				auto g = std::find_if(a_shop.goods.begin(), a_shop.goods.end(), [&](const Shop::Good& a_g) { return a_g.ref == id; });
+				if (g == a_shop.goods.end() || g->soldAway) {
+					continue;
 				}
+				if (World::ByID(id)) {
+					Goods::Sold(a_shop, id);
+				} else {
+					g->soldAway = true;  // (away, the room unloaded: off the shelf the next time it loads)
+				}
+				++sold;
 			}
 			a_count = (std::max)(sold, 1);
 		} else if (!shelf) {
@@ -1858,12 +1868,13 @@ namespace Shops
 				W(a_i, g.ref);
 				W(a_i, g.on);
 			}
-			// version 13: where each good was put, and turned
+			// version 13: where each good was put, and turned; what it is; sold while you were away
 			for (const auto& g : s.goods) {
-				W(a_i, static_cast<std::uint8_t>(g.placed ? 1 : 0));
+				W(a_i, static_cast<std::uint8_t>((g.placed ? 1 : 0) | (g.soldAway ? 2 : 0)));
 				for (const float v : { g.pos.x, g.pos.y, g.pos.z, g.rot.x, g.rot.y, g.rot.z }) {
 					W(a_i, v);
 				}
+				W(a_i, g.base);
 			}
 			W(a_i, static_cast<std::uint32_t>(s.gaps.size()));
 			for (const auto& g : s.gaps) {
@@ -2009,15 +2020,19 @@ namespace Shops
 					for (std::uint32_t j = 0; ok && j < ng; ++j) {
 						std::uint8_t placed = 0;
 						float        v[6]{};
+						RE::FormID   base = 0;
 						ok = R(a_i, placed);
 						for (int q = 0; ok && q < 6; ++q) {
 							ok = R(a_i, v[q]);
 						}
+						ok = ok && RF(a_i, base);
 						if (ok && j < goodAt.size() && goodAt[j] >= 0) {
 							auto& g = s.goods[static_cast<std::size_t>(goodAt[j])];
-							g.placed = placed != 0;
+							g.placed = (placed & 1) != 0;
+							g.soldAway = (placed & 2) != 0;
 							g.pos = RE::NiPoint3(v[0], v[1], v[2]);
 							g.rot = RE::NiPoint3(v[3], v[4], v[5]);
+							g.base = base;
 						}
 					}
 				}

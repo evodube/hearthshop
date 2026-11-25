@@ -73,6 +73,10 @@ namespace Shops
 			RE::NiPoint3 pos;
 			RE::NiPoint3 rot;
 			bool         placed = false;
+			// what it is, so it sells while you're away (the room unloaded, the thing itself isn't in the game to ask),
+			// and sold so: taken off the shelf the next time the room loads
+			RE::FormID   base = 0;
+			bool         soldAway = false;
 		};
 		std::vector<Good> goods;
 		// where a good sold: a hired hand puts another of the same there, when there's one in storage

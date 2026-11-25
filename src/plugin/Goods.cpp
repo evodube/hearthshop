@@ -191,6 +191,8 @@ namespace Goods
 		it->pos = a_ref->GetPosition();
 		it->rot = a_ref->GetAngle();
 		it->placed = true;
+		it->base = a_ref->GetBaseObject() ? a_ref->GetBaseObject()->GetFormID() : 0;
+		it->soldAway = false;
 		g_held.erase(id);
 		g_loaded.insert(id);
 		Hold(a_ref);
@@ -353,6 +355,9 @@ namespace Goods
 				if (g_loaded.count(g.ref) || g_fresh.count(g.ref)) {
 					continue;
 				}
+				if (!g.base && r->GetBaseObject()) {
+					g.base = r->GetBaseObject()->GetFormID();
+				}
 				if (!g.placed) {
 					// (put out before this was kept: where it is now, from here on)
 					g.pos = r->GetPosition();
@@ -364,6 +369,22 @@ namespace Goods
 				r->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
 				g_held.insert(g.ref);
 				g_loaded.insert(g.ref);
+			}
+			// sold while you were away: off the shelf now it's here (its place kept for a hand to fill, as any sale)
+			std::vector<RE::FormID> soldAway;
+			for (const auto& g : cur->goods) {
+				if (g.soldAway && World::ByID(g.ref)) {
+					soldAway.push_back(g.ref);
+				}
+			}
+			for (const auto id : soldAway) {
+				// (the mark off first: Sold takes the top of its pile, which may be another; one sale is one off)
+				for (auto& g : cur->goods) {
+					if (g.ref == id) {
+						g.soldAway = false;
+					}
+				}
+				Sold(*cur, id);
 			}
 		} else if (!g_loaded.empty()) {
 			g_loaded.clear();
