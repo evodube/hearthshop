@@ -376,10 +376,40 @@
     "Tavern": "WRHouseBanneredMare01"
   },
   "buildings_no_snow": ["GeneralGoods"],
+  "door_names": {
+    "094192": "Whiterun Door",
+    "0CC163": "Solitude Door (Right)",
+    "0CC16A": "Solitude Door (Left)",
+    "0CE7E3": "Solitude Barred Door"
+  },
+  "keep_ids": {
+    "_comment": "Forms made after the rooms, each kept at the ID it had in a released build (changing one room had moved them all). New ones: the next free ID.",
+    "entry:GeneralGoods": "C58",
+    "entry:Alchemy": "C59",
+    "entry:Jewelry": "C5A",
+    "entry:Clothing": "C5B",
+    "entry:Blacksmith": "C5C",
+    "entry:Tavern": "C5D",
+    "fire:GeneralGoods:0": "C5E",
+    "fire:Blacksmith:0": "C5F",
+    "fire:Tavern:0": "C60",
+    "fire:Tavern:1": "C63",
+    "fire:Tavern:2": "C64",
+    "marker:GeneralGoods": "C76",
+    "marker:Alchemy": "C77",
+    "marker:Jewelry": "C78",
+    "marker:Clothing": "C79",
+    "marker:Blacksmith": "C7B",
+    "marker:Tavern": "C7C",
+    "marker:StallWhiterun": "C7D",
+    "marker:StallRiften": "C7E",
+    "marker:StallWinterhold": "C7F"
+  },
   "id_blocks": {
     "GeneralGoods": {
       "start": "839",
       "end": "8BB",
+      "overflow": "E00",
       "building": "8B9",
       "door": "8BA"
     },

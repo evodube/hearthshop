@@ -90,6 +90,7 @@ class Ids:
         self.block = None      # (end, pinned IDs): IDs taken from a shop's own block of the plugin
         self.overflow = OVERFLOW
         self.pinned = set()    # IDs kept for particular forms (never handed out in turn)
+        self.kept = {}         # keep_ids: key -> ID
 
     def __call__(self):
         if self.block:
@@ -110,15 +111,27 @@ class Ids:
         self.next += 1
         return OWN | v
 
-    def begin_block(self, start, end, pinned):
+    def keep(self, key):
+        """A form picks.json's keep_ids gives an ID (the one it had in a released build): that one, whatever came
+        before it. Others: the next in turn."""
+        v = self.kept.get(key)
+        return OWN | v if v is not None else self()
+
+    def begin_block(self, start, end, pinned, overflow=None):
         """A shop's forms come from its block (as they did when the plugin was first made), so changing one shop's room
         leaves every other form's ID where it was: saves hold references to them (buildings, doors, rooms)."""
         self.next = start
         self.block = (end, set(pinned))
+        self.saved_overflow = None
+        if overflow is not None:
+            # (a room of its own past the rest: its leftovers don't push another room's along)
+            self.saved_overflow, self.overflow = self.overflow, overflow
 
     def end_block(self, end):
         self.next = end
         self.block = None
+        if getattr(self, "saved_overflow", None) is not None:
+            self.overflow, self.saved_overflow = self.saved_overflow, None
 
 
 def nice_name(model):
@@ -479,6 +492,10 @@ def build(p, picks, out_esp, out_h):
     for e in picks.get("late_catalog", []):
         if e.get("id"):
             ids.pinned.add(int(e["id"], 16))
+    for key, v in picks.get("keep_ids", {}).items():
+        if not key.startswith("_"):
+            ids.kept[key] = int(v, 16)
+            ids.pinned.add(int(v, 16))
     tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": []}
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
@@ -573,7 +590,8 @@ def build(p, picks, out_esp, out_h):
             ids.end_block(int(blk["end"], 16))  # (a room that was skipped)
         blk = blocks.get(kind)
         if blk:
-            ids.begin_block(int(blk["start"], 16), int(blk["end"], 16), [int(blk["building"], 16), int(blk["door"], 16)])
+            ids.begin_block(int(blk["start"], 16), int(blk["end"], 16), [int(blk["building"], 16), int(blk["door"], 16)],
+                            int(blk["overflow"], 16) if blk.get("overflow") else None)
         edid = picks["interiors"][kind]
         src = find_cell(p, edid)
         if not src:
@@ -634,7 +652,7 @@ def build(p, picks, out_esp, out_h):
                             room_doors.setdefault(base.formid, base)  # (to the build menu: the DLL takes it out of the room)
                 if not keep and base is not None and r.tag == "REFR" and "burning" in base.model.lower() and not r.get("XESP"):
                     # a fire pit's burning logs (they're filed under clutter): kept, made at the end (IDs)
-                    late_fires.append((out_t_ref, r, remap))
+                    late_fires.append((out_t_ref, r, remap, kind))
                 if keep and base is not None and floats(r, base):
                     keep = False
                     dropped_fires += 1
@@ -897,16 +915,18 @@ def build(p, picks, out_esp, out_h):
 
     # arrival markers inside the rooms' other doors to the street (last: every other form keeps its ID)
     for k, plist, x, y, z, yaw in later_entries:
-        mid = ids()
         kind = KINDS[more_exits_h[k][0]]
-        plist.append(Record("REFR", PERSISTENT, mid, [Sub("EDID", zstr(f"HS_{kind}Entry{k}")), Sub("NAME", struct.pack("<I", XMARKER_HEADING)),
+        mid = ids.keep(f"entry:{kind}")
+        plist.append(Record("REFR", PERSISTENT, mid, [Sub("EDID", zstr(f"HS_{kind}Entry{KINDS.index(kind)}")), Sub("NAME", struct.pack("<I", XMARKER_HEADING)),
                                                       Sub("DATA", struct.pack("<6f", x, y, z + 2.0, 0.0, 0.0, yaw))]))
         more_exits_h[k][2] = mid
         print(f"{kind}: arriving by its other door at {x:.0f},{y:.0f},{z:.0f}")
 
     # burning fires the clutter rule had taken out (last: every other form keeps its ID)
-    for tlist, r, rm in late_fires:
-        n = r.copy(ids())
+    fire_n = {}
+    for tlist, r, rm, fkind in late_fires:
+        j = fire_n[fkind] = fire_n.get(fkind, -1) + 1
+        n = r.copy(ids.keep(f"fire:{fkind}:{j}"))
         n.subs = [s for s in n.subs if s.tag in ("NAME", "DATA", "XSCL", "XEMI", "XLIG")]
         tlist.append(n)
     if late_fires:
@@ -994,7 +1014,7 @@ def build(p, picks, out_esp, out_h):
     for fid, base in sorted(room_doors.items()):
         if any(c[0] == fid for c in catalog_h):
             continue
-        name = nice_name(base.model) or "Door"
+        name = picks.get("door_names", {}).get(f"{fid:06X}") or nice_name(base.model) or "Door"
         if name in seen_names:
             name = f"{name} {sum(1 for n in seen_names if n.startswith(name)) + 1}"
         seen_names.add(name)
@@ -1008,7 +1028,7 @@ def build(p, picks, out_esp, out_h):
     map_markers = []
     if tamriel is not None and tam_cell is not None:
         for k in KINDS + STALLS:
-            mid = ids()
+            mid = ids.keep(f"marker:{k}")
             map_markers.append(Record("REFR", PERSISTENT | 0x800, mid, [  # (initially disabled: off the compass till shown)
                 Sub("EDID", zstr(f"HS_MapMarker_{k}")), Sub("NAME", struct.pack("<I", MAP_MARKER)),
                 Sub("XMRK", b""), Sub("FNAM", struct.pack("<B", 0)), Sub("FULL", zstr("Hearthshop")),

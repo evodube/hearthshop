@@ -85,7 +85,7 @@ namespace EspIds
 	};
 
 	inline constexpr ShopForms kShops[6] = {
-		{ 0x8B9, 0x8BA, 0.4f, -217.6f, 0.2f, 0.0000f, -3.1416f, 0x839, 0x84C, 0x83F, -651.6f, -513.3f, 217.3f, 24.6f, 0.0f },  // GeneralGoods
+		{ 0x8B9, 0x8BA, -0.4f, -897.0f, 224.0f, -0.0011f, 3.1405f, 0x839, 0xE56, 0x83D, -655.7f, -1514.0f, 716.2f, -294.4f, 0.0f },  // GeneralGoods
 		{ 0x93F, 0x940, -232.0f, -0.0f, -69.4f, 0.0000f, -1.5708f, 0x8BB, 0x91E, 0x8C1, -865.0f, -1470.6f, 360.5f, -222.6f, 71.9f },  // Alchemy
 		{ 0xA24, 0xA25, -14.7f, -382.7f, -226.0f, -1.5655f, -3.1363f, 0x941, 0x9EA, 0x947, -1068.0f, -841.5f, 628.0f, 454.5f, 72.0f },  // Jewelry
 		{ 0xAFD, 0xAFE, -22.3f, 396.0f, 58.6f, -4.7124f, -0.0000f, 0xA26, 0xD2C, 0xA2C, -888.8f, -649.5f, 847.2f, 950.5f, 74.3f },  // Clothing
@@ -95,7 +95,6 @@ namespace EspIds
 	// the buildings' other doorways: each gets a door that takes you in too
 	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
 	inline constexpr MoreDoor kMoreDoors[] = {
-		{ 0, -0.7f, -256.6f, 224.0f, 0.0000f, -3.1416f },  // GeneralGoods
 		{ 1, 192.0f, -224.0f, -69.5f, -1.5708f, -3.1416f },  // Alchemy
 		{ 2, -8.0f, 484.5f, -233.7f, 1.5835f, 0.0127f },  // Jewelry
 		{ 3, -17.5f, -446.4f, 64.0f, -1.5708f, -3.1416f },  // Clothing
@@ -112,7 +111,6 @@ namespace EspIds
 	};
 	// the rooms' other doors to the street: each takes you out too
 	inline constexpr MoreExit kMoreExits[] = {
-		{ 0, 0x83B, 0xC58 },  // GeneralGoods
 		{ 1, 0x8C2, 0xC59 },  // Alchemy
 		{ 2, 0x948, 0xC5A },  // Jewelry
 		{ 3, 0xA2B, 0xC5B },  // Clothing
@@ -418,6 +416,10 @@ namespace EspIds
 		{ 0x0007EE42, true, Cat::Decor, "Windhelm Wooden Stairs", "Stairs" },
 		{ 0x00098F06, true, Cat::Decor, "Riften Stairs", "Stairs" },
 		{ 0x0006032D, true, Cat::Decor, "Dirt Steps", "Stairs" },
+		{ 0x00094192, true, Cat::Decor, "Whiterun Door", "Doors" },
+		{ 0x000CC163, true, Cat::Decor, "Solitude Door (Right)", "Doors" },
+		{ 0x000CC16A, true, Cat::Decor, "Solitude Door (Left)", "Doors" },
+		{ 0x000CE7E3, true, Cat::Decor, "Solitude Barred Door", "Doors" },
 		{ 0x00000C81, false, Cat::Light, "Table Candles", "Candles" },
 		{ 0x00000C83, false, Cat::Light, "Standing Candles", "Candles" },
 		{ 0x00000C85, false, Cat::Light, "Candelabra", "Candles" },
