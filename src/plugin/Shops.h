@@ -92,8 +92,11 @@ namespace Shops
 		bool           heldShut = false;   // closed by you: a hand won't open it again till you do
 		bool           counterRoom = false;  // a Hired Counter with room behind it (as last seen in the shop)
 		int            maxAtOnce = 4;        // customers in it at the same time (its Business page; 0: nobody comes in)
+		float          groundReach = 350.0f;  // how far past its walls the ground is eased back into the land (350: 5 m, the most)
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 	};
+
+	inline constexpr float kMaxGroundReach = 350.0f;  // 5 m
 
 	// The shop the player is in (inside its room, or within reach of its stall), or null
 	Shop* Current();

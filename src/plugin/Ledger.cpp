@@ -338,6 +338,18 @@ namespace Ledger
 				ImGui::GetContentRegionAvail().x);
 			Soft(sim::IsStall(s.kind) ? "How many can be at the stall at the same time." : "How many people can be inside at the same time.");
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			// ---- the ground round it (this shop's own)
+			if (!sim::IsStall(s.kind) && Terrain::Active() && Config::Get().shapeGround) {
+				Theme::SectionLabel("Ground Around It");
+				float m = s.groundReach / 70.0f;  // (70 units to a metre)
+				if (Theme::SliderFloat("##groundreach", &m, 0.0f, Shops::kMaxGroundReach / 70.0f,
+						m < 0.05f ? "Only under the building" : "Eased into the land over %.1f m", ImGui::GetContentRegionAvail().x)) {
+					s.groundReach = std::clamp(std::round(m * 10.0f) / 10.0f * 70.0f, 0.0f, Shops::kMaxGroundReach);
+				}
+				Soft("Level with the door under the shop, then blended back into the land this far past its walls, and no further. "
+					 "Changes show the next time the area loads.");
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
+			}
 			// ---- reputation
 			Theme::SectionLabel("Reputation");
 			Strong(RepWord(s.state.reputation));
@@ -877,15 +889,9 @@ namespace Ledger
 			if (SetRow("Show the yard's edge", "While you furnish outside: a line on the ground round the square you can build in.")) {
 				toggle("##showyard", &v.showYard);
 			}
-			if (SetRow("Shape the ground to shops", Terrain::Active() ? "Under a shop the ground is level with its doorstep, and blends into the land around it: no floating, no hill through the floor." :
+			if (SetRow("Shape the ground to shops", Terrain::Active() ? "Under a shop the ground is level with its door, and blends into the land around it (each shop's Business page: how far, up to 5 m): no floating, no hill through the floor." :
 			                                                             "Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) {
 				toggle("##shape", &v.shapeGround);
-			}
-			if (SetRow("Ground blend", "How far around a shop the ground is eased back into the land at least (384 is about 5.5 m); further where it's a big step, for a gentle slope.")) {
-				sliderF("##blend", &v.groundBlend, 128.0f, 3000.0f, "%.0f");
-			}
-			if (SetRow("Level ground at the doors", "How far out from each of a shop's doors the ground stays level with the doorstep before it blends away (192 is under 3 m).")) {
-				sliderF("##dooryard", &v.doorYard, 0.0f, 1024.0f, "%.0f");
 			}
 			if (SetRow("Settle the ground right away", "After placing, moving or packing a shop: two short loading screens and it's done. Off: it settles the next time the area loads.")) {
 				toggle("##settle", &v.settleNow);

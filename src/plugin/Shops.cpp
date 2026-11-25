@@ -1848,10 +1848,10 @@ namespace Shops
 
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
 	// 7: goods put out by hand, and where some sold; ... 11: pieces' parts; 12: each shop's customers at once;
-	// 13: where each good was put, and turned)
+	// 13: where each good was put, and turned; 14: how far round each the ground is blended)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 13)) {
+		if (!a_i->OpenRecord('SHPS', 14)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1966,6 +1966,8 @@ namespace Shops
 			}
 			// version 12: how many customers at once
 			W(a_i, static_cast<std::uint8_t>(std::clamp(s.maxAtOnce, 0, 12)));
+			// version 14: how far round it the ground is blended
+			W(a_i, static_cast<std::uint16_t>(std::clamp(s.groundReach, 0.0f, kMaxGroundReach)));
 		}
 	}
 
@@ -1975,7 +1977,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 13) {
+			if (a_version < 1 || a_version > 14) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -2151,6 +2153,10 @@ namespace Shops
 				s.maxAtOnce = Config::Get().maxCustomers;  // (saved before version 12: the one setting all shops had)
 				if (std::uint8_t mx = 0; ok && a_version >= 12 && (ok = R(a_i, mx))) {
 					s.maxAtOnce = (std::min)(static_cast<int>(mx), 12);
+				}
+				s.groundReach = kMaxGroundReach;  // (saved before version 14: the ground went further, and alike for all)
+				if (std::uint16_t gr = 0; ok && a_version >= 14 && (ok = R(a_i, gr))) {
+					s.groundReach = (std::min)(static_cast<float>(gr), kMaxGroundReach);
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

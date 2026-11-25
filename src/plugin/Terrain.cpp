@@ -60,40 +60,37 @@ namespace Terrain
 			return a_t * a_t * a_t * (a_t * (a_t * 6.0f - 15.0f) + 10.0f);
 		}
 
-		constexpr float kSlope = 2.0f;       // the blend runs at least this many units out for each unit up or down
-		constexpr float kMaxBlend = 900.0f;   // (4 and 3000, then 2.5 and 1500: a shop on a slope flattened the land far round it)
-
-		// how far out the ground is blended for a change in height: the setting's distance, longer for a big step
-		float BlendFor(float a_blend, float a_dh) { return (std::min)(kMaxBlend, (std::max)(a_blend, std::fabs(a_dh) * kSlope)); }
-
-		// How much of a pad a point of ground takes: 1 under the building, down to 0 a blend's distance away
-		float Weight(const Pad& a_p, float a_x, float a_y, float a_blend)
+		// How much of a pad a point of ground takes: 1 under the building and one ground point (128) past its walls, so
+		// it's level right along every wall; then eased away to 0 at the shop's own reach (5 m at most) past them. Each
+		// shop has its own reach, and the land beyond it is never touched. (It had stretched further for a big step, up
+		// to 13 m with a 2.7 m level yard at each door: the land was reshaped far round a shop)
+		float Weight(const Pad& a_p, float a_x, float a_y)
 		{
 			const float s = std::sin(a_p.yaw), c = std::cos(a_p.yaw);
 			const float dx = a_x - a_p.pos.x, dy = a_y - a_p.pos.y;
 			const float lx = dx * c - dy * s, ly = dx * s + dy * c;  // into the building's axes (Shops' Offset, undone)
 			const float ox = (std::max)({ a_p.minX - lx, 0.0f, lx - a_p.maxX });
 			const float oy = (std::max)({ a_p.minY - ly, 0.0f, ly - a_p.maxY });
-			// the ground between two of its points is a straight slope (they're 128 apart): held level for one more point
-			// beyond the shop's outline, so it's right along every wall, then blended
-			const float d = std::sqrt(ox * ox + oy * oy) - kStep;
+			const float hold = (std::min)(kStep, a_p.reach);
+			const float d = std::sqrt(ox * ox + oy * oy) - hold;
 			if (d <= 0.0f) {
 				return 1.0f;
 			}
-			return a_blend > 0.0f ? Smooth(1.0f - d / a_blend) : 0.0f;
+			const float bl = a_p.reach - hold;
+			return bl > 0.0f ? Smooth(1.0f - d / bl) : 0.0f;
 		}
 
 		// The pad's reach, in world units (a circle round it, for quick tests)
-		float Reach(const Pad& a_p, float a_blend)
+		float Reach(const Pad& a_p)
 		{
 			const float hx = (std::max)(std::fabs(a_p.minX), std::fabs(a_p.maxX));
 			const float hy = (std::max)(std::fabs(a_p.minY), std::fabs(a_p.maxY));
-			return std::sqrt(hx * hx + hy * hy) + (std::max)(a_blend, kMaxBlend) + 2.0f * kStep;
+			return std::sqrt(hx * hx + hy * hy) + a_p.reach + kStep;
 		}
 
-		bool Touches(const Pad& a_p, float a_blend, int a_cx, int a_cy)
+		bool Touches(const Pad& a_p, int a_cx, int a_cy)
 		{
-			const float r = Reach(a_p, a_blend);
+			const float r = Reach(a_p);
 			const float x0 = a_cx * kCell, y0 = a_cy * kCell;
 			const float nx = std::clamp(a_p.pos.x, x0, x0 + kCell), ny = std::clamp(a_p.pos.y, y0, y0 + kCell);
 			return (nx - a_p.pos.x) * (nx - a_p.pos.x) + (ny - a_p.pos.y) * (ny - a_p.pos.y) <= r * r;
@@ -114,12 +111,11 @@ namespace Terrain
 				return;
 			}
 			const int   cx = xy->cellX, cy = xy->cellY;
-			const float blend = Config::Get().groundBlend;
 			std::vector<Pad> pads;
 			{
 				std::lock_guard lk(g_padsMtx);
 				for (const auto& p : g_pads) {
-					if (p.worldspace == ws->GetFormID() && Touches(p, blend, cx, cy)) {
+					if (p.worldspace == ws->GetFormID() && Touches(p, cx, cy)) {
 						pads.push_back(p);
 					}
 				}
@@ -141,15 +137,14 @@ namespace Terrain
 						float       gx = -static_cast<float>(nrm.x) / nz0, gy = -static_cast<float>(nrm.y) / nz0;
 						for (const auto& p : pads) {
 							const float to = p.z - kUnder;
-							const float bl = BlendFor(blend, to - h);
-							const float w = Weight(p, wx, wy, bl);
+							const float w = Weight(p, wx, wy);
 							if (w <= 0.0f) {
 								continue;
 							}
 							// h' = h + (to - h) w: its slope is the old one eased away, plus the pad's own rise
 							constexpr float e = 8.0f;
-							const float     dwx = (Weight(p, wx + e, wy, bl) - Weight(p, wx - e, wy, bl)) / (2.0f * e);
-							const float     dwy = (Weight(p, wx, wy + e, bl) - Weight(p, wx, wy - e, bl)) / (2.0f * e);
+							const float     dwx = (Weight(p, wx + e, wy) - Weight(p, wx - e, wy)) / (2.0f * e);
+							const float     dwy = (Weight(p, wx, wy + e) - Weight(p, wx, wy - e)) / (2.0f * e);
 							gx = gx * (1.0f - w) + (to - h) * dwx;
 							gy = gy * (1.0f - w) + (to - h) * dwy;
 							h += (to - h) * w;
@@ -227,31 +222,15 @@ namespace Terrain
 							(ox > 0 ? p.maxX : p.minX) = ox > 0 ? (std::min)(p.maxX, a_x) : (std::max)(p.minX, a_x);
 						}
 					};
-					// out from each door, level ground before it blends away: a doorstep yard. The blend had started a
-					// step out from the wall, and where the ground's higher there it rose against the front (the
-					// tavern's); at a back door, the Clothier's, the back was left as it was
-					auto apron = [&](float a_out) {
-						const float kApron = Config::Get().doorYard;  // (512 had a big building's yard reach far out)
-						const float     ox = std::sin(a_out), oy = std::cos(a_out);
-						if (std::fabs(oy) >= std::fabs(ox)) {
-							(oy > 0 ? p.maxY : p.minY) += oy > 0 ? kApron : -kApron;
-						} else {
-							(ox > 0 ? p.maxX : p.minX) += ox > 0 ? kApron : -kApron;
-						}
-					};
 					clip(f->doorX, f->doorY, f->outYaw);
-					std::vector<float> outs{ f->outYaw };
 					for (const auto& d : EspIds::kMoreDoors) {
 						if (d.shop != 255 && Shops::Forms(s.kind) == &EspIds::kShops[d.shop]) {
 							clip(d.x, d.y, d.outYaw);
-							outs.push_back(d.outYaw);
 						}
-					}
-					for (const auto o : outs) {
-						apron(o);  // (after every clip: a door on the same side doesn't cut another's yard short)
 					}
 				}
 				p.z = z;
+				p.reach = std::clamp(s.groundReach, 0.0f, Shops::kMaxGroundReach);
 				out.push_back(p);
 			}
 			return out;
@@ -423,11 +402,15 @@ namespace Terrain
 	{
 		HopTick(a_dt);
 		static bool  s_shape = Config::Get().shapeGround;
-		static float s_blend = Config::Get().groundBlend;
+		float reaches = 0.0f;  // (any shop's reach changed on its Business page)
+		for (const auto& sh : Shops::All()) {
+			reaches += sh.groundReach * static_cast<float>(sh.id + 1);
+		}
+		static float s_reaches = reaches;
 		static float s_wait = -1.0f;
-		if (s_shape != Config::Get().shapeGround || s_blend != Config::Get().groundBlend) {
+		if (s_shape != Config::Get().shapeGround || s_reaches != reaches) {
 			s_shape = Config::Get().shapeGround;
-			s_blend = Config::Get().groundBlend;
+			s_reaches = reaches;
 			s_wait = 0.6f;  // (a slider being dragged: once it settles)
 		}
 		if (s_wait >= 0.0f) {
@@ -461,7 +444,6 @@ namespace Terrain
 			return 0;
 		}
 		auto pads = Config::Get().shapeGround ? PadsFromShops() : std::vector<Pad>{};
-		const float blend = Config::Get().groundBlend;
 		{
 			std::lock_guard lk(g_padsMtx);
 			g_pads = pads;
@@ -481,7 +463,7 @@ namespace Terrain
 			}
 			bool needs = false;
 			for (const auto& p : pads) {
-				needs = needs || (p.worldspace == ws->GetFormID() && Touches(p, blend, xy->cellX, xy->cellY));
+				needs = needs || (p.worldspace == ws->GetFormID() && Touches(p, xy->cellX, xy->cellY));
 			}
 			bool was = false;
 			{

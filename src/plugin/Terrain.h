@@ -17,6 +17,7 @@ namespace Terrain
 		float        yaw = 0.0f;
 		float        minX = 0, minY = 0, maxX = 0, maxY = 0;  // footprint, relative to pos (building axes)
 		float        z = 0.0f;                                // the ground's height under it (the doorstep)
+		float        reach = 350.0f;                          // eased back into the land this far past its walls
 	};
 
 	bool Install();  // the hook (kDataLoaded)

@@ -163,8 +163,6 @@ namespace Config
 		PutF("Placement", "YardSize", v.yardSize);
 		PutB("Placement", "ShowYard", v.showYard);
 		PutB("Placement", "ShapeGround", v.shapeGround);
-		PutF("Placement", "GroundBlend", v.groundBlend);
-		PutF("Placement", "DoorYard", v.doorYard);
 		PutB("Placement", "SettleNow", v.settleNow);
 		PutF("Interface", "UiScale", v.uiScale);
 		PutF("Interface", "MouseSpeed", v.mouseSpeed);

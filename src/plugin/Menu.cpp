@@ -107,9 +107,8 @@ namespace Menu
 			c |= UI::SliderFloat("Shop distance", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
 			c |= UI::Checkbox("Snap furniture to a grid", &v.snap);
 			c |= UI::Checkbox("Shape the ground to shops", &v.shapeGround);
-			c |= UI::SliderFloat("Ground blend", &v.groundBlend, 128.0f, 3000.0f, "%.0f");
 			c |= UI::Checkbox("Settle the ground right away", &v.settleNow);
-			Hint("Under a shop the ground is level with its doorstep, eased into the land around it at least this far (384 is about 5.5 m), further where it's a big step.");
+			Hint("Under a shop the ground is level with its door, blended into the land around it as far as its Business page says (5 m at most).");
 			UI::SeparatorText("The ledger");
 			{
 				static float s_pending = -1.0f;  // applied on letting go (as the ledger's own slider)
