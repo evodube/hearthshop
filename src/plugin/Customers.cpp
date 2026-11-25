@@ -753,10 +753,11 @@ namespace Customers
 			std::shuffle(shelves.begin(), shelves.end(), g_rng);
 			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(1 + g_rng() % 3)));
 			v.plan = shelves;
-			v.phase = Phase::Wandering;  // (a few seconds' looking round first)
-			v.wander = 3.0f;
+			// straight to the first shelf (a few seconds' looking round first had them stand at the door, turned back to it)
+			v.phase = Phase::Walking;
+			v.wander = 0.0f;
 			v.after = Phase::Browsing;
-			v.path.clear();
+			v.path.clear();  // (an empty path: the next stop's planned on the next tick)
 			g_recent.insert(v.actor);
 			g_recentAt.push_back({ World::Hours(), v.actor });
 			const char* n = a_a->GetDisplayFullName();
