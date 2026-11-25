@@ -1404,6 +1404,13 @@ namespace Customers
 		g_visitors.clear();
 	}
 
+	void RecheckLater(RE::FormID a_actor)
+	{
+		if (a_actor) {
+			g_recheck.push_back({ a_actor, 1.5f, 0 });
+		}
+	}
+
 	void Tick(float a_dt)
 	{
 		Perf::Timed t("customers (each frame)");

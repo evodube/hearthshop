@@ -237,6 +237,7 @@ namespace Staff
 				StandStill(a, false);
 				if (auto* home = World::ByID(a_w.home)) {
 					a->MoveTo(home);
+					Customers::RecheckLater(a_w.actor);  // (no 3D after the move: off and on again)
 				} else if (a_w.home == 0 && a->GetParentCell() && a->GetParentCell()->IsInteriorCell()) {
 					Call(a, "MoveToMyEditLocation");  // (nowhere noted: back where the game keeps them)
 				}
