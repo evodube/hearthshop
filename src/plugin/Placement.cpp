@@ -481,16 +481,29 @@ namespace Placement
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
 				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
 			}
-			// close to a good already on this board: right beside it, in line with it
-			for (const auto& g : free ? std::vector<OnBoard>{} : GoodsOn(b, a_self)) {
-				if (std::fabs(g.y - ly) > (std::max)(d * 0.6f, 4.0f)) {
-					continue;  // (the other row)
+			// close to a good already on this board: right beside it, in line with it. In its row, or (one put just where
+			// it was aimed, the free key held) on its own line where it's aimed beside it: the next ones line up with
+			// that one instead of their usual row
+			{
+				const float aimY = b.ly - (lo[1] + hi[1]) * 0.5f;  // (where it'd be, front to back, just as aimed)
+				const float tol = (std::max)(d * 0.6f, 4.0f);
+				std::optional<OnBoard> near;
+				float                  nearX = 1e9f;
+				for (const auto& g : free ? std::vector<OnBoard>{} : GoodsOn(b, a_self)) {
+					if (std::fabs(g.y - ly) > tol && std::fabs(g.y - aimY) > tol) {
+						continue;  // (another row, and not the line aimed along)
+					}
+					const float mc = lx + cxo, touch = (g.w + w) * 0.5f + 3.0f;
+					const float dx = std::fabs(mc - g.c);
+					if (dx < touch + 10.0f && dx < nearX) {
+						near = g;
+						nearX = dx;
+					}
 				}
-				const float mc = lx + cxo, touch = (g.w + w) * 0.5f + 3.0f;
-				if (std::fabs(mc - g.c) < touch + 10.0f) {
-					lx = keepOn(g.c + (mc >= g.c ? touch : -touch) - cxo);
-					ly = g.y;
-					break;
+				if (near) {
+					const float mc = lx + cxo, touch = (near->w + w) * 0.5f + 3.0f;
+					lx = keepOn(near->c + (mc >= near->c ? touch : -touch) - cxo);
+					ly = near->y;
 				}
 			}
 			a_p.onBoard = true;
