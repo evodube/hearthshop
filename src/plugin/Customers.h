@@ -19,7 +19,10 @@ namespace Customers
 	void SendAllHome();               // the player left, or the game is saving: nobody is left standing in a shop
 	void LayoutChanged();             // furniture moved: the walk grid is sampled again
 	int  InShop();
-	void RecheckLater(RE::FormID a_actor);  // moved off somewhere: their 3D looked at again in a moment (no one left invisible)
+	void RecheckLater(RE::FormID a_actor);
+	// a way across the current shop's room round its furniture (the walk grid customers use): the points to walk to,
+	// in turn; none if there's no grid or no way
+	std::vector<RE::NiPoint3> GridRoute(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to);  // moved off somewhere: their 3D looked at again in a moment (no one left invisible)
 	bool LayoutBlocked();             // no way from the door to the counter (or the shelves) on the last sampling
 	const sim::WalkGrid* Grid();      // the current shop's (for the Furnish page's check and the debug view)
 	bool                 IsCustomer(const RE::Actor* a_actor);

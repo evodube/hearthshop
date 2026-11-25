@@ -1404,6 +1404,19 @@ namespace Customers
 		g_visitors.clear();
 	}
 
+	std::vector<RE::NiPoint3> GridRoute(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to)
+	{
+		std::vector<RE::NiPoint3> out;
+		auto*                     shop = Shops::Current();
+		if (!shop || g_gridShop != shop->id || g_gridDirty) {
+			return out;
+		}
+		for (const auto& p : g_grid.FindPath(V2(a_from), V2(a_to))) {
+			out.emplace_back(p.x, p.y, p.z);
+		}
+		return out;
+	}
+
 	void RecheckLater(RE::FormID a_actor)
 	{
 		if (a_actor) {

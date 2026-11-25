@@ -33,7 +33,7 @@ namespace Staff
 			return vm->DispatchMethodCall2(handle, "Actor", a_fn, args, none);
 		}
 
-		void WalkTo(RE::Actor* a_a, RE::TESObjectREFR* a_to)
+		void PathTo(RE::Actor* a_a, RE::TESObjectREFR* a_to)
 		{
 			Call(a_a, "SetDontMove", false);
 			// (the do-nothing package they're held with lifted, or it holds them through the walk too)
@@ -43,6 +43,10 @@ namespace Staff
 			}
 			Call(a_a, "PathToReference", static_cast<RE::TESObjectREFR*>(a_to), 1.0f);  // (a share of walking pace: 0 was standing still)
 		}
+
+		struct Work;
+		Work* WorkOf(RE::Actor* a_a);
+		void  WalkTo(RE::Actor* a_a, RE::TESObjectREFR* a_to);
 
 		// Held where they are: the game's do-nothing package in place of their own plans (their day's plans walked
 		// them straight back out of the shop, between walks and once they'd got to the counter), or let go
@@ -210,6 +214,12 @@ namespace Staff
 			int        index = 0;      // 0: the counter; 1: the shelves
 			RE::FormID home = 0;       // where they were (a marker), to go back to
 			RE::FormID behind = 0;     // a marker behind the counter, facing the shop: where they stand
+			// a walk round the furniture: the walk grid's points, walked to one at a time (a marker moved along), then the
+			// spot itself. The game's own way (its navmesh knows nothing of your counters) ran them into an L of counters
+			std::vector<RE::NiPoint3> route;
+			std::size_t               leg = 0;
+			RE::FormID                legMarker = 0;
+			RE::FormID                routeTo = 0;
 			Job        job = Job::ToPost;
 			RE::FormID target = 0;
 			RE::FormID from = 0;       // the storage the goods come from
@@ -229,6 +239,74 @@ namespace Staff
 
 		RE::Actor* ActorOf(RE::FormID a_id) { return RE::TESForm::LookupByID<RE::Actor>(a_id); }
 
+		Work* WorkOf(RE::Actor* a_a)
+		{
+			for (auto& w : g_work) {
+				if (a_a && w.actor == a_a->GetFormID()) {
+					return &w;
+				}
+			}
+			return nullptr;
+		}
+
+		// To a spot: round the furniture by the walk grid (the next of its points first), then straight to it
+		void WalkTo(RE::Actor* a_a, RE::TESObjectREFR* a_to)
+		{
+			auto* w = WorkOf(a_a);
+			if (!a_a || !a_to || !w) {
+				PathTo(a_a, a_to);
+				return;
+			}
+			w->route = Customers::GridRoute(a_a->GetPosition(), a_to->GetPosition());
+			w->leg = 0;
+			w->routeTo = a_to->GetFormID();
+			// (the first point's where they stand; the last, beside the spot: the spot itself is walked to after)
+			while (w->leg < w->route.size() && World::Dist2D(w->route[w->leg], a_a->GetPosition()) < 50.0f) {
+				++w->leg;
+			}
+			if (w->leg + 1 >= w->route.size()) {
+				w->route.clear();  // (near, or no way round on the grid: straight there)
+				PathTo(a_a, a_to);
+				return;
+			}
+			auto* m = World::ByID(w->legMarker);
+			if (!m) {
+				if (auto* xm = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000003B)) {  // XMarker
+					m = World::Place(a_a, xm, true);
+					w->legMarker = m ? m->GetFormID() : 0;
+				}
+			}
+			if (!m) {
+				w->route.clear();
+				PathTo(a_a, a_to);
+				return;
+			}
+			World::MoveRef(m, w->route[w->leg], 0.0f);
+			PathTo(a_a, m);
+		}
+
+		// along the route: on to the next point once they're at this one; the last, then the spot
+		void FollowRoute(Work& a_w, RE::Actor* a_a)
+		{
+			if (a_w.route.empty() || !a_a) {
+				return;
+			}
+			if (World::Dist2D(a_w.route[a_w.leg], a_a->GetPosition()) > 45.0f) {
+				return;
+			}
+			++a_w.leg;
+			auto* m = World::ByID(a_w.legMarker);
+			if (a_w.leg + 1 < a_w.route.size() && m) {
+				World::MoveRef(m, a_w.route[a_w.leg], 0.0f);
+				PathTo(a_a, m);
+			} else {
+				a_w.route.clear();
+				if (auto* to = World::ByID(a_w.routeTo)) {
+					PathTo(a_a, to);
+				}
+			}
+		}
+
 		void Release(Work& a_w, const char* a_why = "")
 		{
 			spdlog::info("Staff: {} let go from work{}{}", NameOf(a_w.actor), *a_why ? ": " : "", a_why);
@@ -247,6 +325,9 @@ namespace Staff
 			a_w.home = 0;
 			World::Remove(World::ByID(a_w.behind));
 			a_w.behind = 0;
+			World::Remove(World::ByID(a_w.legMarker));
+			a_w.legMarker = 0;
+			a_w.route.clear();
 		}
 
 		// Something (not someone: the hand standing there, a customer) between two points
@@ -455,12 +536,17 @@ namespace Staff
 				} else if ((a_w.job == Job::ToPost || a_w.job == Job::ToLook || a_w.job == Job::Leaving) && a_w.watch > 4.0f) {
 					a_w.watch = 0.0f;
 					if (auto* t = World::ByID(a_w.target)) {
-						WalkTo(a, t);
+						WalkTo(a, t);  // (a fresh way round from where they are)
 					}
 				} else if ((a_w.job == Job::AtPost || a_w.job == Job::Looking) && a_w.watch > 2.0f) {
 					a_w.watch = 0.0f;
 					StandStill(a, true);  // (still held: their own plans never take over)
 				}
+			}
+			if (a_w.job == Job::ToPost || a_w.job == Job::ToLook || a_w.job == Job::Leaving) {
+				FollowRoute(a_w, a);
+			} else {
+				a_w.route.clear();
 			}
 			auto* target = World::ByID(a_w.target);
 			// A walk that's stopped getting closer: the game's walk ended short of the spot (beside a counter, a shelf),
@@ -491,8 +577,11 @@ namespace Staff
 			switch (a_w.job) {
 			case Job::ToPost:
 				if (!target || Near(a, target, a_w.behind && target->GetFormID() == a_w.behind ? 60.0f : 170.0f) || a_w.age > 25.0f) {
-					if (target && !Near(a, target, a_w.behind && target->GetFormID() == a_w.behind ? 120.0f : 400.0f)) {
-						a->MoveTo(target);  // (stuck: there now)
+					const bool counter = a_w.behind && target && target->GetFormID() == a_w.behind;
+					if (target && !Near(a, target, counter ? 25.0f : 400.0f)) {
+						// (stuck, or stopped short: there now. Behind the counter, right on the spot, its middle: stopped
+						// at an L's corner they stood off to one side)
+						a->MoveTo(target);
 					}
 					if (target && target->GetFormID() == a_w.behind) {
 						Face(a, target);
