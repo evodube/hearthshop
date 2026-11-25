@@ -147,7 +147,7 @@ namespace Placement
 				if (a_g && a_g->worldBound.radius > 0.0f) {
 					low = (std::min)(low, a_g->worldBound.center.z - a_g->worldBound.radius - oz);
 				}
-				return RE::BSVisitControl::kContinue;
+				return RE::BSVisit::BSVisitControl::kContinue;
 			});
 			return (std::max)(low, a_low - 40.0f);  // (never more than that below its box: a stray part)
 		}
