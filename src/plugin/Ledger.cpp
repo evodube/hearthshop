@@ -484,9 +484,22 @@ namespace Ledger
 					byCat[static_cast<int>(it.cat)] += it.count;
 					total += it.count;
 				}
+				// goods put out that this shop doesn't deal in: not for sale here (a shop sells only its own trade)
+				std::map<std::string, int> offTrade;
+				int                        offCount = 0;
+				for (const auto& g : s.goods) {
+					auto* r = World::ByID(g.ref);
+					auto* item = r && !r->IsDisabled() ? r->GetBaseObject() : nullptr;
+					if (item && !sim::Sells(s.kind, Shops::CatOf(item))) {
+						++offTrade[sim::CatName(Shops::CatOf(item))];
+						++offCount;
+					}
+				}
 				if (total == 0) {
-					ImGui::TextColored(kRed, "Nothing! Nobody stops at bare shelves.");
-					Soft("Furnish the shop, then put goods in the shelves like any container.");
+					ImGui::TextColored(kRed, offCount ? "Nothing this shop sells!" : "Nothing! Nobody stops at bare shelves.");
+					if (!offCount) {
+						Soft("Put goods out from the workshop bar's Goods: on shelves, tables and in cases.");
+					}
 				} else {
 					for (int c = 0; c < sim::kItemCats; ++c) {
 						if (byCat[c]) {
@@ -501,6 +514,14 @@ namespace Ledger
 						}
 					}
 					Soft(fmt::format("What your customers came for: {}%", static_cast<int>(sim::Variety(s.kind, stock) * 100.0f)));
+				}
+				if (offCount) {
+					std::string kinds;
+					for (const auto& [k, n] : offTrade) {
+						kinds += fmt::format("{}{} {}", kinds.empty() ? "" : ", ", n, k);
+					}
+					ImGui::TextColored(kRed, "%s", fmt::format("{} put out that aren't for sale here: {}", offCount, kinds).c_str());
+					Soft(fmt::format("This shop deals in {} only.", sim::TradeName(s.kind)));
 				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
