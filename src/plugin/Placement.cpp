@@ -586,7 +586,11 @@ namespace Placement
 					best = s;
 				}
 			}
-			if (std::fabs(best.at) > 3.0f) {
+			if (x1 - x0 < 1.0f && y1 - y0 < 1.0f) {
+				// no size in the game's files (an animated banner's cloth): hung as the static banners are, thin front to
+				// back, so its Y axis goes into the wall
+				best = sides[2];
+			} else if (std::fabs(best.at) > 3.0f) {
 				// none at its origin: the thinner axis, the side nearer it
 				const bool xThin = (x1 - x0) < (y1 - y0);
 				best = xThin ? (std::fabs(x1) < std::fabs(x0) ? sides[0] : sides[1]) : (std::fabs(y1) < std::fabs(y0) ? sides[2] : sides[3]);

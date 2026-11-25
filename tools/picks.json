@@ -1587,6 +1587,672 @@
           "z": 60
         }
       ]
+    },
+    {
+      "vanilla_id": "01ED66",
+      "name": "Dwemer Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "01ED67",
+      "name": "Dwemer Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "01ED68",
+      "name": "Dwemer Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "01ED69",
+      "name": "Dwemer Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "02BEB8",
+      "name": "Stormcloak Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "02BEB9",
+      "name": "Stormcloak Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "02BEBA",
+      "name": "Stormcloak Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "02BEBB",
+      "name": "Stormcloak Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "060165",
+      "name": "Civil War Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "060166",
+      "name": "Civil War Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "078020",
+      "name": "Jorrvaskr Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "078028",
+      "name": "Whiterun Column Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "097ED6",
+      "name": "Imperial Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "097ED7",
+      "name": "Imperial Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "097ED8",
+      "name": "Imperial Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "097ED9",
+      "name": "Imperial Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0A4C50",
+      "name": "Mythic Dawn Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0A4C51",
+      "name": "Mythic Dawn Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0A4C52",
+      "name": "Mythic Dawn Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0A4C53",
+      "name": "Mythic Dawn Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B11D9",
+      "name": "Nightingale Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B11DF",
+      "name": "Nightingale Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B11E2",
+      "name": "Nightingale Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B11E4",
+      "name": "Nightingale Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B3439",
+      "name": "Dark Brotherhood Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B343A",
+      "name": "Dark Brotherhood Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B343B",
+      "name": "Dark Brotherhood Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B343C",
+      "name": "Dark Brotherhood Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B5189",
+      "name": "Skuldafn Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B518A",
+      "name": "Skuldafn Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B518B",
+      "name": "Skuldafn Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B518C",
+      "name": "Skuldafn Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B6336",
+      "name": "Cairn Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B6337",
+      "name": "Cairn Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B8241",
+      "name": "Potema Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B8242",
+      "name": "Potema Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B8243",
+      "name": "Potema Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0B8244",
+      "name": "Potema Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0BBCE8",
+      "name": "Jorrvaskr Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0C10D4",
+      "name": "Stormcloak Fancy Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2007",
+      "name": "Red Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2008",
+      "name": "Red Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2009",
+      "name": "Red Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D200A",
+      "name": "Red Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D200C",
+      "name": "Green Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2016",
+      "name": "Green Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2017",
+      "name": "Green Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2018",
+      "name": "Green Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2019",
+      "name": "Blue Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D201A",
+      "name": "Blue Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D201B",
+      "name": "Blue Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D201C",
+      "name": "Blue Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D201D",
+      "name": "Yellow Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D201E",
+      "name": "Yellow Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D201F",
+      "name": "Yellow Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2020",
+      "name": "Yellow Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2021",
+      "name": "Markarth Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2022",
+      "name": "Markarth Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2023",
+      "name": "Markarth Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2024",
+      "name": "Markarth Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2025",
+      "name": "Whiterun Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2026",
+      "name": "Whiterun Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2027",
+      "name": "Whiterun Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2028",
+      "name": "Whiterun Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2029",
+      "name": "Falkreath Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D202A",
+      "name": "Falkreath Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D202B",
+      "name": "Falkreath Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D202C",
+      "name": "Falkreath Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D202D",
+      "name": "Hjaalmarch Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D202E",
+      "name": "Hjaalmarch Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D202F",
+      "name": "Hjaalmarch Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2030",
+      "name": "Hjaalmarch Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2031",
+      "name": "Winterhold Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2032",
+      "name": "Winterhold Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2033",
+      "name": "Winterhold Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2034",
+      "name": "Winterhold Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2035",
+      "name": "Solitude Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2036",
+      "name": "Solitude Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2037",
+      "name": "Solitude Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2038",
+      "name": "Solitude Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2039",
+      "name": "Riften Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D203A",
+      "name": "Riften Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D203B",
+      "name": "Riften Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D203C",
+      "name": "Riften Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D203E",
+      "name": "Dawnstar Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D203F",
+      "name": "Dawnstar Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2040",
+      "name": "Dawnstar Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2041",
+      "name": "Dawnstar Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2044",
+      "name": "Imperial Banner (Burnt) 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2045",
+      "name": "Imperial Banner (Burnt) 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2046",
+      "name": "Imperial Banner (Burnt) 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0D2047",
+      "name": "Imperial Banner (Burnt) 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0DEE46",
+      "name": "Whiterun Banner (Inside) 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0DEE4F",
+      "name": "Whiterun Banner (Inside) 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0DEE54",
+      "name": "Whiterun Banner (Inside, Tall)",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0E9D70",
+      "name": "Sovngarde Tapestry",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0EA1EC",
+      "name": "Sovngarde Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0EA1ED",
+      "name": "Sovngarde Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0EB389",
+      "name": "Riften Temple Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0EFF61",
+      "name": "High Hrothgar Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0F08A0",
+      "name": "Nordic Banner 1",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0F08A1",
+      "name": "Nordic Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0F08A2",
+      "name": "Nordic Banner 3",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0F08A3",
+      "name": "Nordic Banner 4",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0F6852",
+      "name": "High Hrothgar Banner 2",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0F7F47",
+      "name": "Thieves Guild Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "0FED43",
+      "name": "Thalmor Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "101CF0",
+      "name": "Summerset Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "1083D7",
+      "name": "Farm Banner Post",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "109676",
+      "name": "Winterhold Hall Banner",
+      "cat": "Decor",
+      "sub": "Banners"
+    },
+    {
+      "vanilla_id": "10E15C",
+      "name": "Arkay Banner",
+      "cat": "Decor",
+      "sub": "Banners"
     }
   ],
   "extras": {
