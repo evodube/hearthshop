@@ -1544,6 +1544,49 @@ namespace Shops
 			spdlog::info("{}: {} door(s) between its rooms taken out; {} fire pit(s), {} lit", a_cur->name, doors.size(), pits.size(), lit);
 		}
 
+		// A piece placed while aiming touches nothing (its collision on the layer nothing hits); putting it down loads it
+		// again from its model, which gives it back. When that reload didn't take, a counter or shelf was left with no
+		// collision (walked through, things fell through it), and the save kept it. Looked at now and then while you're
+		// at the shop: any left so, back on the static layer
+		void Unghost(Shop& a_s, float a_dt)
+		{
+			static float s_t = 0.0f;
+			if ((s_t += a_dt) < 1.0f || Placement::Active()) {
+				return;
+			}
+			s_t = 0.0f;
+			auto ghosted = [](RE::NiAVObject* a_root) {
+				bool g = false;
+				RE::BSVisit::TraverseScenegraphCollision(a_root, [&](RE::bhkNiCollisionObject* a_c) {
+					auto* rb = a_c && a_c->body ? ::netimmerse_cast<RE::bhkRigidBody*>(a_c->body.get()) : nullptr;
+					auto* hk = rb ? rb->GetRigidBody() : nullptr;
+					auto* col = hk ? hk->GetCollidable() : nullptr;
+					if (col && col->GetCollisionLayer() == RE::COL_LAYER::kNonCollidable) {
+						g = true;
+						return RE::BSVisit::BSVisitControl::kStop;
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+				return g;
+			};
+			int fixed = 0;
+			for (const auto* list : { &a_s.furniture, &a_s.yard }) {
+				for (const auto id : *list) {
+					auto* r = World::ByID(id);
+					auto* root = r && !r->IsDisabled() && !r->As<RE::Actor>() ? r->Get3D() : nullptr;
+					if (root && ghosted(root)) {
+						r->SetCollision(true);
+						root->SetCollisionLayer(RE::COL_LAYER::kStatic);
+						++fixed;
+					}
+				}
+			}
+			if (fixed) {
+				spdlog::info("{}: {} piece(s) had no collision (left from placing): given it back", a_s.name, fixed);
+				Customers::LayoutChanged();
+			}
+		}
+
 		void NameWaysOut(Shop* a_cur)
 		{
 			static RE::FormID s_named = 0;  // the room last named (once per visit)
@@ -1797,6 +1840,9 @@ namespace Shops
 		g_current = cur;
 		NameWaysOut(cur);
 		TidyRoom(cur);
+		if (auto* f = Furnishing()) {
+			Unghost(*f, a_dt);  // (in the room or its yard)
+		}
 	}
 
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
