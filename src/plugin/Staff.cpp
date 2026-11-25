@@ -229,8 +229,9 @@ namespace Staff
 
 		RE::Actor* ActorOf(RE::FormID a_id) { return RE::TESForm::LookupByID<RE::Actor>(a_id); }
 
-		void Release(Work& a_w)
+		void Release(Work& a_w, const char* a_why = "")
 		{
+			spdlog::info("Staff: {} let go from work{}{}", NameOf(a_w.actor), *a_why ? ": " : "", a_why);
 			auto* a = ActorOf(a_w.actor);
 			if (a) {
 				StandStill(a, false);
@@ -423,8 +424,17 @@ namespace Staff
 		bool Update(Work& a_w, Shops::Shop& a_s, float a_dt)
 		{
 			auto* a = ActorOf(a_w.actor);
-			if (!a || a->IsDead() || a->IsInCombat()) {
+			if (!a || a->IsDead()) {
 				return false;
+			}
+			if (a->IsInCombat()) {
+				// (in a fight: left to it, kept on. A fight in the shop let them go, and they went home, open or not)
+				static float s_said = 0.0f;
+				if ((s_said += a_dt) > 10.0f) {
+					s_said = 0.0f;
+					spdlog::info("Staff: {} is in a fight: back to work after it", NameOf(a_w.actor));
+				}
+				return true;
 			}
 			a_w.age += a_dt;
 			// At work and not in the shop (the move in missed, far off; or their own plans walked them out): in again by
@@ -623,7 +633,7 @@ namespace Staff
 						const RE::FormID gone = it->actor;
 						for (auto w = g_work.begin(); w != g_work.end();) {
 							if (w->actor == gone) {
-								Release(*w);
+								Release(*w, "quit, unpaid");
 								w = g_work.erase(w);
 							} else {
 								++w;
@@ -902,7 +912,8 @@ namespace Staff
 			}
 			const bool keep = hired && (working || w->job == Job::Leaving);
 			if (!keep || !Update(*w, *cur, a_dt)) {
-				Release(*w);
+				Release(*w, !cur ? "you're out of the shop" : !hired ? "not hired here" : !working ? "the shop's packed" :
+				            w->job == Job::Leaving ? "out of the door" : "gone (dead, or not in the game)");
 				w = g_work.erase(w);
 			} else {
 				++w;
