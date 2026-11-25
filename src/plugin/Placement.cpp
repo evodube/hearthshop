@@ -101,6 +101,8 @@ namespace Placement
 		}
 
 		float Snap(float a_v, float a_step) { return std::round(a_v / a_step) * a_step; }
+		// snapping to the grid and to 15 degrees: on (Settings), unless the free key's held (fine adjustments)
+		bool GridSnap() { return Config::Get().snap && !Config::IsHeld(Config::Get().freeKey); }
 
 		// A shop is turned so its front door faces you (the way out of it, relative to the building)
 		float DoorOut(const Preview& a_p)
@@ -656,7 +658,7 @@ namespace Placement
 						a_out = upHit.point;
 						a_out.z -= static_cast<float>(a_p.base->boundData.boundMax.z) * a_p.scale;
 						a_out.z += a_p.raise;
-						if (Config::Get().snap) {
+						if (GridSnap()) {
 							a_out.x = Snap(a_out.x, 8.0f);
 							a_out.y = Snap(a_out.y, 8.0f);
 							if (!a_p.fineTurn) {
@@ -745,7 +747,7 @@ namespace Placement
 				a_out.z -= Bottom(a_p);
 			}
 			a_out.z += a_p.raise;
-			if (!building && Config::Get().snap) {
+			if (!building && GridSnap()) {
 				const float step = a_p.good ? 1.0f : 8.0f;  // (goods anywhere on a board; furniture on a grid)
 				a_out.x = Snap(a_out.x, step);
 				a_out.y = Snap(a_out.y, step);
@@ -1192,6 +1194,9 @@ namespace Placement
 		}
 		if (c.wheelMoveKey > 0) {
 			k.push_back({ fmt::format("{} + wheel", Config::KeyName(c.wheelMoveKey)), "Nearer / further" });
+		}
+		if (c.snap && c.freeKey > 0) {
+			k.push_back({ fmt::format("{} (hold)", Config::KeyName(c.freeKey)), "No snapping" });
 		}
 		if (c.nearerKey > 0 || c.furtherKey > 0) {
 			k.push_back({ fmt::format("{} / {}", Config::KeyName(c.nearerKey), Config::KeyName(c.furtherKey)), "Nearer / further" });

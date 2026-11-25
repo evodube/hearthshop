@@ -23,6 +23,7 @@ namespace Config
 		int scaleUpKey = 0x0D;     // = (while placing furniture or a decoration): bigger
 		int scaleDownKey = 0x0C;   // -: smaller
 		int wheelMoveKey = 0x2A;   // held with the wheel: nearer / further instead of turning (Left Shift)
+		int freeKey = 0x2A;        // held while placing: no snapping to the grid or to 15 degrees (Left Shift); 0 = none
 		int workshopKey = 0x30;    // B: the workshop bar, in your shop (furnishing it); 0 = unbound
 		int barLeftKey = 0xCB;     // the bar: the card to the left (Left arrow)
 		int barRightKey = 0xCD;    //          the card to the right (Right arrow)
