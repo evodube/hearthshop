@@ -487,23 +487,23 @@ namespace Placement
 			{
 				const float aimY = b.ly - (lo[1] + hi[1]) * 0.5f;  // (where it'd be, front to back, just as aimed)
 				const float tol = (std::max)(d * 0.6f, 4.0f);
-				std::optional<OnBoard> near;
-				float                  nearX = 1e9f;
+				std::optional<OnBoard> closest;
+				float                  closestX = 1e9f;
 				for (const auto& g : free ? std::vector<OnBoard>{} : GoodsOn(b, a_self)) {
 					if (std::fabs(g.y - ly) > tol && std::fabs(g.y - aimY) > tol) {
 						continue;  // (another row, and not the line aimed along)
 					}
 					const float mc = lx + cxo, touch = (g.w + w) * 0.5f + 3.0f;
 					const float dx = std::fabs(mc - g.c);
-					if (dx < touch + 10.0f && dx < nearX) {
-						near = g;
-						nearX = dx;
+					if (dx < touch + 10.0f && dx < closestX) {
+						closest = g;
+						closestX = dx;
 					}
 				}
-				if (near) {
-					const float mc = lx + cxo, touch = (near->w + w) * 0.5f + 3.0f;
-					lx = keepOn(near->c + (mc >= near->c ? touch : -touch) - cxo);
-					ly = near->y;
+				if (closest) {
+					const float mc = lx + cxo, touch = (closest->w + w) * 0.5f + 3.0f;
+					lx = keepOn(closest->c + (mc >= closest->c ? touch : -touch) - cxo);
+					ly = closest->y;
 				}
 			}
 			a_p.onBoard = true;
