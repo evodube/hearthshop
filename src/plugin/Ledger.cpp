@@ -349,8 +349,25 @@ namespace Ledger
 			ImGui::PushFont(Theme::Label());
 			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s gold", Gold(s.till).c_str());
 			ImGui::PopFont();
-			if (RightButton("Collect", S(36.0f), true, here && s.till > 0)) {
-				Shops::Collect(s);
+			// how much to take: all of it to start with, or less (some left to pay the rent and the hand from)
+			static std::map<int, int> s_take;  // shop -> gold chosen (all of it till you move the slider)
+			auto       it = s_take.find(s.id);
+			int        take = it == s_take.end() ? s.till : (std::min)(it->second, s.till);
+			const bool can = here && s.till > 0;
+			if (RightButton("Collect", S(36.0f), true, can && take > 0)) {
+				Shops::Collect(s, take);
+				s_take.erase(s.id);  // (next time: all of it again)
+			}
+			if (can) {
+				const float allW = ButtonW("All");
+				if (Theme::SliderInt("##take", &take, 0, s.till, "%d gold", ImGui::GetContentRegionAvail().x - allW - S(12.0f))) {
+					s_take[s.id] = take;
+				}
+				ImGui::SameLine();
+				if (Theme::Button("All", ImVec2(allW, 0))) {
+					s_take.erase(s.id);
+				}
+				Soft("Ctrl+click the slider to type an amount.");
 			}
 			if (!here) {
 				Soft("Go to the shop to empty the till.");

@@ -147,7 +147,7 @@ namespace Shops
 	// The away-simulation, from when it last ran up to now (on coming back, opening the ledger, every few game hours)
 	void CatchUp(Shop& a_shop, bool a_report);
 
-	void Collect(Shop& a_shop);            // the till into the player's purse
+	void Collect(Shop& a_shop, int a_amount = -1);  // the till (or that much of it) into the player's purse
 	void SetOpen(Shop& a_shop, bool a_open);
 
 	// The door between the street and the room

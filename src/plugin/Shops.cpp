@@ -1218,16 +1218,18 @@ namespace Shops
 		}
 	}
 
-	void Collect(Shop& a_shop)
+	void Collect(Shop& a_shop, int a_amount)
 	{
-		auto* player = RE::PlayerCharacter::GetSingleton();
-		if (!player || a_shop.till <= 0) {
+		auto*     player = RE::PlayerCharacter::GetSingleton();
+		const int take = a_amount < 0 ? a_shop.till : (std::min)(a_amount, a_shop.till);
+		if (!player || take <= 0) {
 			return;
 		}
-		player->AddObjectToContainer(World::Gold(), nullptr, a_shop.till, nullptr);
-		AddLog(a_shop, fmt::format("You took {} gold from the till", a_shop.till), 0);
-		World::Notify(fmt::format("{} gold collected", a_shop.till), "ITMGoldUp");
-		a_shop.till = 0;
+		player->AddObjectToContainer(World::Gold(), nullptr, take, nullptr);
+		a_shop.till -= take;
+		AddLog(a_shop, a_shop.till > 0 ? fmt::format("You took {} gold from the till ({} left in it)", take, a_shop.till) :
+		                                 fmt::format("You took {} gold from the till", take), 0);
+		World::Notify(fmt::format("{} gold collected", take), "ITMGoldUp");
 	}
 
 	bool NothingOut(const Shop& a_shop) { return a_shop.goods.empty(); }
