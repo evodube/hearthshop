@@ -60,7 +60,8 @@ namespace Customers
 			float                     legAge = 0.0f;
 			float                     timer = 0.0f;
 			float                     still = 0.0f;
-			float                     wander = 0.0f;  // seconds left of looking round on coming in
+			float                     wander = 0.0f;  // seconds left of looking round (between shelves, now and then)
+			float                     browseFor = 0.0f;  // how long at this shelf (rolled once a shelf: not every frame)
 			float                     age = 0.0f;     // seconds since they came in
 			bool                      toldStuck = false;
 			int                       retries = 0;  // walks asked for again, stuck on this leg
@@ -751,7 +752,12 @@ namespace Customers
 				}
 			}
 			std::shuffle(shelves.begin(), shelves.end(), g_rng);
-			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(1 + g_rng() % 3)));
+			// a browse, not an errand: two to five shelves (as many as there are), and now and then back to one already
+			// looked at, as people do
+			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(2 + g_rng() % 4)));
+			if (shelves.size() >= 2 && g_rng() % 4 == 0) {
+				shelves.push_back(shelves[g_rng() % (shelves.size() - 1)]);
+			}
 			v.plan = shelves;
 			// straight to the first shelf (a few seconds' looking round first had them stand at the door, turned back to it)
 			v.phase = Phase::Walking;
@@ -1201,8 +1207,14 @@ namespace Customers
 					break;
 				}
 			case Phase::Browsing:
+				if (a_v.browseFor <= 0.0f) {
+					// how long at this one: half again either way of the setting (rolled once; rolled each frame it was
+					// always about the shortest)
+					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
+				}
 				a_v.timer += a_dt;
-				if (a_v.timer >= Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.7f, 1.3f)(g_rng)) {
+				if (a_v.timer >= a_v.browseFor) {
+					a_v.browseFor = 0.0f;
 					Browse(a_v, a_s);
 					if (!a_v.picks.empty() && GoToPick(a_v, a_s)) {
 						break;  // (over beside it first)
@@ -1211,6 +1223,14 @@ namespace Customers
 					a_v.picks.erase(std::remove_if(a_v.picks.begin(), a_v.picks.end(), [&](const Visitor::Pick& p) { return !InReach(actor, p.stack); }),
 						a_v.picks.end());
 					TakePicks(a_v, a_s);
+					if (a_v.planAt < a_v.plan.size() && g_rng() % 3 == 0) {
+						// now and then a few seconds' looking round before the next shelf: a step or two about
+						a_v.wander = std::uniform_real_distribution<float>(2.0f, 5.0f)(g_rng);
+						a_v.phase = Phase::Wandering;
+						a_v.path.clear();
+						a_v.timer = 0.0f;
+						break;
+					}
 					PlanNext(a_v, a_s);
 				}
 				break;
