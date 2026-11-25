@@ -152,6 +152,38 @@ namespace Placement
 			return (std::max)(low, a_low - 40.0f);  // (never more than that below its box: a stray part)
 		}
 
+		// The bottom of a good as it really is: its collision as it stands (the game's own shape for it, close round the
+		// model), from its origin. The record's box often reaches lower than the thing, and seated by it things floated
+		// a little over shelves, tables, counters and cases. No collision (a few things have none): jewelry by its
+		// model's parts, else the box
+		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box)
+		{
+			auto* root = a_ref ? a_ref->Get3D() : nullptr;
+			if (root) {
+				const float inv = RE::bhkWorld::GetWorldScaleInverse();
+				float       low = 1e9f, high = -1e9f;
+				RE::BSVisit::TraverseScenegraphCollision(root, [&](RE::bhkNiCollisionObject* a_c) {
+					auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkRigidBody*>(a_c->body.get()) : nullptr;
+					if (body) {
+						RE::hkAabb box;
+						body->GetAabbWorldspace(box);
+						alignas(16) float mn[4]{}, mx[4]{};
+						_mm_store_ps(mn, box.min.quad);
+						_mm_store_ps(mx, box.max.quad);
+						low = (std::min)(low, mn[2] * inv);
+						high = (std::max)(high, mx[2] * inv);
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+				const float rel = low - root->world.translate.z;
+				// (a sane one: some height to it, and not far off the box: a stray part or a stale transform else)
+				if (high - low > 0.5f && std::isfinite(rel) && std::fabs(rel - a_box) < 40.0f) {
+					return rel;
+				}
+			}
+			return JewelLow(a_b, a_ref, a_box);
+		}
+
 		float Bottom(const Preview& a_p)
 		{
 			const auto& bd = a_p.base->boundData;
@@ -435,7 +467,7 @@ namespace Placement
 				return false;
 			}
 			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi);
-			lo[2] = JewelLow(a_p.base, a_self, lo[2]);  // (a necklace: by its model's lowest, not its box)
+			lo[2] = GoodLow(a_p.base, a_self, lo[2]);  // (by its real shape's lowest, not its box: sat right on the board)
 			const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
 			auto        keepOn = [&](float a_x) {
                 const float a = b.x0 - lo[0] + 0.5f, e = b.x1 - hi[0] - 0.5f;
@@ -801,7 +833,7 @@ namespace Placement
 			}
 			// furniture stands on its model's bottom, not its origin (a display case's is half a metre above its own)
 			if (!building && a_p.base) {
-				a_out.z -= a_p.good ? JewelLow(a_p.base, a_ref, Bottom(a_p)) : Bottom(a_p);
+				a_out.z -= a_p.good ? GoodLow(a_p.base, a_ref, Bottom(a_p)) : Bottom(a_p);
 			}
 			a_out.z += a_p.raise;
 			if (!building && GridSnap()) {
