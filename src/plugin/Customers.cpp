@@ -478,7 +478,7 @@ namespace Customers
 		bool Guarding(RE::Actor* a_a)
 		{
 			if (auto* proc = a_a->GetActorRuntimeData().currentProcess; proc && proc->currentPackage.package) {
-				using T = RE::PACKAGE_PROCEDURE_TYPE;
+				using T = RE::PACKAGE_TYPE;
 				const auto type = proc->currentPackage.package->packData.packType.get();
 				if (type == T::kFollow || type == T::kEscort || type == T::kAccompany) {
 					return true;
