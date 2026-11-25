@@ -656,7 +656,12 @@ namespace Placement
 				if (!World::Ray(a_from, a_to, a_hit, a_ref)) {
 					return false;
 				}
-				if (a_hit.ref && std::find(parts.begin(), parts.end(), a_hit.ref) != parts.end()) {
+				// (a building: only the ground itself, or a road or rock under it. A tree's crown, a bush, a cart, someone
+				// standing there: the ray went down through them before, and the shop was set on top)
+				auto* hb = a_hit.ref ? a_hit.ref->GetBaseObject() : nullptr;
+				const bool notGround = (a_p.purpose == Purpose::Building || a_p.purpose == Purpose::MoveShop) && a_hit.ref &&
+				                       (!hb || !hb->Is(RE::FormType::Static) || a_hit.normal.z < 0.6f);
+				if (notGround || (a_hit.ref && std::find(parts.begin(), parts.end(), a_hit.ref) != parts.end())) {
 					a_from = a_hit.point + unit * 2.0f;  // (past it)
 					if ((a_to - a_from).Dot(unit) <= 0.0f) {
 						return false;
@@ -734,7 +739,7 @@ namespace Placement
 			}
 			// the ground under it (from well above, so a hillside or a floor above the player is found too)
 			World::Hit down;
-			const float up = building ? 2000.0f : 150.0f;
+			const float up = building ? 600.0f : 150.0f;  // (a building: 2000 up found the tops of trees and rocks over it)
 			if (GroundRay(a_p, at + RE::NiPoint3(0, 0, up), at - RE::NiPoint3(0, 0, 3000.0f), down, a_ref)) {
 				a_out = down.point;
 			} else {
@@ -788,7 +793,8 @@ namespace Placement
 					const float  s = std::sin(a_yaw), c = std::cos(a_yaw);
 					const RE::NiPoint3 door(a_out.x + f->doorX * c + f->doorY * s, a_out.y - f->doorX * s + f->doorY * c, a_out.z);
 					World::Hit dh;
-					if (GroundRay(a_p, door + RE::NiPoint3(0, 0, 2000.0f), door - RE::NiPoint3(0, 0, 3000.0f), dh, a_ref)) {
+					const float top = (std::max)(player->GetPosition().z, a_out.z) + 600.0f;  // (not from far above: an overhang)
+					if (GroundRay(a_p, RE::NiPoint3(door.x, door.y, top), door - RE::NiPoint3(0, 0, 3000.0f), dh, a_ref)) {
 						a_out.z = dh.point.z - Shops::DoorSill(a_p.kind);
 					}
 				}

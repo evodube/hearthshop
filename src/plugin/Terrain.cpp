@@ -60,8 +60,8 @@ namespace Terrain
 			return a_t * a_t * a_t * (a_t * (a_t * 6.0f - 15.0f) + 10.0f);
 		}
 
-		constexpr float kSlope = 2.5f;       // the blend runs at least this many units out for each unit up or down
-		constexpr float kMaxBlend = 1500.0f;  // (4 and 3000: a shop on a slope flattened the land far round it)
+		constexpr float kSlope = 2.0f;       // the blend runs at least this many units out for each unit up or down
+		constexpr float kMaxBlend = 900.0f;   // (4 and 3000, then 2.5 and 1500: a shop on a slope flattened the land far round it)
 
 		// how far out the ground is blended for a change in height: the setting's distance, longer for a big step
 		float BlendFor(float a_blend, float a_dh) { return (std::min)(kMaxBlend, (std::max)(a_blend, std::fabs(a_dh) * kSlope)); }
