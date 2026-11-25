@@ -217,6 +217,11 @@ namespace Staff
 			float      untilRestock = 20.0f;
 			float      untilWander = 30.0f;
 			float      watch = 0.0f;  // (since they were last told where to be)
+			// a walk's progress: the closest they've got to its target, and how long since they got any closer
+			RE::FormID walkFor = 0;
+			float      best = 0.0f;
+			float      stalled = 0.0f;
+			int        nudges = 0;
 		};
 		std::vector<Work> g_work;
 		float             g_clock = 0.0f;
@@ -447,6 +452,31 @@ namespace Staff
 				}
 			}
 			auto* target = World::ByID(a_w.target);
+			// A walk that's stopped getting closer: the game's walk ended short of the spot (beside a counter, a shelf),
+			// and their own plans had taken over till it timed out, out of the door and back. Told again once; still
+			// no closer, they're there (held still) where they stand
+			if ((a_w.job == Job::ToPost || a_w.job == Job::ToLook) && target && a->GetParentCell() == target->GetParentCell()) {
+				const float d = a->GetPosition().GetDistance(target->GetPosition());
+				if (a_w.walkFor != target->GetFormID()) {
+					a_w.walkFor = target->GetFormID();
+					a_w.best = d;
+					a_w.stalled = 0.0f;
+					a_w.nudges = 0;
+				} else if (d < a_w.best - 10.0f) {
+					a_w.best = d;
+					a_w.stalled = 0.0f;
+				} else if ((a_w.stalled += a_dt) > 1.5f) {
+					a_w.stalled = 0.0f;
+					if (++a_w.nudges <= 1) {
+						WalkTo(a, target);
+					} else {
+						spdlog::info("Staff: {} stopped {:.0f} short of where they were going: held there", NameOf(a_w.actor), d);
+						a_w.age = 99.0f;  // (there: the job's own end, below)
+					}
+				}
+			} else {
+				a_w.walkFor = 0;
+			}
 			switch (a_w.job) {
 			case Job::ToPost:
 				if (!target || Near(a, target, a_w.behind && target->GetFormID() == a_w.behind ? 60.0f : 170.0f) || a_w.age > 25.0f) {
