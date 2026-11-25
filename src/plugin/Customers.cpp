@@ -794,7 +794,11 @@ namespace Customers
 			std::vector<RE::FormID> shelves;
 			// where goods are put out (the furniture each stands on, or the thing itself)
 			for (const auto& g : a_s.goods) {
-				const RE::FormID at = g.on ? g.on : g.ref;
+				// (a good on a chest or barrel: they come to the good, never the chest)
+				auto*            on = g.on ? World::ByID(g.on) : nullptr;
+				auto*            onBase = on ? on->GetBaseObject() : nullptr;
+				const bool       chest = onBase && onBase->Is(RE::FormType::Container) && onBase->GetName() && *onBase->GetName();
+				const RE::FormID at = g.on && !chest ? g.on : g.ref;
 				if (World::ByID(at) && std::find(shelves.begin(), shelves.end(), at) == shelves.end()) {
 					shelves.push_back(at);
 				}

@@ -99,6 +99,22 @@ namespace Goods
 		}
 	}
 
+	// The Shop Chest (picks.json pins it at D30): with one in the shop, the goods come from it and nothing else (what
+	// you put out, what sells while you're away, what's picked back up); the other chests and barrels are yours
+	bool IsShopChest(const RE::TESObjectREFR* a_ref)
+	{
+		const auto* b = a_ref ? a_ref->GetBaseObject() : nullptr;
+		return b && b->GetFormID() == World::Ours(0xD30);
+	}
+
+	bool HasShopChest(const Shops::Shop& a_s)
+	{
+		return std::any_of(a_s.furniture.begin(), a_s.furniture.end(), [](RE::FormID a_id) {
+			auto* r = World::ByID(a_id);
+			return r && !r->IsDisabled() && IsShopChest(r);
+		});
+	}
+
 	std::vector<RE::TESObjectREFR*> Storage(const Shops::Shop& a_s)
 	{
 		std::vector<RE::TESObjectREFR*> out;
@@ -106,7 +122,11 @@ namespace Goods
 		if (a_s.stock) {
 			ids.push_back(a_s.stock);
 		}
+		const bool chestOnly = HasShopChest(a_s);  // (none placed yet: every chest and barrel, as before)
 		for (const auto id : ids) {
+			if (chestOnly && id != a_s.stock && !IsShopChest(World::ByID(id))) {
+				continue;
+			}
 			auto* r = World::ByID(id);
 			auto* base = r ? r->GetBaseObject() : nullptr;
 			const char* nm = base ? base->GetName() : nullptr;

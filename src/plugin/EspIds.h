@@ -530,6 +530,7 @@ namespace EspIds
 		{ 0x001083D7, true, Cat::Decor, "Farm Banner Post", "Banners" },
 		{ 0x00109676, true, Cat::Decor, "Winterhold Hall Banner", "Banners" },
 		{ 0x0010E15C, true, Cat::Decor, "Arkay Banner", "Banners" },
+		{ 0x00000D30, false, Cat::Storage, "Shop Chest", "" },
 		{ 0x00094192, true, Cat::Decor, "Whiterun Door", "Doors" },
 		{ 0x000CC163, true, Cat::Decor, "Solitude Door (Right)", "Doors" },
 		{ 0x000CC16A, true, Cat::Decor, "Solitude Door (Left)", "Doors" },

@@ -2253,6 +2253,12 @@
       "name": "Arkay Banner",
       "cat": "Decor",
       "sub": "Banners"
+    },
+    {
+      "edid": "NobleChest01",
+      "name": "Shop Chest",
+      "cat": "Storage",
+      "id": "D30"
     }
   ],
   "extras": {

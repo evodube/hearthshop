@@ -495,6 +495,9 @@ namespace Ledger
 						++offCount;
 					}
 				}
+				if (!sim::IsStall(s.kind) && !Goods::HasShopChest(s)) {
+					Soft("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours.");
+				}
 				if (total == 0) {
 					ImGui::TextColored(kRed, offCount ? "Nothing this shop sells!" : "Nothing! Nobody stops at bare shelves.");
 					if (!offCount) {

@@ -17,7 +17,9 @@ namespace Goods
 		int                 count = 0;
 	};
 
-	std::vector<RE::TESObjectREFR*> Storage(const Shops::Shop& a_shop);           // every container of the shop's
+	std::vector<RE::TESObjectREFR*> Storage(const Shops::Shop& a_shop);           // the Shop Chest(s); none yet: every container
+	bool                            IsShopChest(const RE::TESObjectREFR* a_ref);  // the Shop Chest: where goods come from
+	bool                            HasShopChest(const Shops::Shop& a_shop);
 	std::vector<Kind>               InStorage(const Shops::Shop& a_shop);         // what it deals in, in them, by kind
 	bool                            IsGood(const RE::TESObjectREFR* a_ref, Shops::Shop** a_shop = nullptr);
 
