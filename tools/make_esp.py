@@ -30,6 +30,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import esm  # noqa: E402
 from esm import Record, Sub, zstr  # noqa: E402
+import navfill  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KINDS = ["GeneralGoods", "Alchemy", "Jewelry", "Clothing", "Blacksmith", "Tavern"]
@@ -668,6 +669,27 @@ def build(p, picks, out_esp, out_h):
                     if found and r.formid == found[0].formid:
                         entry_door = r
         out_p, out_t = [], out_t_ref
+        # what's kept that stands where people walk (a pillar, a wall, a hearth: body height, from the floor up): a hole
+        # in the navmesh round one of those is right, and stays (navfill fills the rest: what stood there is gone)
+        standing = []
+        for r in kept_p + kept_t:
+            b = p.records.get(base_of(r)) if r.tag == "REFR" else None
+            if not b or b.tag not in ("STAT", "MSTT") or not r.get("DATA") or r.get("XPRM") or r.get("XPOD") or r.get("XRMR"):
+                continue
+            x, y, z, _, _, rz = ref_pos(r)
+            sc = struct.unpack_from("<f", r.get("XSCL"))[0] if r.get("XSCL") else 1.0
+            x0, y0, z0, x1, y1, z1 = b.obnd()
+            standing.append((x, y, z, rz, sc, x0, y0, z0, x1, y1, z1))
+        def blocked(px, py, pz):
+            for (x, y, z, rz, sc, x0, y0, z0, x1, y1, z1) in standing:
+                if z + z1 * sc < pz + 30 or z + z0 * sc > pz + 150:
+                    continue  # (under the floor, or overhead)
+                c_, s_ = math.cos(rz), math.sin(rz)
+                dx, dy = px - x, py - y
+                lx, ly = (dx * c_ - dy * s_) / sc, (dx * s_ + dy * c_) / sc
+                if x0 <= lx <= x1 and y0 <= ly <= y1:
+                    return True
+            return False
         pts = [ref_pos(r)[:2] for r in kept_p + kept_t if r.get("DATA")]
         middle = (sum(x for x, _ in pts) / max(1, len(pts)), sum(y for _, y in pts) / max(1, len(pts)))
         for src_list, dst in ((kept_p, out_p), (kept_t, out_t)):
@@ -682,6 +704,7 @@ def build(p, picks, out_esp, out_h):
                                 n = None
                                 break
                             s.data = patch_nvnm(s.data, info, cell_id, remap)
+                            s.data = navfill.fill_holes(s.data, blocked, name=f"{kind} navmesh {remap[r.formid]:08X}")
                     if n:
                         dst.append(n)
                     continue
