@@ -133,6 +133,8 @@ namespace Shops
 	// ---- the yard: a square round a shop's building outside (Config's size out from its middle, turned with it),
 	// to furnish: never on or against the building itself
 	Shop* YardAt(const RE::NiPoint3& a_pos, RE::FormID a_worldspace);  // the shop whose yard that is (none: nullptr)
+	// the yard's edges, in the building's own axes: YardSize out each way, and always 4 m past its walls (a big building)
+	void  YardBox(const Shop& a_shop, float& a_x0, float& a_y0, float& a_x1, float& a_y1);
 	bool  InYard(const Shop& a_shop, const RE::NiPoint3& a_pos, std::string* a_why = nullptr);
 	// where you're furnishing: your shop's room or stall (Current), else the yard you stand in outside (a_outside)
 	Shop* Furnishing(bool* a_outside = nullptr);

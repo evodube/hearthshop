@@ -1008,9 +1008,27 @@ namespace Shops
 		return out;
 	}
 
-	Shop* YardAt(const RE::NiPoint3& a_pos, RE::FormID a_worldspace)
+	void YardBox(const Shop& a_shop, float& a_x0, float& a_y0, float& a_x1, float& a_y1)
 	{
 		const float half = Config::Get().yardSize;
+		a_x0 = a_y0 = -half;
+		a_x1 = a_y1 = half;
+		auto* b = World::ByID(a_shop.building);
+		auto* base = b ? b->GetBaseObject() : nullptr;
+		if (base) {
+			// (Highmoon Hall's longhouse is 2200 long: a 25 m yard ended inside it)
+			constexpr float kPast = 300.0f;
+			const auto&     bd = base->boundData;
+			const float     sc = b->GetScale();
+			a_x0 = (std::min)(a_x0, bd.boundMin.x * sc - kPast);
+			a_y0 = (std::min)(a_y0, bd.boundMin.y * sc - kPast);
+			a_x1 = (std::max)(a_x1, bd.boundMax.x * sc + kPast);
+			a_y1 = (std::max)(a_y1, bd.boundMax.y * sc + kPast);
+		}
+	}
+
+	Shop* YardAt(const RE::NiPoint3& a_pos, RE::FormID a_worldspace)
+	{
 		Shop*       best = nullptr;
 		float       bestD = 1e30f;
 		for (auto& s : g_shops) {
@@ -1020,7 +1038,9 @@ namespace Shops
 			const float dx = a_pos.x - s.pos.x, dy = a_pos.y - s.pos.y;
 			const float c = std::cos(s.yaw), sn = std::sin(s.yaw);
 			const float lx = dx * c - dy * sn, ly = dx * sn + dy * c;  // (into the building's own axes)
-			if (std::fabs(lx) <= half && std::fabs(ly) <= half && std::fabs(a_pos.z - s.pos.z) < 2000.0f) {
+			float       x0, y0, x1, y1;
+			YardBox(s, x0, y0, x1, y1);
+			if (lx >= x0 && lx <= x1 && ly >= y0 && ly <= y1 && std::fabs(a_pos.z - s.pos.z) < 2000.0f) {
 				const float d = dx * dx + dy * dy;
 				if (d < bestD) {
 					bestD = d;
@@ -1047,8 +1067,9 @@ namespace Shops
 		const float dx = a_pos.x - a_shop.pos.x, dy = a_pos.y - a_shop.pos.y;
 		const float c = std::cos(a_shop.yaw), sn = std::sin(a_shop.yaw);
 		const float lx = dx * c - dy * sn, ly = dx * sn + dy * c;
-		const float half = Config::Get().yardSize;
-		if (std::fabs(lx) > half || std::fabs(ly) > half) {
+		float x0, y0, x1, y1;
+		YardBox(a_shop, x0, y0, x1, y1);
+		if (lx < x0 || lx > x1 || ly < y0 || ly > y1) {
 			return fail("Keep it in the yard: inside the square round the shop");
 		}
 		// not on or against the building: its footprint and a metre round it

@@ -830,7 +830,7 @@ namespace Ledger
 			if (SetRow("Snap furniture to a grid", "8 units and 15 degrees, so pieces line up.")) {
 				toggle("##snap", &v.snap);
 			}
-			if (SetRow("Yard size", "Outside, round each shop: how far out each way from its middle you can furnish (1800 is 25 m). Never against the building.")) {
+			if (SetRow("Yard size", "Outside, round each shop: how far out each way from its middle you can furnish (900 is 12.5 m: 25 m across), and always 4 m past its walls. Never against the building.")) {
 				sliderF("##yard", &v.yardSize, 600.0f, 5000.0f, "%.0f");
 			}
 			if (SetRow("Show the yard's edge", "While you furnish outside: a line on the ground round the square you can build in.")) {
@@ -1116,7 +1116,9 @@ namespace Ledger
 				s_for = 0;
 				return;
 			}
-			const float half = Config::Get().yardSize;
+			float x0, y0, x1, y1;
+			Shops::YardBox(*s, x0, y0, x1, y1);
+			const float half = x1 - x0 + (y1 - y0) * 3.0f;  // (its size, to see when it changes)
 			if (s_for == s->id && s_size == half && s_at.GetDistance(s->pos) < 1.0f) {
 				return;  // (read already)
 			}
@@ -1126,8 +1128,8 @@ namespace Ledger
 			std::vector<RE::NiPoint3> line;
 			const float c = std::cos(s->yaw), sn = std::sin(s->yaw);
 			auto        world = [&](float lx, float ly) { return RE::NiPoint3(s->pos.x + lx * c + ly * sn, s->pos.y - lx * sn + ly * c, s->pos.z); };
-			const float corners[5][2] = { { -half, -half }, { half, -half }, { half, half }, { -half, half }, { -half, -half } };
-			const int   steps = (std::max)(8, static_cast<int>(half * 2.0f / 60.0f));
+			const float corners[5][2] = { { x0, y0 }, { x1, y0 }, { x1, y1 }, { x0, y1 }, { x0, y0 } };
+			const int   steps = (std::max)(8, static_cast<int>((std::max)(x1 - x0, y1 - y0) / 60.0f));
 			for (int e = 0; e < 4; ++e) {
 				for (int k = 0; k < steps; ++k) {
 					const float  t = static_cast<float>(k) / steps;
