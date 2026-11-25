@@ -82,6 +82,15 @@ namespace Customers
 				sim::Sale    sale;
 			};
 			std::vector<Pick>         picks;  // what they've chosen at a shelf: taken once they're beside it
+			// taken from the shelves, to pay for at the counter (a hand there to take the money)
+			struct Owed
+			{
+				const RE::TESBoundObject* item = nullptr;
+				int                       count = 0;
+				int                       gold = 0;
+				sim::CustomerKind         who{};
+			};
+			std::vector<Owed> owed;
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -673,8 +682,15 @@ namespace Customers
 			a_v.marker = 0;
 		}
 
+		void PayUp(Visitor& a_v, Shops::Shop& a_s);
+
 		void SendHome(Visitor& a_v)
 		{
+			if (!a_v.owed.empty()) {
+				if (auto* s = Shops::ById(a_v.shop)) {
+					PayUp(a_v, *s);  // (sent home with things not yet paid for: paid all the same)
+				}
+			}
 			auto* actor = ActorOf(a_v);
 			auto* home = World::ByID(a_v.home);
 			Hold(actor, false);
@@ -965,12 +981,34 @@ namespace Customers
 		}
 
 		// what they chose, paid for into the till (taken from where it stood)
+		// a hand at work in the shop: someone at the counter to pay
+		bool HandIn(const Shops::Shop& a_s) { return !a_s.hires.empty(); }
+
+		// what they took, paid for (at the counter; or as they go, if they never got there: no gold lost)
+		void PayUp(Visitor& a_v, Shops::Shop& a_s)
+		{
+			auto*       actor = ActorOf(a_v);
+			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
+			for (const auto& o : a_v.owed) {
+				Shops::Paid(a_s, o.item, o.count, o.gold, o.who, name, true);
+			}
+			a_v.owed.clear();
+		}
+
 		void TakePicks(Visitor& a_v, Shops::Shop& a_s)
 		{
 			auto*       actor = ActorOf(a_v);
 			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
+			const bool  atCounter = a_v.interior && HandIn(a_s);
 			for (const auto& p : a_v.picks) {
-				Shops::Sold(a_s, p.stack, p.sale.count, p.sale.gold, p.sale.who, name, true);
+				if (atCounter) {
+					// off the shelf now, paid for at the counter
+					if (const int n = Shops::TakeOff(a_s, p.stack, p.sale.count); n > 0) {
+						a_v.owed.push_back({ p.stack.item, n, p.sale.gold, p.sale.who });
+					}
+				} else {
+					Shops::Sold(a_s, p.stack, p.sale.count, p.sale.gold, p.sale.who, name, true);
+				}
 				a_v.wants.purse -= p.sale.gold;
 				a_v.bought += 1;
 			}
@@ -1244,6 +1282,7 @@ namespace Customers
 			case Phase::Paying:
 				a_v.timer += a_dt;
 				if (a_v.timer >= 2.5f) {
+					PayUp(a_v, a_s);  // (to the hand, at the counter)
 					a_v.planAt = a_v.plan.size();
 					a_v.paid = true;  // (paid: the counter isn't picked again; they had gone back to it, over and over)
 					a_v.after = Phase::Leaving;
@@ -1265,6 +1304,7 @@ namespace Customers
 						}).detach();
 					}
 				}
+				PayUp(a_v, a_s);  // (never got to the counter: paid all the same)
 				a_done = true;
 				break;
 			}

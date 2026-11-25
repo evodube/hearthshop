@@ -1121,9 +1121,17 @@ namespace Shops
 
 	void Sold(Shop& a_shop, const Stack& a_stack, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast)
 	{
+		const int n = TakeOff(a_shop, a_stack, a_count);
+		if (n > 0) {
+			Paid(a_shop, a_stack.item, n, a_gold, a_who, a_buyer, a_toast);
+		}
+	}
+
+	int TakeOff(Shop& a_shop, const Stack& a_stack, int a_count)
+	{
 		auto* shelf = World::ByID(a_stack.shelf);
 		if (!a_stack.item || a_count <= 0) {
-			return;
+			return 0;
 		}
 		if (a_stack.good) {
 			// the things themselves go (each from the top of its pile; their places kept for a hand to fill)
@@ -1139,9 +1147,20 @@ namespace Shops
 			}
 			a_count = (std::max)(sold, 1);
 		} else if (!shelf) {
-			return;
+			return 0;
 		} else {
 			shelf->RemoveItem(a_stack.item, a_count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		}
+		if (shelf && !a_stack.good) {
+			Display::Refresh(shelf);
+		}
+		return a_count;
+	}
+
+	void Paid(Shop& a_shop, const RE::TESBoundObject* a_item, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast)
+	{
+		if (!a_item || a_count <= 0) {
+			return;
 		}
 		const int gold = (std::max)(1, static_cast<int>(std::round(a_gold * Config::Get().sellScale)));
 		a_shop.till += gold;
@@ -1150,15 +1169,12 @@ namespace Shops
 		a_shop.goldToday += gold;
 		a_shop.soldTotal += a_count;
 		a_shop.goldTotal += gold;
-		const char* iname = a_stack.item->GetName();
+		const char* iname = a_item->GetName();
 		a_shop.bestSellers[iname && *iname ? iname : "goods"] += a_count;
 		const std::string who = a_buyer && *a_buyer ? std::string(a_buyer) : std::string("A ") + sim::CustomerName(a_who);
-		AddLog(a_shop, fmt::format("{} bought {}", who, Named(a_stack.item, a_count)), gold);
+		AddLog(a_shop, fmt::format("{} bought {}", who, Named(a_item, a_count)), gold);
 		if (a_toast && Config::Get().toasts) {
-			World::Notify(fmt::format("{} bought {} ({} gold)", who, Named(a_stack.item, a_count), gold), "ITMGoldUp");
-		}
-		if (shelf && !a_stack.good) {
-			Display::Refresh(shelf);
+			World::Notify(fmt::format("{} bought {} ({} gold)", who, Named(a_item, a_count), gold), "ITMGoldUp");
 		}
 	}
 

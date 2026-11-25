@@ -142,6 +142,10 @@ namespace Shops
 
 	// A sale happened (a customer in the shop, or the away-simulation): the item leaves the shelf, the gold goes in the till
 	void Sold(Shop& a_shop, const Stack& a_stack, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast);
+	// the two halves of a sale, for a customer who takes things from the shelves and pays at the counter (a hand
+	// there): off the shelf (how many went), then paid for
+	int  TakeOff(Shop& a_shop, const Stack& a_stack, int a_count);
+	void Paid(Shop& a_shop, const RE::TESBoundObject* a_item, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast);
 	void AddLog(Shop& a_shop, std::string a_text, int a_gold);
 
 	// The away-simulation, from when it last ran up to now (on coming back, opening the ledger, every few game hours)
