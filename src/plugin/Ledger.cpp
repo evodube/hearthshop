@@ -526,7 +526,8 @@ namespace Ledger
 		RE::FormID g_renaming = 0;  // the piece being renamed on the Furnish page
 		char       g_renameBuf[48]{};
 
-		void PieceRow(RE::FormID a_id, const std::string& a_label, const std::string& a_detail)
+		// a_canMove: false for a piece on the other side of the door (Move keeps it where it's filed: the room or the yard)
+		void PieceRow(RE::FormID a_id, const std::string& a_label, const std::string& a_detail, bool a_canMove = true)
 		{
 			ImGui::PushID(static_cast<int>(a_id));
 			const float h = S(34.0f);
@@ -555,7 +556,7 @@ namespace Ledger
 					while (!n.empty() && n.front() == ' ') {
 						n.erase(n.begin());
 					}
-					if (auto* s = Shops::Current()) {
+					if (auto* s = Shops::Furnishing()) {  // (in the yard outside too)
 						if (n.empty()) {
 							s->names.erase(a_id);
 						} else {
@@ -585,10 +586,19 @@ namespace Ledger
 				}
 			}
 			const float mw = ButtonW("Move");
-			if (rightButton("Move", false, rw + S(8.0f))) {
+			if (!a_canMove) {
+				ImGui::BeginDisabled();
+			}
+			if (rightButton("Move", false, rw + S(8.0f)) && a_canMove) {
 				if (Placement::MovePiece(a_id)) {
 					Close();
 				}
+			}
+			if (!a_canMove) {
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+					ImGui::SetTooltip("Go %s to move it", Shops::Current() ? "outside, into the yard," : "inside");
+				}
+				ImGui::EndDisabled();
 			}
 			if (rightButton("Rename", false, rw + mw + S(16.0f))) {
 				g_renaming = a_id;
@@ -600,15 +610,16 @@ namespace Ledger
 		void DrawFurnish(Shops::Shop& s)
 		{
 			std::string why;
-			if (Shops::Current() != &s) {
-				Soft("Go to the shop (inside it, or at your stall) to furnish it.");
+			bool        outside = false;
+			if (Shops::Furnishing(&outside) != &s) {
+				Soft("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.");
 				return;
 			}
 			if (!Placement::CanFurnish(&why)) {
 				ImGui::TextColored(kRed, "%s", why.c_str());
 				return;
 			}
-			if (Placement::LayoutBlocked()) {
+			if (!outside && Placement::LayoutBlocked()) {
 				ImGui::TextColored(kRed, "Customers may not reach the counter or every shelf from the door: they'll look from where they can.");
 				ImGui::Dummy(ImVec2(0, S(6.0f)));
 			}
@@ -637,27 +648,42 @@ namespace Ledger
 				PieceRow(looked, NameOf(World::ByID(looked)), "");
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
-			Theme::SectionLabel(fmt::format("Placed Furniture \xC2\xB7 {}", s.furniture.size()).c_str());
-			auto*                   player = RE::PlayerCharacter::GetSingleton();
-			std::vector<RE::FormID> pieces;
-			for (const auto id : s.furniture) {
-				if (World::ByID(id)) {
-					pieces.push_back(id);
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			// one list: the pieces still there, nearest first, each with how far off it is
+			auto list = [&](const std::vector<RE::FormID>& a_ids, const char* a_title, const char* a_none, bool a_canMove) {
+				std::vector<RE::FormID> pieces;
+				for (const auto id : a_ids) {
+					if (World::ByID(id)) {
+						pieces.push_back(id);
+					}
 				}
-			}
-			if (player) {  // nearest first
-				const auto pp = player->GetPosition();
-				std::sort(pieces.begin(), pieces.end(), [&](RE::FormID a, RE::FormID b) {
-					return World::ByID(a)->GetPosition().GetDistance(pp) < World::ByID(b)->GetPosition().GetDistance(pp);
-				});
-			}
-			if (pieces.empty()) {
-				Soft("Nothing yet. Place a shelf and a counter to start.");
-			}
-			for (const auto id : pieces) {
-				auto*       r = World::ByID(id);
-				const float m = player ? r->GetPosition().GetDistance(player->GetPosition()) / 70.0f : 0.0f;  // ~70 units a metre
-				PieceRow(id, NameOf(r), fmt::format("{:.0f} m", m));
+				Theme::SectionLabel(fmt::format("{} \xC2\xB7 {}", a_title, pieces.size()).c_str());
+				if (player) {
+					const auto pp = player->GetPosition();
+					std::sort(pieces.begin(), pieces.end(), [&](RE::FormID a, RE::FormID b) {
+						return World::ByID(a)->GetPosition().GetDistance(pp) < World::ByID(b)->GetPosition().GetDistance(pp);
+					});
+				}
+				if (pieces.empty()) {
+					Soft(a_none);
+				}
+				for (const auto id : pieces) {
+					auto*       r = World::ByID(id);
+					const float m = player ? r->GetPosition().GetDistance(player->GetPosition()) / 70.0f : 0.0f;  // ~70 units a metre
+					PieceRow(id, NameOf(r), fmt::format("{:.0f} m", m), a_canMove);
+				}
+			};
+			// where you stand first: the yard's pieces outside, the room's inside
+			if (outside) {
+				list(s.yard, "Outside, in the Yard", "Nothing out here yet. Furniture, decor and lights can go anywhere inside the yard's edge.", true);
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
+				list(s.furniture, "Placed Furniture (inside)", "Nothing inside yet.", false);
+			} else {
+				list(s.furniture, "Placed Furniture", "Nothing yet. Place a shelf and a counter to start.", true);
+				if (!s.yard.empty()) {
+					ImGui::Dummy(ImVec2(0, S(10.0f)));
+					list(s.yard, "Outside, in the Yard", "", false);
+				}
 			}
 			ImGui::EndTable();
 		}
@@ -1373,7 +1399,7 @@ namespace Ledger
 		Placement::NoteLookedAt();
 		g_binding = nullptr;
 		g_confirmRemove = 0;
-		if (auto* cur = Shops::Current()) {
+		if (auto* cur = Shops::Furnishing()) {  // (in its yard outside too)
 			g_page = cur->id;
 			if (Placement::LookedAtWhenOpened()) {
 				g_sub = 1;  // looking at a piece of furniture: straight to furnishing
@@ -1406,8 +1432,8 @@ namespace Ledger
 	void OpenFurnish()
 	{
 		Open();
-		if (g_open && Shops::Current()) {
-			g_page = Shops::Current()->id;
+		if (auto* s = g_open ? Shops::Furnishing() : nullptr) {
+			g_page = s->id;
 			g_sub = 1;
 		}
 	}

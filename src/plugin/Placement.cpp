@@ -282,7 +282,7 @@ namespace Placement
 				if (!k.part || (k.vanilla ? k.piece : World::Ours(k.piece)) != base->GetFormID()) {
 					continue;
 				}
-				auto* pb = RE::TESForm::LookupByID<RE::TESBoundObject>(k.part);
+				auto* pb = RE::TESForm::LookupByID<RE::TESBoundObject>(k.partOurs ? World::Ours(k.part) : k.part);
 				auto* r = pb ? World::Place(a_ref, pb, true) : nullptr;
 				if (!r) {
 					continue;
@@ -290,7 +290,7 @@ namespace Placement
 				// (its offset in the piece's own frame: local x along (cos, -sin), local y along (sin, cos))
 				const RE::NiPoint3 pos(at.x + (k.x * c + k.y * s) * sc, at.y + (-k.x * s + k.y * c) * sc, at.z + k.z * sc);
 				World::MoveRefAngled(r, pos, RE::NiPoint3(0.0f, 0.0f, yaw));
-				if (!pb->Is(RE::FormType::Light) && std::fabs(sc - 1.0f) > 0.001f) {
+				if ((k.partOurs || !pb->Is(RE::FormType::Light)) && std::fabs(sc - 1.0f) > 0.001f) {  // (our candle: a light with a model, sized with its lamp)
 					r->SetScale(sc);
 				}
 				made.push_back(r->GetFormID());

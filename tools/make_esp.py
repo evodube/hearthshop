@@ -885,6 +885,10 @@ def build(p, picks, out_esp, out_h):
             catalog_h.append((int(e["vanilla_id"], 16), True, e["cat"], e["name"], e.get("sub") or style_sub(e["cat"], vr.model if vr else "")))
             # parts that come with it (a lamp post's light, a fire pit's flames and firelight): the game's own forms
             for part in e.get("parts", []):
+                if part.get("own"):
+                    # one of ours (a street lamp's candle: our Candle light), by its pinned local ID: uses no new ID
+                    companions_h.append((int(e["vanilla_id"], 16), True, int(part["own"], 16), float(part["x"]), float(part["y"]), float(part["z"]), True))
+                    continue
                 pr = by_any_edid.get(part["edid"])
                 if pr is None:
                     print(f"!! {e['name']}: part {part['edid']} not found")
@@ -1060,7 +1064,8 @@ def build(p, picks, out_esp, out_h):
     L.append("\t// parts placed with a catalog piece (a lamp post's light, a fire pit's flames and light), in its own frame")
     L.append("\tinline constexpr Companion kCompanions[] = {")
     for c in companions_h or [(0, True, 0, 0.0, 0.0, 0.0)]:
-        L.append(f"\t\t{{ 0x{c[0]:08X}, {'true' if c[1] else 'false'}, 0x{c[2]:08X}, {c[3]:.1f}f, {c[4]:.1f}f, {c[5]:.1f}f }},")
+        ours = ", true" if len(c) > 6 and c[6] else ""
+        L.append(f"\t\t{{ 0x{c[0]:08X}, {'true' if c[1] else 'false'}, 0x{c[2]:08X}, {c[3]:.1f}f, {c[4]:.1f}f, {c[5]:.1f}f{ours} }},")
     L.append("\t};")
     # (the lights in the order of their subgroups: candles first, fires last)
     light_order = ["Candles", "Wall Lights", "Chandeliers", "Lanterns", "Street Lamps", "Fires"]

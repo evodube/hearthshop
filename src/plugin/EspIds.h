@@ -66,13 +66,14 @@ namespace EspIds
 		Light,     // light fixtures: candles, lanterns, chandeliers (each a light with the fixture's model)
 		Count
 	};
-	// a part placed with a catalog piece: a Skyrim.esm form, at an offset in the piece's own frame (scaled with it)
+	// a part placed with a catalog piece: a Skyrim.esm form or one of ours, at an offset in the piece's own frame (scaled with it)
 	struct Companion
 	{
 		std::uint32_t piece = 0;  // the piece's form ID (local, or Skyrim.esm's if vanilla)
 		bool          vanilla = true;
-		std::uint32_t part = 0;   // a Skyrim.esm form ID
+		std::uint32_t part = 0;   // a Skyrim.esm form ID (or, partOurs, a local one in Hearthshop.esp)
 		float         x = 0, y = 0, z = 0;
+		bool          partOurs = false;  // the part is one of ours (a street lamp's candle)
 	};
 	struct CatalogEntry
 	{
@@ -128,7 +129,9 @@ namespace EspIds
 	// parts placed with a catalog piece (a lamp post's light, a fire pit's flames and light), in its own frame
 	inline constexpr Companion kCompanions[] = {
 		{ 0x001097E7, true, 0x0008278A, 0.0f, -92.0f, 225.0f },
+		{ 0x001097E7, true, 0x00000C89, 0.0f, -92.0f, 213.0f, true },
 		{ 0x000D8759, true, 0x0008278A, 0.0f, 80.0f, 280.0f },
+		{ 0x000D8759, true, 0x00000C89, 0.0f, 80.0f, 268.0f, true },
 		{ 0x000F4850, true, 0x00033DA4, 0.0f, 0.0f, 4.0f },
 		{ 0x000F4850, true, 0x00059B71, 0.0f, 0.0f, 70.0f },
 		{ 0x000F4854, true, 0x00033DA4, -60.0f, 0.0f, 4.0f },
