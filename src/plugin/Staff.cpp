@@ -496,6 +496,9 @@ namespace Staff
 				// (hands don't stock: what's put out is yours to put out)
 				// every 30 s, a walk round the shop: to one of its pieces (not the counter), a moment there, then back
 				a_w.untilWander -= a_dt;
+				if (Customers::InShop() > 0) {
+					a_w.untilWander = (std::max)(a_w.untilWander, 10.0f);  // (customers in: they keep to the counter)
+				}
 				if (a_w.job == Job::AtPost && a_w.untilWander <= 0.0f) {
 					a_w.untilWander = 30.0f;
 					std::vector<RE::TESObjectREFR*> pieces;
@@ -766,6 +769,44 @@ namespace Staff
 	}
 
 	void Forget() { g_work.clear(); }
+
+	void ToCounter(int a_shopId)
+	{
+		auto* s = Shops::ById(a_shopId);
+		if (!s) {
+			return;
+		}
+		for (auto& w : g_work) {
+			if (w.shop != a_shopId || w.index != 0 || (w.job != Job::ToLook && w.job != Job::Looking)) {
+				continue;
+			}
+			auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor);
+			auto* post = PostFor(w, *s);
+			if (!a || !post) {
+				continue;
+			}
+			w.target = post->GetFormID();
+			w.job = Job::ToPost;
+			w.age = 0.0f;
+			w.untilWander = 30.0f;
+			WalkTo(a, post);
+			spdlog::info("Staff: {} back to the counter: a customer to pay", NameOf(w.actor));
+		}
+	}
+
+	bool AtCounter(int a_shopId)
+	{
+		bool any = false;
+		for (const auto& w : g_work) {
+			if (w.shop == a_shopId && w.index == 0) {
+				any = true;
+				if (w.job == Job::AtPost) {
+					return true;
+				}
+			}
+		}
+		return !any;
+	}
 
 	void SendAllHome()
 	{

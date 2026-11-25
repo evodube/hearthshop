@@ -29,6 +29,9 @@ namespace Staff
 	bool                   ReadyForHand(const Shops::Shop& a_shop, std::string& a_why);
 	void                   LetGo(Shops::Shop& a_shop, RE::FormID a_actor);
 	bool                   IsHired(const RE::Actor* a_actor);
+	// a customer on the way to pay: the hand back behind the counter (from a walk round the shop), and whether one's there
+	void                   ToCounter(int a_shopId);
+	bool                   AtCounter(int a_shopId);  // (true with no hand at work: nobody to wait for)
 	std::string            NameOf(RE::FormID a_actor);
 
 	void Tick(float a_dt);

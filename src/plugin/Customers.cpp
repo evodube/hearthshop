@@ -91,6 +91,7 @@ namespace Customers
 				sim::CustomerKind         who{};
 			};
 			std::vector<Owed> owed;
+			float             waitPay = 0.0f;  // at the counter, waiting for the hand
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -887,6 +888,9 @@ namespace Customers
 			if (a_v.bought > 0 && !a_v.paid) {
 				for (const auto id : a_s.furniture) {
 					if (IsCounter(World::ByID(id)) && goTo(id, Phase::Paying)) {
+						if (!a_v.owed.empty()) {
+							Staff::ToCounter(a_s.id);  // (the hand, if off round the shop: back to take the money)
+						}
 						return;
 					}
 				}
@@ -1280,6 +1284,12 @@ namespace Customers
 				}
 				break;
 			case Phase::Paying:
+				// things to pay for: the hand behind the counter first (called back if they're off round the shop; not
+				// waited on for ever)
+				if (!a_v.owed.empty() && !Staff::AtCounter(a_s.id) && (a_v.waitPay += a_dt) < 20.0f) {
+					Staff::ToCounter(a_s.id);
+					break;
+				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= 2.5f) {
 					PayUp(a_v, a_s);  // (to the hand, at the counter)
