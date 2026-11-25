@@ -677,6 +677,49 @@ namespace Customers
 			return pool[g_rng() % pool.size()];
 		}
 
+		// sent home: looked at again a moment later (a move between cells can leave someone with no 3D: there, but
+		// invisible, by the door). Still none with you near: off and on again, which loads it fresh
+		struct Recheck
+		{
+			RE::FormID actor = 0;
+			float      in = 0.0f;
+			int        step = 0;  // 0: look; 1: turned off, on again next
+		};
+		std::vector<Recheck> g_recheck;
+
+		void RecheckTick(float a_dt)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			for (auto it = g_recheck.begin(); it != g_recheck.end();) {
+				if ((it->in -= a_dt) > 0.0f) {
+					++it;
+					continue;
+				}
+				auto* a = RE::TESForm::LookupByID<RE::Actor>(it->actor);
+				auto* cell = a ? a->GetParentCell() : nullptr;
+				if (!a || a->IsDead() || !player) {
+					it = g_recheck.erase(it);
+					continue;
+				}
+				if (it->step == 1) {
+					a->Enable(false);
+					Log(fmt::format("{}: on again (loaded fresh)", a->GetDisplayFullName() ? a->GetDisplayFullName() : "?"));
+					it = g_recheck.erase(it);
+					continue;
+				}
+				const bool nearYou = cell && cell->IsAttached() && a->GetPosition().GetDistance(player->GetPosition()) < 4000.0f;
+				if (nearYou && !a->IsDisabled() && (!a->Is3DLoaded() || !a->Get3D())) {
+					Log(fmt::format("{}: sent home with no 3D (invisible): off and on again", a->GetDisplayFullName() ? a->GetDisplayFullName() : "?"));
+					a->Disable();
+					it->step = 1;
+					it->in = 0.2f;
+					++it;
+					continue;
+				}
+				it = g_recheck.erase(it);
+			}
+		}
+
 		void Forget(Visitor& a_v)
 		{
 			World::Remove(World::ByID(a_v.marker));
@@ -697,6 +740,7 @@ namespace Customers
 			Hold(actor, false);
 			if (actor && a_v.interior && home) {
 				actor->MoveTo(home);
+				g_recheck.push_back({ actor->GetFormID(), 1.5f, 0 });  // (their 3D: looked at again in a moment)
 			}
 			if (actor) {
 				actor->EvaluatePackage(true, false);
@@ -1363,6 +1407,7 @@ namespace Customers
 	void Tick(float a_dt)
 	{
 		Perf::Timed t("customers (each frame)");
+		RecheckTick(a_dt);  // (before anything else: you may be outside by now)
 		auto*      shop = Shops::Current();
 		const int  sid = shop ? shop->id : 0;
 		if (sid != g_lastShop) {
