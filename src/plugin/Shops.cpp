@@ -1394,6 +1394,95 @@ namespace Shops
 	namespace
 	{
 		// Inside, the doors to the street go by where they lead (the worldspace: "Skyrim", "Whiterun"), as the game's do
+		// Once a visit, a shop's room put right: the doors between its rooms taken out (the ways out stay: the front door
+		// and the other one), and a fire pit with no fire in it lit (the Clothier's: its fire sat on a spit that went
+		// with the clutter), with the flames and firelight the catalog's Fire Pit brings
+		void TidyRoom(Shop* a_cur)
+		{
+			static RE::FormID s_done = 0;
+			auto*             player = RE::PlayerCharacter::GetSingleton();
+			auto*             cell = player ? player->GetParentCell() : nullptr;
+			const auto*       f = a_cur ? Forms(a_cur->kind) : nullptr;
+			if (!f || !cell || cell->GetFormID() != World::Ours(f->cell) || !cell->IsAttached()) {
+				s_done = 0;
+				return;
+			}
+			if (s_done == cell->GetFormID()) {
+				return;
+			}
+			s_done = cell->GetFormID();
+			std::set<RE::FormID> keep{ World::Ours(f->exitDoor) };
+			for (const auto& e : EspIds::kMoreExits) {
+				if (e.door && e.shop == InteriorIndex(a_cur->kind)) {
+					keep.insert(World::Ours(e.door));
+				}
+			}
+			const RE::FormID ours = World::Ours(0) & 0xFFFFF000;  // (the room's own references: none you placed)
+			auto modelOf = [](RE::TESBoundObject* a_b) {
+				auto*       m = a_b ? a_b->As<RE::TESModel>() : nullptr;
+				std::string s = m && m->GetModel() ? m->GetModel() : "";
+				std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				return s;
+			};
+			std::vector<RE::TESObjectREFR*> doors, pits, fires;
+			cell->ForEachReference([&](RE::TESObjectREFR* a_r) {
+				auto* b = a_r ? a_r->GetBaseObject() : nullptr;
+				if (!b || a_r->IsDisabled()) {
+					return RE::BSContainer::ForEachResult::kContinue;
+				}
+				if (b->Is(RE::FormType::Door) && (a_r->GetFormID() & 0xFFFFF000) == ours && !keep.count(a_r->GetFormID())) {
+					doors.push_back(a_r);
+				}
+				const auto m = modelOf(b);
+				if (m.find("firepit") != std::string::npos) {
+					pits.push_back(a_r);
+				} else if (m.find("fxfire") != std::string::npos || m.find("embers") != std::string::npos || m.find("burning") != std::string::npos) {
+					fires.push_back(a_r);
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+			for (auto* d : doors) {
+				d->Disable();
+			}
+			int lit = 0;
+			auto* flames = RE::TESForm::LookupByID<RE::TESBoundObject>(0x00033DA4);  // FXfireWithEmbersHeavy (the Fire Pit's)
+			auto* glow = RE::TESForm::LookupByID<RE::TESBoundObject>(0x00059B71);    // FarmInteriorFireLight01
+			for (auto* pit : pits) {
+				const auto& bd = pit->GetBaseObject()->boundData;  // (the pit's box, in its own frame)
+				const float cx = (bd.boundMin.x + bd.boundMax.x) * 0.5f, cy = (bd.boundMin.y + bd.boundMax.y) * 0.5f;
+				const float sx = static_cast<float>(bd.boundMax.x - bd.boundMin.x), sy = static_cast<float>(bd.boundMax.y - bd.boundMin.y);
+				const float yaw = pit->GetAngleZ(), c = std::cos(yaw), s = std::sin(yaw), sc = pit->GetScale();
+				auto at = [&](float a_x, float a_y, float a_z) {  // (the game turns local (x, y) to (x c + y s, -x s + y c))
+					return pit->GetPosition() + RE::NiPoint3((a_x * c + a_y * s) * sc, (-a_x * s + a_y * c) * sc, a_z * sc);
+				};
+				const bool burning = std::any_of(fires.begin(), fires.end(), [&](RE::TESObjectREFR* a_f) {
+					return World::Dist2D(a_f->GetPosition(), at(cx, cy, 0.0f)) < 0.5f * (std::max)(sx, sy) * sc + 20.0f;
+				});
+				if (burning || !flames || !glow) {
+					continue;
+				}
+				// a long pit: two fires along it, as the catalog's Long Fire Pit
+				std::vector<RE::NiPoint3> spots;
+				if ((std::max)(sx, sy) > 220.0f) {
+					const float k = (std::max)(sx, sy) * 0.25f;
+					spots = sx >= sy ? std::vector<RE::NiPoint3>{ at(cx - k, cy, 4.0f), at(cx + k, cy, 4.0f) } :
+					                   std::vector<RE::NiPoint3>{ at(cx, cy - k, 4.0f), at(cx, cy + k, 4.0f) };
+				} else {
+					spots = { at(cx, cy, 4.0f) };
+				}
+				for (const auto& p : spots) {
+					if (auto* r = World::Place(pit, flames)) {
+						World::MoveRef(r, p, yaw);
+					}
+				}
+				if (auto* r = World::Place(pit, glow)) {
+					World::MoveRef(r, at(cx, cy, 70.0f), yaw);
+				}
+				++lit;
+			}
+			spdlog::info("{}: {} door(s) between its rooms taken out; {} fire pit(s), {} lit", a_cur->name, doors.size(), pits.size(), lit);
+		}
+
 		void NameWaysOut(Shop* a_cur)
 		{
 			static RE::FormID s_named = 0;  // the room last named (once per visit)
@@ -1646,6 +1735,7 @@ namespace Shops
 		}
 		g_current = cur;
 		NameWaysOut(cur);
+		TidyRoom(cur);
 	}
 
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;

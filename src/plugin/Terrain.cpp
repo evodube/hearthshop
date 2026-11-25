@@ -227,23 +227,28 @@ namespace Terrain
 							(ox > 0 ? p.maxX : p.minX) = ox > 0 ? (std::min)(p.maxX, a_x) : (std::max)(p.minX, a_x);
 						}
 					};
-					clip(f->doorX, f->doorY, f->outYaw);
-					// and out from the front door, level ground before it blends away: a doorstep yard (the blend had
-					// started a step out from the wall, and where the ground's higher there it rose against the front:
-					// the tavern's)
-					{
+					// out from each door, level ground before it blends away: a doorstep yard. The blend had started a
+					// step out from the wall, and where the ground's higher there it rose against the front (the
+					// tavern's); at a back door, the Clothier's, the back was left as it was
+					auto apron = [&](float a_out) {
 						constexpr float kApron = 512.0f;
-						const float     ox = std::sin(f->outYaw), oy = std::cos(f->outYaw);
+						const float     ox = std::sin(a_out), oy = std::cos(a_out);
 						if (std::fabs(oy) >= std::fabs(ox)) {
 							(oy > 0 ? p.maxY : p.minY) += oy > 0 ? kApron : -kApron;
 						} else {
 							(ox > 0 ? p.maxX : p.minX) += ox > 0 ? kApron : -kApron;
 						}
-					}
+					};
+					clip(f->doorX, f->doorY, f->outYaw);
+					std::vector<float> outs{ f->outYaw };
 					for (const auto& d : EspIds::kMoreDoors) {
 						if (d.shop != 255 && Shops::Forms(s.kind) == &EspIds::kShops[d.shop]) {
 							clip(d.x, d.y, d.outYaw);
+							outs.push_back(d.outYaw);
 						}
+					}
+					for (const auto o : outs) {
+						apron(o);  // (after every clip: a door on the same side doesn't cut another's yard short)
 					}
 				}
 				p.z = z;
