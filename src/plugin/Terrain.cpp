@@ -228,6 +228,18 @@ namespace Terrain
 						}
 					};
 					clip(f->doorX, f->doorY, f->outYaw);
+					// and out from the front door, level ground before it blends away: a doorstep yard (the blend had
+					// started a step out from the wall, and where the ground's higher there it rose against the front:
+					// the tavern's)
+					{
+						constexpr float kApron = 512.0f;
+						const float     ox = std::sin(f->outYaw), oy = std::cos(f->outYaw);
+						if (std::fabs(oy) >= std::fabs(ox)) {
+							(oy > 0 ? p.maxY : p.minY) += oy > 0 ? kApron : -kApron;
+						} else {
+							(ox > 0 ? p.maxX : p.minX) += ox > 0 ? kApron : -kApron;
+						}
+					}
 					for (const auto& d : EspIds::kMoreDoors) {
 						if (d.shop != 255 && Shops::Forms(s.kind) == &EspIds::kShops[d.shop]) {
 							clip(d.x, d.y, d.outYaw);
