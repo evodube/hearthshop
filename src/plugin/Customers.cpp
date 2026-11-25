@@ -384,7 +384,7 @@ namespace Customers
 						// (the first thing from above is the roof or a ceiling's top, unless it's low enough to be a floor
 						// with nothing over it)
 						if (!piece && hit.normal.z > 0.6f && (over < z + 699.0f || hz < z + 500.0f)) {
-							const bool room = over - hz >= 100.0f;
+							const bool room = over - hz >= 120.0f;  // (a body's height: under a stair's high end, at 100, people were walked in and stuck)
 							g_grid.AddFloor(gx, gy, hz, !room, room ? 0 : 3);
 							freeCells += room ? 1 : 0;
 						}
@@ -993,6 +993,11 @@ namespace Customers
 							continue;
 						}
 						auto path = g_grid.FindPath(from, spot);
+						// (on their own floor all the way: idle steps on to a stair were where people stuck, on its treads
+						// or under it)
+						if (std::any_of(path.begin(), path.end(), [&](const sim::Vec2& a_w) { return std::fabs(a_w.z - from.z) > 20.0f; })) {
+							continue;
+						}
 						if (!path.empty()) {
 							a_v.path = std::move(path);
 							a_v.leg = 0;
@@ -1056,6 +1061,9 @@ namespace Customers
 					}
 					if (a_v.still > 8.0f || (st == 2 && a_v.legAge > 2.0f)) {
 						// (on their way out, in your sight: they keep trying, never vanishing in front of you)
+						Log(fmt::format("{}: stuck at {:.0f},{:.0f},{:.0f} ({:.0f} above the ground floor) on the way to {:.0f},{:.0f},{:.0f}, try {}",
+							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, pos.z, pos.z - g_floorZ,
+							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z, a_v.retries + 1));
 						if (++a_v.retries <= 3 || (a_v.after == Phase::Leaving && World::InView(pos))) {
 							a_v.still = 0.0f;
 							a_v.legAge = 0.0f;
@@ -1064,6 +1072,11 @@ namespace Customers
 						}
 						Log(fmt::format("{}: stuck on the way: they carry on from where they are",
 							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+						// (stuck up off the ground floor, on a stair's treads: off the grid from now on, so nobody's sent that way
+						// again. Not on the ground floor itself: someone in the way there would have closed a gap for good)
+						if (pos.z - g_floorZ > 20.0f) {
+							g_grid.BlockAround(V2(pos), 1);
+						}
 						a_v.retries = 0;
 						a_v.still = 0.0f;
 						a_v.flag.reset();
