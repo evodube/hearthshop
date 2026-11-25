@@ -9,15 +9,22 @@
 // (any version built like 1.5.97 and 1.7.104; off, and said so in the log, if they aren't found).
 namespace Terrain
 {
-	// One flat pad: a building's footprint (in its own axes) at a height, blended out over Config's distance
+	// A shop's ground: its footprint (in its own axes), kept between its walls' foot and its floor, level at its doors, blended out over its own reach
 	struct Pad
 	{
 		RE::FormID   worldspace = 0;
 		RE::NiPoint3 pos;  // the building's origin
 		float        yaw = 0.0f;
 		float        minX = 0, minY = 0, maxX = 0, maxY = 0;  // footprint, relative to pos (building axes)
-		float        z = 0.0f;                                // the ground's height under it (the doorstep)
+		float        z = 0.0f;                                // the doorstep: the ground's height out in front of each door
+		float        lo = 0.0f;                               // along the walls the ground is kept between these: no lower
+		float        hi = 0.0f;                               // than the foot of its walls, no higher than its floor
 		float        reach = 350.0f;                          // eased back into the land this far past its walls
+		struct Door
+		{
+			float x = 0, y = 0, out = 0;  // relative to pos (building axes), and which way is out
+		};
+		std::vector<Door> doors;
 	};
 
 	bool Install();  // the hook (kDataLoaded)

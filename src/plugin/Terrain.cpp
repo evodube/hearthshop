@@ -60,24 +60,46 @@ namespace Terrain
 			return a_t * a_t * a_t * (a_t * (a_t * 6.0f - 15.0f) + 10.0f);
 		}
 
-		// How much of a pad a point of ground takes: 1 under the building and one ground point (128) past its walls, so
-		// it's level right along every wall; then eased away to 0 at the shop's own reach (5 m at most) past them. Each
-		// shop has its own reach, and the land beyond it is never touched. (It had stretched further for a big step, up
-		// to 13 m with a 2.7 m level yard at each door: the land was reshaped far round a shop)
-		float Weight(const Pad& a_p, float a_x, float a_y)
+		// How much of a pad a point of ground takes, 1 down to 0 a distance past a box: eased over the shop's own reach
+		// (5 m at most), and the land beyond it never touched
+		float Falloff(float a_d, float a_reach)
+		{
+			if (a_d <= 0.0f) {
+				return 1.0f;
+			}
+			return a_reach > 0.0f ? Smooth(1.0f - a_d / a_reach) : 0.0f;
+		}
+
+		void ToLocal(const Pad& a_p, float a_x, float a_y, float& a_lx, float& a_ly)
 		{
 			const float s = std::sin(a_p.yaw), c = std::cos(a_p.yaw);
 			const float dx = a_x - a_p.pos.x, dy = a_y - a_p.pos.y;
-			const float lx = dx * c - dy * s, ly = dx * s + dy * c;  // into the building's axes (Shops' Offset, undone)
+			a_lx = dx * c - dy * s, a_ly = dx * s + dy * c;  // into the building's axes (Shops' Offset, undone)
+		}
+
+		// The building: 1 under it, out to its walls
+		float Weight(const Pad& a_p, float a_x, float a_y)
+		{
+			float lx, ly;
+			ToLocal(a_p, a_x, a_y, lx, ly);
 			const float ox = (std::max)({ a_p.minX - lx, 0.0f, lx - a_p.maxX });
 			const float oy = (std::max)({ a_p.minY - ly, 0.0f, ly - a_p.maxY });
-			const float hold = (std::min)(kStep, a_p.reach);
-			const float d = std::sqrt(ox * ox + oy * oy) - hold;
-			if (d <= 0.0f) {
-				return 1.0f;
-			}
-			const float bl = a_p.reach - hold;
-			return bl > 0.0f ? Smooth(1.0f - d / bl) : 0.0f;
+			return Falloff(std::sqrt(ox * ox + oy * oy), a_p.reach);
+		}
+
+		// A doorstep: 1 on a step's width (a door's, and a bit) out to one ground point (128) in front of the door, then eased
+		constexpr float kStepHalfWidth = 96.0f;
+		float DoorWeight(const Pad& a_p, const Pad::Door& a_d, float a_x, float a_y)
+		{
+			float lx, ly;
+			ToLocal(a_p, a_x, a_y, lx, ly);
+			const float ox = std::sin(a_d.out), oy = std::cos(a_d.out);
+			const float rx = lx - a_d.x, ry = ly - a_d.y;
+			const float along = rx * ox + ry * oy, across = rx * oy - ry * ox;
+			const float len = (std::min)(kStep, a_p.reach);  // (all of it within the reach: 5 m past the walls at most)
+			const float da = (std::max)({ -16.0f - along, 0.0f, along - len });
+			const float dc = (std::max)(0.0f, std::fabs(across) - kStepHalfWidth);
+			return Falloff(std::sqrt(da * da + dc * dc), a_p.reach - len);
 		}
 
 		// The pad's reach, in world units (a circle round it, for quick tests)
@@ -135,19 +157,31 @@ namespace Terrain
 						auto&       nrm = ld->normals[q][n];
 						const float nz0 = (std::max)(1.0f, static_cast<float>(nrm.z));
 						float       gx = -static_cast<float>(nrm.x) / nz0, gy = -static_cast<float>(nrm.y) / nz0;
-						for (const auto& p : pads) {
-							const float to = p.z - kUnder;
-							const float w = Weight(p, wx, wy);
-							if (w <= 0.0f) {
-								continue;
+						// h' = h + (to - h) w: its slope is the old one eased away, plus the change's own rise
+						auto toward = [&](float a_to, auto&& a_weight) {
+							if (a_to == h) {
+								return;  // (already where it should be: the land's own shape kept)
 							}
-							// h' = h + (to - h) w: its slope is the old one eased away, plus the pad's own rise
+							const float w = a_weight(wx, wy);
+							if (w <= 0.0f) {
+								return;
+							}
 							constexpr float e = 8.0f;
-							const float     dwx = (Weight(p, wx + e, wy) - Weight(p, wx - e, wy)) / (2.0f * e);
-							const float     dwy = (Weight(p, wx, wy + e) - Weight(p, wx, wy - e)) / (2.0f * e);
-							gx = gx * (1.0f - w) + (to - h) * dwx;
-							gy = gy * (1.0f - w) + (to - h) * dwy;
-							h += (to - h) * w;
+							const float     dwx = (a_weight(wx + e, wy) - a_weight(wx - e, wy)) / (2.0f * e);
+							const float     dwy = (a_weight(wx, wy + e) - a_weight(wx, wy - e)) / (2.0f * e);
+							gx = gx * (1.0f - w) + (a_to - h) * dwx;
+							gy = gy * (1.0f - w) + (a_to - h) * dwy;
+							h += (a_to - h) * w;
+						};
+						for (const auto& p : pads) {
+							// the building: the land's own rise and fall kept along its walls, only pulled in as far as
+							// it must be: down below its floor, up to the foot of its walls (no hill through the floor, no
+							// gap under it); then eased back over its reach
+							toward(std::clamp(h, p.lo, p.hi), [&](float a_x, float a_y) { return Weight(p, a_x, a_y); });
+							// and level with the doorstep out in front of each door, eased back the same
+							for (const auto& d : p.doors) {
+								toward(p.z - kUnder, [&](float a_x, float a_y) { return DoorWeight(p, d, a_x, a_y); });
+							}
 						}
 						if (h == was) {
 							continue;  // (untouched: its height and its light are the game's)
@@ -223,13 +257,17 @@ namespace Terrain
 						}
 					};
 					clip(f->doorX, f->doorY, f->outYaw);
+					p.doors.push_back({ f->doorX, f->doorY, f->outYaw });
 					for (const auto& d : EspIds::kMoreDoors) {
 						if (d.shop != 255 && Shops::Forms(s.kind) == &EspIds::kShops[d.shop]) {
 							clip(d.x, d.y, d.outYaw);
+							p.doors.push_back({ d.x, d.y, d.outYaw });
 						}
 					}
 				}
 				p.z = z;
+				p.hi = z - kUnder;                                                       // under its floor
+				p.lo = (std::min)(p.hi, s.pos.z + static_cast<float>(bd.boundMin.z) + 8.0f);  // over the foot of its walls
 				p.reach = std::clamp(s.groundReach, 0.0f, Shops::kMaxGroundReach);
 				out.push_back(p);
 			}
