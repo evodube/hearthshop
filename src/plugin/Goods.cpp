@@ -12,6 +12,7 @@ namespace Goods
 	{
 		std::set<RE::FormID> g_held;           // held still this session (keyframed once loaded)
 		std::set<RE::FormID> g_loaded;         // goods whose 3D is in and that were put back where they were put
+		std::map<RE::FormID, float> g_missing; // goods not found in the game, since when (g_clock)
 		struct Fresh
 		{
 			RE::NiPoint3 pos, rot;
@@ -304,6 +305,13 @@ namespace Goods
 		return n;
 	}
 
+	void Loaded()
+	{
+		g_held.clear();
+		g_loaded.clear();
+		g_missing.clear();
+	}
+
 	void Tick(float a_dt)
 	{
 		g_clock += a_dt;
@@ -370,12 +378,33 @@ namespace Goods
 			g_arrivedIn = 0;
 			return;
 		}
-		// held still as they load; ones that are gone (picked up, taken) forgotten
+		// held still as they load; ones that are gone (picked up, taken) forgotten. A good the game hasn't loaded yet is
+		// not gone: after loading a save in the shop, the things put out (made in play, not in the plugin) aren't in the
+		// game till the room's loaded, and every one was forgotten at once ("nothing for sale", the shelves full). Not
+		// found for 20 s on end, in the shop: gone
+		static int s_for = 0;
+		if (s_for != s->id) {
+			s_for = s->id;
+			g_missing.clear();
+		}
 		for (std::size_t k = 0; k < s->goods.size();) {
-			auto* r = World::ByID(s->goods[k].ref);
-			if (!r || r->IsDisabled() || r->IsMarkedForDeletion()) {
-				g_held.erase(s->goods[k].ref);
+			const auto id = s->goods[k].ref;
+			auto*      r = World::ByID(id);
+			bool       gone = r && (r->IsDisabled() || r->IsMarkedForDeletion());
+			if (!r) {
+				const auto [m, fresh] = g_missing.try_emplace(id, g_clock);
+				gone = !fresh && g_clock - m->second > 20.0f;
+			} else {
+				g_missing.erase(id);
+			}
+			if (gone) {
+				g_held.erase(id);
+				g_missing.erase(id);
 				s->goods.erase(s->goods.begin() + static_cast<std::ptrdiff_t>(k));
+				continue;
+			}
+			if (!r) {
+				++k;
 				continue;
 			}
 			if (!g_held.count(r->GetFormID())) {

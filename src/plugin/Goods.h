@@ -31,4 +31,5 @@ namespace Goods
 
 	void Hold(RE::TESObjectREFR* a_ref);  // standing still (keyframed), once its 3D is in
 	void Tick(float a_dt);                // goods held still as they load; ones picked up forgotten; a hand restocks on arrival
+	void Loaded();                        // a game was loaded: every good put back and held again as its 3D comes in
 }

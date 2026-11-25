@@ -320,6 +320,7 @@ namespace
 			}
 			break;
 		case SKSE::MessagingInterface::kPostLoadGame:
+			Goods::Loaded();  // (held again, and none forgotten before the room's in)
 			SKSE::GetTaskInterface()->AddTask([]() { Shops::Repair(); });
 			[[fallthrough]];
 		case SKSE::MessagingInterface::kNewGame:
