@@ -97,7 +97,11 @@ class Ids:
             while self.next < end and self.next in pinned:
                 self.next += 1
             if self.next >= end:
-                v = self.overflow  # (a room bigger than its block: the rest at the end)
+                # (a room bigger than its block: the rest at the end, stepping round pinned IDs. It didn't once:
+                # the Clothier's last twelve took D00-D0B, the late catalog's own, and its door found a chest)
+                while self.overflow in self.pinned:
+                    self.overflow += 1
+                v = self.overflow
                 self.overflow += 1
                 return OWN | v
         while not self.block and self.next in self.pinned:
