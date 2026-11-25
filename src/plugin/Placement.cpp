@@ -125,6 +125,33 @@ namespace Placement
 		}
 
 		// how far below its origin its lowest point is, tipped over as it is (a flipped good stands on its top)
+		// Jewelry (a necklace, a ring, a circlet): its record's box is often flat or off, and a necklace's chain hangs
+		// well below its origin: sat on a case's bed by that box, it went under the bed. Its model's parts as loaded:
+		// the lowest any reaches, from its origin (their bounding spheres: a little high, never under)
+		bool IsJewelry(const RE::TESBoundObject* a_b)
+		{
+			const auto* a = a_b ? a_b->As<RE::TESObjectARMO>() : nullptr;
+			using S = RE::BGSBipedObjectForm::BipedObjectSlot;
+			return a && (a->HasPartOf(S::kAmulet) || a->HasPartOf(S::kRing) || a->HasPartOf(S::kCirclet));
+		}
+
+		float JewelLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_low)
+		{
+			auto* root = a_ref && IsJewelry(a_b) ? a_ref->Get3D() : nullptr;
+			if (!root) {
+				return a_low;
+			}
+			const float oz = root->world.translate.z;  // (the same frame as its parts' bounds)
+			float       low = a_low;
+			RE::BSVisit::TraverseScenegraphGeometries(root, [&](RE::BSGeometry* a_g) {
+				if (a_g && a_g->worldBound.radius > 0.0f) {
+					low = (std::min)(low, a_g->worldBound.center.z - a_g->worldBound.radius - oz);
+				}
+				return RE::BSVisitControl::kContinue;
+			});
+			return (std::max)(low, a_low - 40.0f);  // (never more than that below its box: a stray part)
+		}
+
 		float Bottom(const Preview& a_p)
 		{
 			const auto& bd = a_p.base->boundData;
@@ -408,6 +435,7 @@ namespace Placement
 				return false;
 			}
 			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi);
+			lo[2] = JewelLow(a_p.base, a_self, lo[2]);  // (a necklace: by its model's lowest, not its box)
 			const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
 			auto        keepOn = [&](float a_x) {
                 const float a = b.x0 - lo[0] + 0.5f, e = b.x1 - hi[0] - 0.5f;
@@ -750,7 +778,7 @@ namespace Placement
 			}
 			// furniture stands on its model's bottom, not its origin (a display case's is half a metre above its own)
 			if (!building && a_p.base) {
-				a_out.z -= Bottom(a_p);
+				a_out.z -= a_p.good ? JewelLow(a_p.base, a_ref, Bottom(a_p)) : Bottom(a_p);
 			}
 			a_out.z += a_p.raise;
 			if (!building && GridSnap()) {
