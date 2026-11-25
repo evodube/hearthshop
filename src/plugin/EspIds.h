@@ -365,7 +365,6 @@ namespace EspIds
 		{ 0x000DF1DC, true, Cat::Decor, "Pickaxe", "Clutter" },
 		{ 0x0005B8F6, true, Cat::Decor, "Hoe", "Clutter" },
 		{ 0x0002F590, true, Cat::Decor, "Chopping Block", "Clutter" },
-		{ 0x00075448, true, Cat::Decor, "Chopping Block 2", "Clutter" },
 		{ 0x0002F2F5, true, Cat::Decor, "Axe", "Clutter" },
 		{ 0x0006D611, true, Cat::Decor, "Saw Horse", "Clutter" },
 		{ 0x0005B8EF, true, Cat::Decor, "Cauldron", "Clutter" },
