@@ -1,7 +1,7 @@
 {
   "_comment": "What make_esp.py takes from Skyrim.esm. Interiors: a vanilla shop whose shell (walls, floors, beams, lights, room markers and navmesh) is copied into a room of Hearthshop's own; its furniture and clutter stay behind. The building outside is the one that shop has in the game, found from its front door. Stalls and the catalog are picked by editor ID or by mesh path. Run with --list to see what matches.",
   "interiors": {
-    "GeneralGoods": "RiverwoodRiverwoodTrader",
+    "GeneralGoods": "SolitudeRadiantRaiment",
     "Alchemy": "WhiterunDrunkenHuntsman",
     "Jewelry": "WhiterunHouseGrayMane",
     "Clothing": "WhiterunHouseBattleBorn",
@@ -368,13 +368,14 @@
     }
   },
   "buildings": {
-    "GeneralGoods": "Farmhouse02",
+    "GeneralGoods": "cell:MorthalHighmoonHall",
     "Alchemy": "WRHouse02",
     "Jewelry": "WRHouseWind03",
     "Clothing": "WRHouseWind02",
     "Blacksmith": "WRHouseBlackSmith01",
     "Tavern": "WRHouseBanneredMare01"
   },
+  "buildings_no_snow": ["GeneralGoods"],
   "id_blocks": {
     "GeneralGoods": {
       "start": "839",

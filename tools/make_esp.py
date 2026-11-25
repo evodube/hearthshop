@@ -349,9 +349,26 @@ def remap_blob(d, remap):
 
 # ---------------------------------------------------------------- building
 
+def building_of_cell(p, cell_edid):
+    """picks.json's "cell:<room>": the building (its static's editor ID) whose front door leads into that room (Morthal's
+    Highmoon Hall for the General Goods), so a building can be named by the place it is in the game"""
+    c = find_cell(p, cell_edid)
+    if not c:
+        print(f"!! building: no cell {cell_edid}")
+        return ""
+    found = find_building(p, c, "")
+    return found[2][1].edid if found else ""
+
+
 def find_building(p, cell, building_edid):
     """The shop's front door inside (a door whose teleport leads out to the town), the door outside it leads to, and
-    the building it's on (picks.json names it; the copy of it standing nearest that door)."""
+    the building it's on (picks.json names it; the copy of it standing nearest that door). Named "" (or as
+    "cell:<room>"): the building that door is in, whatever it is."""
+    if building_edid.lower().startswith("cell:"):
+        building_edid = building_of_cell(p, building_edid[5:])
+        if not building_edid:
+            return None
+        return find_own_door(p, cell, building_edid)
     ids_here = {x.formid for x in cell.persistent + cell.temporary}
     world_of = {}
     best = None
@@ -372,11 +389,19 @@ def find_building(p, cell, building_edid):
             if w != world:
                 continue
             base = p.records.get(base_of(r))
-            if not base or base.tag != "STAT" or base.edid.lower() != building_edid.lower():
+            if not base or base.tag != "STAT" or (building_edid and base.edid.lower() != building_edid.lower()):
                 continue
-            x, y, z, _, _, _ = ref_pos(r)
+            x, y, z, _, _, rz = ref_pos(r)
             d = math.hypot(x - ox, y - oy)
-            if d < 2000 and (best is None or d < best[0]):
+            if not building_edid:
+                # any building: the one the door stands in (inside its box, a little round it), the biggest such
+                x0, y0, z0, x1, y1, z1 = base.obnd()
+                c_, s_ = math.cos(rz), math.sin(rz)
+                lx, ly = (ox - x) * c_ - (oy - y) * s_, (ox - x) * s_ + (oy - y) * c_
+                if not (x0 - 150 <= lx <= x1 + 150 and y0 - 150 <= ly <= y1 + 150) or (x1 - x0) * (y1 - y0) < 300 * 300:
+                    continue
+                d = -(x1 - x0) * (y1 - y0)
+            if (not building_edid or d < 2000) and (best is None or d < best[0]):
                 s = struct.unpack("<f", r.get("XSCL"))[0] if r.get("XSCL") else 1.0
                 best = (d, inner, outer, (r, base, s))
     if best:
@@ -461,6 +486,7 @@ def build(p, picks, out_esp, out_h):
     extras_h = []  # (shop index, vanilla base, x, y, yaw, edid): working furniture placed round a building
     dead_doors = []  # door references that led to other cells: given a nameless base (made last, keeping IDs)
     late_fires = []  # (the room's temporary list, the game's reference, its room's remap): burning fires, made last
+    room_doors = {}  # the game's doors between the rooms' rooms (their bases): to the build menu, Decor > Doors
     backings = []    # (the room's temporary list, a door out to the street, the room's middle): a backing behind each, made last
     later_entries = []  # (index into more_exits_h, the cell's persistent list, x, y, z, yaw): arrival markers made last
     world_ids = {r.formid for _, r in p.world_refs}  # (shop index, x, y, z, yaw, out yaw); (shop index, the door inside)
@@ -604,6 +630,8 @@ def build(p, picks, out_esp, out_h):
                         keep = True  # (a fire pit stays with its fire)
                     elif base.tag == "DOOR":
                         keep = True
+                        if not r.get("XTEL"):
+                            room_doors.setdefault(base.formid, base)  # (to the build menu: the DLL takes it out of the room)
                 if not keep and base is not None and r.tag == "REFR" and "burning" in base.model.lower() and not r.get("XESP"):
                     # a fire pit's burning logs (they're filed under clutter): kept, made at the end (IDs)
                     late_fires.append((out_t_ref, r, remap))
@@ -750,6 +778,13 @@ def build(p, picks, out_esp, out_h):
         if found:
             _, outer, (bref, bbase, bscale) = found
             building_id = copy_base(bbase, f"HS_{kind}Building", int(blk["building"], 16) if blk else None)
+            if kind in picks.get("buildings_no_snow", []):
+                # its snow is a material on the record (a directional one, laid on whatever faces up): ours has none
+                br = next(r for r in tops["STAT"] if r.formid == building_id)
+                for s in br.subs:
+                    if s.tag == "DNAM" and len(s.data) >= 8 and struct.unpack_from("<I", s.data, 4)[0]:
+                        s.data = s.data[:4] + struct.pack("<I", 0) + s.data[8:]
+                        print(f"{kind}: building without its snow")
             door_base = p.records.get(base_of(outer))
             door_id = copy_base(door_base, f"HS_{kind}Door", int(blk["door"], 16) if blk else None) if door_base else 0
             bx, by, bz, _, _, brz = ref_pos(bref)
@@ -952,6 +987,19 @@ def build(p, picks, out_esp, out_h):
             ids()
             back_bases.add(db.formid)
         ids()
+
+    # ---- the doors between the rooms' rooms, to place where you like: the game's own forms, so they use no IDs (last in
+    # the catalog: everything before keeps its place)
+    seen_names = set()
+    for fid, base in sorted(room_doors.items()):
+        if any(c[0] == fid for c in catalog_h):
+            continue
+        name = nice_name(base.model) or "Door"
+        if name in seen_names:
+            name = f"{name} {sum(1 for n in seen_names if n.startswith(name)) + 1}"
+        seen_names.add(name)
+        catalog_h.append((fid, True, "Decor", name, "Doors"))
+        print(f"catalog: {name} (Skyrim.esm {fid:06X}), a room's door")
 
     # ---- map markers: one for each kind of shop, in Skyrim's (Tamriel's) persistent cell, hidden till the DLL moves it
     # to a shop and shows it (named for the shop, travelled to). Made last: every other form keeps its ID
