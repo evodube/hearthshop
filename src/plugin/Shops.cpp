@@ -1438,7 +1438,8 @@ namespace Shops
 					keep.insert(World::Ours(e.door));
 				}
 			}
-			const RE::FormID ours = World::Ours(0) & 0xFFFFF000;  // (the room's own references: none you placed)
+			// (the room's own references: none you placed). From the room's ID: Ours(0) is 0, and no door matched
+			const RE::FormID ours = World::Ours(f->cell) & 0xFFFFF000;
 			auto modelOf = [](RE::TESBoundObject* a_b) {
 				auto*       m = a_b ? a_b->As<RE::TESModel>() : nullptr;
 				std::string s = m && m->GetModel() ? m->GetModel() : "";
