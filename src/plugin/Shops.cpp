@@ -265,8 +265,9 @@ namespace Shops
 
 	float GroundLevel(sim::ShopKind a_kind)
 	{
-		// (Highmoon Hall's door is up a flight of stairs: its ground is at their foot, 144 below the door. Levelled to
-		// the door, the land round it was raised 2 m)
+		// level with the door, every shop. (Highmoon Hall's ground had been set at the road below its raised door, at
+		// the foot of a flight of stairs; but the shop is placed with its door on the ground you pick, so that dug the
+		// land out round it. The generator's kShopGround is still honoured if it names one)
 		const int i = InteriorIndex(a_kind);
 		if (i >= 0 && i < static_cast<int>(std::size(EspIds::kShopGround)) && EspIds::kShopGround[i] > -1e8f) {
 			return EspIds::kShopGround[i];
