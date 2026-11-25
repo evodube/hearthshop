@@ -472,6 +472,32 @@ namespace Customers
 			return false;
 		}
 
+		// Someone's bodyguard, hireling or follower: they stay with whoever they guard (yours or anyone's), never come
+		// in to shop. Following or escorting someone now, a follower of yours (its faction: some followers aren't counted
+		// teammates), or a sellsword by name ("Hired Bodyguard", "Mercenary"...)
+		bool Guarding(RE::Actor* a_a)
+		{
+			if (auto* proc = a_a->GetActorRuntimeData().currentProcess; proc && proc->currentPackage.package) {
+				using T = RE::PACKAGE_PROCEDURE_TYPE;
+				const auto type = proc->currentPackage.package->packData.packType.get();
+				if (type == T::kFollow || type == T::kEscort || type == T::kAccompany) {
+					return true;
+				}
+			}
+			static auto* s_follower = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E);  // Skyrim.esm: CurrentFollowerFaction
+			if (s_follower && a_a->IsInFaction(s_follower)) {
+				return true;
+			}
+			std::string n = a_a->GetDisplayFullName() ? a_a->GetDisplayFullName() : "";
+			std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			for (const char* w : { "bodyguard", "sellsword", "mercenary", "hireling", "housecarl" }) {
+				if (n.find(w) != std::string::npos) {
+					return true;
+				}
+			}
+			return false;
+		}
+
 		bool Eligible(RE::Actor* a_a)
 		{
 			if (!a_a || a_a->IsPlayerRef() || a_a->IsDead() || a_a->IsChild() || a_a->IsPlayerTeammate() || a_a->IsCommandedActor() ||
@@ -483,6 +509,9 @@ namespace Customers
 			}
 			if (Workshop::IsMannequin(a_a)) {
 				return false;
+			}
+			if (Guarding(a_a)) {
+				return false;  // (someone's bodyguard: they stay with them)
 			}
 			auto* race = a_a->GetRace();
 			if (!race || !race->HasKeywordString("ActorTypeNPC")) {
