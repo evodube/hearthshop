@@ -108,6 +108,7 @@ namespace Config
 		v.showYard = Bool("Placement", "ShowYard", v.showYard);
 		v.shapeGround = Bool("Placement", "ShapeGround", v.shapeGround);
 		v.groundBlend = std::clamp(Float("Placement", "GroundBlend", v.groundBlend), 128.0f, 3000.0f);
+		v.doorYard = std::clamp(Float("Placement", "DoorYard", v.doorYard), 0.0f, 1024.0f);
 		v.settleNow = Bool("Placement", "SettleNow", v.settleNow);
 		v.uiScale = std::clamp(Float("Interface", "UiScale", v.uiScale), 0.6f, 1.6f);
 		v.mouseSpeed = std::clamp(Float("Interface", "MouseSpeed", v.mouseSpeed), 0.2f, 3.0f);
@@ -163,6 +164,7 @@ namespace Config
 		PutB("Placement", "ShowYard", v.showYard);
 		PutB("Placement", "ShapeGround", v.shapeGround);
 		PutF("Placement", "GroundBlend", v.groundBlend);
+		PutF("Placement", "DoorYard", v.doorYard);
 		PutB("Placement", "SettleNow", v.settleNow);
 		PutF("Interface", "UiScale", v.uiScale);
 		PutF("Interface", "MouseSpeed", v.mouseSpeed);

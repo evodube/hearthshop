@@ -60,8 +60,8 @@ namespace Terrain
 			return a_t * a_t * a_t * (a_t * (a_t * 6.0f - 15.0f) + 10.0f);
 		}
 
-		constexpr float kSlope = 4.0f;       // the blend runs at least this many units out for each unit up or down
-		constexpr float kMaxBlend = 3000.0f;
+		constexpr float kSlope = 2.5f;       // the blend runs at least this many units out for each unit up or down
+		constexpr float kMaxBlend = 1500.0f;  // (4 and 3000: a shop on a slope flattened the land far round it)
 
 		// how far out the ground is blended for a change in height: the setting's distance, longer for a big step
 		float BlendFor(float a_blend, float a_dh) { return (std::min)(kMaxBlend, (std::max)(a_blend, std::fabs(a_dh) * kSlope)); }
@@ -231,7 +231,7 @@ namespace Terrain
 					// step out from the wall, and where the ground's higher there it rose against the front (the
 					// tavern's); at a back door, the Clothier's, the back was left as it was
 					auto apron = [&](float a_out) {
-						constexpr float kApron = 512.0f;
+						const float kApron = Config::Get().doorYard;  // (512 had a big building's yard reach far out)
 						const float     ox = std::sin(a_out), oy = std::cos(a_out);
 						if (std::fabs(oy) >= std::fabs(ox)) {
 							(oy > 0 ? p.maxY : p.minY) += oy > 0 ? kApron : -kApron;

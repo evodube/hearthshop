@@ -843,6 +843,9 @@ namespace Ledger
 			if (SetRow("Ground blend", "How far around a shop the ground is eased back into the land at least (384 is about 5.5 m); further where it's a big step, for a gentle slope.")) {
 				sliderF("##blend", &v.groundBlend, 128.0f, 3000.0f, "%.0f");
 			}
+			if (SetRow("Level ground at the doors", "How far out from each of a shop's doors the ground stays level with the doorstep before it blends away (192 is under 3 m).")) {
+				sliderF("##dooryard", &v.doorYard, 0.0f, 1024.0f, "%.0f");
+			}
 			if (SetRow("Settle the ground right away", "After placing, moving or packing a shop: two short loading screens and it's done. Off: it settles the next time the area loads.")) {
 				toggle("##settle", &v.settleNow);
 			}
