@@ -416,7 +416,13 @@ namespace Placement
 			float lx = keepOn(b.lx);
 			float       ly;
 			const float d = hi[1] - lo[1];  // (its depth: how close beside another in the same row)
-			if (!glassCase && b.y1 - b.y0 <= 70.0f) {  // (in a case: where it's aimed)
+			// the free key held (Left Shift): just where it's aimed on the board, kept on it; no rows, planks, or
+			// pulling in beside the next one (fine adjustments)
+			const bool free = Config::IsHeld(Config::Get().freeKey);
+			if (free) {
+				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
+				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
+			} else if (!glassCase && b.y1 - b.y0 <= 70.0f) {  // (in a case: where it's aimed)
 				// a shelf: two rows, back and front (the one nearer where it's aimed). A board of planks: each row down
 				// the middle of its plank. One solid board: a quarter in from its back and from its front, if two fit
 				const float cyo = (lo[1] + hi[1]) * 0.5f;
@@ -448,7 +454,7 @@ namespace Placement
 				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
 			}
 			// close to a good already on this board: right beside it, in line with it
-			for (const auto& g : GoodsOn(b, a_self)) {
+			for (const auto& g : free ? std::vector<OnBoard>{} : GoodsOn(b, a_self)) {
 				if (std::fabs(g.y - ly) > (std::max)(d * 0.6f, 4.0f)) {
 					continue;  // (the other row)
 				}
@@ -748,7 +754,7 @@ namespace Placement
 			}
 			a_out.z += a_p.raise;
 			if (!building && GridSnap()) {
-				const float step = a_p.good ? 1.0f : 8.0f;  // (goods anywhere on a board; furniture on a grid)
+				const float step = a_p.good ? 1.0f : 8.0f;  // (goods anywhere on a board; furniture on a grid)  // (goods anywhere on a board; furniture on a grid)
 				a_out.x = Snap(a_out.x, step);
 				a_out.y = Snap(a_out.y, step);
 				if (!a_p.fineTurn) {

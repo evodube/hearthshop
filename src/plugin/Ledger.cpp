@@ -764,7 +764,7 @@ namespace Ledger
 			KeyRow("Bigger", "While placing furniture or a decoration: 5% bigger (up to three times its size). Remembered for the next of it.", v.scaleUpKey);
 			KeyRow("Smaller", "While placing furniture or a decoration: 5% smaller (down to a quarter).", v.scaleDownKey);
 			KeyRow("Wheel moves it (hold)", "Held with the mouse wheel: it moves nearer or further instead of turning.", v.wheelMoveKey);
-			KeyRow("Free placement (hold)", "Held while placing: no snapping to the grid or to 15 degrees, for fine adjustments. Shelves, walls and ceilings still catch it.", v.freeKey);
+			KeyRow("Free placement (hold)", "Held while placing: no snapping to the grid or to 15 degrees, and goods go just where you aim on a shelf (no rows, not pulled in beside the next). Shelves, walls and ceilings still catch things.", v.freeKey);
 			KeyRow("Flip", "While placing a good: a quarter turn end over end (press twice to turn it upside down).", v.flipKey);
 			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
 			KeyRow("Workshop bar", "In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back.", v.workshopKey);
