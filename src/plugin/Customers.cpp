@@ -498,6 +498,46 @@ namespace Customers
 			return false;
 		}
 
+		// Women only or men only (Settings): anyone else in the shop's room who isn't a customer, your hand or yours (a
+		// bodyguard who followed his wench in through the door: never picked, so never checked) is put back outside
+		void KeepOutWrongSex(Shops::Shop& a_s, float a_dt)
+		{
+			static float s_check = 0.0f;
+			const int    who = Config::Get().customerSex;
+			if (who == 0 || sim::IsStall(a_s.kind) || (s_check += a_dt) < 1.0f) {
+				return;
+			}
+			s_check = 0.0f;
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto* pl = RE::ProcessLists::GetSingleton();
+			auto* room = player ? player->GetParentCell() : nullptr;
+			if (!pl || !room || !room->IsInteriorCell()) {
+				return;
+			}
+			std::vector<RE::Actor*> out;
+			for (auto& h : pl->highActorHandles) {
+				auto  ptr = h.get();
+				auto* a = ptr.get();
+				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || a->IsPlayerTeammate() || IsCustomer(a) ||
+					Staff::IsHired(a) || Workshop::IsMannequin(a)) {
+					continue;
+				}
+				auto* npc = a->GetActorBase();
+				auto* race = a->GetRace();
+				if (!npc || !race || !race->HasKeywordString("ActorTypeNPC")) {
+					continue;
+				}
+				if ((who == 1) != (npc->GetSex() == RE::SEX::kFemale)) {
+					out.push_back(a);
+				}
+			}
+			for (auto* a : out) {
+				Log(fmt::format("{} ({:08X}) came in with someone, but it's {} only: put back outside", a->GetDisplayFullName() ? a->GetDisplayFullName() : "?",
+					a->GetFormID(), who == 1 ? "women" : "men"));
+				Shops::GoOutside(a_s, a);
+			}
+		}
+
 		bool Eligible(RE::Actor* a_a)
 		{
 			if (!a_a || a_a->IsPlayerRef() || a_a->IsDead() || a_a->IsChild() || a_a->IsPlayerTeammate() || a_a->IsCommandedActor() ||
@@ -1235,6 +1275,7 @@ namespace Customers
 		if (g_gridDirty || g_gridShop != sid) {
 			BuildGrid(*shop);
 		}
+		KeepOutWrongSex(*shop, a_dt);
 		// who came lately can come again after a game day
 		const double now = World::Hours();
 		while (!g_recentAt.empty() && now - g_recentAt.front().first > 24.0) {
