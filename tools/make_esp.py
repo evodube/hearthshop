@@ -363,14 +363,14 @@ def remap_blob(d, remap):
 # ---------------------------------------------------------------- building
 
 def building_of_cell(p, cell_edid):
-    """picks.json's "cell:<room>": the building (its static's editor ID) whose front door leads into that room (Morthal's
-    Highmoon Hall for the General Goods), so a building can be named by the place it is in the game"""
+    """picks.json's "cell:<room>": that room's own building in the game and its front door outside (Morthal's Highmoon
+    Hall for the General Goods), so a building can be named by the place it is: (outer door, (ref, base, scale))"""
     c = find_cell(p, cell_edid)
     if not c:
         print(f"!! building: no cell {cell_edid}")
-        return ""
+        return None
     found = find_building(p, c, "")
-    return found[2][1].edid if found else ""
+    return (found[1], found[2]) if found else None
 
 
 def find_building(p, cell, building_edid):
@@ -378,10 +378,14 @@ def find_building(p, cell, building_edid):
     the building it's on (picks.json names it; the copy of it standing nearest that door). Named "" (or as
     "cell:<room>"): the building that door is in, whatever it is."""
     if building_edid.lower().startswith("cell:"):
-        building_edid = building_of_cell(p, building_edid[5:])
-        if not building_edid:
+        # that very building, where it stands (its stairs and what's round it with it), and its door; the door inside
+        # is this room's own (another copy of the model elsewhere was taken before, with nothing of Highmoon's by it)
+        theirs = building_of_cell(p, building_edid[5:])
+        if not theirs:
             return None
-        return find_own_door(p, cell, building_edid)
+        inner = next((r for r in cell.persistent + cell.temporary if r.tag == "REFR" and r.get("XTEL") and
+                      struct.unpack_from("<I", r.get("XTEL"), 0)[0] not in {x.formid for x in cell.persistent + cell.temporary}), None)
+        return (inner, theirs[0], theirs[1]) if inner else None
     ids_here = {x.formid for x in cell.persistent + cell.temporary}
     world_of = {}
     best = None
@@ -501,6 +505,7 @@ def build(p, picks, out_esp, out_h):
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
     extras_h = []  # (shop index, vanilla base, x, y, yaw, edid): working furniture placed round a building
+    ground_h = {}  # shop index -> its level ground, up from the building's origin (none: the door's sill)
     dead_doors = []  # door references that led to other cells: given a nameless base (made last, keeping IDs)
     late_fires = []  # (the room's temporary list, the game's reference, its room's remap): burning fires, made last
     room_doors = {}  # the game's doors between the rooms' rooms (their bases): to the build menu, Decor > Doors
@@ -828,7 +833,13 @@ def build(p, picks, out_esp, out_h):
             if want:
                 bw = next((w for w, r in p.world_refs if r is bref), None)
                 fx_after = []  # (after the furniture: a shop's extras are matched to these in order)
-                for edid in want:
+                door_z0 = (p.records[base_of(outer)].obnd()[2] if p.records.get(base_of(outer)) else 0.0)
+                for spec in want:
+                    # a name, or {"edid": the game's one by this building, "place": what to put there instead (its
+                    # snowless twin), "keep_height": at its own height, not on the shop's ground (Highmoon Hall's stairs
+                    # up to its door)}
+                    spec = spec if isinstance(spec, dict) else {"edid": spec}
+                    edid = spec["edid"]
                     best = None
                     for w, r in p.world_refs:
                         b = p.records.get(base_of(r))
@@ -844,7 +855,25 @@ def build(p, picks, out_esp, out_h):
                     _, b, ex, ey, erz, ez = best
                     ddx, ddy = ex - bx, ey - by
                     lx, ly, lyaw = ddx * c_ - ddy * s_, ddx * s_ + ddy * c_, erz - brz
-                    extras_h.append((KINDS.index(kind), b.formid, lx, ly, lyaw, edid, 0.0))  # (on the shop's ground)
+                    lz = 0.0  # (on the shop's ground: the door's sill, less 3)
+                    if spec.get("keep_height"):
+                        lz = (ez - bz) - (dzo + door_z0) + 3.0  # (at its height by the building, as the DLL reckons from the sill)
+                    pb = b
+                    if spec.get("place"):
+                        pb = next((r for r in p.records.values() if r.edid == spec["place"]), None) or b
+                    extras_h.append((KINDS.index(kind), pb.formid, lx, ly, lyaw, pb.edid, lz))
+                    if kind in picks.get("ground_at_foot_of", {}) and picks["ground_at_foot_of"][kind] == edid:
+                        # the shop's level ground: at the foot of this (stairs up to a raised door), not up at the door
+                        ground_h[KINDS.index(kind)] = (ez - bz) + b.obnd()[2]
+                        # (its foot is sunk in the ground: the road by the door, if there is one, is where the ground is)
+                        ox_, oy_ = ref_pos(outer)[0], ref_pos(outer)[1]
+                        roads = sorted(ref_pos(r)[2] - bz for w2, r in p.world_refs if w2 == bw and
+                                       (lambda rb: rb is not None and rb.edid.startswith("RoadChunk"))(p.records.get(base_of(r))) and
+                                       math.hypot(ref_pos(r)[0] - ox_, ref_pos(r)[1] - oy_) < 700)
+                        if roads:
+                            ground_h[KINDS.index(kind)] = roads[len(roads) // 2]
+                        print(f"    its ground: {ground_h[KINDS.index(kind)]:.0f} up from the building's origin "
+                              f"({'the road by its door' if roads else 'the foot of ' + edid})")
                     print(f"    with {edid} at {lx:.0f},{ly:.0f} (the game's stands {ez - bz:.0f} up from the building's origin; its door {dzo:.0f})")
                     # what goes with it, placed by it (a forge's embers and fire light, on its coal bed)
                     for fx in picks.get("extras_fx", {}).get(edid, []):
@@ -1114,6 +1143,8 @@ def build(p, picks, out_esp, out_h):
     if not extras_h:
         L.append("\t\t{ 255 },")
     L.append("\t};")
+    L.append("\t// each shop's level ground outside, up from its building's origin (-1e9: level with the door's sill)")
+    L.append("\tinline constexpr float kShopGround[] = { " + ", ".join(f"{ground_h.get(i, -1e9):.1f}f" for i in range(len(KINDS))) + " };")
     L.append("\t// the rooms' other doors to the street: each takes you out too")
     L.append("\tinline constexpr MoreExit kMoreExits[] = {")
     for k, r, e in more_exits_h:

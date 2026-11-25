@@ -178,6 +178,7 @@ namespace Shops
 	// The front door's sill (its bottom edge: the doorstep), relative to the building's origin. A door's own origin is
 	// higher up the door (its model reaches below it)
 	float DoorSill(sim::ShopKind a_kind);
+	float GroundLevel(sim::ShopKind a_kind);  // its level ground outside, up from the building: the sill, or the foot of its stairs
 	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind);
 
 	void OnDataLoaded();

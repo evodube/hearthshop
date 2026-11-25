@@ -263,6 +263,17 @@ namespace Shops
 		return f->doorZ + (door ? static_cast<float>(door->boundData.boundMin.z) : 0.0f);
 	}
 
+	float GroundLevel(sim::ShopKind a_kind)
+	{
+		// (Highmoon Hall's door is up a flight of stairs: its ground is at their foot, 144 below the door. Levelled to
+		// the door, the land round it was raised 2 m)
+		const int i = InteriorIndex(a_kind);
+		if (i >= 0 && i < static_cast<int>(std::size(EspIds::kShopGround)) && EspIds::kShopGround[i] > -1e8f) {
+			return EspIds::kShopGround[i];
+		}
+		return DoorSill(a_kind);
+	}
+
 	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind)
 	{
 		const int i = StallIndex(a_kind);

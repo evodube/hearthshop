@@ -85,7 +85,7 @@ namespace EspIds
 	};
 
 	inline constexpr ShopForms kShops[6] = {
-		{ 0x8B9, 0x8BA, -0.4f, -897.0f, 224.0f, -0.0011f, 3.1405f, 0x839, 0xE56, 0x83D, -655.7f, -1514.0f, 716.2f, -294.4f, 0.0f },  // GeneralGoods
+		{ 0x8B9, 0x8BA, 0.1f, -895.8f, 224.0f, 0.0000f, -3.1416f, 0x839, 0xE56, 0x83D, -655.7f, -1514.0f, 716.2f, -294.4f, 0.0f },  // GeneralGoods
 		{ 0x93F, 0x940, -232.0f, -0.0f, -69.4f, 0.0000f, -1.5708f, 0x8BB, 0x91E, 0x8C1, -865.0f, -1470.6f, 360.5f, -222.6f, 71.9f },  // Alchemy
 		{ 0xA24, 0xA25, -14.7f, -382.7f, -226.0f, -1.5655f, -3.1363f, 0x941, 0x9EA, 0x947, -1068.0f, -841.5f, 628.0f, 454.5f, 72.0f },  // Jewelry
 		{ 0xAFD, 0xAFE, -22.3f, 396.0f, 58.6f, -4.7124f, -0.0000f, 0xA26, 0xD2C, 0xA2C, -888.8f, -649.5f, 847.2f, 950.5f, 74.3f },  // Clothing
@@ -103,12 +103,15 @@ namespace EspIds
 	};
 	// working furniture round a shop's building (the game's own: a smithy's forge, workbench...), on its ground
 	inline constexpr ShopExtra kShopExtras[] = {
+		{ 0, 0x0004D7C1, -0.1f, -1062.6f, -1.5638f, -126.8f },  // GeneralGoods: WalkwayStairs8
 		{ 4, 0x000BF9E1, 435.3f, -114.2f, -0.7854f, 0.0f },  // Blacksmith: CraftingBlackSmithForgeWR
 		{ 4, 0x000D932F, 115.9f, -356.4f, -1.5708f, 0.0f },  // Blacksmith: CraftingBlacksmithArmorWorkbench
 		{ 4, 0x0006E9C2, 364.0f, -456.0f, 0.7854f, 0.0f },  // Blacksmith: CraftingBlacksmithSharpeningWheel
 		{ 4, 0x000727A1, 351.5f, -297.9f, -1.3090f, 0.0f },  // Blacksmith: CraftingTanningRackMarker
 		{ 4, 0x000B15EE, 303.1f, -4.6f, -0.7854f, 74.0f },  // Blacksmith: LightForgeFire01
 	};
+	// each shop's level ground outside, up from its building's origin (-1e9: level with the door's sill)
+	inline constexpr float kShopGround[] = { 80.8f, -1000000000.0f, -1000000000.0f, -1000000000.0f, -1000000000.0f, -1000000000.0f };
 	// the rooms' other doors to the street: each takes you out too
 	inline constexpr MoreExit kMoreExits[] = {
 		{ 1, 0x8C2, 0xC59 },  // Alchemy

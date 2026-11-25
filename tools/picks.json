@@ -2256,6 +2256,13 @@
     }
   ],
   "extras": {
+    "GeneralGoods": [
+      {
+        "edid": "WalkwayStairs8Snow",
+        "place": "WalkwayStairs8",
+        "keep_height": true
+      }
+    ],
     "Blacksmith": [
       "CraftingBlackSmithForgeWR",
       "CraftingBlacksmithArmorWorkbench",
@@ -2269,6 +2276,9 @@
     "Wall Shelf",
     "Solitude"
   ],
+  "ground_at_foot_of": {
+    "GeneralGoods": "WalkwayStairs8Snow"
+  },
   "extras_fx": {
     "CraftingBlackSmithForgeWR": [
       {
