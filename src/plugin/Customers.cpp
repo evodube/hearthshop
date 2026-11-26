@@ -94,6 +94,7 @@ namespace Customers
 			std::vector<Owed> owed;
 			float             waitPay = 0.0f;  // at the counter, waiting for the hand
 			float             lastSaid = -99.0f;  // (their age when they last said anything)
+			bool              greeted = false;    // (the hand's greeted them coming in)
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -128,7 +129,7 @@ namespace Customers
 			if (!Config::Get().customerChatter || std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) > a_chance) {
 				return false;
 			}
-			if (!a_important && (g_chatClock - g_lastChat < 6.0f || a_v.age - a_v.lastSaid < 25.0f)) {
+			if (!a_important && (g_chatClock - g_lastChat < 3.0f || a_v.age - a_v.lastSaid < 12.0f)) {
 				return false;
 			}
 			if (!Staff::Speak(ActorOf(a_v), a_topic)) {
@@ -1271,6 +1272,19 @@ namespace Customers
 				a_v.still = 0.0f;
 				a_v.lastPos = pos;
 			}
+			// just in: the hand greets them from the counter ("What can I do for you?"), and now and then they greet back
+			if (!a_v.greeted && a_v.age > 2.0f) {
+				a_v.greeted = true;
+				if (Config::Get().customerChatter && g_chatClock - g_lastChat > 2.0f && std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.8f) {
+					if (auto* hand = Staff::HandAtCounter(a_s.id); hand && Staff::Speak(hand, Staff::kTopicHello)) {
+						g_lastChat = g_chatClock;
+						a_v.lastSaid = a_v.age - 9.0f;  // (their answer a few seconds after)
+					}
+				}
+			}
+			if (a_v.greeted && a_v.age > 5.0f && a_v.age < 7.0f && a_v.lastSaid > -98.0f && a_v.lastSaid < 0.0f) {
+				Chat(a_v, Staff::kTopicHello, 0.5f);  // ("Hello." back)
+			}
 			// just in: looking round for a few seconds, then off to the first thing they want to see
 			if (a_v.wander > 0.0f && (a_v.wander -= a_dt) <= 0.0f) {
 				a_v.flag.reset();
@@ -1413,7 +1427,7 @@ namespace Customers
 					// how long at this one: half again either way of the setting (rolled once; rolled each frame it was
 					// always about the shortest)
 					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
-					Chat(a_v, Staff::kTopicIdle, 0.3f);  // (now and then a hum, a sigh, over the goods)
+					Chat(a_v, Staff::kTopicIdle, 0.6f);  // (a hum, a sigh, over the goods)
 				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= a_v.browseFor) {
@@ -1516,6 +1530,15 @@ namespace Customers
 	}
 
 	int  InShop() { return static_cast<int>(g_visitors.size()); }
+	bool ChatSlot()
+	{
+		if (!Config::Get().customerChatter || g_chatClock - g_lastChat < 4.0f) {
+			return false;
+		}
+		g_lastChat = g_chatClock;
+		return true;
+	}
+
 	bool Owing(int a_shopId)
 	{
 		return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& v) { return v.shop == a_shopId && !v.owed.empty(); });
