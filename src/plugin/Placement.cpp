@@ -182,9 +182,9 @@ namespace Placement
 			return f;
 		}
 
-		// (plain: nothing to undo if reading the copy faults, it just says no)
-		bool LowestVertex(const std::uint8_t* a_raw, std::uint32_t a_count, std::uint32_t a_stride, bool a_full, const float a_row[3], float a_scale,
-			float a_tz, float& a_low)
+		// (plain: nothing to undo if reading the copy faults, it just says no) every point, into the model's own frame
+		bool ReadPoints(const std::uint8_t* a_raw, std::uint32_t a_count, std::uint32_t a_stride, bool a_full, const float a_m[9], float a_scale,
+			const float a_t[3], float* a_out)
 		{
 			__try {
 				for (std::uint32_t i = 0; i < a_count; ++i) {
@@ -197,9 +197,8 @@ namespace Placement
 						std::memcpy(h, v, 6);
 						x = HalfToF(h[0]), y = HalfToF(h[1]), z = HalfToF(h[2]);
 					}
-					const float wz = (a_row[0] * x + a_row[1] * y + a_row[2] * z) * a_scale + a_tz;
-					if (wz < a_low) {
-						a_low = wz;
+					for (int r = 0; r < 3; ++r) {
+						a_out[i * 3 + r] = (a_m[r * 3] * x + a_m[r * 3 + 1] * y + a_m[r * 3 + 2] * z) * a_scale + a_t[r];
 					}
 				}
 				return true;
@@ -208,69 +207,118 @@ namespace Placement
 			}
 		}
 
-		bool MeshLow(RE::NiAVObject* a_root, float& a_rel)
+		// A model's points in its own frame (its root's: the shapes' own placing within it), read once a kind (from
+		// the first of it loaded), a few thousand at most. Worked out from the model's own parts, not from where its
+		// 3D is in the world this frame: by that, the preview's height and its lowest point chased each other each
+		// frame, and a feather on a shelf flickered
+		std::map<RE::FormID, std::vector<RE::NiPoint3>> g_points;
+		std::set<RE::FormID>                            g_noPoints;
+
+		void GatherPoints(RE::NiAVObject* a_o, const RE::NiTransform& a_parent, std::vector<RE::NiPoint3>& a_out, bool& a_bad, int a_depth)
 		{
-			if (!a_root) {
+			if (!a_o || a_bad || a_depth > 24 || a_o->GetFlags().any(RE::NiAVObject::Flag::kHidden)) {
+				return;
+			}
+			const RE::NiTransform w = a_depth == 0 ? RE::NiTransform() : a_parent * a_o->local;  // (the root's own: where it's put)
+			if (auto* node = a_o->AsNode()) {
+				for (auto& c : node->GetChildren()) {
+					GatherPoints(c.get(), w, a_out, a_bad, a_depth + 1);
+				}
+				return;
+			}
+			auto* g = a_o->AsGeometry();
+			auto* tri = a_o->AsTriShape();
+			if (!g || !tri) {
+				return;
+			}
+			auto& gd = g->GetGeometryRuntimeData();
+			if (gd.skinInstance || a_o->AsDynamicTriShape() || !gd.rendererData || !gd.rendererData->rawVertexData) {
+				a_bad = true;  // (a shape we can't read: its lowest unknown)
+				return;
+			}
+			auto          desc = gd.vertexDesc;
+			std::uint64_t bits = 0;
+			std::memcpy(&bits, &desc, sizeof bits);
+			const std::uint32_t stride = static_cast<std::uint32_t>(bits & 0xF) * 4;
+			const std::uint32_t n = tri->GetTrishapeRuntimeData().vertexCount;
+			if (stride < 6 || n == 0) {
+				return;
+			}
+			using A = RE::BSGraphics::Vertex;
+			bool       full = desc.HasFlag(A::VF_FULLPREC);
+			const bool hasUv = desc.HasFlag(A::VF_UV), hasN = desc.HasFlag(A::VF_NORMAL);
+			if (const std::uint32_t next = hasUv ? desc.GetAttributeOffset(A::VA_TEXCOORD0) : hasN ? desc.GetAttributeOffset(A::VA_NORMAL) : stride;
+				next >= 16) {
+				full = true;
+			} else if (next == 8) {
+				full = false;
+			}
+			float m[9];
+			for (int r = 0; r < 3; ++r) {
+				for (int c = 0; c < 3; ++c) {
+					m[r * 3 + c] = w.rotate.entry[r][c];
+				}
+			}
+			const float         t[3] = { w.translate.x, w.translate.y, w.translate.z };
+			std::vector<float>  pts(static_cast<std::size_t>(n) * 3);
+			if (!ReadPoints(gd.rendererData->rawVertexData, n, stride, full, m, w.scale, t, pts.data())) {
+				a_bad = true;
+				return;
+			}
+			const std::uint32_t step = (std::max)(1u, n / 3000u);
+			for (std::uint32_t i = 0; i < n; i += step) {
+				a_out.emplace_back(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]);
+			}
+		}
+
+		const std::vector<RE::NiPoint3>* PointsOf(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref)
+		{
+			if (!a_b) {
+				return nullptr;
+			}
+			const auto id = a_b->GetFormID();
+			if (auto it = g_points.find(id); it != g_points.end()) {
+				return &it->second;
+			}
+			auto* root = a_ref ? a_ref->Get3D() : nullptr;
+			if (!root || g_noPoints.count(id)) {
+				return nullptr;
+			}
+			std::vector<RE::NiPoint3> pts;
+			bool                      bad = false;
+			GatherPoints(root, RE::NiTransform(), pts, bad, 0);
+			if (bad || pts.empty()) {
+				g_noPoints.insert(id);
+				return nullptr;
+			}
+			return &(g_points[id] = std::move(pts));
+		}
+
+		// its lowest point, below its origin, turned as it'll stand (flipped, on its side, on a slope; its size)
+		bool MeshLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_tilt, float a_roll, float a_scale, float& a_rel)
+		{
+			const auto* pts = PointsOf(a_b, a_ref);
+			if (!pts) {
 				return false;
 			}
+			RE::NiMatrix3 m;
+			m.EulerAnglesToAxesZXY(a_tilt, a_roll, 0.0f);  // (the turn about the vertical leaves its height alone)
 			float low = 1e9f;
-			bool  any = false, bad = false;
-			RE::BSVisit::TraverseScenegraphGeometries(a_root, [&](RE::BSGeometry* a_g) {
-				if (!a_g || a_g->GetFlags().any(RE::NiAVObject::Flag::kHidden)) {
-					return RE::BSVisit::BSVisitControl::kContinue;
-				}
-				auto* tri = a_g->AsTriShape();
-				auto& gd = a_g->GetGeometryRuntimeData();
-				if (!tri || gd.skinInstance || ::netimmerse_cast<RE::BSDynamicTriShape*>(a_g) || !gd.rendererData ||
-					!gd.rendererData->rawVertexData) {
-					if (tri) {
-						bad = true;  // (a shape we can't read: its lowest unknown)
-					}
-					return RE::BSVisit::BSVisitControl::kContinue;
-				}
-				auto                desc = gd.vertexDesc;
-				const std::uint32_t stride = [&] {
-					std::uint64_t raw = 0;
-					static_assert(sizeof(desc) == sizeof(raw));
-					std::memcpy(&raw, &desc, sizeof(raw));
-					return static_cast<std::uint32_t>(raw & 0xF) * 4;  // (the size of one, in its desc's low bits)
-				}();
-				const std::uint32_t n = tri->GetTrishapeRuntimeData().vertexCount;
-				if (stride < 6 || n == 0) {
-					return RE::BSVisit::BSVisitControl::kContinue;
-				}
-				const auto& w = a_g->world;
-				const float row[3] = { w.rotate.entry[2][0], w.rotate.entry[2][1], w.rotate.entry[2][2] };
-				// (full floats or halves: told by where the next field starts, as the icons do: the flag isn't to be trusted)
-				using A = RE::BSGraphics::Vertex;
-				bool full = desc.HasFlag(A::VF_FULLPREC);
-				const bool hasUv = desc.HasFlag(A::VF_UV), hasN = desc.HasFlag(A::VF_NORMAL);
-				if (const std::uint32_t next = hasUv ? desc.GetAttributeOffset(A::VA_TEXCOORD0) : hasN ? desc.GetAttributeOffset(A::VA_NORMAL) : stride;
-					next >= 16) {
-					full = true;
-				} else if (next == 8) {
-					full = false;
-				}
-				if (LowestVertex(gd.rendererData->rawVertexData, n, stride, full, row, w.scale,
-						w.translate.z, low)) {
-					any = true;
-				} else {
-					bad = true;
-				}
-				return RE::BSVisit::BSVisitControl::kContinue;
-			});
-			if (!any || bad || !std::isfinite(low)) {
+			for (const auto& p : *pts) {
+				low = (std::min)(low, (m.entry[2][0] * p.x + m.entry[2][1] * p.y + m.entry[2][2] * p.z) * a_scale);
+			}
+			if (!std::isfinite(low)) {
 				return false;
 			}
-			a_rel = low - a_root->world.translate.z;
+			a_rel = low;
 			return true;
 		}
 
-		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box)
+		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box, float a_tilt = 0.0f, float a_roll = 0.0f)
 		{
 			auto* root = a_ref ? a_ref->Get3D() : nullptr;
 			// its own shape's lowest point: sat right on the board (a sane one: not far off its box)
-			if (float rel = 0.0f; root && MeshLow(root, rel) && std::fabs(rel - a_box) < 60.0f) {
+			if (float rel = 0.0f; MeshLow(a_b, a_ref, a_tilt, a_roll, root ? root->local.scale : 1.0f, rel) && std::fabs(rel - a_box) < 60.0f) {
 				return rel;
 			}
 			if (root) {
@@ -581,7 +629,7 @@ namespace Placement
 				return false;
 			}
 			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi, a_p.roll);
-			lo[2] = GoodLow(a_p.base, a_self, lo[2]);  // (by its real shape's lowest, not its box: sat right on the board)
+			lo[2] = GoodLow(a_p.base, a_self, lo[2], a_p.tilt + a_p.slopeX, a_p.roll + a_p.slopeY);  // (by its real shape's lowest, not its box: sat right on the board)
 			const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
 			auto        keepOn = [&](float a_x) {
                 const float a = b.x0 - lo[0] + 0.5f, e = b.x1 - hi[0] - 0.5f;
@@ -948,7 +996,7 @@ namespace Placement
 			}
 			// furniture stands on its model's bottom, not its origin (a display case's is half a metre above its own)
 			if (!building && a_p.base) {
-				a_out.z -= a_p.good ? GoodLow(a_p.base, a_ref, Bottom(a_p)) : Bottom(a_p);
+				a_out.z -= a_p.good ? GoodLow(a_p.base, a_ref, Bottom(a_p), a_p.tilt + a_p.slopeX, a_p.roll + a_p.slopeY) : Bottom(a_p);
 			}
 			a_out.z += a_p.raise;
 			if (!building && GridSnap()) {
