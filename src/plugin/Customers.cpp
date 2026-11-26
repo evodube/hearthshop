@@ -97,6 +97,9 @@ namespace Customers
 			bool              tookIt = false;     // (taking: in their hands now)
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
+			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
+			float             aheadCheck = 0.0f;
+			int               blockedBy = 0;      // (times running someone stood in their way)
 			float             doorCheck = 0.0f;   // (since they were last looked at for heading out of the door)
 			float             doorD = 1e9f;       // (how far from the door at that look)
 			int               turnedBack = 0;     // (times turned back from the door mid-visit)
@@ -200,6 +203,72 @@ namespace Customers
 		}
 
 		sim::Vec2 V2(const RE::NiPoint3& a_p) { return { a_p.x, a_p.y, a_p.z }; }
+
+		// ---- keeping out of each other's way. While a customer's way is found, the floor round every other customer
+		// (where they stand, and where they're walking to) is blocked for the moment: paths go round them, and nobody
+		// picks a spot someone's on or making for. (Never round where the one finding their way stands: they start
+		// there.) Put back exactly as it was after
+		struct AvoidOthers
+		{
+			std::vector<std::tuple<int, int, std::uint32_t>> cells;
+			AvoidOthers(const void* a_me, int a_shop, sim::Vec2 a_from);
+			~AvoidOthers()
+			{
+				for (auto it = cells.rbegin(); it != cells.rend(); ++it) {
+					g_grid.SetColumnState(std::get<0>(*it), std::get<1>(*it), std::get<2>(*it));
+				}
+			}
+		};
+
+		AvoidOthers::AvoidOthers(const void* a_me, int a_shop, sim::Vec2 a_from)
+		{
+			int        fx = 0, fy = 0;
+			const bool haveFrom = g_grid.ToCell(a_from, fx, fy);
+			for (const auto& o : g_visitors) {
+				if (&o == a_me || o.shop != a_shop) {
+					continue;
+				}
+				sim::Vec2 pts[2];
+				int       n = 0;
+				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(o.actor)) {
+					const auto p = a->GetPosition();
+					pts[n++] = { p.x, p.y, p.z };
+				}
+				if (o.phase == Phase::Walking && !o.path.empty()) {
+					pts[n++] = o.path.back();
+				}
+				for (int i = 0; i < n; ++i) {
+					int x, y;
+					if (!g_grid.ToCell(pts[i], x, y)) {
+						continue;
+					}
+					for (int dy = -1; dy <= 1; ++dy) {
+						for (int dx = -1; dx <= 1; ++dx) {
+							const int cx = x + dx, cy = y + dy;
+							if ((haveFrom && std::abs(cx - fx) <= 1 && std::abs(cy - fy) <= 1) || g_grid.Blocked(cx, cy)) {
+								continue;
+							}
+							cells.emplace_back(cx, cy, g_grid.ColumnState(cx, cy));
+							g_grid.SetBlocked(cx, cy, true);
+						}
+					}
+				}
+			}
+		}
+
+		// a way round the others (none that way: the plain way, through them)
+		std::vector<sim::Vec2> PathAround(const Visitor& a_v, sim::Vec2 a_from, sim::Vec2 a_to)
+		{
+			{
+				AvoidOthers avoid(&a_v, a_v.shop, a_from);
+				auto        p = g_grid.FindPath(a_from, a_to);
+				if (!p.empty()) {
+					return p;
+				}
+			}
+			return g_grid.FindPath(a_from, a_to);
+		}
+
 
 		// a piece of furniture's footprint on the grid: its bounds' centre, half sizes and facing
 		bool Footprint(RE::TESObjectREFR* a_ref, sim::Vec2& a_c, float& a_hx, float& a_hy, float& a_yaw)
@@ -938,9 +1007,19 @@ namespace Customers
                 if (a_back == -2) {
                     a_back = BackOf(r);
                 }
-                auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
-                if (ok) {
-                    a_v.path = g_grid.FindPath(from, spot);
+                sim::Vec2 spot{};
+                {
+                    AvoidOthers avoid(&a_v, a_v.shop, from);  // (not where someone else stands or is making for)
+                    spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
+                    if (ok) {
+                        a_v.path = g_grid.FindPath(from, spot);
+                    }
+                }
+                if (!ok || a_v.path.empty()) {
+                    spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
+                    if (ok) {
+                        a_v.path = g_grid.FindPath(from, spot);
+                    }
                 }
                 if (!ok || a_v.path.empty()) {
                     // no way to its front: the nearest open floor beside it, whichever side
@@ -1081,7 +1160,7 @@ namespace Customers
 				a_v.path.clear();
 				return;
 			}
-			a_v.path = g_grid.FindPath(from, out);
+			a_v.path = PathAround(a_v, from, out);
 			if (a_v.path.empty()) {
 				a_v.path = { from, out };
 			}
@@ -1223,7 +1302,7 @@ namespace Customers
 			if (!ok) {
 				return false;
 			}
-			auto path = g_grid.FindPath(V2(pos), spot);
+			auto path = PathAround(a_v, V2(pos), spot);
 			if (path.empty() && std::fabs(spot.z - pos.z) > 60.0f) {
 				path = { spot };  // (on another floor: the game's own way there)
 			}
@@ -1359,7 +1438,7 @@ namespace Customers
 						if (!ok) {
 							continue;
 						}
-						auto path = g_grid.FindPath(from, spot);
+						auto path = PathAround(a_v, from, spot);
 						// (on their own floor all the way: idle steps on to a stair were where people stuck, on its treads
 						// or under it)
 						if (std::any_of(path.begin(), path.end(), [&](const sim::Vec2& a_w) { return std::fabs(a_w.z - from.z) > 20.0f; })) {
@@ -1388,6 +1467,55 @@ namespace Customers
 							a_v.phase = Phase::Leaving;
 						}
 						break;
+					}
+					// Someone just ahead: give way a moment (of two walking at each other, one gives way: never both), then
+					// on; someone stood in the way twice running: a way round them
+					if (a_v.yieldFor > 0.0f) {
+						if ((a_v.yieldFor -= a_dt) <= 0.0f) {
+							a_v.flag.reset();  // (on again: the leg asked for afresh)
+						}
+						break;
+					}
+					if ((a_v.aheadCheck += a_dt) > 0.3f && a_v.leg < a_v.path.size()) {
+						a_v.aheadCheck = 0.0f;
+						const auto& to = a_v.path[a_v.leg];
+						float       hx = to.x - pos.x, hy = to.y - pos.y;
+						const float hl = std::sqrt(hx * hx + hy * hy);
+						if (hl > 1.0f) {
+							hx /= hl, hy /= hl;
+							for (const auto& o : g_visitors) {
+								auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
+								if (!oa) {
+									continue;
+								}
+								const auto  op = oa->GetPosition();
+								const float ox = op.x - pos.x, oy = op.y - pos.y, od = std::sqrt(ox * ox + oy * oy);
+								if (od > 90.0f || od < 1.0f || std::fabs(op.z - pos.z) > 60.0f || (ox * hx + oy * hy) / od < 0.6f) {
+									continue;
+								}
+								const bool otherWalking = o.phase == Phase::Walking && o.yieldFor <= 0.0f;
+								if (otherWalking && o.actor > a_v.actor) {
+									continue;  // (they give way to us)
+								}
+								if (!otherWalking && ++a_v.blockedBy >= 2) {
+									// stood in the way: round them
+									a_v.blockedBy = 0;
+									auto p = PathAround(a_v, V2(pos), a_v.path.back());
+									if (!p.empty()) {
+										a_v.path = std::move(p);
+										a_v.leg = 0;
+										a_v.flag.reset();
+										break;
+									}
+								}
+								Hold(actor, true);
+								a_v.yieldFor = otherWalking ? 1.0f : 0.8f;
+								break;
+							}
+							if (a_v.yieldFor > 0.0f) {
+								break;
+							}
+						}
 					}
 					a_v.legAge += a_dt;
 					const bool started = a_v.flag != nullptr;

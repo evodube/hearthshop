@@ -40,6 +40,9 @@ namespace sim
 		// (a flat grid's way: every floor of the column)
 		void SetBlocked(int a_x, int a_y, bool a_blocked);
 		bool Blocked(int a_x, int a_y) const;  // no free floor in the column (outside the grid: blocked)
+		// a column's floors' states, to put back exactly as they were (a few cells blocked for a moment)
+		std::uint32_t ColumnState(int a_x, int a_y) const;
+		void          SetColumnState(int a_x, int a_y, std::uint32_t a_state);
 		// Grow every blocked cell by a_cells (so a body, not a point, fits through what's left), floor by floor
 		void Inflate(int a_cells);
 		// Block an oriented box (a piece of furniture's footprint): centre (and its height), half sizes, yaw (radians,
