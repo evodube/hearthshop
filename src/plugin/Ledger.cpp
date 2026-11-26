@@ -836,6 +836,9 @@ namespace Ledger
 			if (SetRow("Time at each shelf", "How long a customer looks before deciding.")) {
 				sliderF("##browse", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
 			}
+			if (SetRow("Chatter", "Customers and your hand talk, in their own voices and the game's own lines: a hum over the goods, a greeting at the counter, a goodbye.")) {
+				toggle("##chatter", &v.customerChatter);
+			}
 			if (SetRow("Town radius", "How far from the shop's door people are taken from.")) {
 				sliderF("##radius", &v.searchRadius, 1000.0f, 200000.0f, "%.0f");
 			}

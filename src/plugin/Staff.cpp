@@ -1016,15 +1016,27 @@ namespace Staff
 		}
 	}
 
-	void Serve(int a_shopId, RE::Actor* a_customer)
+	RE::Actor* Serve(int a_shopId, RE::Actor* a_customer)
 	{
 		for (const auto& w : g_work) {
 			if (w.shop == a_shopId && w.index == 0 && w.job == Job::AtPost && a_customer) {
 				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor)) {
 					Call(a, "SetAngle", 0.0f, 0.0f, World::Yaw(a->GetPosition(), a_customer->GetPosition()) * 57.29578f);
+					return a;
 				}
 			}
 		}
+		return nullptr;
+	}
+
+	bool Speak(RE::Actor* a_a, RE::FormID a_topic)
+	{
+		auto* topic = RE::TESForm::LookupByID<RE::TESTopic>(a_topic);
+		if (!a_a || !topic || a_a->IsDead() || !a_a->Is3DLoaded()) {
+			return false;
+		}
+		// (Say: the game picks a line of the topic's for them, by its own conditions: their voice, the hour...)
+		return Call(a_a, "Say", topic, static_cast<RE::Actor*>(nullptr), false);
 	}
 
 	bool AtCounter(int a_shopId)

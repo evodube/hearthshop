@@ -31,7 +31,12 @@ namespace Staff
 	bool                   IsHired(const RE::Actor* a_actor);
 	// a customer on the way to pay: the hand back behind the counter (from a walk round the shop), and whether one's there
 	void                   ToCounter(int a_shopId, bool a_hurry = false);  // a_hurry: put there, not walked
-	void                   Serve(int a_shopId, RE::Actor* a_customer);  // the hand at the counter turned to them
+	RE::Actor*             Serve(int a_shopId, RE::Actor* a_customer);  // the hand at the counter turned to them (or null)
+	// a line from one of the game's own topics, in their own voice (the game picks which, as it would)
+	bool                   Speak(RE::Actor* a_a, RE::FormID a_topic);
+	inline constexpr RE::FormID kTopicHello = 0x000142B5;    // Skyrim.esm: DialogueGenericHello ("What can I do for you?")
+	inline constexpr RE::FormID kTopicGoodbye = 0x000140FE;  // Skyrim.esm: DialogueGenericGoodbye ("Safe travels.")
+	inline constexpr RE::FormID kTopicIdle = 0x0006AEA3;     // Skyrim.esm: DialogueGeneric's idle sounds (a hum, a sigh)
 	bool                   AtCounter(int a_shopId);  // (true with no hand at work: nobody to wait for)
 	std::string            NameOf(RE::FormID a_actor);
 

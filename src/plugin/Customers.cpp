@@ -92,6 +92,7 @@ namespace Customers
 			};
 			std::vector<Owed> owed;
 			float             waitPay = 0.0f;  // at the counter, waiting for the hand
+			float             lastSaid = -99.0f;  // (their age when they last said anything)
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -116,6 +117,26 @@ namespace Customers
 		}
 
 		RE::Actor* ActorOf(const Visitor& a_v) { return RE::TESForm::LookupByID<RE::Actor>(a_v.actor); }
+
+		// ---- chatter: the game's own lines, in their own voices. One voice at a time in a shop (a few seconds
+		// between), and nobody chattering on: a customer has a while between their own
+		float g_chatClock = 0.0f;
+		float g_lastChat = -99.0f;
+		bool  Chat(Visitor& a_v, RE::FormID a_topic, float a_chance, bool a_important = false)
+		{
+			if (!Config::Get().customerChatter || std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) > a_chance) {
+				return false;
+			}
+			if (!a_important && (g_chatClock - g_lastChat < 6.0f || a_v.age - a_v.lastSaid < 25.0f)) {
+				return false;
+			}
+			if (!Staff::Speak(ActorOf(a_v), a_topic)) {
+				return false;
+			}
+			g_lastChat = g_chatClock;
+			a_v.lastSaid = a_v.age;
+			return true;
+		}
 
 
 		// held where they are (their own AI would take them straight back out to whatever they were doing), or let go
@@ -1324,6 +1345,7 @@ namespace Customers
 					// how long at this one: half again either way of the setting (rolled once; rolled each frame it was
 					// always about the shortest)
 					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
+					Chat(a_v, Staff::kTopicIdle, 0.3f);  // (now and then a hum, a sigh, over the goods)
 				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= a_v.browseFor) {
@@ -1364,10 +1386,17 @@ namespace Customers
 					break;
 				}
 				if (a_v.timer == 0.0f && !a_v.owed.empty()) {
-					Staff::Serve(a_s.id, ActorOf(a_v));  // (the hand turns to them across the counter)
+					// the hand turns to them across the counter, and greets them ("What can I do for you?")
+					if (auto* hand = Staff::Serve(a_s.id, ActorOf(a_v)); hand && Config::Get().customerChatter) {
+						Staff::Speak(hand, Staff::kTopicHello);
+						g_lastChat = g_chatClock;
+					}
 				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= (a_v.owed.empty() ? 2.5f : 4.0f)) {
+					if (!a_v.owed.empty()) {
+						Chat(a_v, Staff::kTopicGoodbye, 0.75f, true);  // (paid: "Safe travels.", "Farewell.")
+					}
 					PayUp(a_v, a_s);  // (to the hand, at the counter)
 					a_v.planAt = a_v.plan.size();
 					a_v.paid = true;  // (paid: the counter isn't picked again; they had gone back to it, over and over)
@@ -1611,6 +1640,7 @@ namespace Customers
 			}
 		}
 		Lids(false);
+		g_chatClock += a_dt;
 	}
 
 	// 'CUST' version 1: who was mid-visit, and where they go back to

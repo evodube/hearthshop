@@ -89,6 +89,7 @@ namespace Menu
 			Hint("How many people in a shop at once: each shop's own, on its Business page in the ledger.");
 			c |= UI::SliderFloat("How often they come", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
 			c |= UI::SliderFloat("Time at each shelf", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
+			c |= UI::Checkbox("Chatter", &v.customerChatter);
 			c |= UI::SliderFloat("Town radius", &v.searchRadius, 1000.0f, 200000.0f, "%.0f units");
 			c |= UI::Checkbox("Essential people shop too", &v.allowEssential);
 			Hint("Anyone on a quest never does.");
