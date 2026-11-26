@@ -284,7 +284,7 @@ namespace World
 			return;
 		}
 		RE::BSSoundHandle h;
-		if (am->BuildSoundDataFromDescriptor(h, desc)) {
+		if (am->GetSoundHandle(h, desc)) {
 			h.SetPosition(a_at->GetPosition());
 			if (auto* obj = a_at->Get3D()) {
 				h.SetObjectToFollow(obj);
