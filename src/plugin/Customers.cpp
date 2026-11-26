@@ -96,6 +96,9 @@ namespace Customers
 			float             lastSaid = -99.0f;  // (their age when they last said anything)
 			bool              greeted = false;    // (the hand's greeted them coming in)
 			bool              tookIt = false;     // (taking: in their hands now)
+			float             doorCheck = 0.0f;   // (since they were last looked at for heading out of the door)
+			float             doorD = 1e9f;       // (how far from the door at that look)
+			int               turnedBack = 0;     // (times turned back from the door mid-visit)
 			bool              examine = false;    // (taking: a look at it after)
 		};
 
@@ -1273,6 +1276,38 @@ namespace Customers
 			} else {
 				a_v.still = 0.0f;
 				a_v.lastPos = pos;
+			}
+			// Heading out of the door mid-visit: their own plans taking over between one walk and the next (come the
+			// evening, home: they came in, stood by the door and went). Turned back to what they were doing; the third
+			// time, they go: paid up on the way out, as anyone leaving
+			if (a_v.interior && a_v.age > 3.0f && a_v.phase != Phase::Leaving && !(a_v.phase == Phase::Walking && a_v.after == Phase::Leaving) &&
+				(a_v.doorCheck += a_dt) > 0.25f) {
+				a_v.doorCheck = 0.0f;
+				auto*       door = ExitDoor(a_s);
+				const float d = door ? pos.GetDistance(door->GetPosition()) : 1e9f;
+				const bool  closing = d < a_v.doorD - 4.0f;
+				a_v.doorD = d;
+				if (door && d < 150.0f && closing) {
+					const char* n = actor->GetDisplayFullName();
+					if (++a_v.turnedBack >= 3) {
+						Log(fmt::format("{} kept heading out of the door: lets them go", n ? n : "?"));
+						a_v.planAt = a_v.plan.size();
+						a_v.flag.reset();
+						a_v.path.clear();
+						a_v.phase = Phase::Leaving;
+					} else {
+						Log(fmt::format("{} was heading out of the door mid-visit: turned back", n ? n : "?"));
+						a_v.flag.reset();
+						a_v.path.clear();
+						Hold(actor, true);
+						if (a_v.after == Phase::Browsing && a_v.planAt > 0 && a_v.looking) {
+							--a_v.planAt;  // (back to where they were going)
+						}
+						a_v.looking = 0;
+						a_v.phase = Phase::Walking;
+						a_v.after = Phase::Browsing;  // (no path: the next stop is planned)
+					}
+				}
 			}
 			// just in: the hand greets them from the counter ("What can I do for you?"), and now and then they greet back
 			if (!a_v.greeted && a_v.age > 2.0f) {
