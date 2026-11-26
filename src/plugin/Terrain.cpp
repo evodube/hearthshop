@@ -118,6 +118,181 @@ namespace Terrain
 			return (nx - a_p.pos.x) * (nx - a_p.pos.x) + (ny - a_p.pos.y) * (ny - a_p.pos.y) <= r * r;
 		}
 
+		// ---- the grass: it stands where the land was, not where it is now
+		//
+		// The game's grass isn't made from the ground's mesh: each blade's height is taken from the land as it was (and
+		// a grass cache, NGIO's or the game's own, has the heights saved in it), so where a shop's ground was lowered it
+		// stood in the air over a gap, and where it was raised it was buried. Every blade goes into its shape through
+		// BSMultiStreamInstanceTriShape's AddInstances or AddGroup, whoever made it (the game, a cache, NGIO): those are
+		// hooked, and each blade near a shop is moved to the ground as it's shaped now; under a building, it's dropped
+		// out of sight. A blade is 16 halfs: x and y from the shape's origin, its height (in the world), and the rest.
+		float HalfToFloat(std::uint16_t a_h)
+		{
+			const std::uint32_t sign = (a_h & 0x8000u) << 16;
+			std::uint32_t       exp = (a_h >> 10) & 0x1Fu;
+			std::uint32_t       man = a_h & 0x3FFu;
+			std::uint32_t       bits;
+			if (exp == 0) {
+				if (man == 0) {
+					bits = sign;
+				} else {  // (subnormal)
+					exp = 127 - 15 + 1;
+					while ((man & 0x400u) == 0) {
+						man <<= 1;
+						--exp;
+					}
+					bits = sign | (exp << 23) | ((man & 0x3FFu) << 13);
+				}
+			} else if (exp == 31) {
+				bits = sign | 0x7F800000u | (man << 13);
+			} else {
+				bits = sign | ((exp + 127 - 15) << 23) | (man << 13);
+			}
+			float f;
+			std::memcpy(&f, &bits, 4);
+			return f;
+		}
+
+		std::uint16_t FloatToHalf(float a_f)
+		{
+			std::uint32_t bits;
+			std::memcpy(&bits, &a_f, 4);
+			const std::uint16_t sign = static_cast<std::uint16_t>((bits >> 16) & 0x8000u);
+			const int           exp = static_cast<int>((bits >> 23) & 0xFFu) - 127 + 15;
+			std::uint32_t       man = bits & 0x7FFFFFu;
+			if (exp <= 0) {
+				return sign;  // (too small: 0)
+			}
+			if (exp >= 31) {
+				return static_cast<std::uint16_t>(sign | 0x7BFFu);  // (the largest)
+			}
+			man += 0x1000u;  // (rounded)
+			if (man & 0x800000u) {
+				return static_cast<std::uint16_t>(sign | ((exp + 1 >= 31) ? 0x7BFFu : ((exp + 1) << 10)));
+			}
+			return static_cast<std::uint16_t>(sign | (exp << 10) | (man >> 13));
+		}
+
+		// The ground's height at a point as it's shaped now, from its height as the land had it (the same steps as
+		// Shape, without the slope); a_under: the point is under a building
+		float ShapedAt(const std::vector<Pad>& a_pads, float a_x, float a_y, float a_h, bool& a_under)
+		{
+			float h = a_h;
+			a_under = false;
+			for (const auto& p : a_pads) {
+				float lx, ly;
+				ToLocal(p, a_x, a_y, lx, ly);
+				if (lx > p.minX && lx < p.maxX && ly > p.minY && ly < p.maxY) {
+					a_under = true;
+				}
+				const float to = std::clamp(h, p.lo, p.hi);
+				if (to != h) {
+					h += (to - h) * Weight(p, a_x, a_y);
+				}
+				for (const auto& d : p.doors) {
+					h += (p.z - kUnder - h) * DoorWeight(p, d, a_x, a_y);
+				}
+			}
+			return h;
+		}
+
+		std::vector<Pad> PadsNear(float a_x0, float a_y0, float a_x1, float a_y1)
+		{
+			std::vector<Pad> out;
+			auto*            tes = RE::TES::GetSingleton();
+			auto*            ws = tes ? tes->GetRuntimeData2().worldSpace : nullptr;
+			if (!ws) {
+				return out;
+			}
+			std::lock_guard lk(g_padsMtx);
+			for (const auto& p : g_pads) {
+				const float r = Reach(p);
+				if (p.worldspace == ws->GetFormID() && p.pos.x + r >= a_x0 && p.pos.x - r <= a_x1 && p.pos.y + r >= a_y0 &&
+					p.pos.y - r <= a_y1) {
+					out.push_back(p);
+				}
+			}
+			return out;
+		}
+
+		std::atomic<int> g_grassMoved{ 0 };
+
+		// The blades (a_n of a_size halfs each) moved to the shaped ground: false if none needed to be (a_out untouched)
+		bool FitGrass(RE::BSMultiStreamInstanceTriShape* a_shape, std::uint32_t a_n, std::uint32_t a_size, const std::uint16_t* a_in,
+			std::vector<std::uint16_t>& a_out)
+		{
+			if (!g_active || !a_shape || !a_in || a_n == 0 || a_size < 3 || !Config::Get().shapeGround) {
+				return false;
+			}
+			const float ox = a_shape->local.translate.x, oy = a_shape->local.translate.y;
+			float       x0 = FLT_MAX, y0 = FLT_MAX, x1 = -FLT_MAX, y1 = -FLT_MAX;
+			for (std::uint32_t i = 0; i < a_n; ++i) {
+				const float x = ox + HalfToFloat(a_in[i * a_size]), y = oy + HalfToFloat(a_in[i * a_size + 1]);
+				x0 = (std::min)(x0, x), y0 = (std::min)(y0, y), x1 = (std::max)(x1, x), y1 = (std::max)(y1, y);
+			}
+			const auto pads = PadsNear(x0, y0, x1, y1);
+			if (pads.empty()) {
+				return false;
+			}
+			bool  any = false;
+			auto* tes = RE::TES::GetSingleton();
+			for (std::uint32_t i = 0; i < a_n; ++i) {
+				const std::uint16_t* b = a_in + static_cast<std::size_t>(i) * a_size;
+				const float          x = ox + HalfToFloat(b[0]), y = oy + HalfToFloat(b[1]), z = HalfToFloat(b[2]);
+				bool                 under = false;
+				float                to = ShapedAt(pads, x, y, z, under);
+				if (under) {
+					to = z - 20000.0f;  // (under a building: out of sight, below the world)
+				} else if (std::fabs(to - z) < 0.5f) {
+					continue;  // (out of the shops' reach, or where the land was kept as it was)
+				} else if (float on = 0.0f; tes && tes->GetLandHeight(RE::NiPoint3(x, y, z + 2000.0f), on) && std::fabs(on - to) < 400.0f) {
+					to = on;  // (the ground's mesh itself, where it's loaded: exactly on it between its points)
+				}
+				if (!any) {
+					a_out.assign(a_in, a_in + static_cast<std::size_t>(a_n) * a_size);
+					any = true;
+				}
+				a_out[static_cast<std::size_t>(i) * a_size + 2] = FloatToHalf(to);
+				++g_grassMoved;
+			}
+			return any;
+		}
+
+		struct AddInstances
+		{
+			static void thunk(RE::BSMultiStreamInstanceTriShape* a_this, std::uint32_t a_count, std::uint16_t& a_data)
+			{
+				std::vector<std::uint16_t> fitted;
+				const bool                 fit = FitGrassSafe(a_this, a_count, &a_data, fitted);
+				func(a_this, a_count, fit ? fitted[0] : a_data);
+			}
+			// (no objects of its own here: a fault reading the blades leaves them as they were)
+			static bool FitGrassSafe(RE::BSMultiStreamInstanceTriShape* a_this, std::uint32_t a_count, const std::uint16_t* a_data,
+				std::vector<std::uint16_t>& a_out)
+			{
+				__try {
+					// (16 halfs a blade, the game's and NGIO's, if the shape hasn't said: a cache's group)
+					const std::uint32_t size = a_this ? a_this->GetMultiStreamTrishapeRuntimeData().instanceSize : 0;
+					return FitGrass(a_this, a_count, size ? size : 16, a_data, a_out);
+				} __except (EXCEPTION_EXECUTE_HANDLER) {
+					return false;
+				}
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+
+		struct AddGroup
+		{
+			static std::uint32_t thunk(RE::BSMultiStreamInstanceTriShape* a_this, std::uint32_t a_count, std::uint16_t& a_data, std::uint32_t a_3,
+				float a_4)
+			{
+				std::vector<std::uint16_t> fitted;
+				const bool                 fit = AddInstances::FitGrassSafe(a_this, a_count, &a_data, fitted);
+				return func(a_this, a_count, fit ? fitted[0] : a_data, a_3, a_4);
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+
 		// The heights the game just read, shaped round the shops standing on them
 		void Shape(RE::TESObjectLAND* a_land)
 		{
@@ -308,6 +483,12 @@ namespace Terrain
 		g_load = reinterpret_cast<LoadFn>(imageBase + rf->BeginAddress);
 		g_read = reinterpret_cast<ReadFn>(SKSE::GetTrampoline().write_call<5>(site, &ReadHook));
 		g_active = true;
+		{
+			REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_BSMultiStreamInstanceTriShape[0] };
+			AddInstances::func = vtbl.write_vfunc(0x39, AddInstances::thunk);
+			AddGroup::func = vtbl.write_vfunc(0x3C, AddGroup::thunk);
+			spdlog::info("Ground shaping: grass follows it (AddInstances, AddGroup)");
+		}
 		const auto base = REL::Module::get().base();
 		spdlog::info("Ground shaping: on (LoadVertices {:X}, read at +{:X})", imageBase + rf->BeginAddress - base,
 			site - (imageBase + rf->BeginAddress));
@@ -513,7 +694,8 @@ namespace Terrain
 			}
 		}
 		if (inPlay) {
-			spdlog::info("Ground shaping: {} shop pad(s); {} loaded cell(s) out of date until they're loaded fresh", pads.size(), inPlay);
+			spdlog::info("Ground shaping: {} shop pad(s); {} loaded cell(s) out of date until they're loaded fresh ({} grass blades fitted so far)",
+				pads.size(), inPlay, g_grassMoved.load());
 		}
 		return inPlay;
 	}
