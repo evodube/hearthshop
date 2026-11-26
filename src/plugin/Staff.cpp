@@ -227,6 +227,9 @@ namespace Staff
 			float      untilRestock = 20.0f;
 			float      untilWander = 30.0f;
 			float      watch = 0.0f;  // (since they were last told where to be)
+			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
+			int        turnedBack = 0;
+			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
 			// a walk's progress: the closest they've got to its target, and how long since they got any closer
 			RE::FormID walkFor = 0;
 			float      best = 0.0f;
@@ -463,6 +466,26 @@ namespace Staff
 			return a_a && a_r && a_a->GetParentCell() == a_r->GetParentCell() && a_a->GetPosition().GetDistance(a_r->GetPosition()) < a_d;
 		}
 
+		// a door out of the shop's room (to the street) they're within reach of, or null
+		RE::TESObjectREFR* NearDoorOut(const Shops::Shop& a_s, RE::Actor* a_a)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			if (!f || !a_a) {
+				return nullptr;
+			}
+			if (auto* d = World::ByID(World::Ours(f->exitDoor)); Near(a_a, d, 140.0f)) {
+				return d;
+			}
+			for (const auto& m : EspIds::kMoreExits) {
+				if (m.shop != 255 && Shops::Forms(a_s.kind) == &EspIds::kShops[m.shop]) {
+					if (auto* d = World::ByID(World::Ours(m.door)); Near(a_a, d, 140.0f)) {
+						return d;
+					}
+				}
+			}
+			return nullptr;
+		}
+
 		void Begin(Shops::Shop& a_s, int a_index, RE::Actor* a_a)
 		{
 			const auto* f = Shops::Forms(a_s.kind);
@@ -541,6 +564,37 @@ namespace Staff
 				} else if ((a_w.job == Job::AtPost || a_w.job == Job::Looking) && a_w.watch > 2.0f) {
 					a_w.watch = 0.0f;
 					StandStill(a, true);  // (still held: their own plans never take over)
+				}
+			}
+			// Headed for a door out while at work: turned back at it. Between one walk and the next (or a walk the game
+			// gives up on), for a moment their own plans are in charge, and their own plans are outside: a hand walked
+			// out of the door now and then, and back in. Near a door to the street and not sent there: held, and told
+			// again where they're going (the third time running, put there)
+			if (a_w.job != Job::Leaving && (a_w.doorCheck += a_dt) > 0.25f) {
+				a_w.doorCheck = 0.0f;
+				auto*       out = NearDoorOut(a_s, a);
+				const float d = out ? a->GetPosition().GetDistance(out->GetPosition()) : 1e9f;
+				const bool  closing = d < a_w.doorD - 4.0f;  // (walking toward it: not away from it, as from where they come in)
+				a_w.doorD = d;
+				if (out && closing) {
+					auto* t = World::ByID(a_w.target);
+					if (!t || t->GetPosition().GetDistance(out->GetPosition()) > 250.0f) {
+						++a_w.turnedBack;
+						spdlog::info("Staff: {} was heading out of the door at work ({}): turned back", NameOf(a_w.actor), a_w.turnedBack);
+						StandStill(a, true);
+						if (t) {
+							if (a_w.turnedBack >= 3) {
+								a->MoveTo(t);  // (again and again: put where they're going)
+								a_w.turnedBack = 0;
+								if (a_w.job == Job::ToPost || a_w.job == Job::ToLook) {
+									a_w.age = 99.0f;  // (there: the job's own end, below)
+								}
+							} else if (a_w.job == Job::ToPost || a_w.job == Job::ToLook) {
+								WalkTo(a, t);
+							}
+						}
+						a_w.watch = 0.0f;
+					}
 				}
 			}
 			if (a_w.job == Job::ToPost || a_w.job == Job::ToLook || a_w.job == Job::Leaving) {
