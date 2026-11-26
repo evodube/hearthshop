@@ -582,6 +582,13 @@ namespace Customers
 			return a_who != 0 && npc && race && race->HasKeywordString("ActorTypeNPC") && (a_who == 1) != (npc->GetSex() == RE::SEX::kFemale);
 		}
 
+		// an animal (a customer's dog): no people's race (yours are let in: your teammates aren't checked)
+		bool Animal(RE::Actor* a_a)
+		{
+			auto* race = a_a ? a_a->GetRace() : nullptr;
+			return race && !race->HasKeywordString("ActorTypeNPC");
+		}
+
 		void KeepOutWrongSex(Shops::Shop& a_s, float a_dt)
 		{
 			static float s_check = 0.0f;
@@ -593,8 +600,8 @@ namespace Customers
 			auto*     player = RE::PlayerCharacter::GetSingleton();
 			auto*     pl = RE::ProcessLists::GetSingleton();
 			auto*     room = player ? player->GetParentCell() : nullptr;
-			if (who == 0 || sim::IsStall(a_s.kind) || !pl || !room || !room->IsInteriorCell() || g_visitors.empty()) {
-				LetBackIn();  // (the setting's off, or nobody's left in the shop for them to follow)
+			if (sim::IsStall(a_s.kind) || !pl || !room || !room->IsInteriorCell() || g_visitors.empty()) {
+				LetBackIn();  // (nobody's left in the shop for them to follow)
 				return;
 			}
 			std::vector<RE::Actor*> out;
@@ -602,15 +609,16 @@ namespace Customers
 				auto  ptr = h.get();
 				auto* a = ptr.get();
 				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || a->IsPlayerTeammate() || IsCustomer(a) ||
-					Staff::IsHired(a) || Workshop::IsMannequin(a) || !WrongSex(a, who)) {
+					Staff::IsHired(a) || Workshop::IsMannequin(a) || !(WrongSex(a, who) || Animal(a))) {
 					continue;
 				}
 				out.push_back(a);
 			}
 			for (auto* a : out) {
 				const bool again = std::find(g_keptOut.begin(), g_keptOut.end(), a->GetFormID()) != g_keptOut.end();
-				Log(fmt::format("{} ({:08X}) came in{} with someone, but it's {} only: put back outside and held there",
-					a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", a->GetFormID(), again ? " again" : "", who == 1 ? "women" : "men"));
+				Log(fmt::format("{} ({:08X}) came in{} with someone, but {}: put back outside and held there",
+					a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", a->GetFormID(), again ? " again" : "",
+					Animal(a) ? "no animals in the shop" : (who == 1 ? "it's women only" : "it's men only")));
 				Shops::GoOutside(a_s, a);
 				if (!again) {
 					g_keptOut.push_back(a->GetFormID());
@@ -839,10 +847,12 @@ namespace Customers
 			std::vector<RE::FormID> shelves;
 			// where goods are put out (the furniture each stands on, or the thing itself)
 			for (const auto& g : a_s.goods) {
-				// (a good on a chest or barrel: they come to the good, never the chest)
+				// (a good on a chest or barrel: they come to the good, never the chest. A glass display case is a
+				// container too, but it's what they look into)
 				auto*            on = g.on ? World::ByID(g.on) : nullptr;
 				auto*            onBase = on ? on->GetBaseObject() : nullptr;
-				const bool       chest = onBase && onBase->Is(RE::FormType::Container) && onBase->GetName() && *onBase->GetName();
+				const bool       chest = onBase && onBase->Is(RE::FormType::Container) && onBase->GetName() && *onBase->GetName() &&
+				                   !Display::HasLid(on);
 				const RE::FormID at = g.on && !chest ? g.on : g.ref;
 				if (World::ByID(at) && std::find(shelves.begin(), shelves.end(), at) == shelves.end()) {
 					shelves.push_back(at);
@@ -1079,7 +1089,11 @@ namespace Customers
 			std::vector<sim::StockItem> here;
 			for (const auto& s : all) {
 				// (0: what's in reach of where they stand: never the floor above them)
-				if (a_v.looking == 0 ? InReach(actor, stacks[s.key]) : stacks[s.key].shelf == a_v.looking) {
+				// (looking at the furniture it's on, or at the thing itself: a good on a chest, which they come to)
+				const auto& st = stacks[s.key];
+				if (a_v.looking == 0 ? InReach(actor, st) :
+				                       (st.shelf == a_v.looking || st.good == a_v.looking ||
+										   std::find(st.goods.begin(), st.goods.end(), a_v.looking) != st.goods.end())) {
 					here.push_back(s);
 				}
 			}

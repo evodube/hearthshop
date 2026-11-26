@@ -479,7 +479,9 @@ namespace sim
 				open += cell_;
 			}
 			const bool longSide = (lx[k] == 0.0f) ? a_hx >= a_hy : a_hy > a_hx;
-			float      score = open + (longSide ? 60.0f : 0.0f) + (k == 0 ? 1.0f : 0.0f);
+			// (a long side always over an end: from an end you can't see what's on it. An end only if neither long side
+			// can be reached)
+			float      score = open + (longSide ? 500.0f : 0.0f) + (k == 0 ? 1.0f : 0.0f);
 			if (k == a_back) {
 				score -= 1000.0f;
 			}
