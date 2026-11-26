@@ -241,7 +241,17 @@ namespace Placement
 				}
 				const auto& w = a_g->world;
 				const float row[3] = { w.rotate.entry[2][0], w.rotate.entry[2][1], w.rotate.entry[2][2] };
-				if (LowestVertex(gd.rendererData->rawVertexData, n, stride, desc.HasFlag(RE::BSGraphics::Vertex::VF_FULLPREC), row, w.scale,
+				// (full floats or halves: told by where the next field starts, as the icons do: the flag isn't to be trusted)
+				using A = RE::BSGraphics::Vertex;
+				bool full = desc.HasFlag(A::VF_FULLPREC);
+				const bool hasUv = desc.HasFlag(A::VF_UV), hasN = desc.HasFlag(A::VF_NORMAL);
+				if (const std::uint32_t next = hasUv ? desc.GetAttributeOffset(A::VA_TEXCOORD0) : hasN ? desc.GetAttributeOffset(A::VA_NORMAL) : stride;
+					next >= 16) {
+					full = true;
+				} else if (next == 8) {
+					full = false;
+				}
+				if (LowestVertex(gd.rendererData->rawVertexData, n, stride, full, row, w.scale,
 						w.translate.z, low)) {
 					any = true;
 				} else {

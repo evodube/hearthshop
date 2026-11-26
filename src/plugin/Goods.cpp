@@ -1,6 +1,7 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Goods.h"
+#include "Placement.h"
 
 #include "EspIds.h"
 #include "World.h"
@@ -418,6 +419,24 @@ namespace Goods
 		if (!s) {
 			g_arrivedIn = 0;
 			return;
+		}
+		// Kept where it was put: a good that has moved since (dropped a hair as it was made solid, nudged), back on
+		// its spot and held still again. (Not while anything's being placed: it may be the one picked up)
+		if (!Placement::Active()) {
+			for (const auto& g : s->goods) {
+				if (!g.placed || g_fresh.count(g.ref)) {
+					continue;
+				}
+				auto* r = World::ByID(g.ref);
+				if (!r || !r->Is3DLoaded() || r->IsDisabled()) {
+					continue;
+				}
+				const auto p = r->GetPosition();
+				if (p.GetDistance(g.pos) > 1.0f) {
+					World::MoveRefAngled(r, g.pos, g.rot);
+					World::Freeze(r);
+				}
+			}
 		}
 		// held still as they load; ones that are gone (picked up, taken) forgotten. A good the game hasn't loaded yet is
 		// not gone: after loading a save in the shop, the things put out (made in play, not in the plugin) aren't in the
