@@ -535,44 +535,21 @@ namespace Staff
 		// eye on you. Held still instead if the plugin hasn't the package. True: on it
 		bool AtTheCounter(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot)
 		{
-			auto* pack = CounterPackage();
-			auto* leanBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kCounterLean);
-			if (!pack || !leanBase || !a_a || !a_spot) {
-				StandStill(a_a, true);
+			// Stood on the spot, facing the shop, held there (the game's do-nothing package). (A lean on the counter, as
+			// the game's shopkeepers do, with Belethor's package, was tried: it didn't sit well with a hired follower's
+			// own AI. Any lean marker left from that, taken away, and off it)
+			if (a_w.lean) {
+				if (a_a) {
+					a_a->extraList.SetLinkedRef(nullptr, nullptr);
+				}
+				World::Remove(World::ByID(a_w.lean));
+				a_w.lean = 0;
+			}
+			if (!a_a) {
 				return false;
 			}
-			auto* lean = World::ByID(a_w.lean);
-			if (!lean) {
-				lean = World::Place(a_spot, leanBase, false);
-				a_w.lean = lean ? lean->GetFormID() : 0;
-			}
-			if (!lean) {
-				StandStill(a_a, true);
-				return false;
-			}
-			// (where the game's own are: 22 units off the counter's back edge, facing it. The spot they walk to is 45
-			// off, to have room to get round; leaning, they're in against it)
-			const float yaw = a_spot->GetAngleZ();
-			RE::NiPoint3 at = a_spot->GetPosition();
-			at.x += std::sin(yaw) * 23.0f;
-			at.y += std::cos(yaw) * 23.0f;
-			if (lean->GetPosition().GetDistance(at) > 4.0f || std::fabs(lean->GetAngleZ() - yaw) > 0.05f) {
-				World::MoveRef(lean, at, yaw);  // (the counter moved: along with it)
-			}
-			if (a_a->extraList.GetLinkedRef(nullptr) != lean) {
-				a_a->extraList.SetLinkedRef(lean, nullptr);
-			}
-			auto* proc = a_a->GetActorRuntimeData().currentProcess;
-			if (proc && proc->currentPackage.package != pack) {
-				a_a->PutCreatedPackage(pack, true, false, true);
-			}
-			// and on it: leaning on the counter (if the package hasn't put them there itself by now)
-			if (a_w.leanTry <= 0.0f && a_a->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal &&
-				a_a->GetPosition().GetDistance(lean->GetPosition()) < 150.0f) {
-				a_w.leanTry = 6.0f;
-				lean->ActivateRef(a_a, 0, nullptr, 0, false);
-			}
-			return true;
+			StandStill(a_a, true);
+			return a_spot != nullptr;
 		}
 
 		// a door out of the shop's room (to the street) they're within reach of, or null
