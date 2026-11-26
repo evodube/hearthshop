@@ -123,11 +123,11 @@ namespace World
 		a_ref->SetPosition(a_pos);
 		// the 3D follows the data for most things, but not for statics (a building, a shelf): set it ourselves
 		if (auto* node = a_ref->Get3D()) {
-			// (its size kept as its model has it: a tomato's, a cabbage's are made smaller in the model itself, and
-			// setting the 3D from the reference made them their full size, bigger by the frame while placed)
-			const float size = node->local.scale;
+			// (its size always the reference's: a tomato's, a cabbage's model gives it another, which the 3D had or
+			// didn't by when it was moved, so it showed one size in the preview and, now and then, 5% bigger put
+			// down. One size, the same every time)
 			a_ref->Update3DPosition(true);
-			node->local.scale = size;
+			node->local.scale = a_ref->GetScale();
 			node->local.translate = a_pos;
 			node->local.rotate.EulerAnglesToAxesZXY(0.0f, 0.0f, a_yaw);
 			RE::NiUpdateData ud;
@@ -143,11 +143,11 @@ namespace World
 		a_ref->SetAngle(a_angle);
 		a_ref->SetPosition(a_pos);
 		if (auto* node = a_ref->Get3D()) {
-			// (its size kept as its model has it: a tomato's, a cabbage's are made smaller in the model itself, and
-			// setting the 3D from the reference made them their full size, bigger by the frame while placed)
-			const float size = node->local.scale;
+			// (its size always the reference's: a tomato's, a cabbage's model gives it another, which the 3D had or
+			// didn't by when it was moved, so it showed one size in the preview and, now and then, 5% bigger put
+			// down. One size, the same every time)
 			a_ref->Update3DPosition(true);
-			node->local.scale = size;
+			node->local.scale = a_ref->GetScale();
 			node->local.translate = a_pos;
 			node->local.rotate.EulerAnglesToAxesZXY(a_angle.x, a_angle.y, a_angle.z);
 			RE::NiUpdateData ud;
