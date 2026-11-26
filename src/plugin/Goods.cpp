@@ -189,7 +189,7 @@ namespace Goods
 	void Hold(RE::TESObjectREFR* a_ref)
 	{
 		if (a_ref && a_ref->Is3DLoaded() && !a_ref->IsDisabled()) {
-			a_ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
+			World::Freeze(a_ref);
 			g_held.insert(a_ref->GetFormID());
 		}
 	}
@@ -353,7 +353,7 @@ namespace Goods
 				continue;
 			}
 			World::MoveRefAngled(r, it->second.pos, it->second.rot);
-			r->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
+			World::Freeze(r);
 			g_held.insert(r->GetFormID());
 			if (it->second.age > 0.15f) {
 				r->SetCollision(true);
@@ -386,7 +386,7 @@ namespace Goods
 				} else {
 					World::MoveRefAngled(r, g.pos, g.rot);
 				}
-				r->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, true);
+				World::Freeze(r);
 				g_held.insert(g.ref);
 				g_loaded.insert(g.ref);
 			}

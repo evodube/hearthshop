@@ -660,7 +660,7 @@ namespace Display
 					continue;
 				}
 				if (r->Is3DLoaded()) {
-					r->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, false);
+					World::Freeze(r);
 					World::MoveRefAngled(r, c.pos, c.angle);
 					c.settled = true;
 				}

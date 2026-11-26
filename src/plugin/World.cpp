@@ -301,3 +301,27 @@ namespace World
 		}
 	}
 }
+
+namespace World
+{
+	void Freeze(RE::TESObjectREFR* a_ref)
+	{
+		if (!a_ref) {
+			return;
+		}
+		// (not woken as it's made keyframed: an awake keyframed body moves by whatever speed it had, and a potato, a
+		// leek, a chop that had rocked a hair as they settled kept trembling on the shelf)
+		a_ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, false);
+		if (auto* root = a_ref->Get3D()) {
+			const RE::hkVector4 zero(0.0f, 0.0f, 0.0f, 0.0f);
+			RE::BSVisit::TraverseScenegraphCollision(root, [&](RE::bhkNiCollisionObject* a_c) {
+				auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkRigidBody*>(a_c->body.get()) : nullptr;
+				if (body) {
+					body->SetLinearVelocity(zero);
+					body->SetAngularVelocity(zero);
+				}
+				return RE::BSVisit::BSVisitControl::kContinue;
+			});
+		}
+	}
+}
