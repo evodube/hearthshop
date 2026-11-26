@@ -268,7 +268,7 @@ namespace Staff
 			float      watch = 0.0f;  // (since they were last told where to be)
 			float      visCheck = 0.0f;
 			RE::FormID lean = 0;
-			float      talkIn = 20.0f;  // (till she next hums or says something to herself at the counter)  // a CounterLeanMarker behind the Hired Counter, where they stand: linked to them
+			// (a CounterLeanMarker behind the Hired Counter, where they stand: linked to them, above)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
 			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
@@ -776,13 +776,6 @@ namespace Staff
 			case Job::AtPost:
 				a_w.untilRestock -= a_dt;
 				// (hands don't stock: what's put out is yours to put out)
-				// now and then a hum, a sigh, a word to herself (and with customers in, a greeting across the shop)
-				if (a_w.index == 0 && (a_w.talkIn -= a_dt) <= 0.0f) {
-					a_w.talkIn = 18.0f + static_cast<float>(g_rng() % 25);
-					if (Customers::ChatSlot()) {
-						Speak(a, Customers::InShop() > 0 && g_rng() % 3 == 0 ? kTopicHello : kTopicIdle);
-					}
-				}
 				// Stays behind the counter, the whole time: no roaming. Off the spot (a nudge, her own plans, a customer
 				// in the way): put back on it, facing the shop
 				if ((a_w.roamCheck += a_dt) > 1.0f) {

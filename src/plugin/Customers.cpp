@@ -94,7 +94,6 @@ namespace Customers
 			std::vector<Owed> owed;
 			float             waitPay = 0.0f;  // at the counter, waiting for the hand
 			float             lastSaid = -99.0f;  // (their age when they last said anything)
-			bool              greeted = false;    // (the hand's greeted them coming in)
 			bool              tookIt = false;     // (taking: in their hands now)
 			float             doorCheck = 0.0f;   // (since they were last looked at for heading out of the door)
 			float             doorD = 1e9f;       // (how far from the door at that look)
@@ -1308,19 +1307,6 @@ namespace Customers
 						a_v.after = Phase::Browsing;  // (no path: the next stop is planned)
 					}
 				}
-			}
-			// just in: the hand greets them from the counter ("What can I do for you?"), and now and then they greet back
-			if (!a_v.greeted && a_v.age > 2.0f) {
-				a_v.greeted = true;
-				if (Config::Get().customerChatter && g_chatClock - g_lastChat > 2.0f && std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.8f) {
-					if (auto* hand = Staff::HandAtCounter(a_s.id); hand && Staff::Speak(hand, Staff::kTopicHello)) {
-						g_lastChat = g_chatClock;
-						a_v.lastSaid = a_v.age - 9.0f;  // (their answer a few seconds after)
-					}
-				}
-			}
-			if (a_v.greeted && a_v.age > 5.0f && a_v.age < 7.0f && a_v.lastSaid > -98.0f && a_v.lastSaid < 0.0f) {
-				Chat(a_v, Staff::kTopicHello, 0.5f);  // ("Hello." back)
 			}
 			// just in: looking round for a few seconds, then off to the first thing they want to see
 			if (a_v.wander > 0.0f && (a_v.wander -= a_dt) <= 0.0f) {
