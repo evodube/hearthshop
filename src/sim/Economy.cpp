@@ -16,15 +16,15 @@ namespace sim
 		// Weapon Armor Cloth Jewel Potion Poison Ingr Food Drink Book Scroll Soul Ore Misc Tome Tool Hide
 		const ShopProfile kProfiles[kShopKinds] = {
 			// General Goods: a bit of everything, a lot of food, tools and ingredients
-			{ 3.0f, { 0.5f, 0.5f, 0.6f, 0.4f, 0.6f, 0.2f, 0.8f, 1.0f, 0.8f, 0.7f, 0.4f, 0.5f, 0.5f, 1.0f, 0.6f, 0.9f, 0.6f }, 8, 20, 1.10f, 2500, 20 },
+			{ 3.0f, { 0.5f, 0.5f, 0.6f, 0.4f, 0.6f, 0.2f, 0.8f, 1.0f, 0.8f, 0.7f, 0.4f, 0.5f, 0.5f, 1.0f, 0.6f, 0.9f, 0.6f }, 10, 19, 1.10f, 2500, 20 },
 			// Alchemy
-			{ 2.2f, { 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.8f, 1.0f, 0.0f, 0.0f, 0.0f, 0.7f, 0.7f, 0.0f, 0.0f, 0.8f, 0.0f, 0.0f }, 8, 20, 1.20f, 3000, 25 },
+			{ 2.2f, { 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.8f, 1.0f, 0.0f, 0.0f, 0.0f, 0.7f, 0.7f, 0.0f, 0.0f, 0.8f, 0.0f, 0.0f }, 10, 19, 1.20f, 3000, 25 },
 			// Jewelry
-			{ 1.2f, { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.6f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 9, 19, 1.30f, 4500, 35 },
+			{ 1.2f, { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.6f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 10, 19, 1.30f, 4500, 35 },
 			// Clothing
-			{ 2.0f, { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 8, 20, 1.20f, 3000, 25 },
+			{ 2.0f, { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 10, 19, 1.20f, 3000, 25 },
 			// Blacksmith
-			{ 2.0f, { 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.0f, 0.0f, 0.4f, 0.3f }, 8, 20, 1.15f, 4000, 30 },
+			{ 2.0f, { 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.0f, 0.0f, 0.4f, 0.3f }, 10, 19, 1.15f, 4000, 30 },
 			// Tavern: food and drink, all evening
 			{ 4.5f, { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 10, 26, 1.25f, 5000, 40 },
 			// the stalls: small, cheap, busy in daylight
