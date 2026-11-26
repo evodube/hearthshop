@@ -1029,6 +1029,26 @@ namespace Staff
 		return nullptr;
 	}
 
+	RE::TESObjectREFR* PayCounter(int a_shopId, RE::NiPoint3& a_handAt)
+	{
+		auto* s = Shops::ById(a_shopId);
+		if (!s) {
+			return nullptr;
+		}
+		for (auto& w : g_work) {
+			if (w.shop != a_shopId || w.index != 0 || w.job == Job::Leaving) {
+				continue;
+			}
+			auto* hc = HiredCounter(*s);
+			auto* spot = PostFor(w, *s);
+			if (hc && spot && spot != hc) {
+				a_handAt = spot->GetPosition();
+				return hc;
+			}
+		}
+		return nullptr;
+	}
+
 	bool Speak(RE::Actor* a_a, RE::FormID a_topic)
 	{
 		auto* topic = RE::TESForm::LookupByID<RE::TESTopic>(a_topic);

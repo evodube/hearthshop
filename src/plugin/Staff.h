@@ -34,6 +34,8 @@ namespace Staff
 	RE::Actor*             Serve(int a_shopId, RE::Actor* a_customer);  // the hand at the counter turned to them (or null)
 	// a line from one of the game's own topics, in their own voice (the game picks which, as it would)
 	bool                   Speak(RE::Actor* a_a, RE::FormID a_topic);
+	// a hand at work behind the Hired Counter: the counter, and where they stand behind it (else null)
+	RE::TESObjectREFR*     PayCounter(int a_shopId, RE::NiPoint3& a_handAt);
 	inline constexpr RE::FormID kTopicHello = 0x000142B5;    // Skyrim.esm: DialogueGenericHello ("What can I do for you?")
 	inline constexpr RE::FormID kTopicGoodbye = 0x000140FE;  // Skyrim.esm: DialogueGenericGoodbye ("Safe travels.")
 	inline constexpr RE::FormID kTopicIdle = 0x0006AEA3;     // Skyrim.esm: DialogueGeneric's idle sounds (a hum, a sigh)

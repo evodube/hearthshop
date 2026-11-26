@@ -909,7 +909,7 @@ namespace Customers
 				return;
 			}
 			const auto from = V2(actor->GetPosition());
-			auto       goTo = [&](RE::FormID a_ref, Phase a_after) -> bool {
+			auto       goTo = [&](RE::FormID a_ref, Phase a_after, int a_back = -2) -> bool {
                 auto*     r = World::ByID(a_ref);
                 sim::Vec2 c;
                 float     hx, hy, yaw;
@@ -917,7 +917,10 @@ namespace Customers
                     return false;
                 }
                 bool ok = false;
-                auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, BackOf(r));
+                if (a_back == -2) {
+                    a_back = BackOf(r);
+                }
+                auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
                 if (ok) {
                     a_v.path = g_grid.FindPath(from, spot);
                 }
@@ -978,6 +981,26 @@ namespace Customers
 				}
 			}
 			if (a_v.bought > 0 && !a_v.paid) {
+				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
+				// them, nor to some other counter, paying with nobody there)
+				RE::NiPoint3 handAt;
+				if (auto* hc = Staff::PayCounter(a_s.id, handAt)) {
+					sim::Vec2 c;
+					float     hx, hy, yaw;
+					if (Footprint(hc, c, hx, hy, yaw)) {
+						// the hand's side, in the counter's own axes (as BrowseSpot turns them)
+						const float s = std::sin(yaw), co = std::cos(yaw);
+						const float dx = handAt.x - c.x, dy = handAt.y - c.y;
+						const float px = dx * co - dy * s, py = dx * s + dy * co;
+						const int   handSide = std::fabs(py) >= std::fabs(px) ? (py > 0.0f ? 0 : 3) : (px > 0.0f ? 1 : 2);
+						if (goTo(hc->GetFormID(), Phase::Paying, handSide)) {
+							if (!a_v.owed.empty()) {
+								Staff::ToCounter(a_s.id);  // (the hand, if off about the shop: back to take the money)
+							}
+							return;
+						}
+					}
+				}
 				for (const auto id : a_s.furniture) {
 					if (IsCounter(World::ByID(id)) && goTo(id, Phase::Paying)) {
 						if (!a_v.owed.empty()) {
