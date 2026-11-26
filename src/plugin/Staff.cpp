@@ -260,6 +260,7 @@ namespace Staff
 			int        roams = 0;
 			float      roamCheck = 0.0f;
 			float      watch = 0.0f;  // (since they were last told where to be)
+			float      visCheck = 0.0f;
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
 			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
@@ -499,6 +500,22 @@ namespace Staff
 			return a_a && a_r && a_a->GetParentCell() == a_r->GetParentCell() && a_a->GetPosition().GetDistance(a_r->GetPosition()) < a_d;
 		}
 
+		// Put somewhere at once. In the same room, slid there (SetPosition): MoveTo in the same cell could leave them
+		// with no 3D, invisible. Into the room from outside, MoveTo; and either way looked at again in a moment, and
+		// if they've no 3D, off and on again
+		void PutAt(RE::Actor* a_a, RE::TESObjectREFR* a_to)
+		{
+			if (!a_a || !a_to) {
+				return;
+			}
+			if (a_a->GetParentCell() == a_to->GetParentCell() && a_a->Get3D()) {
+				a_a->SetPosition(a_to->GetPosition(), true);
+			} else {
+				a_a->MoveTo(a_to);
+			}
+			Customers::RecheckLater(a_a->GetFormID());
+		}
+
 		// a door out of the shop's room (to the street) they're within reach of, or null
 		RE::TESObjectREFR* NearDoorOut(const Shops::Shop& a_s, RE::Actor* a_a)
 		{
@@ -538,6 +555,7 @@ namespace Staff
 					w.home = home->GetFormID();
 				}
 				a_a->MoveTo(post ? post : entry);
+				Customers::RecheckLater(a_a->GetFormID());
 				spdlog::info("Staff: {} is at work in {} (behind the counter)", NameOf(w.actor), a_s.name);
 				if (post) {
 					w.target = post->GetFormID();
@@ -575,6 +593,15 @@ namespace Staff
 				return true;
 			}
 			a_w.age += a_dt;
+			// at work in your sight with no 3D (invisible): off and on again (looked at every few seconds)
+			if ((a_w.visCheck += a_dt) > 3.0f) {
+				a_w.visCheck = 0.0f;
+				auto* cell = a->GetParentCell();
+				if (cell && cell->IsAttached() && !a->IsDisabled() && !a->Get3D()) {
+					spdlog::info("Staff: {} has no 3D (invisible): off and on again", NameOf(a_w.actor));
+					Customers::RecheckLater(a_w.actor);
+				}
+			}
 			// At work and not in the shop (the move in missed, far off; or their own plans walked them out): in again by
 			// the door, and on to where they were going. Walking somewhere: told again now and then, so their own plans
 			// never take over (the walk can end short of it)
@@ -586,6 +613,7 @@ namespace Staff
 					a_w.watch = 0.0f;
 					spdlog::info("Staff: {} isn't in the shop: back in", NameOf(a_w.actor));
 					a->MoveTo(entry);
+					Customers::RecheckLater(a_w.actor);
 					if (auto* t = World::ByID(a_w.target); t && a_w.job != Job::AtPost && a_w.job != Job::Looking) {
 						WalkTo(a, t);
 					}
@@ -629,7 +657,7 @@ namespace Staff
 						}
 						if (t) {
 							if (a_w.turnedBack >= 3) {
-								a->MoveTo(t);  // (again and again: put where they're going)
+								PutAt(a, t);  // (again and again: put where they're going)
 								a_w.turnedBack = 0;
 								if (a_w.job == Job::ToPost || a_w.job == Job::ToLook) {
 									a_w.age = 99.0f;  // (there: the job's own end, below)
@@ -680,7 +708,7 @@ namespace Staff
 					if (target && !Near(a, target, counter ? 25.0f : 400.0f)) {
 						// (stuck, or stopped short: there now. Behind the counter, right on the spot, its middle: stopped
 						// at an L's corner they stood off to one side)
-						a->MoveTo(target);
+						PutAt(a, target);
 					}
 					if (target && target->GetFormID() == a_w.behind) {
 						Face(a, target);
@@ -705,7 +733,7 @@ namespace Staff
 														a->GetPosition().GetDistance(post->GetPosition()) > 40.0f) {
 						spdlog::info("Staff: {} was {:.0f} off her spot behind the counter: back on it", NameOf(a_w.actor),
 							a->GetPosition().GetDistance(post->GetPosition()));
-						a->MoveTo(post);
+						PutAt(a, post);
 						Face(a, post);
 						StandStill(a, true);
 					}
@@ -990,7 +1018,7 @@ namespace Staff
 			}
 			if (a_hurry) {
 				// a customer kept waiting at the counter: there now (sat down, stuck, or the long way round)
-				a->MoveTo(post);
+				PutAt(a, post);
 				Face(a, post);
 				StandStill(a, true);
 				w.target = post->GetFormID();
