@@ -61,6 +61,7 @@ namespace Customers
 			float                     timer = 0.0f;
 			float                     still = 0.0f;
 			float                     wander = 0.0f;  // seconds left of looking round (between shelves, now and then)
+			int                       waitedFor = 0;  // times running they've waited for someone else to finish at a shelf
 			float                     browseFor = 0.0f;  // how long at this shelf (rolled once a shelf: not every frame)
 			float                     age = 0.0f;     // seconds since they came in
 			bool                      toldStuck = false;
@@ -947,7 +948,37 @@ namespace Customers
                 a_v.after = a_after;
                 return true;
 			};
+			// One customer at a shelf at a time: a shelf someone else is at (or on their way to) goes after the free ones;
+			// if every one left is taken, they look round a few seconds and try again (after a few goes, it's passed over)
+			auto taken = [&](RE::FormID a_ref) {
+				return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref &&
+					       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
+				});
+			};
+			if (a_v.planAt < a_v.plan.size()) {
+				std::stable_partition(a_v.plan.begin() + a_v.planAt, a_v.plan.end(), [&](RE::FormID id) { return !taken(id); });
+				if (taken(a_v.plan[a_v.planAt])) {
+					if (a_v.waitedFor++ < 4) {
+						a_v.wander = std::uniform_real_distribution<float>(2.0f, 4.0f)(g_rng);
+						a_v.phase = Phase::Wandering;
+						a_v.path.clear();
+						a_v.looking = 0;
+						a_v.timer = 0.0f;
+						return;
+					}
+					// (waited long enough: on without it)
+					while (a_v.planAt < a_v.plan.size() && taken(a_v.plan[a_v.planAt])) {
+						++a_v.planAt;
+					}
+				}
+			}
+			a_v.waitedFor = 0;
 			while (a_v.planAt < a_v.plan.size()) {
+				if (taken(a_v.plan[a_v.planAt])) {
+					++a_v.planAt;  // (taken since: passed over)
+					continue;
+				}
 				if (goTo(a_v.plan[a_v.planAt++], Phase::Browsing)) {
 					return;
 				}
