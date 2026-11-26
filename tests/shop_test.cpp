@@ -193,6 +193,23 @@ static void TestGrid()
 	CHECK(ok);
 	CHECK(spot.x > 480 + 20);  // on its front (+X) side
 	CHECK(std::fabs(spot.y - 480) < 40);
+	// a case with its +Y side a body's width off a wall: they stand on the open -Y side, not squeezed in behind it
+	{
+		WalkGrid w;
+		w.Reset(0.0f, 0.0f, 30, 30, 32.0f);
+		for (int x = 0; x < 30; ++x) {
+			w.SetBlocked(x, 20, true);  // the wall
+		}
+		w.BlockBox({ 480, 560 }, 100, 30, 0.0f);  // (its +Y edge at 590: two cells off the wall at 640)
+		bool ok2 = false;
+		const auto at = w.BrowseSpot({ 480, 560 }, 100, 30, 0.0f, 30, { 50, 50 }, ok2);
+		CHECK(ok2);
+		CHECK(at.y < 560);
+		// and told its back is -Y, it isn't stood at there
+		const auto at2 = w.BrowseSpot({ 480, 300 }, 100, 30, 0.0f, 30, { 50, 50 }, ok2, 3);
+		CHECK(ok2);
+		CHECK(at2.y > 300);
+	}
 	// nearest free cell out of a blocked spot
 	auto nf = h.NearestFree({ 480, 480 }, ok);
 	CHECK(ok);

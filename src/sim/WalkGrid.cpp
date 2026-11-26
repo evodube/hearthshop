@@ -436,13 +436,24 @@ namespace sim
 		return out;
 	}
 
-	Vec2 WalkGrid::BrowseSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok) const
+	Vec2 WalkGrid::BrowseSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok, int a_back) const
 	{
 		a_ok = false;
 		const float s = std::sin(a_yaw), c = std::cos(a_yaw);
-		// local directions: front (+Y), then the sides, then the back
+		// local directions: front (+Y), the sides, the back (-Y). Which of them is a piece's front isn't the same for
+		// every model (a display case's and a shelf's differ), so each side is weighed: not its back (the side its
+		// model starts at, where that's known), a long side over an end, and the open floor out in front of it (a
+		// side against a wall or a counter has a gap a body fits in at best; the side you browse from opens onto the
+		// room). Then the best one that can be walked to.
 		const float lx[4] = { 0.0f, 1.0f, -1.0f, 0.0f };
 		const float ly[4] = { 1.0f, 0.0f, 0.0f, -1.0f };
+		struct Cand
+		{
+			int   k;
+			int   node;
+			float score;
+		};
+		std::vector<Cand> cands;
 		for (int k = 0; k < 4; ++k) {
 			const float off = (lx[k] != 0.0f ? a_hx : a_hy) + a_gap;
 			const float px = lx[k] * off, py = ly[k] * off;
@@ -456,7 +467,27 @@ namespace sim
 			if (nd < 0) {
 				continue;
 			}
-			const Vec2 at = NodePoint(nd);
+			// open floor straight out from that side (up to about 2.5 m)
+			const float dx = lx[k] * c + ly[k] * s, dy = -lx[k] * s + ly[k] * c;
+			float       open = 0.0f;
+			for (int st = 1; st <= 6; ++st) {
+				const Vec2 q{ p.x + dx * cell_ * st, p.y + dy * cell_ * st, a_c.z };
+				int        qx, qy;
+				if (!ToCell(q, qx, qy) || Near(qx, qy, a_c.z, kStep * 2.0f, true) < 0) {
+					break;
+				}
+				open += cell_;
+			}
+			const bool longSide = (lx[k] == 0.0f) ? a_hx >= a_hy : a_hy > a_hx;
+			float      score = open + (longSide ? 60.0f : 0.0f) + (k == 0 ? 1.0f : 0.0f);
+			if (k == a_back) {
+				score -= 1000.0f;
+			}
+			cands.push_back({ k, nd, score });
+		}
+		std::stable_sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
+		for (const auto& cd : cands) {
+			const Vec2 at = NodePoint(cd.node);
 			if (!FindPath(a_from, at).empty()) {
 				a_ok = true;
 				return at;

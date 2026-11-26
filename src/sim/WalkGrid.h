@@ -64,9 +64,10 @@ namespace sim
 		// Nothing blocked on the straight line between two points, along the floor from the first's height
 		bool LineFree(Vec2 a_a, Vec2 a_b) const;
 
-		// Where a customer stands to look at a piece of furniture: in front of it (the side its yaw faces, then the
-		// others), a_gap units off its footprint's edge, on a free floor reachable from a_from. a_ok false if none.
-		Vec2 BrowseSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok) const;
+		// Where a customer stands to look at a piece of furniture: in front of it, a_gap units off its footprint's edge,
+		// on a free floor reachable from a_from. Its front: not a_back (0 +Y, 1 +X, 2 -X, 3 -Y in its own axes; -1 not
+		// known), a long side, the one opening onto the most floor. a_ok false if none.
+		Vec2 BrowseSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok, int a_back = -1) const;
 
 		// How many free floors can be reached from a point (for the layout check)
 		int Reachable(Vec2 a_from) const;

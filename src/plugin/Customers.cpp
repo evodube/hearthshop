@@ -191,6 +191,29 @@ namespace Customers
 			return true;
 		}
 
+		// Which side of a piece is its back, in its own axes (0 +Y, 1 +X, 2 -X, 3 -Y), as WalkGrid::BrowseSpot takes
+		// it: the side its model starts right at its origin (a shelf's, a case's back edge), as Placement hangs it on a
+		// wall; -1 if none is
+		int BackOf(const RE::TESObjectREFR* a_ref)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return -1;
+			}
+			const auto& bd = base->boundData;
+			const float at[4] = { std::fabs(static_cast<float>(bd.boundMax.y)), std::fabs(static_cast<float>(bd.boundMax.x)),
+				std::fabs(static_cast<float>(bd.boundMin.x)), std::fabs(static_cast<float>(bd.boundMin.y)) };
+			int best = 0;
+			for (int k = 1; k < 4; ++k) {
+				if (at[k] < at[best]) {
+					best = k;
+				}
+			}
+			// (only when it's plainly at the edge, and the piece is deeper than that: a piece centred on its origin has none)
+			const float depth = (best == 0 || best == 3) ? float(bd.boundMax.y - bd.boundMin.y) : float(bd.boundMax.x - bd.boundMin.x);
+			return at[best] <= 3.0f && depth > 12.0f ? best : -1;
+		}
+
 		// a piece nobody walks into: a light (hung, on a wall, on a table), a rug, a wall hanging
 		bool WalkedUnder(const RE::TESObjectREFR* a_ref)
 		{
@@ -873,7 +896,7 @@ namespace Customers
                     return false;
                 }
                 bool ok = false;
-                auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+                auto spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, BackOf(r));
                 if (ok) {
                     a_v.path = g_grid.FindPath(from, spot);
                 }
@@ -1396,8 +1419,48 @@ namespace Customers
 
 	void LayoutChanged() { g_gridDirty = true; }
 
+	namespace
+	{
+		std::set<RE::FormID> g_lidsUp;  // display cases a customer lifted the lid of (put down again when they're done)
+
+		// A customer looking over a glass display case lifts its lid (the goods are under it), and puts it down when
+		// they move on. A case you opened yourself is left as you left it.
+		void Lids(bool a_allDown)
+		{
+			std::set<RE::FormID> want;
+			if (!a_allDown) {
+				for (const auto& v : g_visitors) {
+					if (v.phase != Phase::Browsing || !v.looking) {
+						continue;
+					}
+					auto* c = World::ByID(v.looking);
+					auto* a = ActorOf(v);
+					if (c && a && Display::HasLid(c) && c->Is3DLoaded() && a->GetPosition().GetDistance(c->GetPosition()) < 300.0f) {
+						want.insert(v.looking);
+					}
+				}
+			}
+			for (const auto id : want) {
+				if (auto* c = World::ByID(id); c && !Display::IsLidOpen(c) && Display::ToggleLid(c)) {
+					g_lidsUp.insert(id);
+				}
+			}
+			for (auto it = g_lidsUp.begin(); it != g_lidsUp.end();) {
+				if (want.contains(*it)) {
+					++it;
+					continue;
+				}
+				if (auto* c = World::ByID(*it); c && Display::IsLidOpen(c)) {
+					Display::ToggleLid(c);
+				}
+				it = g_lidsUp.erase(it);
+			}
+		}
+	}
+
 	void SendAllHome()
 	{
+		Lids(true);  // (any case a customer had open: closed again)
 		LetBackIn();  // (anyone kept outside: back to following whoever they guard)
 		for (auto& v : g_visitors) {
 			SendHome(v);
@@ -1538,6 +1601,7 @@ namespace Customers
 				++i;
 			}
 		}
+		Lids(false);
 	}
 
 	// 'CUST' version 1: who was mid-visit, and where they go back to
