@@ -229,7 +229,12 @@ namespace Placement
 					return RE::BSVisit::BSVisitControl::kContinue;
 				}
 				auto                desc = gd.vertexDesc;
-				const std::uint32_t stride = static_cast<std::uint32_t>(desc.desc & 0xF) * 4;  // (the size of one, in its desc)
+				const std::uint32_t stride = [&] {
+					std::uint64_t raw = 0;
+					static_assert(sizeof(desc) == sizeof(raw));
+					std::memcpy(&raw, &desc, sizeof(raw));
+					return static_cast<std::uint32_t>(raw & 0xF) * 4;  // (the size of one, in its desc's low bits)
+				}();
 				const std::uint32_t n = tri->GetTrishapeRuntimeData().vertexCount;
 				if (stride < 6 || n == 0) {
 					return RE::BSVisit::BSVisitControl::kContinue;
