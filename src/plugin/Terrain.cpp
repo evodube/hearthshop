@@ -77,14 +77,18 @@ namespace Terrain
 			a_lx = dx * c - dy * s, a_ly = dx * s + dy * c;  // into the building's axes (Shops' Offset, undone)
 		}
 
-		// The building: 1 under it, out to its walls
+		// The building: 1 under it and on a level ring 2.5 m wide all round it (half its reach, if that's less), then
+		// sloped back into the land over the rest of its reach
+		constexpr float kRing = 175.0f;  // 2.5 m
+		float           RingOf(const Pad& a_p) { return (std::min)(kRing, a_p.reach * 0.5f); }
 		float Weight(const Pad& a_p, float a_x, float a_y)
 		{
 			float lx, ly;
 			ToLocal(a_p, a_x, a_y, lx, ly);
 			const float ox = (std::max)({ a_p.minX - lx, 0.0f, lx - a_p.maxX });
 			const float oy = (std::max)({ a_p.minY - ly, 0.0f, ly - a_p.maxY });
-			return Falloff(std::sqrt(ox * ox + oy * oy), a_p.reach);
+			const float ring = RingOf(a_p);
+			return Falloff(std::sqrt(ox * ox + oy * oy) - ring, a_p.reach - ring);
 		}
 
 		// A doorstep: 1 on a step's width (a door's, and a bit) out to one ground point (128) in front of the door, then eased
@@ -185,10 +189,7 @@ namespace Terrain
 				if (lx > p.minX && lx < p.maxX && ly > p.minY && ly < p.maxY) {
 					a_under = true;
 				}
-				const float to = std::clamp(h, p.lo, p.hi);
-				if (to != h) {
-					h += (to - h) * Weight(p, a_x, a_y);
-				}
+				h += (p.z - kUnder - h) * Weight(p, a_x, a_y);
 				for (const auto& d : p.doors) {
 					h += (p.z - kUnder - h) * DoorWeight(p, d, a_x, a_y);
 				}
@@ -349,10 +350,8 @@ namespace Terrain
 							h += (a_to - h) * w;
 						};
 						for (const auto& p : pads) {
-							// the building: the land's own rise and fall kept along its walls, only pulled in as far as
-							// it must be: down below its floor, up to the foot of its walls (no hill through the floor, no
-							// gap under it); then eased back over its reach
-							toward(std::clamp(h, p.lo, p.hi), [&](float a_x, float a_y) { return Weight(p, a_x, a_y); });
+							// the building: level with its door under it and 2.5 m all round, then sloped back over its reach
+							toward(p.z - kUnder, [&](float a_x, float a_y) { return Weight(p, a_x, a_y); });
 							// and level with the doorstep out in front of each door, eased back the same
 							for (const auto& d : p.doors) {
 								toward(p.z - kUnder, [&](float a_x, float a_y) { return DoorWeight(p, d, a_x, a_y); });

@@ -346,7 +346,7 @@ namespace Ledger
 						m < 0.05f ? "Only under the building" : "Eased into the land over %.1f m", ImGui::GetContentRegionAvail().x)) {
 					s.groundReach = std::clamp(std::round(m * 10.0f) / 10.0f * 70.0f, 0.0f, Shops::kMaxGroundReach);
 				}
-				Soft("Level with the door under the shop, then blended back into the land this far past its walls, and no further. "
+				Soft("Level with the door under the shop and 2.5 m all round it, then sloped back into the land by this far past its walls, and no further. "
 					 "Changes show the next time the area loads.");
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
