@@ -1355,14 +1355,19 @@ namespace Customers
 				}
 				break;
 			case Phase::Paying:
-				// things to pay for: the hand behind the counter first (called back if they're off round the shop; not
-				// waited on for ever)
-				if (!a_v.owed.empty() && !Staff::AtCounter(a_s.id) && (a_v.waitPay += a_dt) < 20.0f) {
-					Staff::ToCounter(a_s.id);
+				// things to pay for: the hand behind the counter first. Called back if they're about the shop; kept waiting
+				// long (sat down, stuck, the long way round), the hand's put there. Nobody pays to an empty counter
+				if (!a_v.owed.empty() && !Staff::AtCounter(a_s.id)) {
+					a_v.waitPay += a_dt;
+					Staff::ToCounter(a_s.id, a_v.waitPay > 12.0f);
+					a_v.timer = 0.0f;
 					break;
 				}
+				if (a_v.timer == 0.0f && !a_v.owed.empty()) {
+					Staff::Serve(a_s.id, ActorOf(a_v));  // (the hand turns to them across the counter)
+				}
 				a_v.timer += a_dt;
-				if (a_v.timer >= 2.5f) {
+				if (a_v.timer >= (a_v.owed.empty() ? 2.5f : 4.0f)) {
 					PayUp(a_v, a_s);  // (to the hand, at the counter)
 					a_v.planAt = a_v.plan.size();
 					a_v.paid = true;  // (paid: the counter isn't picked again; they had gone back to it, over and over)

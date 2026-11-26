@@ -30,7 +30,8 @@ namespace Staff
 	void                   LetGo(Shops::Shop& a_shop, RE::FormID a_actor);
 	bool                   IsHired(const RE::Actor* a_actor);
 	// a customer on the way to pay: the hand back behind the counter (from a walk round the shop), and whether one's there
-	void                   ToCounter(int a_shopId);
+	void                   ToCounter(int a_shopId, bool a_hurry = false);  // a_hurry: put there, not walked
+	void                   Serve(int a_shopId, RE::Actor* a_customer);  // the hand at the counter turned to them
 	bool                   AtCounter(int a_shopId);  // (true with no hand at work: nobody to wait for)
 	std::string            NameOf(RE::FormID a_actor);
 

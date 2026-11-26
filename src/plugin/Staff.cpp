@@ -33,21 +33,25 @@ namespace Staff
 			return vm->DispatchMethodCall2(handle, "Actor", a_fn, args, none);
 		}
 
-		// The game's own packages a hand is given at work: held still (DoNothing), or roaming the shop (a sandbox round
-		// where it starts, 1024 units: about the room; using its chairs and benches, idling, chatting with whoever's in)
+		// The game's own packages a hand is given at work: held still (DoNothing), or about on their own (a sandbox
+		// round where it starts: idling, leaning, chatting with whoever's by). Mostly round the counter (256 units:
+		// behind it and just about it); now and then, with nobody in, round the whole room (1024)
 		constexpr RE::FormID kDoNothing = 0x000654E2;
-		constexpr RE::FormID kRoam = 0x000BFB6B;  // Skyrim.esm: DefaultSandboxCurrentLocation1024 (near self)
+		constexpr RE::FormID kRoamNear = 0x000956B8;  // Skyrim.esm: DefaultSandboxCurrentLocation256 (near self)
+		constexpr RE::FormID kRoam = 0x000BFB6B;      // Skyrim.esm: DefaultSandboxCurrentLocation1024 (near self)
 		bool                 OnOurPackage(RE::Actor* a_a)
 		{
 			auto* proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
 			const auto* p = proc ? proc->currentPackage.package : nullptr;
-			return p && (p->GetFormID() == kDoNothing || p->GetFormID() == kRoam);
+			return p && (p->GetFormID() == kDoNothing || p->GetFormID() == kRoam || p->GetFormID() == kRoamNear);
 		}
 
-		// roaming the shop: from where they stand (the counter), never out of it
-		bool Roam(RE::Actor* a_a)
+		// about on their own: from where they stand (the counter), never out of the shop
+		bool Roam(RE::Actor* a_a, bool a_wide)
 		{
-			static auto* s_roam = RE::TESForm::LookupByID<RE::TESPackage>(kRoam);
+			static auto* s_near = RE::TESForm::LookupByID<RE::TESPackage>(kRoamNear);
+			static auto* s_wide = RE::TESForm::LookupByID<RE::TESPackage>(kRoam);
+			auto*        s_roam = a_wide ? s_wide : s_near;
 			auto*        proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
 			if (!s_roam || !proc) {
 				return false;
@@ -250,8 +254,10 @@ namespace Staff
 			float      age = 0.0f;     // seconds on this job
 			float      untilRestock = 20.0f;
 			float      untilWander = 30.0f;
-			float      untilRoam = 8.0f;   // (at the counter this long, then off round the shop)
-			float      roamFor = 60.0f;    // (round the shop this long, then a while back at the counter)
+			float      untilRoam = 8.0f;   // (stood at the counter this long, then about it on their own)
+			float      roamFor = 60.0f;    // (about this long, then stood at the counter again)
+			bool       roamWide = false;   // (round the whole room this time, not just the counter)
+			int        roams = 0;
 			float      roamCheck = 0.0f;
 			float      watch = 0.0f;  // (since they were last told where to be)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
@@ -593,7 +599,7 @@ namespace Staff
 					StandStill(a, true);  // (still held: their own plans never take over)
 				} else if (a_w.job == Job::Roaming && a_w.watch > 2.0f) {
 					a_w.watch = 0.0f;
-					Roam(a);  // (still roaming the shop: their own plans never take over)
+					Roam(a, a_w.roamWide);  // (still about the shop: their own plans never take over)
 				}
 			}
 			// Headed for a door out while at work: turned back at it. Between one walk and the next (or a walk the game
@@ -682,27 +688,33 @@ namespace Staff
 					StandStill(a, true);
 					a_w.job = Job::AtPost;
 					a_w.age = 0.0f;
-					a_w.untilRoam = 15.0f + static_cast<float>(g_rng() % 20);
+					a_w.untilRoam = 30.0f + static_cast<float>(g_rng() % 30);
 				}
 				break;
 			case Job::AtPost:
 				a_w.untilRestock -= a_dt;
 				// (hands don't stock: what's put out is yours to put out)
-				// a while at the counter, then off round the shop on their own (the game's sandboxing, from the counter:
-				// chatting with customers, idling, sitting, looking things over); not while someone's waiting to pay
+				// a while stood at the counter, then about it on their own (the game's sandboxing, from the counter: idling,
+				// leaning, chatting with whoever's by); every third time, with nobody in, round the whole room a little.
+				// Not while someone's waiting to pay
 				if (a_w.index == 0 && Customers::Owing(a_s.id)) {
 					a_w.untilRoam = (std::max)(a_w.untilRoam, 6.0f);
 					break;
 				}
-				if ((a_w.untilRoam -= a_dt) <= 0.0f && Roam(a)) {
-					a_w.job = Job::Roaming;
-					a_w.age = 0.0f;
-					a_w.roamFor = 45.0f + static_cast<float>(g_rng() % 60);
-					spdlog::info("Staff: {} off round the shop", NameOf(a_w.actor));
+				if ((a_w.untilRoam -= a_dt) <= 0.0f) {
+					a_w.roamWide = a_w.index == 0 && Customers::InShop() == 0 && (++a_w.roams % 3) == 0;
+					if (Roam(a, a_w.roamWide)) {
+						a_w.job = Job::Roaming;
+						a_w.age = 0.0f;
+						a_w.roamFor = a_w.roamWide ? 20.0f + static_cast<float>(g_rng() % 15) : 40.0f + static_cast<float>(g_rng() % 40);
+						spdlog::info("Staff: {} about {} a while", NameOf(a_w.actor), a_w.roamWide ? "the shop" : "the counter");
+					} else {
+						a_w.untilRoam = 30.0f;
+					}
 				}
 				break;
 			case Job::Roaming:
-				if (a_w.age > a_w.roamFor) {
+				if (a_w.age > a_w.roamFor || (a_w.roamWide && Customers::InShop() > 0 && a_w.age > 3.0f)) {
 					// back to the counter a while
 					if (auto* post = PostFor(a_w, a_s)) {
 						a_w.target = post->GetFormID();
@@ -963,14 +975,14 @@ namespace Staff
 
 	void Forget() { g_work.clear(); }
 
-	void ToCounter(int a_shopId)
+	void ToCounter(int a_shopId, bool a_hurry)
 	{
 		auto* s = Shops::ById(a_shopId);
 		if (!s) {
 			return;
 		}
 		for (auto& w : g_work) {
-			if (w.shop != a_shopId || w.index != 0 || (w.job != Job::ToLook && w.job != Job::Looking && w.job != Job::Roaming)) {
+			if (w.shop != a_shopId || w.index != 0 || w.job == Job::AtPost || w.job == Job::Leaving) {
 				continue;
 			}
 			auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor);
@@ -978,12 +990,40 @@ namespace Staff
 			if (!a || !post) {
 				continue;
 			}
+			if (a_hurry) {
+				// a customer kept waiting at the counter: there now (sat down, stuck, or the long way round)
+				a->MoveTo(post);
+				Face(a, post);
+				StandStill(a, true);
+				w.target = post->GetFormID();
+				w.route.clear();
+				w.job = Job::AtPost;
+				w.age = 0.0f;
+				w.untilRoam = 30.0f + static_cast<float>(g_rng() % 30);
+				spdlog::info("Staff: {} put at the counter: a customer waiting to pay", NameOf(w.actor));
+				continue;
+			}
+			if (w.job == Job::ToPost && w.target == post->GetFormID()) {
+				continue;  // (on the way)
+			}
 			w.target = post->GetFormID();
 			w.job = Job::ToPost;
 			w.age = 0.0f;
 			w.untilWander = 30.0f;
+			StandStill(a, false);  // (up out of any chair: off the roam)
 			WalkTo(a, post);
 			spdlog::info("Staff: {} back to the counter: a customer to pay", NameOf(w.actor));
+		}
+	}
+
+	void Serve(int a_shopId, RE::Actor* a_customer)
+	{
+		for (const auto& w : g_work) {
+			if (w.shop == a_shopId && w.index == 0 && w.job == Job::AtPost && a_customer) {
+				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor)) {
+					Call(a, "SetAngle", 0.0f, 0.0f, World::Yaw(a->GetPosition(), a_customer->GetPosition()) * 57.29578f);
+				}
+			}
 		}
 	}
 
