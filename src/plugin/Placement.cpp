@@ -866,6 +866,7 @@ namespace Placement
 						return true;  // (flat on the wall it's aimed at)
 					}
 					if (a_p.good && SnapGood(a_p, h.ref, h.point, a_ref, a_out, a_yaw)) {
+						a_out.z += a_p.raise;  // (the arrow keys: up off it, or down into it, as you like)
 						return true;  // (on a board, beside another, or on a stack)
 					}
 					at = h.point - cd * 4.0f;
