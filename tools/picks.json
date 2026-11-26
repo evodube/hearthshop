@@ -382,6 +382,13 @@
     "0CC16A": "Solitude Door (Left)",
     "0CE7E3": "Solitude Barred Door"
   },
+  "hand_package": {
+    "_comment": "The hired hand's package: Belethor's (Skyrim.esm WhiterunBelethorGeneralGoodsSellPackage), its places near the linked ref (a CounterLeanMarker the DLL puts behind the Hired Counter): sandbox 50, the shop 1500, back to 50.",
+    "from": "02BE19",
+    "id": "D31",
+    "edid": "HSHiredHandCounterPackage",
+    "radii": [50, 1500, 50]
+  },
   "keep_ids": {
     "_comment": "Forms made after the rooms, each kept at the ID it had in a released build (changing one room had moved them all). New ones: the next free ID.",
     "entry:GeneralGoods": "C58",

@@ -39,11 +39,17 @@ namespace Staff
 		constexpr RE::FormID kDoNothing = 0x000654E2;
 		constexpr RE::FormID kRoamNear = 0x000956B8;  // Skyrim.esm: DefaultSandboxCurrentLocation256 (near self)
 		constexpr RE::FormID kRoam = 0x000BFB6B;      // Skyrim.esm: DefaultSandboxCurrentLocation1024 (near self)
-		bool                 OnOurPackage(RE::Actor* a_a)
+		constexpr RE::FormID kCounterLean = 0x0006CF36;  // Skyrim.esm: CounterLeanMarker (furniture: leaning on a counter)
+		RE::TESPackage*      CounterPackage()
+		{
+			return EspIds::kHandPackage ? RE::TESForm::LookupByID<RE::TESPackage>(World::Ours(EspIds::kHandPackage)) : nullptr;
+		}
+		bool OnOurPackage(RE::Actor* a_a)
 		{
 			auto* proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
 			const auto* p = proc ? proc->currentPackage.package : nullptr;
-			return p && (p->GetFormID() == kDoNothing || p->GetFormID() == kRoam || p->GetFormID() == kRoamNear);
+			return p && (p->GetFormID() == kDoNothing || p->GetFormID() == kRoam || p->GetFormID() == kRoamNear ||
+							(CounterPackage() && p == CounterPackage()));
 		}
 
 		// about on their own: from where they stand (the counter), never out of the shop
@@ -261,6 +267,7 @@ namespace Staff
 			float      roamCheck = 0.0f;
 			float      watch = 0.0f;  // (since they were last told where to be)
 			float      visCheck = 0.0f;
+			RE::FormID lean = 0;  // a CounterLeanMarker behind the Hired Counter, where they stand: linked to them
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
 			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
@@ -362,6 +369,11 @@ namespace Staff
 			a_w.home = 0;
 			World::Remove(World::ByID(a_w.behind));
 			a_w.behind = 0;
+			if (a) {
+				a->extraList.SetLinkedRef(nullptr, nullptr);  // (off the counter's lean marker)
+			}
+			World::Remove(World::ByID(a_w.lean));
+			a_w.lean = 0;
 			World::Remove(World::ByID(a_w.legMarker));
 			a_w.legMarker = 0;
 			a_w.route.clear();
@@ -516,6 +528,39 @@ namespace Staff
 			Customers::RecheckLater(a_a->GetFormID());
 		}
 
+		// Behind the counter as the game's own shopkeepers are (Belethor, Arcadia): a CounterLeanMarker on their spot,
+		// linked to them, and the package their own: sandboxing in 50 units of it (leaning on the counter), keeping an
+		// eye on you. Held still instead if the plugin hasn't the package. True: on it
+		bool AtTheCounter(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot)
+		{
+			auto* pack = CounterPackage();
+			auto* leanBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kCounterLean);
+			if (!pack || !leanBase || !a_a || !a_spot) {
+				StandStill(a_a, true);
+				return false;
+			}
+			auto* lean = World::ByID(a_w.lean);
+			if (!lean) {
+				lean = World::Place(a_spot, leanBase, false);
+				a_w.lean = lean ? lean->GetFormID() : 0;
+			}
+			if (!lean) {
+				StandStill(a_a, true);
+				return false;
+			}
+			if (lean->GetPosition().GetDistance(a_spot->GetPosition()) > 4.0f || std::fabs(lean->GetAngleZ() - a_spot->GetAngleZ()) > 0.05f) {
+				World::MoveRef(lean, a_spot->GetPosition(), a_spot->GetAngleZ());  // (the counter moved: along with it)
+			}
+			if (a_a->extraList.GetLinkedRef(nullptr) != lean) {
+				a_a->extraList.SetLinkedRef(lean, nullptr);
+			}
+			auto* proc = a_a->GetActorRuntimeData().currentProcess;
+			if (proc && proc->currentPackage.package != pack) {
+				a_a->PutCreatedPackage(pack, true, false, true);
+			}
+			return true;
+		}
+
 		// a door out of the shop's room (to the street) they're within reach of, or null
 		RE::TESObjectREFR* NearDoorOut(const Shops::Shop& a_s, RE::Actor* a_a)
 		{
@@ -622,7 +667,10 @@ namespace Staff
 					if (auto* t = World::ByID(a_w.target)) {
 						WalkTo(a, t);  // (a fresh way round from where they are)
 					}
-				} else if ((a_w.job == Job::AtPost || a_w.job == Job::Looking) && a_w.watch > 2.0f) {
+				} else if (a_w.job == Job::AtPost && a_w.watch > 2.0f) {
+					a_w.watch = 0.0f;
+					AtTheCounter(a_w, a, PostFor(a_w, a_s));  // (still on it: their own plans never take over)
+				} else if (a_w.job == Job::Looking && a_w.watch > 2.0f) {
 					a_w.watch = 0.0f;
 					StandStill(a, true);  // (still held: their own plans never take over)
 				} else if (a_w.job == Job::Roaming && a_w.watch > 2.0f) {
@@ -712,8 +760,10 @@ namespace Staff
 					}
 					if (target && target->GetFormID() == a_w.behind) {
 						Face(a, target);
+						AtTheCounter(a_w, a, target);  // (as the game's shopkeepers are: leaning on it)
+					} else {
+						StandStill(a, true);
 					}
-					StandStill(a, true);
 					a_w.job = Job::AtPost;
 					a_w.age = 0.0f;
 					if (auto* hc = HiredCounter(a_s); hc && target) {
@@ -730,12 +780,12 @@ namespace Staff
 				if ((a_w.roamCheck += a_dt) > 1.0f) {
 					a_w.roamCheck = 0.0f;
 					if (auto* post = PostFor(a_w, a_s); post && a->GetParentCell() == post->GetParentCell() &&
-														a->GetPosition().GetDistance(post->GetPosition()) > 40.0f) {
+														a->GetPosition().GetDistance(post->GetPosition()) > 120.0f) {
 						spdlog::info("Staff: {} was {:.0f} off her spot behind the counter: back on it", NameOf(a_w.actor),
 							a->GetPosition().GetDistance(post->GetPosition()));
 						PutAt(a, post);
 						Face(a, post);
-						StandStill(a, true);
+						AtTheCounter(a_w, a, post);
 					}
 				}
 				break;
@@ -1020,7 +1070,7 @@ namespace Staff
 				// a customer kept waiting at the counter: there now (sat down, stuck, or the long way round)
 				PutAt(a, post);
 				Face(a, post);
-				StandStill(a, true);
+				AtTheCounter(w, a, post);
 				w.target = post->GetFormID();
 				w.route.clear();
 				w.job = Job::AtPost;

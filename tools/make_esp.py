@@ -501,7 +501,7 @@ def build(p, picks, out_esp, out_h):
         if not key.startswith("_"):
             ids.kept[key] = int(v, 16)
             ids.pinned.add(int(v, 16))
-    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": []}
+    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": [], "PACK": []}
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
@@ -1090,10 +1090,35 @@ def build(p, picks, out_esp, out_h):
     else:
         print("!! Tamriel or its persistent cell not found: no map markers")
 
+    # ---- the hired hand's package: what the game's own shopkeepers do behind their counters. Belethor's
+    # (WhiterunBelethorGeneralGoodsSellPackage: SandboxAndKeepEyeOn, sandboxing in 50 units of the CounterLeanMarker
+    # behind his counter, so he leans on it, keeping an eye on you), with its places made "near the linked ref" (the
+    # DLL puts a CounterLeanMarker behind the Hired Counter and links the hand to it) and all day, not 8 to 8
+    hand_pack = None
+    hp = picks.get("hand_package")
+    if hp:
+        src = find_raw(p, "PACK", int(hp["from"], 16))
+        if src is None:
+            print("!! the hand's package: Skyrim.esm's", hp["from"], "not found")
+        else:
+            r = src.copy(OWN | int(hp["id"], 16))
+            for sb in r.subs:
+                if sb.tag == "EDID":
+                    sb.data = zstr(hp["edid"])
+                elif sb.tag == "PSDT":
+                    # any month, day, date, hour, minute; no end
+                    sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)
+            plds = [sb for sb in r.subs if sb.tag == "PLDT"]
+            for sb, radius in zip(plds, hp["radii"]):
+                sb.data = struct.pack("<iIi", 6, 0, int(radius))  # near the linked ref (no keyword)
+            tops["PACK"].append(r)
+            hand_pack = r.formid
+            print(f"the hand's package: {hp['edid']} {hand_pack & 0xFFFFFF:03X} (from {hp['from']}), {len(plds)} places")
+
     # ---- write
     recs = []
     payload = b""
-    for tag in ("STAT", "DOOR", "CONT", "ACTI", "LIGH"):
+    for tag in ("STAT", "DOOR", "CONT", "ACTI", "LIGH", "PACK"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]
@@ -1152,6 +1177,7 @@ def build(p, picks, out_esp, out_h):
                      f"{x0:.1f}f, {y0:.1f}f, {x1:.1f}f, {y1:.1f}f, {fz:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\t// the buildings' other doorways: each gets a door that takes you in too")
+    L.append(f"\tinline constexpr std::uint32_t kHandPackage = 0x{(hand_pack or 0) & 0xFFFFFF:03X};  // PACK: the hand behind the Hired Counter (0: none)")
     L.append(f"\tinline constexpr std::uint32_t kSettleMarker = 0x{settle_marker & 0xFFFFFF:03X};  // REFR: the waiting room's spot")
     L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")
     for k, x, y, z, yaw, oy in more_doors_h:
