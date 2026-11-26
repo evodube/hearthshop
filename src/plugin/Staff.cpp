@@ -48,8 +48,9 @@ namespace Staff
 		{
 			auto* proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
 			const auto* p = proc ? proc->currentPackage.package : nullptr;
+			auto* lean = EspIds::kHandLeanPackage ? RE::TESForm::LookupByID<RE::TESPackage>(World::Ours(EspIds::kHandLeanPackage)) : nullptr;
 			return p && (p->GetFormID() == kDoNothing || p->GetFormID() == kRoam || p->GetFormID() == kRoamNear ||
-							(CounterPackage() && p == CounterPackage()));
+							(CounterPackage() && p == CounterPackage()) || (lean && p == lean));
 		}
 
 		// about on their own: from where they stand (the counter), never out of the shop
@@ -269,7 +270,8 @@ namespace Staff
 			float      visCheck = 0.0f;
 			RE::FormID lean = 0;
 			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
-			float      serving = 0.0f;  // (serving a customer across the counter: stood up off the lean, facing them)
+			float      serving = 0.0f;
+			bool       leaning = false;  // (on the counter's lean marker, nobody coming to pay)  // (serving a customer across the counter: stood up off the lean, facing them)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
 			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
@@ -534,25 +536,52 @@ namespace Staff
 		// Behind the counter as the game's own shopkeepers are (Belethor, Arcadia): a CounterLeanMarker on their spot,
 		// linked to them, and the package their own: sandboxing in 50 units of it (leaning on the counter), keeping an
 		// eye on you. Held still instead if the plugin hasn't the package. True: on it
+		// Behind the counter, as a shopkeeper. Nobody coming to pay: leaning on the counter (a CounterLeanMarker where
+		// the game's own are, 22 units off the counter's back edge, linked to her; her package our own, SitTarget on
+		// that linked ref: Skyrim.esm's GuardRiftenExteriorTowerStay, all day). Someone on their way to pay, or at the
+		// counter: up off it and stood on her spot, held (the game's do-nothing package, and kept from walking: a hired
+		// follower's own AI took over between our checks, and she walked off and was put back, over and over), ready
+		// to serve them. True: on her spot
 		bool AtTheCounter(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot)
 		{
-			// Stood on the spot, facing the shop, held there (the game's do-nothing package). (A lean on the counter, as
-			// the game's shopkeepers do, with Belethor's package, was tried: it didn't sit well with a hired follower's
-			// own AI. Any lean marker left from that, taken away, and off it)
-			if (a_w.lean) {
-				if (a_a) {
-					a_a->extraList.SetLinkedRef(nullptr, nullptr);
-				}
-				World::Remove(World::ByID(a_w.lean));
-				a_w.lean = 0;
-			}
 			if (!a_a) {
 				return false;
 			}
+			auto* leanPack = EspIds::kHandLeanPackage ? RE::TESForm::LookupByID<RE::TESPackage>(World::Ours(EspIds::kHandLeanPackage)) : nullptr;
+			auto* leanBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kCounterLean);
+			const bool someone = Customers::ComingToCounter(a_w.shop) || a_w.serving > 0.0f;
+			if (!someone && leanPack && leanBase && a_spot) {
+				auto* lean = World::ByID(a_w.lean);
+				if (!lean) {
+					lean = World::Place(a_spot, leanBase, false);
+					a_w.lean = lean ? lean->GetFormID() : 0;
+				}
+				if (lean) {
+					const float  yaw = a_spot->GetAngleZ();
+					RE::NiPoint3 at = a_spot->GetPosition();
+					at.x += std::sin(yaw) * 23.0f;
+					at.y += std::cos(yaw) * 23.0f;
+					if (lean->GetPosition().GetDistance(at) > 4.0f || std::fabs(lean->GetAngleZ() - yaw) > 0.05f) {
+						World::MoveRef(lean, at, yaw);  // (the counter moved: along with it)
+					}
+					if (a_a->extraList.GetLinkedRef(nullptr) != lean) {
+						a_a->extraList.SetLinkedRef(lean, nullptr);
+					}
+					Call(a_a, "SetDontMove", false);  // (a step on to it)
+					auto* proc = a_a->GetActorRuntimeData().currentProcess;
+					if (proc && proc->currentPackage.package != leanPack) {
+						a_a->PutCreatedPackage(leanPack, true, false, true);
+					}
+					a_w.leaning = true;
+					return true;
+				}
+			}
+			// stood, ready (off the lean: the do-nothing package in its place gets her up)
+			if (a_w.leaning) {
+				a_w.leaning = false;
+				spdlog::info("Staff: {} up off the counter: a customer coming to pay", NameOf(a_w.actor));
+			}
 			StandStill(a_a, true);
-			// and kept from walking off it at all: a hired follower's own AI (her follow package, put back by whatever
-			// runs it) took over between our checks, and she walked away from the counter and was put back, over and
-			// over. She can still turn, gesture and talk; a walk somewhere (PathTo) lets her go again
 			Call(a_a, "SetDontMove", true);
 			return a_spot != nullptr;
 		}
@@ -666,7 +695,7 @@ namespace Staff
 				} else if (a_w.job == Job::AtPost && a_w.serving > 0.0f) {
 					a_w.serving -= a_dt;  // (serving: stood, facing them, held: not back on the lean till it's done)
 					a_w.watch = 0.0f;
-				} else if (a_w.job == Job::AtPost && a_w.watch > 2.0f) {
+				} else if (a_w.job == Job::AtPost && (a_w.watch > 2.0f || (a_w.leaning && a_w.watch > 0.5f && Customers::ComingToCounter(a_w.shop)))) {
 					a_w.watch = 0.0f;
 					AtTheCounter(a_w, a, PostFor(a_w, a_s));  // (still on it: their own plans never take over)
 				} else if (a_w.job == Job::Looking && a_w.watch > 2.0f) {

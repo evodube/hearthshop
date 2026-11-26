@@ -1094,26 +1094,30 @@ def build(p, picks, out_esp, out_h):
     # (WhiterunBelethorGeneralGoodsSellPackage: SandboxAndKeepEyeOn, sandboxing in 50 units of the CounterLeanMarker
     # behind his counter, so he leans on it, keeping an eye on you), with its places made "near the linked ref" (the
     # DLL puts a CounterLeanMarker behind the Hired Counter and links the hand to it) and all day, not 8 to 8
-    hand_pack = None
-    hp = picks.get("hand_package")
-    if hp:
+    hand_packs = {}
+    for key in ("hand_package", "hand_lean_package"):
+        hp = picks.get(key)
+        if not hp:
+            continue
         src = find_raw(p, "PACK", int(hp["from"], 16))
         if src is None:
             print("!! the hand's package: Skyrim.esm's", hp["from"], "not found")
-        else:
-            r = src.copy(OWN | int(hp["id"], 16))
-            for sb in r.subs:
-                if sb.tag == "EDID":
-                    sb.data = zstr(hp["edid"])
-                elif sb.tag == "PSDT":
-                    # any month, day, date, hour, minute; no end
-                    sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)
-            plds = [sb for sb in r.subs if sb.tag == "PLDT"]
-            for sb, radius in zip(plds, hp["radii"]):
-                sb.data = struct.pack("<iIi", 6, 0, int(radius))  # near the linked ref (no keyword)
-            tops["PACK"].append(r)
-            hand_pack = r.formid
-            print(f"the hand's package: {hp['edid']} {hand_pack & 0xFFFFFF:03X} (from {hp['from']}), {len(plds)} places")
+            continue
+        r = src.copy(OWN | int(hp["id"], 16))
+        for sb in r.subs:
+            if sb.tag == "EDID":
+                sb.data = zstr(hp["edid"])
+            elif sb.tag == "PSDT":
+                # any month, day, date, hour, minute; no end
+                sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)
+        plds = [sb for sb in r.subs if sb.tag == "PLDT"]
+        for sb, radius in zip(plds, hp.get("radii", [])):
+            sb.data = struct.pack("<iIi", 6, 0, int(radius))  # near the linked ref (no keyword)
+        tops["PACK"].append(r)
+        hand_packs[key] = r.formid
+        print(f"the hand's package: {hp['edid']} {r.formid & 0xFFFFFF:03X} (from {hp['from']}), {len(plds)} places")
+    hand_pack = hand_packs.get("hand_package")
+    hand_lean = hand_packs.get("hand_lean_package")
 
     # ---- write
     recs = []
@@ -1177,6 +1181,7 @@ def build(p, picks, out_esp, out_h):
                      f"{x0:.1f}f, {y0:.1f}f, {x1:.1f}f, {y1:.1f}f, {fz:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\t// the buildings' other doorways: each gets a door that takes you in too")
+    L.append(f"\tinline constexpr std::uint32_t kHandLeanPackage = 0x{(hand_lean or 0) & 0xFFFFFF:03X};  // PACK: the hand leaning on the counter (its linked ref, a CounterLeanMarker)")
     L.append(f"\tinline constexpr std::uint32_t kHandPackage = 0x{(hand_pack or 0) & 0xFFFFFF:03X};  // PACK: the hand behind the Hired Counter (0: none)")
     L.append(f"\tinline constexpr std::uint32_t kSettleMarker = 0x{settle_marker & 0xFFFFFF:03X};  // REFR: the waiting room's spot")
     L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")

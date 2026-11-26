@@ -389,6 +389,12 @@
     "edid": "HSHiredHandCounterPackage",
     "radii": [50, 1500, 50]
   },
+  "hand_lean_package": {
+    "_comment": "The hired hand leaning on the counter: Skyrim.esm GuardRiftenExteriorTowerStay (SitTarget on the linked ref, all day). The DLL links her to a CounterLeanMarker behind the Hired Counter.",
+    "from": "10DE37",
+    "id": "D32",
+    "edid": "HSHiredHandLeanPackage"
+  },
   "keep_ids": {
     "_comment": "Forms made after the rooms, each kept at the ID it had in a released build (changing one room had moved them all). New ones: the next free ID.",
     "entry:GeneralGoods": "C58",

@@ -93,6 +93,7 @@ namespace EspIds
 		{ 0xC53, 0xC54, 176.0f, -320.0f, 186.5f, -1.5708f, 3.1416f, 0xB68, 0xC52, 0xB78, -1485.1f, -1156.0f, 685.1f, 628.3f, 76.0f },  // Tavern
 	};
 	// the buildings' other doorways: each gets a door that takes you in too
+	inline constexpr std::uint32_t kHandLeanPackage = 0xD32;  // PACK: the hand leaning on the counter (its linked ref, a CounterLeanMarker)
 	inline constexpr std::uint32_t kHandPackage = 0xD31;  // PACK: the hand behind the Hired Counter (0: none)
 	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
 	inline constexpr MoreDoor kMoreDoors[] = {

@@ -1747,6 +1747,13 @@ namespace Customers
 	}
 
 	int  InShop() { return static_cast<int>(g_visitors.size()); }
+	bool ComingToCounter(int a_shopId)
+	{
+		return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& v) {
+			return v.shop == a_shopId && (v.phase == Phase::Paying || (v.phase == Phase::Walking && v.after == Phase::Paying));
+		});
+	}
+
 	bool ChatSlot()
 	{
 		if (!Config::Get().customerChatter || g_chatClock - g_lastChat < 4.0f) {
