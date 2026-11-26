@@ -76,6 +76,7 @@ namespace Menu
 			c |= KeyRow("Lower (placing, held)", v.lowerKey);
 			c |= KeyRow("Look around (placing)", v.lookKey);
 			c |= KeyRow("Flip (placing a good)", v.flipKey);
+			c |= KeyRow("Flip on its side (placing a good)", v.sideFlipKey);
 			c |= KeyRow("Workshop bar (in your shop)", v.workshopKey);
 			c |= KeyRow("Bar: left", v.barLeftKey);
 			c |= KeyRow("Bar: right", v.barRightKey);

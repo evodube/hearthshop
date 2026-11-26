@@ -15,6 +15,7 @@ namespace Config
 		int lowerKey = 0xD0;       // Down arrow: lower
 		int lookKey = 0;           // while placing: look around the preview (free camera); middle-click does it too
 		int flipKey = 0xC7;        // Home (placing a good): a quarter turn end over end (twice: upside down)
+		int sideFlipKey = 0xCF;    // End (placing a good): a quarter turn over on its side
 		int placeKey = 0;          // while placing: put it down (a click does it too); 0 = the click only
 		int cancelKey = 0;         // while placing: never mind (right-click, Esc and the ledger key do it too)
 		int nearerKey = 0;         // while placing: bring it nearer (the modifier + wheel does it too)

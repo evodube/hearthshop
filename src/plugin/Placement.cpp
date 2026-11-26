@@ -45,6 +45,8 @@ namespace Placement
 			bool                good = false;   // a good (new from storage, or one put out being moved): small, held still
 			float               tilt = 0.0f;    // a good turned end over end (quarter turns about its own X: the flip key)
 			float               oldTilt = 0.0f;
+			float               roll = 0.0f;    // a good turned over on its side (quarter turns about its own Y: the side flip key)
+			float               oldRoll = 0.0f;
 			bool                onBoard = false;  // a good snapped onto a board of a shelf, table or case (this frame)
 			float               slopeX = 0.0f, slopeY = 0.0f;  // a good on a slanted board: tipped to lie along it
 			bool                fineTurn = false; // turned a degree at a time: its facing isn't snapped to 15 degrees
@@ -66,6 +68,7 @@ namespace Placement
 			float turn = 0.0f, tilt = 0.0f;
 			bool  fine = false;
 			float scale = 1.0f;
+			float roll = 0.0f;
 		};
 		std::map<RE::FormID, Turned> g_lastTurn;
 		bool                   g_controlsOff = false;
@@ -118,7 +121,7 @@ namespace Placement
 		void Put(const Preview& a_p, RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw)
 		{
 			if (a_p.good) {
-				World::MoveRefAngled(a_ref, a_pos, RE::NiPoint3(a_p.tilt + a_p.slopeX, a_p.slopeY, a_yaw));
+				World::MoveRefAngled(a_ref, a_pos, RE::NiPoint3(a_p.tilt + a_p.slopeX, a_p.roll + a_p.slopeY, a_yaw));
 			} else {
 				World::MoveRef(a_ref, a_pos, a_yaw);
 			}
@@ -178,26 +181,25 @@ namespace Placement
 				const float rel = low - root->world.translate.z;
 				// (a sane one: some height to it, and not far off the box: a stray part or a stale transform else)
 				if (high - low > 0.5f && std::isfinite(rel) && std::fabs(rel - a_box) < 40.0f) {
-					return rel;
+					// (both its collision and its record's box reach at least as low as the thing itself: the higher of the
+					// two is the nearer. A haunch of meat's collision hangs well under it, and it sat in the air on it)
+					return (std::max)(rel, a_box);
 				}
 			}
 			return JewelLow(a_b, a_ref, a_box);
 		}
 
+		void ItemBox(const RE::TESBoundObject* a_b, float a_tilt, float a_turn, float a_lo[3], float a_hi[3], float a_roll = 0.0f);
+
 		float Bottom(const Preview& a_p)
 		{
 			const auto& bd = a_p.base->boundData;
-			if (!a_p.good || std::fabs(a_p.tilt) < 0.01f) {
+			if (!a_p.good || (std::fabs(a_p.tilt) < 0.01f && std::fabs(a_p.roll) < 0.01f)) {
 				return static_cast<float>(bd.boundMin.z) * a_p.scale;
 			}
-			const float c = std::cos(a_p.tilt), s = std::sin(a_p.tilt);
-			float       lo = 1e9f;
-			for (int k = 0; k < 4; ++k) {
-				const float y = (k & 1) ? bd.boundMax.y : bd.boundMin.y;
-				const float z = (k & 2) ? bd.boundMax.z : bd.boundMin.z;
-				lo = (std::min)(lo, y * s + z * c);  // (its z once turned about X)
-			}
-			return lo;
+			float lo[3], hi[3];
+			ItemBox(a_p.base, a_p.tilt, 0.0f, lo, hi, a_p.roll);  // (its z once flipped and turned on its side)
+			return lo[2];
 		}
 
 		// Where the preview goes this frame: along the camera's line, then down to the ground
@@ -205,11 +207,11 @@ namespace Placement
 		// (10 m), on the ground there. Furniture: where you look, on what's there. Both flat (only ever turned about the
 		// vertical), raised or lowered by the player, pushed nearer or further with the wheel.
 		// a thing's box, turned as it would stand on a board (tipped over by a_tilt, turned a_turn from the furniture)
-		void ItemBox(const RE::TESBoundObject* a_b, float a_tilt, float a_turn, float a_lo[3], float a_hi[3])
+		void ItemBox(const RE::TESBoundObject* a_b, float a_tilt, float a_turn, float a_lo[3], float a_hi[3], float a_roll)
 		{
 			const auto&   bd = a_b->boundData;
 			RE::NiMatrix3 m;
-			m.EulerAnglesToAxesZXY(a_tilt, 0.0f, a_turn);
+			m.EulerAnglesToAxesZXY(a_tilt, a_roll, a_turn);
 			for (int r = 0; r < 3; ++r) {
 				a_lo[r] = 1e9f;
 				a_hi[r] = -1e9f;
@@ -244,7 +246,7 @@ namespace Placement
 					continue;
 				}
 				float lo[3], hi[3];
-				ItemBox(gb, r->GetAngleX(), r->GetAngleZ() - a_b.yaw, lo, hi);
+				ItemBox(gb, r->GetAngleX(), r->GetAngleZ() - a_b.yaw, lo, hi, r->GetAngleY());
 				if (std::fabs(r->GetPosition().z + lo[2] - a_b.z) > 4.0f) {
 					continue;  // (another board, or stacked)
 				}
@@ -416,11 +418,12 @@ namespace Placement
 				return false;
 			}
 			float lo[3], hi[3];
-			ItemBox(a_p.base, a_p.tilt, 0.0f, lo, hi);
+			ItemBox(a_p.base, a_p.tilt, 0.0f, lo, hi, a_p.roll);
 			if (Shops::Shop* gs = nullptr; Goods::IsGood(a_hit, &gs) && gs == s) {
 				const float h = hi[2] - lo[2];
 				const bool  flat = h <= 14.0f && h <= 0.6f * (std::min)(hi[0] - lo[0], hi[1] - lo[1]);
-				if (a_hit->GetBaseObject() == a_p.base && flat && std::fabs(a_hit->GetAngleX() - a_p.tilt) < 0.01f) {
+				if (a_hit->GetBaseObject() == a_p.base && flat && std::fabs(a_hit->GetAngleX() - a_p.tilt) < 0.01f &&
+					std::fabs(a_hit->GetAngleY() - a_p.roll) < 0.01f) {
 					// the top of that pile (aimed at its side you hit one lower down)
 					for (bool higher = true; higher;) {
 						higher = false;
@@ -436,7 +439,7 @@ namespace Placement
 					// on top of it: a stack. Its top: its box's, or where the aim touched it if that's higher (a box in
 					// the game's files can be a little shallower than the thing itself)
 					float l2[3], h2[3];
-					ItemBox(a_p.base, a_hit->GetAngleX(), 0.0f, l2, h2);
+					ItemBox(a_p.base, a_hit->GetAngleX(), 0.0f, l2, h2, a_hit->GetAngleY());
 					const float top = (std::max)(a_hit->GetPosition().z + h2[2], a_point.z);
 					a_out = a_hit->GetPosition();
 					a_out.z = top - lo[2] + 0.8f;
@@ -466,7 +469,7 @@ namespace Placement
 			} else if (!Display::BoardAt(a_hit, a_point, b)) {
 				return false;
 			}
-			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi);
+			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi, a_p.roll);
 			lo[2] = GoodLow(a_p.base, a_self, lo[2]);  // (by its real shape's lowest, not its box: sat right on the board)
 			const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
 			auto        keepOn = [&](float a_x) {
@@ -899,6 +902,7 @@ namespace Placement
 					{
 						auto q = p;
 						q.tilt = p.oldTilt;
+						q.roll = p.oldRoll;
 						Put(q, ref, p.oldPos, p.oldYaw);
 					}
 					if (auto* s = p.purpose == Purpose::Move ? Shops::Furnishing() : nullptr; s && !Goods::IsGood(ref)) {
@@ -924,14 +928,14 @@ namespace Placement
 				return;
 			}
 			if (p.base && p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop) {
-				g_lastTurn[p.base->GetFormID()] = { p.turn, p.tilt, p.fineTurn, p.scale };  // (the next of these comes to hand like this)
+				g_lastTurn[p.base->GetFormID()] = { p.turn, p.tilt, p.fineTurn, p.scale, p.roll };  // (the next of these comes to hand like this)
 			}
 			if (p.purpose == Purpose::Good) {
 				// the preview goes; the thing itself comes out of storage and stands there
 				const float yaw = ref->GetAngleZ();
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
-					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.slopeY)) {
+					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.roll + p.slopeY)) {
 						World::Notify("There's none of that left in storage");
 					}
 				}
@@ -1030,6 +1034,7 @@ namespace Placement
 			if (const auto it = g_lastTurn.find(a_base->GetFormID()); it != g_lastTurn.end()) {
 				p.turn = it->second.turn;  // (as the last of these was put down)
 				p.tilt = it->second.tilt;
+				p.roll = a_purpose == Purpose::Good ? it->second.roll : 0.0f;
 				p.fineTurn = it->second.fine;
 				p.scale = a_purpose == Purpose::Furniture ? it->second.scale : 1.0f;
 			}
@@ -1049,6 +1054,7 @@ namespace Placement
 			}
 			if (p.good) {
 				p.tilt = p.oldTilt = ref->GetAngleX();
+				p.roll = p.oldRoll = ref->GetAngleY();
 			}
 			p.turn = p.oldYaw - (player->GetAngleZ() + kPi - DoorOut(p));
 			Display::Clear(ref->GetFormID());
@@ -1295,6 +1301,9 @@ namespace Placement
 			if (c.flipKey > 0) {
 				k.push_back({ Config::KeyName(c.flipKey), "Flip" });
 			}
+			if (c.sideFlipKey > 0) {
+				k.push_back({ Config::KeyName(c.sideFlipKey), "Flip on its side" });
+			}
 		}
 		k.push_back({ c.lookKey > 0 ? fmt::format("Middle-click / {}", Config::KeyName(c.lookKey)) : std::string("Middle-click"),
 			g_preview && g_preview->looking ? "Back to aiming" : "Look around it" });
@@ -1417,6 +1426,14 @@ namespace Placement
 				if (auto* ref = World::ByID(g_preview->ref); ref && !ref->As<RE::Actor>()) {
 					ref->SetScale(s);
 				}
+			}
+			return;
+		}
+		if (g_preview->good && c.sideFlipKey > 0 && a_scan == c.sideFlipKey) {
+			// a quarter turn over on its side (twice: upside down that way)
+			g_preview->roll = std::fmod(g_preview->roll + kPi * 0.5f + 0.001f, kPi * 2.0f) - 0.001f;
+			if (g_preview->roll < 0.0f) {
+				g_preview->roll = 0.0f;
 			}
 			return;
 		}
