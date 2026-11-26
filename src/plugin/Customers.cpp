@@ -1414,6 +1414,10 @@ namespace Customers
 	}
 
 	int  InShop() { return static_cast<int>(g_visitors.size()); }
+	bool Owing(int a_shopId)
+	{
+		return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& v) { return v.shop == a_shopId && !v.owed.empty(); });
+	}
 	bool LayoutBlocked() { return g_blocked; }
 	const sim::WalkGrid* Grid() { return g_gridShop ? &g_grid : nullptr; }
 

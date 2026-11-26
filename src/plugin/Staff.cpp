@@ -33,12 +33,36 @@ namespace Staff
 			return vm->DispatchMethodCall2(handle, "Actor", a_fn, args, none);
 		}
 
+		// The game's own packages a hand is given at work: held still (DoNothing), or roaming the shop (a sandbox round
+		// where it starts, 1024 units: about the room; using its chairs and benches, idling, chatting with whoever's in)
+		constexpr RE::FormID kDoNothing = 0x000654E2;
+		constexpr RE::FormID kRoam = 0x000BFB6B;  // Skyrim.esm: DefaultSandboxCurrentLocation1024 (near self)
+		bool                 OnOurPackage(RE::Actor* a_a)
+		{
+			auto* proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
+			const auto* p = proc ? proc->currentPackage.package : nullptr;
+			return p && (p->GetFormID() == kDoNothing || p->GetFormID() == kRoam);
+		}
+
+		// roaming the shop: from where they stand (the counter), never out of it
+		bool Roam(RE::Actor* a_a)
+		{
+			static auto* s_roam = RE::TESForm::LookupByID<RE::TESPackage>(kRoam);
+			auto*        proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
+			if (!s_roam || !proc) {
+				return false;
+			}
+			if (proc->currentPackage.package != s_roam) {
+				a_a->PutCreatedPackage(s_roam, true, false, true);
+			}
+			return true;
+		}
+
 		void PathTo(RE::Actor* a_a, RE::TESObjectREFR* a_to)
 		{
 			Call(a_a, "SetDontMove", false);
 			// (the do-nothing package they're held with lifted, or it holds them through the walk too)
-			if (auto* proc = a_a ? a_a->GetActorRuntimeData().currentProcess : nullptr;
-				proc && proc->currentPackage.package && proc->currentPackage.package->GetFormID() == 0x000654E2) {
+			if (OnOurPackage(a_a)) {
 				a_a->EvaluatePackage(false, false);
 			}
 			Call(a_a, "PathToReference", static_cast<RE::TESObjectREFR*>(a_to), 1.0f);  // (a share of walking pace: 0 was standing still)
@@ -57,8 +81,7 @@ namespace Staff
 			}
 			if (a_still) {
 				Customers::HoldStill(a_a);
-			} else if (auto* proc = a_a->GetActorRuntimeData().currentProcess;
-					   proc && proc->currentPackage.package && proc->currentPackage.package->GetFormID() == 0x000654E2) {
+			} else if (OnOurPackage(a_a)) {
 				a_a->EvaluatePackage(false, false);  // (back to their own life)
 			}
 		}
@@ -205,6 +228,7 @@ namespace Staff
 			ToShelf,    // putting them out
 			ToLook,     // a walk round the shop (every 30 s)
 			Looking,    // stopped there a moment
+			Roaming,    // about the shop on their own: chatting, idling, sitting a while, looking things over
 			Leaving     // shut: out of the door
 		};
 		struct Work
@@ -226,6 +250,9 @@ namespace Staff
 			float      age = 0.0f;     // seconds on this job
 			float      untilRestock = 20.0f;
 			float      untilWander = 30.0f;
+			float      untilRoam = 8.0f;   // (at the counter this long, then off round the shop)
+			float      roamFor = 60.0f;    // (round the shop this long, then a while back at the counter)
+			float      roamCheck = 0.0f;
 			float      watch = 0.0f;  // (since they were last told where to be)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
@@ -564,6 +591,9 @@ namespace Staff
 				} else if ((a_w.job == Job::AtPost || a_w.job == Job::Looking) && a_w.watch > 2.0f) {
 					a_w.watch = 0.0f;
 					StandStill(a, true);  // (still held: their own plans never take over)
+				} else if (a_w.job == Job::Roaming && a_w.watch > 2.0f) {
+					a_w.watch = 0.0f;
+					Roam(a);  // (still roaming the shop: their own plans never take over)
 				}
 			}
 			// Headed for a door out while at work: turned back at it. Between one walk and the next (or a walk the game
@@ -582,6 +612,15 @@ namespace Staff
 						++a_w.turnedBack;
 						spdlog::info("Staff: {} was heading out of the door at work ({}): turned back", NameOf(a_w.actor), a_w.turnedBack);
 						StandStill(a, true);
+						if (a_w.job == Job::Roaming) {
+							// (roaming took them to the door: back to the counter a while)
+							if (auto* post = PostFor(a_w, a_s)) {
+								a_w.target = post->GetFormID();
+								t = post;
+								a_w.job = Job::ToPost;
+								a_w.age = 0.0f;
+							}
+						}
 						if (t) {
 							if (a_w.turnedBack >= 3) {
 								a->MoveTo(t);  // (again and again: put where they're going)
@@ -643,34 +682,34 @@ namespace Staff
 					StandStill(a, true);
 					a_w.job = Job::AtPost;
 					a_w.age = 0.0f;
+					a_w.untilRoam = 15.0f + static_cast<float>(g_rng() % 20);
 				}
 				break;
 			case Job::AtPost:
 				a_w.untilRestock -= a_dt;
 				// (hands don't stock: what's put out is yours to put out)
-				// every 30 s, a walk round the shop: to one of its pieces (not the counter), a moment there, then back
-				a_w.untilWander -= a_dt;
-				if (Customers::InShop() > 0) {
-					a_w.untilWander = (std::max)(a_w.untilWander, 10.0f);  // (customers in: they keep to the counter)
+				// a while at the counter, then off round the shop on their own (the game's sandboxing, from the counter:
+				// chatting with customers, idling, sitting, looking things over); not while someone's waiting to pay
+				if (a_w.index == 0 && Customers::Owing(a_s.id)) {
+					a_w.untilRoam = (std::max)(a_w.untilRoam, 6.0f);
+					break;
 				}
-				if (a_w.job == Job::AtPost && a_w.untilWander <= 0.0f) {
-					a_w.untilWander = 30.0f;
-					std::vector<RE::TESObjectREFR*> pieces;
-					for (const auto id : a_s.furniture) {
-						auto* r = World::ByID(id);
-						const auto* e = EntryOf(r);
-						if (r && !r->IsDisabled() && e && e->cat != EspIds::Cat::Counter && r->GetParentCell() == a->GetParentCell() &&
-							r->GetPosition().GetDistance(a->GetPosition()) > 150.0f) {
-							pieces.push_back(r);
-						}
+				if ((a_w.untilRoam -= a_dt) <= 0.0f && Roam(a)) {
+					a_w.job = Job::Roaming;
+					a_w.age = 0.0f;
+					a_w.roamFor = 45.0f + static_cast<float>(g_rng() % 60);
+					spdlog::info("Staff: {} off round the shop", NameOf(a_w.actor));
+				}
+				break;
+			case Job::Roaming:
+				if (a_w.age > a_w.roamFor) {
+					// back to the counter a while
+					if (auto* post = PostFor(a_w, a_s)) {
+						a_w.target = post->GetFormID();
+						WalkTo(a, post);
 					}
-					if (!pieces.empty()) {
-						auto* to = pieces[g_rng() % pieces.size()];
-						a_w.target = to->GetFormID();
-						a_w.job = Job::ToLook;
-						a_w.age = 0.0f;
-						WalkTo(a, to);
-					}
+					a_w.job = Job::ToPost;
+					a_w.age = 0.0f;
 				}
 				break;
 			case Job::ToLook:
@@ -931,7 +970,7 @@ namespace Staff
 			return;
 		}
 		for (auto& w : g_work) {
-			if (w.shop != a_shopId || w.index != 0 || (w.job != Job::ToLook && w.job != Job::Looking)) {
+			if (w.shop != a_shopId || w.index != 0 || (w.job != Job::ToLook && w.job != Job::Looking && w.job != Job::Roaming)) {
 				continue;
 			}
 			auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor);

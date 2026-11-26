@@ -19,6 +19,7 @@ namespace Customers
 	void SendAllHome();               // the player left, or the game is saving: nobody is left standing in a shop
 	void LayoutChanged();             // furniture moved: the walk grid is sampled again
 	int  InShop();
+	bool Owing(int a_shopId);  // someone in the shop has goods to pay for (at the counter, with a hand at work)
 	void RecheckLater(RE::FormID a_actor);
 	// a way across the current shop's room round its furniture (the walk grid customers use): the points to walk to,
 	// in turn; none if there's no grid or no way
