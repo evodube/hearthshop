@@ -1666,8 +1666,22 @@ namespace Customers
 						g_lastChat = g_chatClock;
 					}
 				}
+				// the sale, seen: they hand over their coin (a purse's clink), she hands over the goods
+				if (!a_v.owed.empty() && Staff::HandAtCounter(a_s.id)) {
+					const float t0 = a_v.timer, t1 = a_v.timer + a_dt;
+					if (t0 < 0.8f && t1 >= 0.8f) {
+						actor->NotifyAnimationGraph("IdleGive");
+						World::SoundAt(0x000899AE, actor);  // Skyrim.esm: ITMCoinPouchDown
+					}
+					if (t0 < 2.2f && t1 >= 2.2f) {
+						Staff::HandOver(a_s.id);
+					}
+				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= (a_v.owed.empty() ? 2.5f : 4.0f)) {
+					if (!a_v.owed.empty()) {
+						Staff::DoneServing(a_s.id);
+					}
 					if (!a_v.owed.empty()) {
 						Chat(a_v, Staff::kTopicGoodbye, 0.75f, true);  // (paid: "Safe travels.", "Farewell.")
 					}

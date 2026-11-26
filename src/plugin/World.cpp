@@ -273,3 +273,23 @@ namespace World
 
 	void Notify(const std::string& a_text, const char* a_sound) { RE::SendHUDMessage::ShowHUDMessage(a_text.c_str(), a_sound, false); }
 }
+
+namespace World
+{
+	void SoundAt(RE::FormID a_descriptor, RE::TESObjectREFR* a_at)
+	{
+		auto* desc = RE::TESForm::LookupByID<RE::BGSSoundDescriptorForm>(a_descriptor);
+		auto* am = RE::BSAudioManager::GetSingleton();
+		if (!desc || !am || !a_at) {
+			return;
+		}
+		RE::BSSoundHandle h;
+		if (am->BuildSoundDataFromDescriptor(h, desc)) {
+			h.SetPosition(a_at->GetPosition());
+			if (auto* obj = a_at->Get3D()) {
+				h.SetObjectToFollow(obj);
+			}
+			h.Play();
+		}
+	}
+}

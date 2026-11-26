@@ -269,6 +269,7 @@ namespace Staff
 			float      visCheck = 0.0f;
 			RE::FormID lean = 0;
 			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
+			float      serving = 0.0f;  // (serving a customer across the counter: stood up off the lean, facing them)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
 			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
@@ -680,6 +681,9 @@ namespace Staff
 					if (auto* t = World::ByID(a_w.target)) {
 						WalkTo(a, t);  // (a fresh way round from where they are)
 					}
+				} else if (a_w.job == Job::AtPost && a_w.serving > 0.0f) {
+					a_w.serving -= a_dt;  // (serving: stood, facing them, held: not back on the lean till it's done)
+					a_w.watch = 0.0f;
 				} else if (a_w.job == Job::AtPost && a_w.watch > 2.0f) {
 					a_w.watch = 0.0f;
 					AtTheCounter(a_w, a, PostFor(a_w, a_s));  // (still on it: their own plans never take over)
@@ -1108,15 +1112,38 @@ namespace Staff
 
 	RE::Actor* Serve(int a_shopId, RE::Actor* a_customer)
 	{
-		for (const auto& w : g_work) {
+		for (auto& w : g_work) {
 			if (w.shop == a_shopId && w.index == 0 && w.job == Job::AtPost && a_customer) {
 				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor)) {
+					// up off the lean (held standing: no gesture plays in furniture), turned to them
+					w.serving = 8.0f;
+					StandStill(a, true);
 					Call(a, "SetAngle", 0.0f, 0.0f, World::Yaw(a->GetPosition(), a_customer->GetPosition()) * 57.29578f);
 					return a;
 				}
 			}
 		}
 		return nullptr;
+	}
+
+	void HandOver(int a_shopId)
+	{
+		for (auto& w : g_work) {
+			if (w.shop == a_shopId && w.index == 0 && w.job == Job::AtPost) {
+				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor)) {
+					a->NotifyAnimationGraph("IdleGive");  // (the goods across the counter)
+				}
+			}
+		}
+	}
+
+	void DoneServing(int a_shopId)
+	{
+		for (auto& w : g_work) {
+			if (w.shop == a_shopId && w.index == 0) {
+				w.serving = (std::min)(w.serving, 1.5f);  // (a moment more, then back on the lean)
+			}
+		}
 	}
 
 	RE::Actor* HandAtCounter(int a_shopId)

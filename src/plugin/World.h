@@ -52,4 +52,6 @@ namespace World
 	bool       IsOurs(const RE::TESForm* a_form, RE::FormID a_local);
 
 	void Notify(const std::string& a_text, const char* a_sound = nullptr);
+	// one of the game's sounds (a descriptor, SNDR) played where a ref is, in the world (not in your head)
+	void SoundAt(RE::FormID a_descriptor, RE::TESObjectREFR* a_at);
 }
