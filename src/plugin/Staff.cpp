@@ -540,7 +540,8 @@ namespace Staff
 		// the game's own are, 22 units off the counter's back edge, linked to her; her package our own, SitTarget on
 		// that linked ref: Skyrim.esm's GuardRiftenExteriorTowerStay, all day). Someone on their way to pay, or at the
 		// counter: up off it and stood on her spot, held (the game's do-nothing package, and kept from walking: a hired
-		// follower's own AI took over between our checks, and she walked off and was put back, over and over), ready
+		// hand's own day's packages came back whenever the game looked at her AI again, a customer coming in for one, and she
+		// walked off and was put back, over and over), ready
 		// to serve them. True: on her spot
 		bool AtTheCounter(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot)
 		{
