@@ -41,7 +41,7 @@ namespace Config
 		bool  stallWalkers = true;       // people walk up to your market stalls
 		int   customerSex = 0;           // who comes in: 0 everyone, 1 women, 2 men
 		float browseSeconds = 6.0f;      // at each shelf
-		bool  customerChatter = true;    // the game's own lines: a hum at the shelves, the hand's greeting, a goodbye
+		bool  customerChatter = true;    // the game's own lines: the hand's greeting at the counter, a goodbye
 
 		// Economy
 		float sellScale = 1.0f;          // x the gold each sale makes

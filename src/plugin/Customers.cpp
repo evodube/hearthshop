@@ -1472,7 +1472,6 @@ namespace Customers
 					// how long at this one: half again either way of the setting (rolled once; rolled each frame it was
 					// always about the shortest)
 					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
-					Chat(a_v, Staff::kTopicIdle, 0.6f);  // (a hum, a sigh, over the goods)
 				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= a_v.browseFor) {
@@ -1512,7 +1511,6 @@ namespace Customers
 					a_v.examine = g_rng() % 2 == 0;
 					if (a_v.examine) {
 						actor->NotifyAnimationGraph("IdleExamine");
-						Chat(a_v, Staff::kTopicIdle, 0.5f);
 					}
 				}
 				if (a_v.tookIt && a_v.timer >= (a_v.examine ? 4.0f : 1.4f)) {

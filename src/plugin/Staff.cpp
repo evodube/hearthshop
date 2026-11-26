@@ -268,7 +268,7 @@ namespace Staff
 			float      watch = 0.0f;  // (since they were last told where to be)
 			float      visCheck = 0.0f;
 			RE::FormID lean = 0;
-			float      talkIn = 40.0f;  // (till she next hums to herself at the counter)
+			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
 			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
@@ -549,8 +549,14 @@ namespace Staff
 				StandStill(a_a, true);
 				return false;
 			}
-			if (lean->GetPosition().GetDistance(a_spot->GetPosition()) > 4.0f || std::fabs(lean->GetAngleZ() - a_spot->GetAngleZ()) > 0.05f) {
-				World::MoveRef(lean, a_spot->GetPosition(), a_spot->GetAngleZ());  // (the counter moved: along with it)
+			// (where the game's own are: 22 units off the counter's back edge, facing it. The spot they walk to is 45
+			// off, to have room to get round; leaning, they're in against it)
+			const float yaw = a_spot->GetAngleZ();
+			RE::NiPoint3 at = a_spot->GetPosition();
+			at.x += std::sin(yaw) * 23.0f;
+			at.y += std::cos(yaw) * 23.0f;
+			if (lean->GetPosition().GetDistance(at) > 4.0f || std::fabs(lean->GetAngleZ() - yaw) > 0.05f) {
+				World::MoveRef(lean, at, yaw);  // (the counter moved: along with it)
 			}
 			if (a_a->extraList.GetLinkedRef(nullptr) != lean) {
 				a_a->extraList.SetLinkedRef(lean, nullptr);
@@ -558,6 +564,12 @@ namespace Staff
 			auto* proc = a_a->GetActorRuntimeData().currentProcess;
 			if (proc && proc->currentPackage.package != pack) {
 				a_a->PutCreatedPackage(pack, true, false, true);
+			}
+			// and on it: leaning on the counter (if the package hasn't put them there itself by now)
+			if (a_w.leanTry <= 0.0f && a_a->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal &&
+				a_a->GetPosition().GetDistance(lean->GetPosition()) < 150.0f) {
+				a_w.leanTry = 6.0f;
+				lean->ActivateRef(a_a, 0, nullptr, 0, false);
 			}
 			return true;
 		}
@@ -776,14 +788,7 @@ namespace Staff
 			case Job::AtPost:
 				a_w.untilRestock -= a_dt;
 				// (hands don't stock: what's put out is yours to put out)
-				// now and then (a minute or so apart) a hum or a sigh to herself: the game's idle sounds only, never its
-				// greetings ("Hmm?" is one of those)
-				if (a_w.index == 0 && (a_w.talkIn -= a_dt) <= 0.0f) {
-					a_w.talkIn = 45.0f + static_cast<float>(g_rng() % 45);
-					if (Customers::ChatSlot()) {
-						Speak(a, kTopicIdle);
-					}
-				}
+				a_w.leanTry -= a_dt;
 				// Stays behind the counter, the whole time: no roaming. Off the spot (a nudge, her own plans, a customer
 				// in the way): put back on it, facing the shop
 				if ((a_w.roamCheck += a_dt) > 1.0f) {
