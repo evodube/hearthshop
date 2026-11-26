@@ -688,28 +688,26 @@ namespace Staff
 					StandStill(a, true);
 					a_w.job = Job::AtPost;
 					a_w.age = 0.0f;
-					a_w.untilRoam = 30.0f + static_cast<float>(g_rng() % 30);
+					if (auto* hc = HiredCounter(a_s); hc && target) {
+						spdlog::info("Staff: {} at her spot behind the Hired Counter ({:.0f} from its middle; she's {:.0f} from the spot)",
+							NameOf(a_w.actor), target->GetPosition().GetDistance(hc->GetPosition()), a->GetPosition().GetDistance(target->GetPosition()));
+					}
 				}
 				break;
 			case Job::AtPost:
 				a_w.untilRestock -= a_dt;
 				// (hands don't stock: what's put out is yours to put out)
-				// a while stood at the counter, then about it on their own (the game's sandboxing, from the counter: idling,
-				// leaning, chatting with whoever's by); every third time, with nobody in, round the whole room a little.
-				// Not while someone's waiting to pay
-				if (a_w.index == 0 && Customers::Owing(a_s.id)) {
-					a_w.untilRoam = (std::max)(a_w.untilRoam, 6.0f);
-					break;
-				}
-				if ((a_w.untilRoam -= a_dt) <= 0.0f) {
-					a_w.roamWide = a_w.index == 0 && Customers::InShop() == 0 && (++a_w.roams % 3) == 0;
-					if (Roam(a, a_w.roamWide)) {
-						a_w.job = Job::Roaming;
-						a_w.age = 0.0f;
-						a_w.roamFor = a_w.roamWide ? 20.0f + static_cast<float>(g_rng() % 15) : 40.0f + static_cast<float>(g_rng() % 40);
-						spdlog::info("Staff: {} about {} a while", NameOf(a_w.actor), a_w.roamWide ? "the shop" : "the counter");
-					} else {
-						a_w.untilRoam = 30.0f;
+				// Stays behind the counter, the whole time: no roaming. Off the spot (a nudge, her own plans, a customer
+				// in the way): put back on it, facing the shop
+				if ((a_w.roamCheck += a_dt) > 1.0f) {
+					a_w.roamCheck = 0.0f;
+					if (auto* post = PostFor(a_w, a_s); post && a->GetParentCell() == post->GetParentCell() &&
+														a->GetPosition().GetDistance(post->GetPosition()) > 40.0f) {
+						spdlog::info("Staff: {} was {:.0f} off her spot behind the counter: back on it", NameOf(a_w.actor),
+							a->GetPosition().GetDistance(post->GetPosition()));
+						a->MoveTo(post);
+						Face(a, post);
+						StandStill(a, true);
 					}
 				}
 				break;
