@@ -81,7 +81,7 @@ namespace Terrain
 		// sloped back into the land over the rest of its reach
 		constexpr float kRing = 175.0f;  // 2.5 m
 		float           RingOf(const Pad& a_p) { return (std::min)(kRing, a_p.reach * 0.5f); }
-		float Weight(const Pad& a_p, float a_x, float a_y)
+		float WeightAt(const Pad& a_p, float a_x, float a_y)
 		{
 			float lx, ly;
 			ToLocal(a_p, a_x, a_y, lx, ly);
@@ -93,7 +93,7 @@ namespace Terrain
 
 		// A doorstep: 1 on a step's width (a door's, and a bit) out to one ground point (128) in front of the door, then eased
 		constexpr float kStepHalfWidth = 96.0f;
-		float DoorWeight(const Pad& a_p, const Pad::Door& a_d, float a_x, float a_y)
+		float DoorWeightAt(const Pad& a_p, const Pad::Door& a_d, float a_x, float a_y)
 		{
 			float lx, ly;
 			ToLocal(a_p, a_x, a_y, lx, ly);
@@ -104,6 +104,34 @@ namespace Terrain
 			const float da = (std::max)({ -16.0f - along, 0.0f, along - len });
 			const float dc = (std::max)(0.0f, std::fabs(across) - kStepHalfWidth);
 			return Falloff(std::sqrt(da * da + dc * dc), a_p.reach - len);
+		}
+
+		// The weights the ground's points take: each averaged over the ground round its point (a box as wide as the
+		// space between two points). The land only has a point every 128 units, and a shop's edge (turned any way) cut
+		// across them sharply: its end was a row of lumps and dips, a saw's edge. Averaged, the edge lands softly
+		// between the points whichever way the shop is turned
+		template <class F>
+		float Softened(F&& a_at, float a_x, float a_y)
+		{
+			constexpr float o = kStep * 0.5f;
+			constexpr float k[3] = { 0.25f, 0.5f, 0.25f };  // (a tent: the middle counts most)
+			float           sum = 0.0f;
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					sum += k[i] * k[j] * a_at(a_x + (i - 1) * o, a_y + (j - 1) * o);
+				}
+			}
+			return sum;
+		}
+
+		float Weight(const Pad& a_p, float a_x, float a_y)
+		{
+			return Softened([&](float x, float y) { return WeightAt(a_p, x, y); }, a_x, a_y);
+		}
+
+		float DoorWeight(const Pad& a_p, const Pad::Door& a_d, float a_x, float a_y)
+		{
+			return Softened([&](float x, float y) { return DoorWeightAt(a_p, a_d, x, y); }, a_x, a_y);
 		}
 
 		// The pad's reach, in world units (a circle round it, for quick tests)
