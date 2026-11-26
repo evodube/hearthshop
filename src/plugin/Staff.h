@@ -37,6 +37,8 @@ namespace Staff
 	// a hand at work behind the Hired Counter: the counter, and where they stand behind it (else null)
 	RE::TESObjectREFR*     PayCounter(int a_shopId, RE::NiPoint3& a_handAt);
 	RE::Actor*             HandAtCounter(int a_shopId);  // the hand behind the counter now (or null)
+	// where one stands behind a counter (its long side away from the door): customers pay from the other side
+	bool                   CounterBehind(const Shops::Shop& a_s, RE::TESObjectREFR* a_counter, RE::NiPoint3& a_at);
 	void                   HandOver(int a_shopId);       // the hand passes the goods across the counter (a gesture)
 	void                   DoneServing(int a_shopId);    // the sale's done: back on the lean in a moment
 	inline constexpr RE::FormID kTopicHello = 0x000142B5;    // Skyrim.esm: DialogueGenericHello ("What can I do for you?")

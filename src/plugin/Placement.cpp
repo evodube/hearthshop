@@ -159,9 +159,105 @@ namespace Placement
 		// model), from its origin. The record's box often reaches lower than the thing, and seated by it things floated
 		// a little over shelves, tables, counters and cases. No collision (a few things have none): jewelry by its
 		// model's parts, else the box
+		// ---- a thing's very lowest point: from its model's own vertices (as loaded: the game keeps a copy of each
+		// shape's), turned and placed as it stands. Its collision and its record's box both only roughly follow its
+		// shape: by them a tomato, a haunch of meat, a sack of flour sat in the air or sank in. Skinned and changing
+		// shapes have none to read: those go by collision or box
+		float HalfToF(std::uint16_t a_h)
+		{
+			const std::uint32_t sign = (a_h & 0x8000u) << 16;
+			const std::uint32_t exp = (a_h >> 10) & 0x1Fu;
+			const std::uint32_t man = a_h & 0x3FFu;
+			std::uint32_t       bits = 0;
+			if (exp == 0) {
+				float f = static_cast<float>(man) / 1024.0f / 16384.0f;  // (subnormal: tiny)
+				return (a_h & 0x8000u) ? -f : f;
+			} else if (exp == 31) {
+				bits = sign | 0x7F800000u;
+			} else {
+				bits = sign | ((exp + 112) << 23) | (man << 13);
+			}
+			float f;
+			std::memcpy(&f, &bits, 4);
+			return f;
+		}
+
+		// (plain: nothing to undo if reading the copy faults, it just says no)
+		bool LowestVertex(const std::uint8_t* a_raw, std::uint32_t a_count, std::uint32_t a_stride, bool a_full, const float a_row[3], float a_scale,
+			float a_tz, float& a_low)
+		{
+			__try {
+				for (std::uint32_t i = 0; i < a_count; ++i) {
+					const std::uint8_t* v = a_raw + static_cast<std::size_t>(i) * a_stride;
+					float               x, y, z;
+					if (a_full) {
+						std::memcpy(&x, v, 4), std::memcpy(&y, v + 4, 4), std::memcpy(&z, v + 8, 4);
+					} else {
+						std::uint16_t h[3];
+						std::memcpy(h, v, 6);
+						x = HalfToF(h[0]), y = HalfToF(h[1]), z = HalfToF(h[2]);
+					}
+					const float wz = (a_row[0] * x + a_row[1] * y + a_row[2] * z) * a_scale + a_tz;
+					if (wz < a_low) {
+						a_low = wz;
+					}
+				}
+				return true;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		bool MeshLow(RE::NiAVObject* a_root, float& a_rel)
+		{
+			if (!a_root) {
+				return false;
+			}
+			float low = 1e9f;
+			bool  any = false, bad = false;
+			RE::BSVisit::TraverseScenegraphGeometries(a_root, [&](RE::BSGeometry* a_g) {
+				if (!a_g || a_g->GetFlags().any(RE::NiAVObject::Flag::kHidden)) {
+					return RE::BSVisit::BSVisitControl::kContinue;
+				}
+				auto* tri = a_g->AsTriShape();
+				auto& gd = a_g->GetGeometryRuntimeData();
+				if (!tri || gd.skinInstance || ::netimmerse_cast<RE::BSDynamicTriShape*>(a_g) || !gd.rendererData ||
+					!gd.rendererData->rawVertexData) {
+					if (tri) {
+						bad = true;  // (a shape we can't read: its lowest unknown)
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				}
+				auto                desc = gd.vertexDesc;
+				const std::uint32_t stride = static_cast<std::uint32_t>(desc.desc & 0xF) * 4;  // (the size of one, in its desc)
+				const std::uint32_t n = tri->GetTrishapeRuntimeData().vertexCount;
+				if (stride < 6 || n == 0) {
+					return RE::BSVisit::BSVisitControl::kContinue;
+				}
+				const auto& w = a_g->world;
+				const float row[3] = { w.rotate.entry[2][0], w.rotate.entry[2][1], w.rotate.entry[2][2] };
+				if (LowestVertex(gd.rendererData->rawVertexData, n, stride, desc.HasFlag(RE::BSGraphics::Vertex::VF_FULLPREC), row, w.scale,
+						w.translate.z, low)) {
+					any = true;
+				} else {
+					bad = true;
+				}
+				return RE::BSVisit::BSVisitControl::kContinue;
+			});
+			if (!any || bad || !std::isfinite(low)) {
+				return false;
+			}
+			a_rel = low - a_root->world.translate.z;
+			return true;
+		}
+
 		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box)
 		{
 			auto* root = a_ref ? a_ref->Get3D() : nullptr;
+			// its own shape's lowest point: sat right on the board (a sane one: not far off its box)
+			if (float rel = 0.0f; root && MeshLow(root, rel) && std::fabs(rel - a_box) < 60.0f) {
+				return rel;
+			}
 			if (root) {
 				const float inv = RE::bhkWorld::GetWorldScaleInverse();
 				float       low = 1e9f, high = -1e9f;

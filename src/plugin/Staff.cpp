@@ -1123,6 +1123,13 @@ namespace Staff
 		}
 	}
 
+	bool CounterBehind(const Shops::Shop& a_s, RE::TESObjectREFR* a_counter, RE::NiPoint3& a_at)
+	{
+		const auto* f = Shops::Forms(a_s.kind);
+		float       yaw = 0.0f;
+		return BehindCounter(a_counter, f ? World::ByID(World::Ours(f->entry)) : nullptr, a_at, yaw);
+	}
+
 	RE::Actor* HandAtCounter(int a_shopId)
 	{
 		for (const auto& w : g_work) {

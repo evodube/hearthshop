@@ -1126,16 +1126,24 @@ namespace Customers
 				a_v.queueing = false;
 				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
 				// them, nor to some other counter, paying with nobody there)
+				// (the side of a counter where one stands behind it, in its own axes, as BrowseSpot turns them: never theirs)
+				auto sideOf = [&](RE::TESObjectREFR* a_counter, const RE::NiPoint3& a_behind) {
+					sim::Vec2 cc;
+					float     hx, hy, yaw;
+					if (!Footprint(a_counter, cc, hx, hy, yaw)) {
+						return -1;
+					}
+					const float s = std::sin(yaw), co = std::cos(yaw);
+					const float dx = a_behind.x - cc.x, dy = a_behind.y - cc.y;
+					const float px = dx * co - dy * s, py = dx * s + dy * co;
+					return std::fabs(py) >= std::fabs(px) ? (py > 0.0f ? 0 : 3) : (px > 0.0f ? 1 : 2);
+				};
 				RE::NiPoint3 handAt;
 				if (auto* hc = Staff::PayCounter(a_s.id, handAt)) {
 					sim::Vec2 c;
 					float     hx, hy, yaw;
 					if (Footprint(hc, c, hx, hy, yaw)) {
-						// the hand's side, in the counter's own axes (as BrowseSpot turns them)
-						const float s = std::sin(yaw), co = std::cos(yaw);
-						const float dx = handAt.x - c.x, dy = handAt.y - c.y;
-						const float px = dx * co - dy * s, py = dx * s + dy * co;
-						const int   handSide = std::fabs(py) >= std::fabs(px) ? (py > 0.0f ? 0 : 3) : (px > 0.0f ? 1 : 2);
+						const int handSide = sideOf(hc, handAt);
 						if (goTo(hc->GetFormID(), Phase::Paying, handSide)) {
 							if (!a_v.owed.empty()) {
 								Staff::ToCounter(a_s.id);  // (the hand, if off about the shop: back to take the money)
@@ -1145,7 +1153,10 @@ namespace Customers
 					}
 				}
 				for (const auto id : a_s.furniture) {
-					if (IsCounter(World::ByID(id)) && goTo(id, Phase::Paying)) {
+					auto*        counter = World::ByID(id);
+					RE::NiPoint3 behind;
+					const int    back = counter && IsCounter(counter) && Staff::CounterBehind(a_s, counter, behind) ? sideOf(counter, behind) : -2;
+					if (IsCounter(counter) && goTo(id, Phase::Paying, back)) {
 						if (!a_v.owed.empty()) {
 							Staff::ToCounter(a_s.id);  // (the hand, if off round the shop: back to take the money)
 						}
