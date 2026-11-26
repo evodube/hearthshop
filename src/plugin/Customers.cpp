@@ -95,6 +95,8 @@ namespace Customers
 			float             waitPay = 0.0f;  // at the counter, waiting for the hand
 			float             lastSaid = -99.0f;  // (their age when they last said anything)
 			bool              tookIt = false;     // (taking: in their hands now)
+			bool              servedHello = false;  // (the hand's greeted them at the counter)
+			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			float             doorCheck = 0.0f;   // (since they were last looked at for heading out of the door)
 			float             doorD = 1e9f;       // (how far from the door at that look)
 			int               turnedBack = 0;     // (times turned back from the door mid-visit)
@@ -1027,6 +1029,22 @@ namespace Customers
 				}
 			}
 			if (a_v.bought > 0 && !a_v.paid) {
+				// someone's at the counter paying, or on their way to: wait their turn where they are (a few seconds,
+				// then looked at again), not walked into them
+				const bool counterBusy = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+					return &o != &a_v && o.shop == a_v.shop && (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying));
+				});
+				if (counterBusy) {
+					a_v.queueing = true;
+					a_v.wander = 2.0f;
+					a_v.phase = Phase::Wandering;
+					a_v.path.clear();
+					a_v.looking = 0;
+					a_v.timer = 0.0f;
+					Hold(actor, true);
+					return;
+				}
+				a_v.queueing = false;
 				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
 				// them, nor to some other counter, paying with nobody there)
 				RE::NiPoint3 handAt;
@@ -1326,6 +1344,10 @@ namespace Customers
 			}
 			switch (a_v.phase) {
 			case Phase::Wandering:
+				if (a_v.queueing) {
+					a_v.timer += a_dt;  // (waiting their turn at the counter: stood where they are)
+					break;
+				}
 				{
 					// a few steps to somewhere free nearby
 					const sim::Vec2 from = V2(pos);
@@ -1511,7 +1533,9 @@ namespace Customers
 				}
 				if (a_v.timer == 0.0f && !a_v.owed.empty()) {
 					// the hand turns to them across the counter, and greets them ("What can I do for you?")
-					if (auto* hand = Staff::Serve(a_s.id, ActorOf(a_v)); hand && Config::Get().customerChatter) {
+					// (once a customer: a wait for her put the sale back to its start, and she'd greeted them again and again)
+					if (auto* hand = Staff::Serve(a_s.id, ActorOf(a_v)); hand && Config::Get().customerChatter && !a_v.servedHello) {
+						a_v.servedHello = true;
 						Staff::Speak(hand, Staff::kTopicHello);
 						g_lastChat = g_chatClock;
 					}
