@@ -358,6 +358,7 @@ namespace Staff
 			spdlog::info("Staff: {} let go from work{}{}", NameOf(a_w.actor), *a_why ? ": " : "", a_why);
 			auto* a = ActorOf(a_w.actor);
 			if (a) {
+				Call(a, "SetDontMove", false);  // (free to walk again: off the counter)
 				StandStill(a, false);
 				if (auto* home = World::ByID(a_w.home)) {
 					a->MoveTo(home);
@@ -549,6 +550,10 @@ namespace Staff
 				return false;
 			}
 			StandStill(a_a, true);
+			// and kept from walking off it at all: a hired follower's own AI (her follow package, put back by whatever
+			// runs it) took over between our checks, and she walked away from the counter and was put back, over and
+			// over. She can still turn, gesture and talk; a walk somewhere (PathTo) lets her go again
+			Call(a_a, "SetDontMove", true);
 			return a_spot != nullptr;
 		}
 

@@ -216,7 +216,29 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			}
 			auto& rd = g->GetGeometryRuntimeData();
 			auto* ts = rd.rendererData;
-			if (!ts || rd.skinInstance) {
+			// A skinned shape (a pheasant's or a chicken's breast: made as a dead animal's part) keeps its vertices with
+			// its skin: all its pieces share one buffer (the first's), each with its own triangles. Drawn as it was made
+			// (its bones as they rest)
+			RE::NiSkinPartition*       skin = nullptr;
+			std::vector<std::uint16_t> skinTris;
+			if (rd.skinInstance) {
+				skin = rd.skinInstance->skinPartition.get();
+				if (!skin || skin->numPartitions == 0 || !skin->partitions[0].buffData) {
+					return;
+				}
+				ts = skin->partitions[0].buffData;
+				for (std::uint32_t k = 0; k < skin->numPartitions; ++k) {
+					const auto& part = skin->partitions[k];
+					if (!part.triList) {
+						continue;
+					}
+					skinTris.insert(skinTris.end(), part.triList, part.triList + static_cast<std::size_t>(part.triangles) * 3);
+				}
+				if (skinTris.empty()) {
+					return;
+				}
+			}
+			if (!ts) {
 				return;
 			}
 			auto* light = ::netimmerse_cast<RE::BSLightingShaderProperty*>(rd.shaderProperty.get());
@@ -224,8 +246,9 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 				return;  // (glows, water: the solid parts only)
 			}
 			const auto& tr = tri->GetTrishapeRuntimeData();
-			const int   nv = tr.vertexCount, nt = tr.triangleCount;
-			const auto  desc = ts->vertexDesc;
+			const int   nv = skin ? static_cast<int>(skin->vertexCount) : tr.vertexCount;
+			const int   nt = skin ? static_cast<int>(skinTris.size() / 3) : tr.triangleCount;
+			const auto  desc = skin ? skin->partitions[0].vertexDesc : ts->vertexDesc;
 			std::uint64_t       bits = 0;
 			std::memcpy(&bits, &desc, sizeof bits);  // (its size in 4-byte steps, in the low bits)
 			const std::uint32_t stride = static_cast<std::uint32_t>(bits & 0xF) * 4;
@@ -238,7 +261,18 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			const std::uint8_t*       vdata = nullptr;
 			const std::uint16_t*      idata = nullptr;
 			bool                      fromCard = false;
-			if (ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->vertexBuffer), vb) && vb.size() >= static_cast<std::size_t>(nv) * stride &&
+			if (skin) {
+				// (its triangles from the skin's own lists; its vertices from the card, or the game's copy)
+				idata = skinTris.data();
+				if (ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->vertexBuffer), vb) && vb.size() >= static_cast<std::size_t>(nv) * stride) {
+					vdata = vb.data();
+					fromCard = true;
+				} else if (ts->rawVertexData) {
+					vdata = ts->rawVertexData;
+				} else {
+					return;
+				}
+			} else if (ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->vertexBuffer), vb) && vb.size() >= static_cast<std::size_t>(nv) * stride &&
 				ReadBack(a_dev, a_ctx, reinterpret_cast<ID3D11Buffer*>(ts->indexBuffer), ib) && ib.size() >= static_cast<std::size_t>(nt) * 6) {
 				vdata = vb.data();
 				idata = reinterpret_cast<const std::uint16_t*>(ib.data());
