@@ -95,6 +95,8 @@ namespace Customers
 			float             waitPay = 0.0f;  // at the counter, waiting for the hand
 			float             lastSaid = -99.0f;  // (their age when they last said anything)
 			bool              greeted = false;    // (the hand's greeted them coming in)
+			bool              tookIt = false;     // (taking: in their hands now)
+			bool              examine = false;    // (taking: a look at it after)
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -1452,9 +1454,28 @@ namespace Customers
 				}
 				break;
 			case Phase::Taking:
+				if (a_v.timer == 0.0f) {
+					// reaching for it: the game's own pick-up (low for a thing below their waist)
+					a_v.tookIt = false;
+					auto*       thing = World::ByID(a_v.looking);
+					const float dz = thing ? thing->GetPosition().z - pos.z : 80.0f;
+					actor->NotifyAnimationGraph(dz < 55.0f ? "IdleActivatePickUpLow" : "IdleActivatePickUp");
+				}
 				a_v.timer += a_dt;
-				if (a_v.timer >= 1.2f) {
+				if (!a_v.tookIt && a_v.timer >= 1.2f) {
+					a_v.tookIt = true;
 					TakePicks(a_v, a_s);
+					// now and then, a look at what they took (turning it over in their hands), a hum over it
+					a_v.examine = g_rng() % 2 == 0;
+					if (a_v.examine) {
+						actor->NotifyAnimationGraph("IdleExamine");
+						Chat(a_v, Staff::kTopicIdle, 0.5f);
+					}
+				}
+				if (a_v.tookIt && a_v.timer >= (a_v.examine ? 4.0f : 1.4f)) {
+					if (a_v.examine) {
+						actor->NotifyAnimationGraph("IdleStop");
+					}
 					PlanNext(a_v, a_s);
 				}
 				break;
