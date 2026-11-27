@@ -272,6 +272,7 @@ namespace Staff
 			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
 			float      serving = 0.0f;
 			bool       leaning = false;
+			int        held = -1;  // (SetDontMove as last asked at the counter: -1 not yet)
 			bool       anchored = false;  // (where the game keeps her moved to her spot: her own then noted here)
 			RE::NiPoint3 homePos, homeRot;
 			RE::NiPoint3 leanAt{ 1e9f, 1e9f, 1e9f };  // (where the lean marker was last put, and turned)
@@ -369,6 +370,7 @@ namespace Staff
 			auto* a = ActorOf(a_w.actor);
 			if (a) {
 				Call(a, "SetDontMove", false);  // (free to walk again: off the counter)
+				a_w.held = -1;
 				Unanchor(a_w, a);  // (where the game keeps her: hers again)
 				StandStill(a, false);
 				if (auto* home = World::ByID(a_w.home)) {
@@ -545,6 +547,15 @@ namespace Staff
 		// Behind the counter as the game's own shopkeepers are (Belethor, Arcadia): a CounterLeanMarker on their spot,
 		// linked to them, and the package their own: sandboxing in 50 units of it (leaning on the counter), keeping an
 		// eye on you. Held still instead if the plugin hasn't the package. True: on it
+		// kept from walking (SetDontMove), asked only when it changes
+		void Hold(Work& a_w, RE::Actor* a_a, bool a_on)
+		{
+			if (a_w.held != (a_on ? 1 : 0)) {
+				a_w.held = a_on ? 1 : 0;
+				Call(a_a, "SetDontMove", a_on);
+			}
+		}
+
 		// Behind the counter, as a shopkeeper. Nobody coming to pay: leaning on the counter (a CounterLeanMarker where
 		// the game's own are, 22 units off the counter's back edge, linked to her; her package our own, SitTarget on
 		// that linked ref: Skyrim.esm's GuardRiftenExteriorTowerStay, all day). Someone on their way to pay, or at the
@@ -595,7 +606,6 @@ namespace Staff
 				return false;
 			}
 			AnchorHere(a_w, a_a, a_spot);
-			Call(a_a, "SetDontMove", true);
 			auto* leanPack = EspIds::kHandLeanPackage ? RE::TESForm::LookupByID<RE::TESPackage>(World::Ours(EspIds::kHandLeanPackage)) : nullptr;
 			auto* leanBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kCounterLean);
 			const bool someone = Customers::ComingToCounter(a_w.shop) || a_w.serving > 0.0f;
@@ -630,12 +640,16 @@ namespace Staff
 							a_a->PutCreatedPackage(leanPack, true, false, true);  // (if it'll take: it hasn't so far)
 						}
 					}
-					// on it: put at it and set leaning (her own package won't take her there, and she can't walk)
+					// on it: put at it and set leaning (her own package won't take her there). Getting into furniture
+					// is a step on to it, which SetDontMove stops (0.15.5's log: put at the marker, set on it, and
+					// standing there every time after): free to move for the moment she's getting on, held once she's on
 					if (!inFurniture && a_w.leanTry <= 0.0f) {
 						a_w.leanTry = 5.0f;
+						Hold(a_w, a_a, false);
 						a_a->SetPosition(lean->GetPosition(), true);
 						lean->ActivateRef(a_a, 0, nullptr, 0, false);
 					}
+					Hold(a_w, a_a, inFurniture || a_w.leanTry < 2.5f);
 					if (!a_w.leaning) {
 						spdlog::info("Staff: {} leaning on the counter", NameOf(a_w.actor));
 					}
@@ -656,6 +670,7 @@ namespace Staff
 				}
 			}
 			StandStill(a_a, true);
+			Hold(a_w, a_a, true);
 			return a_spot != nullptr;
 		}
 
