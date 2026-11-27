@@ -1297,6 +1297,8 @@ namespace Placement
 				p.roll = a_purpose == Purpose::Good ? it->second.roll : 0.0f;
 				p.fineTurn = it->second.fine;
 				p.scale = a_purpose == Purpose::Furniture ? it->second.scale : 1.0f;
+			} else if (a_purpose == Purpose::Good && a_base->Is(RE::FormType::SoulGem)) {
+				p.roll = kPi * 0.5f;  // (a soul gem lies on its side, along the shelf: made standing, it had to be flipped each time)
 			}
 		}
 		RE::TESObjectREFR* ref = nullptr;
@@ -1587,7 +1589,7 @@ namespace Placement
 				int         n = 0, known = 0;
 				std::string layers;
 				RE::BSVisit::TraverseScenegraphCollision(node, [&](RE::bhkNiCollisionObject* a_c) {
-					auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkWorldObject*>(a_c->body.get()) : nullptr;
+					auto* body = a_c && a_c->body ? static_cast<RE::bhkWorldObject*>(a_c->body.get()) : nullptr;  // (a collision object's body is one)
 					auto* hk = body ? static_cast<RE::hkpWorldObject*>(body->referencedObject.get()) : nullptr;
 					if (hk) {
 						++n;

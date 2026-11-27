@@ -66,6 +66,9 @@ namespace sim
 
 		// Nothing blocked on the straight line between two points, along the floor from the first's height
 		bool LineFree(Vec2 a_a, Vec2 a_b) const;
+		// ... and a body's width either side of it too (a line that only grazed a table's padding had people walk
+		// into it)
+		bool LineClear(Vec2 a_a, Vec2 a_b) const;
 
 		// Where a customer stands to look at a piece of furniture: in front of it, a_gap units off its footprint's edge,
 		// on a free floor reachable from a_from. Its front: not a_back (0 +Y, 1 +X, 2 -X, 3 -Y in its own axes; -1 not

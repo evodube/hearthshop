@@ -383,6 +383,27 @@ namespace sim
 		return std::fabs(z - a_b.z) <= kStep * 2.0f;
 	}
 
+	bool WalkGrid::LineClear(Vec2 a_a, Vec2 a_b) const
+	{
+		if (!LineFree(a_a, a_b)) {
+			return false;
+		}
+		const float dx = a_b.x - a_a.x, dy = a_b.y - a_a.y;
+		const float len = std::sqrt(dx * dx + dy * dy);
+		if (len < 1.0f) {
+			return true;
+		}
+		const float w = 20.0f;  // (about half a body's width)
+		const float ox = -dy / len * w, oy = dx / len * w;
+		for (const float k : { 1.0f, -1.0f }) {
+			const Vec2 a{ a_a.x + ox * k, a_a.y + oy * k, a_a.z }, b{ a_b.x + ox * k, a_b.y + oy * k, a_b.z };
+			if (!LineFree(a, b)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	std::vector<Vec2> WalkGrid::FindPath(Vec2 a_from, Vec2 a_to) const
 	{
 		std::vector<Vec2> out;
@@ -446,12 +467,20 @@ namespace sim
 			raw.push_back(NodePoint(c));
 		}
 		std::reverse(raw.begin(), raw.end());
-		// pull it tight: from each kept point, skip ahead to the furthest one in a clear straight line
+		// Pull it tight: from each kept point, skip ahead to the furthest one in a clear straight line, a body's width
+		// clear (not just the line), and at most about 2.5 m on. The game walks each leg its own way, by its navmesh,
+		// which knows nothing of the shop's furniture: a long leg only just clear of a table in the middle of a room
+		// was walked into the table
+		constexpr float kMaxLeg = 256.0f;
 		out.push_back(raw.front());
 		std::size_t i = 0;
 		while (i + 1 < raw.size()) {
 			std::size_t j = raw.size() - 1;
-			while (j > i + 1 && !LineFree(raw[i], raw[j])) {
+			auto        far = [&](std::size_t a_j) {
+                const float dx = raw[a_j].x - raw[i].x, dy = raw[a_j].y - raw[i].y;
+                return dx * dx + dy * dy > kMaxLeg * kMaxLeg;
+			};
+			while (j > i + 1 && (far(j) || !LineClear(raw[i], raw[j]))) {
 				--j;
 			}
 			out.push_back(raw[j]);
