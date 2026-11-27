@@ -272,6 +272,8 @@ namespace Staff
 			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
 			float      serving = 0.0f;
 			bool       leaning = false;
+			RE::NiPoint3 leanAt{ 1e9f, 1e9f, 1e9f };  // (where the lean marker was last put, and turned)
+			float      leanYaw = 0.0f;
 			float      traceIn = 0.0f;   // (till her doings are next written to the log)
 			std::string lastTrace;  // (on the counter's lean marker, nobody coming to pay)  // (serving a customer across the counter: stood up off the lean, facing them)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
@@ -558,19 +560,28 @@ namespace Staff
 				if (!lean) {
 					lean = World::Place(a_spot, leanBase, false);
 					a_w.lean = lean ? lean->GetFormID() : 0;
+					a_w.leanAt = { 1e9f, 1e9f, 1e9f };  // (new: put in place below)
 				}
 				if (lean) {
 					const float  yaw = a_spot->GetAngleZ();
 					RE::NiPoint3 at = a_spot->GetPosition();
 					at.x += std::sin(yaw) * 23.0f;
 					at.y += std::cos(yaw) * 23.0f;
-					if (lean->GetPosition().GetDistance(at) > 4.0f || std::fabs(lean->GetAngleZ() - yaw) > 0.05f) {
-						World::MoveRef(lean, at, yaw);  // (the counter moved: along with it)
+					// Moved only when her spot has (the counter moved): judged by the spot, never by where the marker
+					// says it is (its angle comes back another way round, its height as the floor has it) — moving it
+					// every look threw her off it, and she went through the lean's idles again, over and over
+					const float dYaw = std::remainder(yaw - a_w.leanYaw, 6.2831853f);
+					if (a_w.leanAt.GetDistance(at) > 4.0f || std::fabs(dYaw) > 0.05f) {
+						World::MoveRef(lean, at, yaw);
+						a_w.leanAt = at;
+						a_w.leanYaw = yaw;
 					}
 					if (a_a->extraList.GetLinkedRef(nullptr) != lean) {
 						a_a->extraList.SetLinkedRef(lean, nullptr);
 					}
-					Call(a_a, "SetDontMove", false);  // (a step on to it)
+					if (!a_w.leaning) {
+						Call(a_a, "SetDontMove", false);  // (a step on to it: once, as she goes to lean)
+					}
 					auto* proc = a_a->GetActorRuntimeData().currentProcess;
 					if (proc && proc->currentPackage.package != leanPack) {
 						a_a->PutCreatedPackage(leanPack, true, false, true);
