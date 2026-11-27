@@ -272,6 +272,8 @@ namespace Staff
 			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
 			float      serving = 0.0f;
 			bool       leaning = false;
+			bool       anchored = false;  // (where the game keeps her moved to her spot: her own then noted here)
+			RE::NiPoint3 homePos, homeRot;
 			RE::NiPoint3 leanAt{ 1e9f, 1e9f, 1e9f };  // (where the lean marker was last put, and turned)
 			float      leanYaw = 0.0f;
 			float      traceIn = 0.0f;   // (till her doings are next written to the log)
@@ -359,12 +361,15 @@ namespace Staff
 			}
 		}
 
+		void Unanchor(Work& a_w, RE::Actor* a_a);
+
 		void Release(Work& a_w, const char* a_why = "")
 		{
 			spdlog::info("Staff: {} let go from work{}{}", NameOf(a_w.actor), *a_why ? ": " : "", a_why);
 			auto* a = ActorOf(a_w.actor);
 			if (a) {
 				Call(a, "SetDontMove", false);  // (free to walk again: off the counter)
+				Unanchor(a_w, a);  // (where the game keeps her: hers again)
 				StandStill(a, false);
 				if (auto* home = World::ByID(a_w.home)) {
 					a->MoveTo(home);
@@ -547,15 +552,55 @@ namespace Staff
 		// hand's own day's packages came back whenever the game looked at her AI again, a customer coming in for one, and she
 		// walked off and was put back, over and over), ready
 		// to serve them. True: on her spot
+		// Her own package can't be got rid of: the log has her own (a hired wench's DefaultSandboxEditorLocation512:
+		// sandboxing within 512 of where the game keeps her) in charge the whole time, ours (the do-nothing hold, the
+		// lean) never lasting a moment. So it's worked with, not fought: where the game keeps her ('editor location')
+		// is moved to her spot behind the counter while she's at work (put back when she's let go), so her own
+		// sandboxing is about the counter; and she's kept from walking off it at all, leaning or standing
+		void AnchorHere(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot)
+		{
+			auto* sp = a_a && a_spot ? a_a->extraList.GetByType<RE::ExtraStartingPosition>() : nullptr;
+			if (!sp) {
+				return;
+			}
+			if (!a_w.anchored) {
+				a_w.anchored = true;
+				a_w.homePos = sp->startPosition.pos;
+				a_w.homeRot = sp->startPosition.rot;
+			}
+			if (sp->startPosition.pos.GetDistance(a_spot->GetPosition()) > 4.0f) {
+				sp->startPosition.pos = a_spot->GetPosition();
+				sp->startPosition.rot = RE::NiPoint3(0.0f, 0.0f, a_spot->GetAngleZ());
+			}
+		}
+
+		void Unanchor(Work& a_w, RE::Actor* a_a)
+		{
+			if (!a_w.anchored) {
+				return;
+			}
+			a_w.anchored = false;
+			if (auto* sp = a_a ? a_a->extraList.GetByType<RE::ExtraStartingPosition>() : nullptr) {
+				sp->startPosition.pos = a_w.homePos;
+				sp->startPosition.rot = a_w.homeRot;
+			}
+		}
+
+		// Behind the counter, as a shopkeeper. Nobody coming to pay: leaning on the counter (a CounterLeanMarker where
+		// the game's own are, 22 units off the counter's back edge: she's put at it and set leaning on it). Someone on
+		// their way to pay, or at the counter: up off it and stood on her spot, ready to serve them. True: on her spot
 		bool AtTheCounter(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot)
 		{
 			if (!a_a) {
 				return false;
 			}
+			AnchorHere(a_w, a_a, a_spot);
+			Call(a_a, "SetDontMove", true);
 			auto* leanPack = EspIds::kHandLeanPackage ? RE::TESForm::LookupByID<RE::TESPackage>(World::Ours(EspIds::kHandLeanPackage)) : nullptr;
 			auto* leanBase = RE::TESForm::LookupByID<RE::TESBoundObject>(kCounterLean);
 			const bool someone = Customers::ComingToCounter(a_w.shop) || a_w.serving > 0.0f;
-			if (!someone && leanPack && leanBase && a_spot) {
+			const bool inFurniture = a_a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
+			if (!someone && leanBase && a_spot) {
 				auto* lean = World::ByID(a_w.lean);
 				if (!lean) {
 					lean = World::Place(a_spot, leanBase, false);
@@ -579,24 +624,38 @@ namespace Staff
 					if (a_a->extraList.GetLinkedRef(nullptr) != lean) {
 						a_a->extraList.SetLinkedRef(lean, nullptr);
 					}
-					if (!a_w.leaning) {
-						Call(a_a, "SetDontMove", false);  // (a step on to it: once, as she goes to lean)
+					if (leanPack) {
+						auto* proc = a_a->GetActorRuntimeData().currentProcess;
+						if (proc && proc->currentPackage.package != leanPack) {
+							a_a->PutCreatedPackage(leanPack, true, false, true);  // (if it'll take: it hasn't so far)
+						}
 					}
-					auto* proc = a_a->GetActorRuntimeData().currentProcess;
-					if (proc && proc->currentPackage.package != leanPack) {
-						a_a->PutCreatedPackage(leanPack, true, false, true);
+					// on it: put at it and set leaning (her own package won't take her there, and she can't walk)
+					if (!inFurniture && a_w.leanTry <= 0.0f) {
+						a_w.leanTry = 5.0f;
+						a_a->SetPosition(lean->GetPosition(), true);
+						lean->ActivateRef(a_a, 0, nullptr, 0, false);
+					}
+					if (!a_w.leaning) {
+						spdlog::info("Staff: {} leaning on the counter", NameOf(a_w.actor));
 					}
 					a_w.leaning = true;
 					return true;
 				}
 			}
-			// stood, ready (off the lean: the do-nothing package in its place gets her up)
+			// stood, ready: up off the lean, on her spot
 			if (a_w.leaning) {
 				a_w.leaning = false;
 				spdlog::info("Staff: {} up off the counter: a customer coming to pay", NameOf(a_w.actor));
+				if (inFurniture) {
+					a_a->NotifyAnimationGraph("IdleForceDefaultState");  // (out of the lean, now)
+				}
+				if (a_spot) {
+					a_a->SetPosition(a_spot->GetPosition(), true);
+					Face(a_a, a_spot);
+				}
 			}
 			StandStill(a_a, true);
-			Call(a_a, "SetDontMove", true);
 			return a_spot != nullptr;
 		}
 
