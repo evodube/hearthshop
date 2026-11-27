@@ -1223,6 +1223,43 @@ namespace Placement
 
 	}
 
+	// ---- how a good comes to hand the first time (before any of its kind has been put down: then as that was).
+	// Flips, in quarter turns: end over end (the Flip key, tilt), onto its side (the side flip key, roll). Added to
+	// as goods are found to lie better another way
+	namespace
+	{
+		struct Rest
+		{
+			RE::FormID       id;    // (Skyrim.esm's, or 0)
+			std::string_view name;  // (or by its name, as any mod's of the same thing)
+			int              ends;  // end over end
+			int              sides; // onto its side
+		};
+		constexpr Rest kRests[] = {
+			{ 0x000722BD, "Venison Chop", 0, 1 },    // cooked venison (FoodVenisonCooked)
+			{ 0, "Cooked Venison", 0, 1 },
+		};
+	}
+
+	void GoodRest(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll)
+	{
+		if (!a_base) {
+			return;
+		}
+		if (a_base->Is(RE::FormType::SoulGem)) {
+			a_roll = kPi * 0.5f;  // (a soul gem lies on its side, along the shelf: made standing, it had to be flipped each time)
+			return;
+		}
+		const std::string_view name = a_base->GetName() ? a_base->GetName() : "";
+		for (const auto& r : kRests) {
+			if ((r.id && a_base->GetFormID() == r.id) || (!r.name.empty() && name == r.name)) {
+				a_tilt = kPi * 0.5f * static_cast<float>(r.ends);
+				a_roll = kPi * 0.5f * static_cast<float>(r.sides);
+				return;
+			}
+		}
+	}
+
 	bool LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how, bool* a_exact)
 	{
 		if (a_exact) {
@@ -1297,8 +1334,8 @@ namespace Placement
 				p.roll = a_purpose == Purpose::Good ? it->second.roll : 0.0f;
 				p.fineTurn = it->second.fine;
 				p.scale = a_purpose == Purpose::Furniture ? it->second.scale : 1.0f;
-			} else if (a_purpose == Purpose::Good && a_base->Is(RE::FormType::SoulGem)) {
-				p.roll = kPi * 0.5f;  // (a soul gem lies on its side, along the shelf: made standing, it had to be flipped each time)
+			} else if (a_purpose == Purpose::Good) {
+				GoodRest(a_base, p.tilt, p.roll);  // (how it comes to hand the first time: some lie better turned)
 			}
 		}
 		RE::TESObjectREFR* ref = nullptr;

@@ -37,6 +37,8 @@ namespace Placement
 	bool                     LayoutBlocked();                  // the last check found no way from the door to the counter
 	// a good's lowest point as it's drawn now (world z), and how it was found (a_exact: by its model's own points)
 	bool                     LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how, bool* a_exact = nullptr);
+	// how a good comes to hand the first time: its flips (soul gems on their side, cooked venison on its side, ...)
+	void                     GoodRest(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll);
 
 	void Tick(float a_dt);
 	void OnKey(int a_scan);          // gameplay keys while placing
