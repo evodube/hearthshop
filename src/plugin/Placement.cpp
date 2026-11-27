@@ -390,6 +390,7 @@ namespace Placement
 		struct OnBoard
 		{
 			float c, w, y;
+			float lift = 0.0f;  // (how far its bottom stands off the board: raised or lowered with the arrow keys)
 		};
 		std::vector<OnBoard> GoodsOn(const Display::Board& a_b, const RE::TESObjectREFR* a_self)
 		{
@@ -406,12 +407,15 @@ namespace Placement
 				}
 				float lo[3], hi[3];
 				ItemBox(gb, r->GetAngleX(), r->GetAngleZ() - a_b.yaw, lo, hi, r->GetAngleY());
-				if (std::fabs(r->GetPosition().z + lo[2] - a_b.z) > 4.0f) {
+				// (its bottom by its real shape: one raised or lowered with the arrow keys is still on this board)
+				const float low = GoodLow(gb, r, lo[2], r->GetAngleX(), r->GetAngleY());
+				const float lift = r->GetPosition().z + low - a_b.z;
+				if (lift < -12.0f || lift > 30.0f) {
 					continue;  // (another board, or stacked)
 				}
 				float gx, gy;
 				a_b.ToLocal(r->GetPosition(), gx, gy);
-				out.push_back({ gx + (lo[0] + hi[0]) * 0.5f, hi[0] - lo[0], gy });
+				out.push_back({ gx + (lo[0] + hi[0]) * 0.5f, hi[0] - lo[0], gy, lift });
 			}
 			return out;
 		}
@@ -678,6 +682,7 @@ namespace Placement
 			// close to a good already on this board: right beside it, in line with it. In its row, or (one put just where
 			// it was aimed, the free key held) on its own line where it's aimed beside it: the next ones line up with
 			// that one instead of their usual row
+			std::optional<float> matchLift;  // (beside another: at its height, if it was raised or lowered)
 			{
 				const float aimY = b.ly - (lo[1] + hi[1]) * 0.5f;  // (where it'd be, front to back, just as aimed)
 				const float tol = (std::max)(d * 0.6f, 4.0f);
@@ -698,6 +703,7 @@ namespace Placement
 					const float mc = lx + cxo, touch = (closest->w + w) * 0.5f + 3.0f;
 					lx = keepOn(closest->c + (mc >= closest->c ? touch : -touch) - cxo);
 					ly = closest->y;
+					matchLift = closest->lift;
 				}
 			}
 			a_p.onBoard = true;
@@ -724,6 +730,9 @@ namespace Placement
 						a_p.slopeY = std::atan2(-nr, n.z);
 					}
 				}
+			}
+			if (matchLift && std::fabs(*matchLift - 0.3f) > 1.0f) {
+				a_out.z = b.z + *matchLift - lo[2];  // (the one beside it was raised or lowered: at its height)
 			}
 			return true;
 		}
