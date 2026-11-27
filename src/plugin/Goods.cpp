@@ -54,12 +54,31 @@ namespace Goods
 					bottom = fmt::format("its bottom at {:.1f} by {}; nothing found under it", low, how);
 				}
 			}
+			// its collision's bodies (a breast has two, on its bones): each one's node and the body itself, from its
+			// origin. (Breasts were drawn forward of where they were put)
+			std::string bodies;
+			if (root) {
+				const float inv = RE::bhkWorld::GetWorldScaleInverse();
+				RE::BSVisit::TraverseScenegraphCollision(root, [&](RE::bhkNiCollisionObject* a_c) {
+					auto* body = a_c && a_c->body ? a_c->body.get() : nullptr;
+					auto* hk = body ? static_cast<RE::hkpEntity*>(body->referencedObject.get()) : nullptr;
+					auto* node = a_c ? a_c->sceneObject : nullptr;
+					if (hk && node) {
+						alignas(16) float t[4]{};
+						_mm_store_ps(t, hk->motion.motionState.transform.translation.quad);
+						const auto& n = node->world.translate;
+						bodies += fmt::format("{}[{}: node {:.1f},{:.1f},{:.1f}; body {:.1f},{:.1f},{:.1f}]", bodies.empty() ? "" : " ",
+							node->name.c_str() ? node->name.c_str() : "?", n.x - p.x, n.y - p.y, n.z - p.z, t[0] * inv - p.x, t[1] * inv - p.y, t[2] * inv - p.z);
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+			}
 			spdlog::info("[goods] {} {} ({:08X} {:08X}, {}): at {:.1f},{:.1f},{:.1f} turned {:.2f},{:.2f},{:.2f}; size: its ref {:.3f}, its 3D {}{}, "
-			             "drawn at {}; {}",
+			             "drawn at {}; {}{}{}",
 				a_when, base->GetName(), a_r->GetFormID(), base->GetFormID(), model && *model ? model : "no model", p.x, p.y, p.z, a.x, a.y, a.z,
 				a_r->GetScale(), root ? fmt::format("{:.3f}", root->local.scale) : std::string("-"),
 				a_scaleBefore >= 0.0f ? fmt::format(" (it was {:.3f} till we set it)", a_scaleBefore) : std::string(),
-				root ? fmt::format("{:.3f}", root->world.scale) : std::string("-"), bottom);
+				root ? fmt::format("{:.3f}", root->world.scale) : std::string("-"), bottom, bodies.empty() ? "" : "; bodies from its origin: ", bodies);
 		}
 
 		// One size for every good: 1. One dropped from storage is the very reference it was when it was picked up, with

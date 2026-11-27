@@ -1718,6 +1718,23 @@ namespace Placement
 		RE::NiPoint3 pos;
 		float        yaw = 0.0f;
 		g_preview->valid = Aim(*g_preview, ref, pos, yaw);
+		// Jumping back and forth between two spots each frame (a necklace stuttered as it was aimed): the log says
+		// both, and why each (at most every 2 s)
+		{
+			static RE::NiPoint3 s_prev, s_prev2;
+			static std::string  s_prevWhy;
+			static float        s_saidAt = -10.0f;
+			const float         jump = pos.GetDistance(s_prev);
+			if (jump > 3.0f && pos.GetDistance(s_prev2) < 1.0f && g_preview->age - s_saidAt > 2.0f) {
+				s_saidAt = g_preview->age;
+				spdlog::info("Placing: {} jumps {:.1f} between {:.1f},{:.1f},{:.1f} ({}) and {:.1f},{:.1f},{:.1f} ({})",
+					g_preview->base && g_preview->base->GetName() ? g_preview->base->GetName() : "?", jump, pos.x, pos.y, pos.z,
+					g_preview->onBoard ? g_preview->why : "not on a board", s_prev.x, s_prev.y, s_prev.z, s_prevWhy);
+			}
+			s_prev2 = s_prev;
+			s_prev = pos;
+			s_prevWhy = g_preview->onBoard ? g_preview->why : "not on a board";
+		}
 		if (g_preview->outside && furniture) {
 			auto* s = Shops::Furnishing();
 			g_preview->valid = g_preview->valid && s && Shops::InYard(*s, pos);  // (in its yard, off the building)

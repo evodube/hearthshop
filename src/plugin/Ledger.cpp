@@ -31,7 +31,7 @@ namespace Ledger
 
 		constexpr const char* kMenuName = "HearthshopLedger";
 		std::atomic<bool>     g_open{ false };
-		int                   g_page = -1;          // a shop's id, -1 Buy a Shop, -2 Settings
+		int                   g_page = -1;          // a shop's id, -1 Buy a Shop, -2 Settings, -3 Controls (the keys)
 		int                   g_sub = 0;            // a shop's pages: 0 its business, 1 furnishing it
 		int*                  g_binding = nullptr;  // a key being changed on the Settings page: the next key pressed
 		std::string           g_flash;              // a line under the page ("You need 2,500 gold")
@@ -785,24 +785,14 @@ namespace Ledger
 			SetRowEnd();
 		}
 
-		void DrawSettings()
+		// the Controls tab: every key, rebindable
+		void DrawControls()
 		{
 			auto&       v = Config::Edit();
-			bool        c = false;
 			const float avail = ImGui::GetContentRegionAvail().x;
 			g_setColW = (std::min)(avail, S(960.0f));
 			g_setColX = ImGui::GetCursorPosX() + (std::max)(0.0f, (avail - g_setColW) * 0.5f);
-			const float ctlW = g_setColW * 0.40f;
-			auto        sliderF = [&](const char* a_id, float* a_v, float a_min, float a_max, const char* a_fmt) {
-                c |= Theme::SliderFloat(a_id, a_v, a_min, a_max, a_fmt, ctlW);
-                SetRowEnd();
-			};
-			auto toggle = [&](const char* a_id, bool* a_v) {
-				c |= Theme::Toggle(a_id, a_v);
-				SetRowEnd();
-			};
-
-			g_pendingSection = "Keys";
+			g_pendingSection = "Keys";  // (its own tab: Controls)
 			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
 			                          "SKSE Menu Framework (Hearthshop > Settings).", v.ledgerKey);
 			KeyRow("Put it down", "While placing something: put it down there. A click does it too.", v.placeKey);
@@ -829,6 +819,25 @@ namespace Ledger
 			KeyRow("Bar: pick up", "The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key.", v.barPickUpKey);
 			KeyRow("Bar: put away", "The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack.", v.barRemoveKey);
 			KeyRow("Bar: dress", "The workshop bar: open the inventory of the mannequin you're looking at, to dress it.", v.barDressKey);
+
+		}
+
+		void DrawSettings()
+		{
+			auto&       v = Config::Edit();
+			bool        c = false;
+			const float avail = ImGui::GetContentRegionAvail().x;
+			g_setColW = (std::min)(avail, S(960.0f));
+			g_setColX = ImGui::GetCursorPosX() + (std::max)(0.0f, (avail - g_setColW) * 0.5f);
+			const float ctlW = g_setColW * 0.40f;
+			auto        sliderF = [&](const char* a_id, float* a_v, float a_min, float a_max, const char* a_fmt) {
+                c |= Theme::SliderFloat(a_id, a_v, a_min, a_max, a_fmt, ctlW);
+                SetRowEnd();
+			};
+			auto toggle = [&](const char* a_id, bool* a_v) {
+				c |= Theme::Toggle(a_id, a_v);
+				SetRowEnd();
+			};
 
 			g_pendingSection = "Customers";  // (how many at once: each shop's own, on its Business page)
 			if (SetRow("How often they come", "On top of the shop's own trade: its kind, reputation, prices and stock.")) {
@@ -958,7 +967,7 @@ namespace Ledger
 			if (visible) {
 				auto*             player = RE::PlayerCharacter::GetSingleton();
 				auto*             cur = Shops::ById(g_page);
-				const std::string title = cur ? cur->name : g_page == -2 ? "Settings" : "Shop Ledger";
+				const std::string title = cur ? cur->name : g_page == -2 ? "Settings" : g_page == -3 ? "Controls" : "Shop Ledger";
 				const std::string sub = cur ? fmt::format("{} \xC2\xB7 {} \xC2\xB7 {} gold in the till", sim::KindName(cur->kind),
 												  cur->state.open ? "open" : "closed", Gold(cur->till)) :
 				                              fmt::format("{} shop{} \xC2\xB7 you carry {} gold", shops.size(), shops.size() == 1 ? "" : "s",
@@ -973,7 +982,8 @@ namespace Ledger
 					const float  gap = S(22.0f);
 					const ImVec2 row = ImGui::GetCursorScreenPos();
 					const float  rowW = ImGui::GetContentRegionAvail().x;
-					const float  rightW = Theme::ButtonLabelWidth("Buy a Shop") + Theme::ButtonLabelWidth("Settings") + S(16.0f) + gap * 2.0f;
+					const float  rightW = Theme::ButtonLabelWidth("Buy a Shop") + Theme::ButtonLabelWidth("Controls") + Theme::ButtonLabelWidth("Settings") +
+					                     S(24.0f) + gap * 3.0f;
 					const float  stripW = (std::max)(S(120.0f), rowW - rightW);
 					static bool  s_dragged = false;
 					static int   s_shownPage = 0x7fffffff;  // (the selected shop is scrolled into view when it changes)
@@ -1043,8 +1053,9 @@ namespace Ledger
                         x = ImGui::GetItemRectMax().x + gap;
 					};
 					tab("Buy a Shop", -1, 1);
-					const float sw = Theme::ButtonLabelWidth("Settings") + S(8.0f);
+					const float sw = Theme::ButtonLabelWidth("Controls") + Theme::ButtonLabelWidth("Settings") + S(16.0f) + gap;
 					x = (std::max)(x, row.x + rowW - sw);
+					tab("Controls", -3, 3);
 					tab("Settings", -2, 2);
 					ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + tabH));
 					ImGui::Dummy(ImVec2(rowW, 0));
@@ -1091,6 +1102,8 @@ namespace Ledger
 				if (Theme::BeginParchment("##page", ImVec2(0, -Theme::FooterHeight() - (g_flashFor > 0.0f ? S(30.0f) : 0.0f)), true)) {
 					if (g_page == -2) {
 						DrawSettings();
+					} else if (g_page == -3) {
+						DrawControls();
 					} else if (cur) {
 						if (g_sub == 1) {
 							DrawFurnish(*cur);
