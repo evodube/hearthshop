@@ -271,7 +271,9 @@ namespace Staff
 			RE::FormID lean = 0;
 			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
 			float      serving = 0.0f;
-			bool       leaning = false;  // (on the counter's lean marker, nobody coming to pay)  // (serving a customer across the counter: stood up off the lean, facing them)
+			bool       leaning = false;
+			float      traceIn = 0.0f;   // (till her doings are next written to the log)
+			std::string lastTrace;  // (on the counter's lean marker, nobody coming to pay)  // (serving a customer across the counter: stood up off the lean, facing them)
 			float      doorCheck = 0.0f;  // (since they were last turned back from a door out)
 			int        turnedBack = 0;
 			float      doorD = 1e9f;  // (how far from a door out at the last look: closing in on it, or not)
@@ -664,6 +666,34 @@ namespace Staff
 				return true;
 			}
 			a_w.age += a_dt;
+			// What she's doing, in the log: every 3 s when it's changed (and every 30 s anyway). Her job, the package
+			// running her (ours or her own), how far she is from her spot, in furniture or not, kept from walking or not
+			if ((a_w.traceIn -= a_dt) <= 0.0f) {
+				a_w.traceIn = 3.0f;
+				static const char* kJobs[] = { "walking to her spot", "at her spot", "fetching goods", "putting goods out", "walking round",
+					"looking", "roaming", "leaving" };
+				auto*       proc = a->GetActorRuntimeData().currentProcess;
+				const auto* pk = proc ? proc->currentPackage.package : nullptr;
+				std::string pkName = "none";
+				if (pk) {
+					const auto  id = pk->GetFormID();
+					const char* ours = id == kDoNothing ? "DoNothing (held)" :
+					                   (EspIds::kHandLeanPackage && id == World::Ours(EspIds::kHandLeanPackage)) ? "our lean on the counter" :
+					                   (CounterPackage() && pk == CounterPackage()) ? "our counter sandbox" : nullptr;
+					pkName = ours ? std::string(ours) : fmt::format("her own {:08X}", id);
+				}
+				auto*       spot = PostFor(a_w, a_s);
+				const float off = spot && a->GetParentCell() == spot->GetParentCell() ? a->GetPosition().GetDistance(spot->GetPosition()) : -1.0f;
+				const auto  sit = a->AsActorState()->GetSitSleepState();
+				const std::string t = fmt::format("{}; package {}; {} from her spot; {}{}{}{}", kJobs[static_cast<int>(a_w.job)], pkName,
+					off < 0.0f ? std::string("?") : fmt::format("{:.0f}", std::round(off / 10.0f) * 10.0f),
+					sit == RE::SIT_SLEEP_STATE::kNormal ? "standing" : "in furniture (leaning/sat)", a_w.leaning ? ", meant to lean" : "",
+					a_w.serving > 0.0f ? ", serving" : "", Customers::ComingToCounter(a_w.shop) ? ", a customer coming to pay" : "");
+				if (t != a_w.lastTrace || std::fmod(a_w.age, 30.0f) < 3.0f) {
+					spdlog::info("Staff: {} now: {}", NameOf(a_w.actor), t);
+					a_w.lastTrace = t;
+				}
+			}
 			// at work in your sight with no 3D (invisible): off and on again (looked at every few seconds)
 			if ((a_w.visCheck += a_dt) > 3.0f) {
 				a_w.visCheck = 0.0f;
