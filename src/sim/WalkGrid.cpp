@@ -563,6 +563,41 @@ namespace sim
 		return a_c;
 	}
 
+	float WalkGrid::SideOpen(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, int a_side) const
+	{
+		if (a_side < 0 || a_side > 3) {
+			return -1.0f;
+		}
+		const float s = std::sin(a_yaw), c = std::cos(a_yaw);
+		const float lx[4] = { 0.0f, 1.0f, -1.0f, 0.0f };
+		const float ly[4] = { 1.0f, 0.0f, 0.0f, -1.0f };
+		const float face = lx[a_side] == 0.0f ? a_hy : a_hx;
+		const float ox = lx[a_side] * c + ly[a_side] * s, oy = -lx[a_side] * s + ly[a_side] * c;
+		const Vec2  p{ a_c.x + ox * (face + a_gap), a_c.y + oy * (face + a_gap), a_c.z };
+		int         x, y;
+		if (!ToCell(p, x, y)) {
+			return -1.0f;
+		}
+		const int nd = Near(x, y, a_c.z, kStep * 2.0f, true);
+		if (nd < 0) {
+			return -1.0f;
+		}
+		const Vec2 at = NodePoint(nd);
+		if ((at.x - a_c.x) * ox + (at.y - a_c.y) * oy < face + 4.0f) {
+			return -1.0f;  // (the nearest free floor isn't out past this side)
+		}
+		float open = 0.0f;
+		for (int st = 1; st <= 6; ++st) {
+			const Vec2 q{ p.x + ox * cell_ * st, p.y + oy * cell_ * st, a_c.z };
+			int        qx, qy;
+			if (!ToCell(q, qx, qy) || Near(qx, qy, a_c.z, kStep * 2.0f, true) < 0) {
+				break;
+			}
+			open += cell_;
+		}
+		return open;
+	}
+
 	int WalkGrid::Reachable(Vec2 a_from) const
 	{
 		int start = -1;

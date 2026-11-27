@@ -75,6 +75,7 @@ namespace Customers
 			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
 			int                       payTries = 0;  // (no way to the counter's front: tried again this many times)
+			std::optional<float>      facing;        // (stood in front of a piece: the way to face it, square on)
 			sim::Customer             wants;
 			int                       bought = 0;
 			float                     closeDoorIn = 0.0f;
@@ -311,6 +312,30 @@ namespace Customers
 			// (only when it's plainly at the edge, and the piece is deeper than that: a piece centred on its origin has none)
 			const float depth = (best == 0 || best == 3) ? float(bd.boundMax.y - bd.boundMin.y) : float(bd.boundMax.x - bd.boundMin.x);
 			return at[best] <= 3.0f && depth > 12.0f ? best : -1;
+		}
+
+		// which side of a piece a point is on, in its own axes (0 +Y, 1 +X, 2 -X, 3 -Y); -1 if no footprint
+		int SideOf(RE::TESObjectREFR* a_piece, const RE::NiPoint3& a_p)
+		{
+			sim::Vec2 cc;
+			float     hx, hy, yaw;
+			if (!Footprint(a_piece, cc, hx, hy, yaw)) {
+				return -1;
+			}
+			const float s = std::sin(yaw), co = std::cos(yaw);
+			const float dx = a_p.x - cc.x, dy = a_p.y - cc.y;
+			const float px = dx * co - dy * s, py = dx * s + dy * co;
+			return std::fabs(py) >= std::fabs(px) ? (py > 0.0f ? 0 : 3) : (px > 0.0f ? 1 : 2);
+		}
+		int Opposite(int a_side) { return a_side == 0 ? 3 : a_side == 3 ? 0 : a_side == 1 ? 2 : a_side == 2 ? 1 : -1; }
+		// the way a body stands facing a piece from that side: toward it, square on
+		float FacingFrom(float a_yaw, int a_side)
+		{
+			const float lx[4] = { 0.0f, 1.0f, -1.0f, 0.0f };
+			const float ly[4] = { 1.0f, 0.0f, 0.0f, -1.0f };
+			const float s = std::sin(a_yaw), c = std::cos(a_yaw);
+			const float ox = lx[a_side] * c + ly[a_side] * s, oy = -lx[a_side] * s + ly[a_side] * c;  // (out from it)
+			return std::atan2(-ox, -oy);  // (the game's heading: 0 north (+Y), turning to +X)
 		}
 
 		// a piece nobody walks into: a light (hung, on a wall, on a table), a rug, a wall hanging
@@ -1007,7 +1032,13 @@ namespace Customers
                 bool ok = false;
                 if (a_back == -2) {
                     a_back = BackOf(r);
+                    // a counter: its back is where one stands behind it (away from the door), the hand's side
+                    RE::NiPoint3 behind;
+                    if (a_back < 0 && IsCounter(r) && Staff::CounterBehind(a_s, r, behind)) {
+                        a_back = SideOf(r, behind);
+                    }
                 }
+                a_v.facing.reset();
                 sim::Vec2 spot{};
                 if (a_only >= 0) {
                     // that side and no other (paying: across the counter from the hand, never round beside her)
@@ -1023,23 +1054,69 @@ namespace Customers
                         return false;
                     }
                     Log(fmt::format("  to {:08X}'s side {} (across from the hand): {:.0f},{:.0f}", a_ref, a_only, spot.x, spot.y));
+                    a_v.facing = FacingFrom(yaw, a_only);
                     a_v.leg = 0;
                     a_v.looking = a_ref;
                     a_v.phase = Phase::Walking;
                     a_v.after = a_after;
                     return true;
                 }
-                {
-                    AvoidOthers avoid(&a_v, a_v.shop, from);  // (not where someone else stands or is making for)
-                    spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
-                    if (ok) {
-                        a_v.path = g_grid.FindPath(from, spot);
+                // Directly in front of it, at the middle of the face, out past it (never round an end, nor behind it).
+                // Its front: the side opposite its back where that's known (a shelf's, a case's: against the wall; a
+                // counter's: across from where one stands behind it). Else (a table) its long sides, the one opening
+                // onto more floor first: a table against a wall, the side away from the wall; a square one, any side
+                std::vector<int> sides;
+                if (a_back >= 0 && a_back <= 3) {
+                    sides.push_back(Opposite(a_back));
+                } else {
+                    std::vector<std::pair<float, int>> open;
+                    const bool                         square = std::fabs(hx - hy) < 6.0f;
+                    for (int k = 0; k < 4; ++k) {
+                        const bool longSide = (k == 0 || k == 3) ? hx >= hy : hy > hx;
+                        if (!longSide && !square) {
+                            continue;
+                        }
+                        if (const float o = g_grid.SideOpen(c, hx, hy, yaw, 30.0f, k); o >= 0.0f) {
+                            open.push_back({ o, k });
+                        }
+                    }
+                    std::stable_sort(open.begin(), open.end(), [](const auto& x, const auto& y) { return x.first > y.first; });
+                    for (const auto& o : open) {
+                        sides.push_back(o.second);
+                    }
+                }
+                for (const int sd : sides) {
+                    {
+                        AvoidOthers avoid(&a_v, a_v.shop, from);  // (not where someone else stands or is making for)
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
+                    }
+                    if (!ok) {
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
+                    }
+                    a_v.path = ok ? g_grid.FindPath(from, spot) : std::vector<sim::Vec2>{};
+                    if (ok && !a_v.path.empty()) {
+                        a_v.facing = FacingFrom(yaw, sd);
+                        break;
                     }
                 }
                 if (!ok || a_v.path.empty()) {
-                    spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
-                    if (ok) {
-                        a_v.path = g_grid.FindPath(from, spot);
+                    // its front out of reach: the old way, the best side that can be reached (not its back)
+                    a_v.facing.reset();
+                    if (!sides.empty()) {
+                        Log(fmt::format("  {:08X}: no way to stand in front of it (side {}): the best side that can be reached", a_ref, sides.front()));
+                    }
+                    {
+                        AvoidOthers avoid(&a_v, a_v.shop, from);
+                        spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
+                        if (ok) {
+                            a_v.path = g_grid.FindPath(from, spot);
+                        }
+                    }
+                    if (!ok || a_v.path.empty()) {
+                        spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
+                        if (ok) {
+                            a_v.path = g_grid.FindPath(from, spot);
+                        }
                     }
                 }
                 if (!ok || a_v.path.empty()) {
@@ -1148,17 +1225,7 @@ namespace Customers
 				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
 				// them, nor to some other counter, paying with nobody there)
 				// (the side of a counter where one stands behind it, in its own axes, as BrowseSpot turns them: never theirs)
-				auto sideOf = [&](RE::TESObjectREFR* a_counter, const RE::NiPoint3& a_behind) {
-					sim::Vec2 cc;
-					float     hx, hy, yaw;
-					if (!Footprint(a_counter, cc, hx, hy, yaw)) {
-						return -1;
-					}
-					const float s = std::sin(yaw), co = std::cos(yaw);
-					const float dx = a_behind.x - cc.x, dy = a_behind.y - cc.y;
-					const float px = dx * co - dy * s, py = dx * s + dy * co;
-					return std::fabs(py) >= std::fabs(px) ? (py > 0.0f ? 0 : 3) : (px > 0.0f ? 1 : 2);
-				};
+				auto sideOf = [&](RE::TESObjectREFR* a_counter, const RE::NiPoint3& a_behind) { return SideOf(a_counter, a_behind); };
 				RE::NiPoint3 handAt;
 				if (auto* hc = Staff::PayCounter(a_s.id, handAt)) {
 					sim::Vec2 c;
@@ -1168,7 +1235,7 @@ namespace Customers
 						// standing beside her, round the counter's end: any side but hers had been allowed, and the
 						// nearest free floor to the front could be round it)
 						const int handSide = sideOf(hc, handAt);
-						const int front = handSide == 0 ? 3 : handSide == 3 ? 0 : handSide == 1 ? 2 : handSide == 2 ? 1 : -1;
+						const int front = Opposite(handSide);
 						if (front >= 0 && goTo(hc->GetFormID(), Phase::Paying, handSide, front)) {
 							a_v.payTries = 0;
 							if (!a_v.owed.empty()) {
@@ -1589,7 +1656,9 @@ namespace Customers
 							Hold(actor, true);  // (there: they stay while they look, pay, or look round)
 							a_v.phase = a_v.after;
 							a_v.timer = 0.0f;
-							if (a_v.looking) {
+							if (a_v.facing && a_v.after != Phase::Taking) {
+								actor->SetHeading(*a_v.facing);  // (square on to the face they stand at)
+							} else if (a_v.looking) {
 								if (auto* r = World::ByID(a_v.looking)) {
 									actor->SetHeading(World::Yaw(pos, r->GetPosition()));
 								}
