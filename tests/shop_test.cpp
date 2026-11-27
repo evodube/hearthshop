@@ -162,13 +162,7 @@ static void TestGrid()
 	WalkGrid g;
 	g.Reset(0.0f, 0.0f, 20, 20, 32.0f);  // a 640 x 640 room
 	auto p = g.FindPath({ 16, 16 }, { 600, 600 });
-	// open floor: straight there, in legs of at most about 2.5 m (the game walks each its own way)
-	CHECK(p.size() >= 2);
-	for (std::size_t i = 1; i < p.size(); ++i) {
-		const float dx = p[i].x - p[i - 1].x, dy = p[i].y - p[i - 1].y;
-		CHECK(dx * dx + dy * dy <= 260.0f * 260.0f);
-		CHECK(std::fabs(dx - dy) < 1.0f);  // (along the diagonal: no detours)
-	}
+	CHECK(p.size() == 2);  // open floor: one straight line
 	// a wall across the middle with a gap on the right
 	for (int x = 0; x < 17; ++x) {
 		g.SetBlocked(x, 10, true);

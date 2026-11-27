@@ -467,20 +467,14 @@ namespace sim
 			raw.push_back(NodePoint(c));
 		}
 		std::reverse(raw.begin(), raw.end());
-		// Pull it tight: from each kept point, skip ahead to the furthest one in a clear straight line, a body's width
-		// clear (not just the line), and at most about 2.5 m on. The game walks each leg its own way, by its navmesh,
-		// which knows nothing of the shop's furniture: a long leg only just clear of a table in the middle of a room
-		// was walked into the table
-		constexpr float kMaxLeg = 256.0f;
+		// pull it tight: from each kept point, skip ahead to the furthest one in a clear straight line. (0.16.2 kept
+		// each leg a body's width clear and at most 2.5 m: walking got worse all round, many short legs that stopped
+		// and started, and spots the game wouldn't walk them to. Back as it was)
 		out.push_back(raw.front());
 		std::size_t i = 0;
 		while (i + 1 < raw.size()) {
 			std::size_t j = raw.size() - 1;
-			auto        far = [&](std::size_t a_j) {
-                const float dx = raw[a_j].x - raw[i].x, dy = raw[a_j].y - raw[i].y;
-                return dx * dx + dy * dy > kMaxLeg * kMaxLeg;
-			};
-			while (j > i + 1 && (far(j) || !LineClear(raw[i], raw[j]))) {
+			while (j > i + 1 && !LineFree(raw[i], raw[j])) {
 				--j;
 			}
 			out.push_back(raw[j]);
