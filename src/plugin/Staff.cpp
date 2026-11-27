@@ -269,7 +269,9 @@ namespace Staff
 			float      watch = 0.0f;  // (since they were last told where to be)
 			float      visCheck = 0.0f;
 			RE::FormID lean = 0;
-			float      leanTry = 2.0f;  // (till they're next put on the lean marker, if not on it)
+			float      leanTry = 0.0f;  // (till they're next put on the lean marker, if not on it: straight on at first)
+			float      leanFor = 0.0f;  // (how long she's been on the lean, in it)
+			int        ai = -1;  // (her AI as last set at the counter: 1 on, 0 off, -1 not yet)
 			float      serving = 0.0f;
 			bool       leaning = false;
 			int        held = -1;  // (SetDontMove as last asked at the counter: -1 not yet)
@@ -370,7 +372,10 @@ namespace Staff
 			auto* a = ActorOf(a_w.actor);
 			if (a) {
 				Call(a, "SetDontMove", false);  // (free to walk again: off the counter)
+				Call(a, "EnableAI", true);  // (her own life again)
 				a_w.held = -1;
+				a_w.ai = -1;
+				a_w.leanFor = 0.0f;
 				Unanchor(a_w, a);  // (where the game keeps her: hers again)
 				StandStill(a, false);
 				if (auto* home = World::ByID(a_w.home)) {
@@ -547,6 +552,17 @@ namespace Staff
 		// Behind the counter as the game's own shopkeepers are (Belethor, Arcadia): a CounterLeanMarker on their spot,
 		// linked to them, and the package their own: sandboxing in 50 units of it (leaning on the counter), keeping an
 		// eye on you. Held still instead if the plugin hasn't the package. True: on it
+		// Her AI, at the counter. Off while she's leaning: her own package (a sandbox she'll never give up) had her
+		// up off the lean, a step away and back, and picking another lean idle every loop or two. Off, nothing picks
+		// for her: the lean she's in plays on. On to get on the lean, and to stand up and serve. Set only on a change
+		void Ai(Work& a_w, RE::Actor* a_a, bool a_on)
+		{
+			if (a_w.ai != (a_on ? 1 : 0)) {
+				a_w.ai = a_on ? 1 : 0;
+				Call(a_a, "EnableAI", a_on);
+			}
+		}
+
 		// kept from walking (SetDontMove), asked only when it changes
 		void Hold(Work& a_w, RE::Actor* a_a, bool a_on)
 		{
@@ -643,6 +659,10 @@ namespace Staff
 					// on it: put at it and set leaning (her own package won't take her there). Getting into furniture
 					// is a step on to it, which SetDontMove stops (0.15.5's log: put at the marker, set on it, and
 					// standing there every time after): free to move for the moment she's getting on, held once she's on
+					if (!inFurniture) {
+						a_w.leanFor = 0.0f;
+						Ai(a_w, a_a, true);  // (getting on is the AI's doing)
+					}
 					if (!inFurniture && a_w.leanTry <= 0.0f) {
 						a_w.leanTry = 5.0f;
 						Hold(a_w, a_a, false);
@@ -650,6 +670,10 @@ namespace Staff
 						lean->ActivateRef(a_a, 0, nullptr, 0, false);
 					}
 					Hold(a_w, a_a, inFurniture || a_w.leanTry < 2.5f);
+					// on and settled (the way in played out): her AI off, the lean she's in held
+					if (inFurniture && a_w.leanFor > 3.0f) {
+						Ai(a_w, a_a, false);
+					}
 					if (!a_w.leaning) {
 						spdlog::info("Staff: {} leaning on the counter", NameOf(a_w.actor));
 					}
@@ -658,6 +682,7 @@ namespace Staff
 				}
 			}
 			// stood, ready: up off the lean, on her spot
+			Ai(a_w, a_a, true);  // (up and serving: the AI's doing, kept from walking)
 			if (a_w.leaning) {
 				a_w.leaning = false;
 				spdlog::info("Staff: {} up off the counter: a customer coming to pay", NameOf(a_w.actor));
@@ -772,7 +797,7 @@ namespace Staff
 				const auto  sit = a->AsActorState()->GetSitSleepState();
 				const std::string t = fmt::format("{}; package {}; {} from her spot; {}{}{}{}", kJobs[static_cast<int>(a_w.job)], pkName,
 					off < 0.0f ? std::string("?") : fmt::format("{:.0f}", std::round(off / 10.0f) * 10.0f),
-					sit == RE::SIT_SLEEP_STATE::kNormal ? "standing" : "in furniture (leaning/sat)", a_w.leaning ? ", meant to lean" : "",
+					sit == RE::SIT_SLEEP_STATE::kNormal ? "standing" : "in furniture (leaning/sat)", a_w.leaning ? (a_w.ai == 0 ? ", meant to lean, AI off" : ", meant to lean") : "",
 					a_w.serving > 0.0f ? ", serving" : "", Customers::ComingToCounter(a_w.shop) ? ", a customer coming to pay" : "");
 				if (t != a_w.lastTrace || std::fmod(a_w.age, 30.0f) < 3.0f) {
 					spdlog::info("Staff: {} now: {}", NameOf(a_w.actor), t);
@@ -920,6 +945,7 @@ namespace Staff
 				a_w.untilRestock -= a_dt;
 				// (hands don't stock: what's put out is yours to put out)
 				a_w.leanTry -= a_dt;
+				a_w.leanFor += a_dt;
 				// Stays behind the counter, the whole time: no roaming. Off the spot (a nudge, her own plans, a customer
 				// in the way): put back on it, facing the shop
 				if ((a_w.roamCheck += a_dt) > 1.0f) {
