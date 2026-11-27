@@ -215,6 +215,8 @@ namespace Placement
 		std::map<RE::FormID, std::vector<RE::NiPoint3>> g_points;
 		std::set<RE::FormID>                            g_noPoints;
 
+		std::string g_shapesSaid;  // (the shapes read or left out, for the log once a model's read)
+
 		void GatherPoints(RE::NiAVObject* a_o, const RE::NiTransform& a_parent, std::vector<RE::NiPoint3>& a_out, bool& a_bad, int a_depth)
 		{
 			if (!a_o || a_bad || a_depth > 24 || a_o->GetFlags().any(RE::NiAVObject::Flag::kHidden)) {
@@ -233,6 +235,13 @@ namespace Placement
 				return;
 			}
 			auto& gd = g->GetGeometryRuntimeData();
+			// (a glow or other effect drawn round it, and anything hidden, is no part of where it rests: a soul gem's
+			// glow reached well past the gem, and on it the gem sat in the air)
+			if (a_o->GetAppCulled() || (gd.shaderProperty && ::netimmerse_cast<RE::BSEffectShaderProperty*>(gd.shaderProperty.get()))) {
+				g_shapesSaid += fmt::format("{}'{}' left out ({})", g_shapesSaid.empty() ? "" : ", ", a_o->name.c_str() ? a_o->name.c_str() : "",
+					a_o->GetAppCulled() ? "hidden" : "an effect");
+				return;
+			}
 			// A skinned shape (a pheasant's or a chicken's breast, made as a dead animal's part) keeps its vertices with
 			// its skin: all its pieces share the first's buffer. As made (its bones as they rest)
 			const std::uint8_t*  raw = gd.rendererData ? gd.rendererData->rawVertexData : nullptr;
@@ -292,7 +301,15 @@ namespace Placement
 			}
 			std::vector<RE::NiPoint3> pts;
 			bool                      bad = false;
+			g_shapesSaid.clear();
 			GatherPoints(root, RE::NiTransform(), pts, bad, 0);
+			float lo = 1e9f, hi = -1e9f;
+			for (const auto& q : pts) {
+				lo = (std::min)(lo, q.z);
+				hi = (std::max)(hi, q.z);
+			}
+			spdlog::info("[goods] {}'s model read: {} points, {:.1f} to {:.1f} up from its origin{}{}{}", a_b->GetName(), pts.size(), lo, hi,
+				bad ? " (a shape it couldn't read: not used)" : "", g_shapesSaid.empty() ? "" : "; ", g_shapesSaid);
 			if (bad || pts.empty()) {
 				g_noPoints.insert(id);
 				return nullptr;
