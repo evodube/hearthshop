@@ -35,8 +35,8 @@ namespace Placement
 	void                     NoteLookedAt();                   // (called as the ledger opens)
 	std::vector<std::pair<std::string, std::string>> Keys();     // the keys while something is being placed (key, what it does)
 	bool                     LayoutBlocked();                  // the last check found no way from the door to the counter
-	// a good's lowest point as it's drawn now (world z), and how it was found (for the log)
-	bool                     LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how);
+	// a good's lowest point as it's drawn now (world z), and how it was found (a_exact: by its model's own points)
+	bool                     LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how, bool* a_exact = nullptr);
 
 	void Tick(float a_dt);
 	void OnKey(int a_scan);          // gameplay keys while placing

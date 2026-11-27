@@ -233,15 +233,25 @@ namespace Placement
 				return;
 			}
 			auto& gd = g->GetGeometryRuntimeData();
-			if (gd.skinInstance || a_o->AsDynamicTriShape() || !gd.rendererData || !gd.rendererData->rawVertexData) {
+			// A skinned shape (a pheasant's or a chicken's breast, made as a dead animal's part) keeps its vertices with
+			// its skin: all its pieces share the first's buffer. As made (its bones as they rest)
+			const std::uint8_t*  raw = gd.rendererData ? gd.rendererData->rawVertexData : nullptr;
+			auto                 desc = gd.vertexDesc;
+			std::uint32_t        n = tri->GetTrishapeRuntimeData().vertexCount;
+			if (gd.skinInstance) {
+				auto* skin = gd.skinInstance->skinPartition.get();
+				auto* buf = skin && skin->numPartitions > 0 ? skin->partitions[0].buffData : nullptr;
+				raw = buf ? buf->rawVertexData : nullptr;
+				desc = skin && skin->numPartitions > 0 ? skin->partitions[0].vertexDesc : desc;
+				n = skin ? skin->vertexCount : 0;
+			}
+			if (a_o->AsDynamicTriShape() || !raw) {
 				a_bad = true;  // (a shape we can't read: its lowest unknown)
 				return;
 			}
-			auto          desc = gd.vertexDesc;
 			std::uint64_t bits = 0;
 			std::memcpy(&bits, &desc, sizeof bits);
 			const std::uint32_t stride = static_cast<std::uint32_t>(bits & 0xF) * 4;
-			const std::uint32_t n = tri->GetTrishapeRuntimeData().vertexCount;
 			if (stride < 6 || n == 0) {
 				return;
 			}
@@ -262,7 +272,7 @@ namespace Placement
 			}
 			const float         t[3] = { w.translate.x, w.translate.y, w.translate.z };
 			std::vector<float>  pts(static_cast<std::size_t>(n) * 3);
-			if (!ReadPoints(gd.rendererData->rawVertexData, n, stride, full, m, w.scale, t, pts.data())) {
+			if (!ReadPoints(raw, n, stride, full, m, w.scale, t, pts.data())) {
 				a_bad = true;
 				return;
 			}
@@ -648,6 +658,7 @@ namespace Placement
 			}
 			ItemBox(a_p.base, a_p.tilt, a_p.turn, lo, hi, a_p.roll);
 			lo[2] = GoodLow(a_p.base, a_self, lo[2], a_p.tilt + a_p.slopeX, a_p.roll + a_p.slopeY);  // (by its real shape's lowest, not its box: sat right on the board)
+			const std::string lowHow = g_lowHow;
 			const float w = hi[0] - lo[0], cxo = (lo[0] + hi[0]) * 0.5f;
 			auto        keepOn = [&](float a_x) {
                 const float a = b.x0 - lo[0] + 0.5f, e = b.x1 - hi[0] - 0.5f;
@@ -746,13 +757,18 @@ namespace Placement
 				}
 			}
 			const float rayZ = a_out.z;
-			if (matchLift && std::fabs(*matchLift - 0.3f) > 1.0f) {
-				a_out.z = b.z + *matchLift - lo[2];  // (the one beside it was raised or lowered: at its height)
+			// (the one beside it raised: at its height. Never one lower than the board: one sunk into it, measured at another
+			// size, had each next one put lower still, -1.4, -3.0, -4.7, -6.3)
+			if (matchLift && *matchLift < 1.3f) {
+				matchLift.reset();
+			}
+			if (matchLift) {
+				a_out.z = b.z + *matchLift - lo[2];
 			}
 			a_p.why = fmt::format("{} {:08X}, board height {:.1f}; its bottom {:.1f} below its origin by {}; seated at {:.1f} (on the "
 			                      "surface found straight down: {:.1f}){}; tipped {:.2f}/{:.2f} (slope {:.2f}/{:.2f})",
-				glassCase ? "a case's bed" : "a board of", b.shelf, b.z, -lo[2], g_lowHow, a_out.z, rayZ,
-				matchLift && std::fabs(*matchLift - 0.3f) > 1.0f ? fmt::format("; raised {:.1f} to match the good beside it", *matchLift) : std::string(),
+				glassCase ? "a case's bed" : "a board of", b.shelf, b.z, -lo[2], lowHow, a_out.z, rayZ,
+				matchLift ? fmt::format("; raised {:.1f} to match the good beside it", *matchLift) : std::string(),
 				a_p.tilt, a_p.roll, a_p.slopeX, a_p.slopeY);
 			return true;
 		}
@@ -1207,8 +1223,11 @@ namespace Placement
 
 	}
 
-	bool LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how)
+	bool LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how, bool* a_exact)
 	{
+		if (a_exact) {
+			*a_exact = false;
+		}
 		auto* root = a_ref ? a_ref->Get3D() : nullptr;
 		auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
 		if (!root || !base) {
@@ -1224,6 +1243,9 @@ namespace Placement
 			}
 			a_z = low;
 			a_how = fmt::format("its model's points, drawn at scale {:.3f}", w.scale);
+			if (a_exact) {
+				*a_exact = std::isfinite(low);
+			}
 			return std::isfinite(low);
 		}
 		// else its collision as it stands

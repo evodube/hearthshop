@@ -72,6 +72,11 @@ namespace sim
 		// known), a long side, the one opening onto the most floor. a_ok false if none.
 		Vec2 BrowseSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok, int a_back = -1) const;
 
+		// Where a customer stands on one side of a piece (a_side as above) and no other: a_gap off that face, along it
+		// from its middle out to its ends, on a free floor that is itself out past that face (never one round the end or
+		// behind it, the nearest free floor to a point being anywhere), reachable from a_from. a_ok false if none.
+		Vec2 SideSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok, int a_side) const;
+
 		// How many free floors can be reached from a point (for the layout check)
 		int Reachable(Vec2 a_from) const;
 

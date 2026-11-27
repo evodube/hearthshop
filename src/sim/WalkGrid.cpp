@@ -522,6 +522,47 @@ namespace sim
 		return a_c;
 	}
 
+	Vec2 WalkGrid::SideSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok, int a_side) const
+	{
+		a_ok = false;
+		if (a_side < 0 || a_side > 3) {
+			return a_c;
+		}
+		const float s = std::sin(a_yaw), c = std::cos(a_yaw);
+		const float lx[4] = { 0.0f, 1.0f, -1.0f, 0.0f };
+		const float ly[4] = { 1.0f, 0.0f, 0.0f, -1.0f };
+		const bool  alongX = lx[a_side] == 0.0f;              // (the face runs along local X: a +Y or -Y side)
+		const float face = alongX ? a_hy : a_hx;               // (its half depth: the face is this far out)
+		const float half = alongX ? a_hx : a_hy;               // (its half length along the face)
+		// out from the face, in the world; and along it
+		const float ox = lx[a_side] * c + ly[a_side] * s, oy = -lx[a_side] * s + ly[a_side] * c;
+		const float ax = alongX ? c : s, ay = alongX ? -s : c;
+		for (const float t : { 0.0f, 0.35f, -0.35f, 0.7f, -0.7f }) {
+			for (const float gap : { a_gap, a_gap + cell_, a_gap + cell_ * 2.0f }) {
+				const Vec2 p{ a_c.x + ox * (face + gap) + ax * half * t, a_c.y + oy * (face + gap) + ay * half * t, a_c.z };
+				int        x, y;
+				if (!ToCell(p, x, y)) {
+					continue;
+				}
+				const int nd = Near(x, y, a_c.z, kStep * 2.0f, true);
+				if (nd < 0) {
+					continue;
+				}
+				const Vec2  at = NodePoint(nd);
+				const float out = (at.x - a_c.x) * ox + (at.y - a_c.y) * oy;     // (how far out from the middle, that way)
+				const float along = (at.x - a_c.x) * ax + (at.y - a_c.y) * ay;   // (and along the face)
+				if (out < face + 4.0f || std::fabs(along) > half + 4.0f) {
+					continue;  // (the nearest free floor is round the end, or behind it)
+				}
+				if (!FindPath(a_from, at).empty()) {
+					a_ok = true;
+					return at;
+				}
+			}
+		}
+		return a_c;
+	}
+
 	int WalkGrid::Reachable(Vec2 a_from) const
 	{
 		int start = -1;

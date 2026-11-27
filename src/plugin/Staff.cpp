@@ -160,6 +160,7 @@ namespace Staff
 		constexpr RE::FormID kCounterLean = 0x0006CF36;  // Skyrim.esm: CounterLeanMarker (furniture: leaning on a counter)
 		constexpr int        kLean = 0;
 		constexpr int        kServe = 1;
+		constexpr RE::FormID kCounterExit = 0x0006C9CA;  // Skyrim.esm: IdleCounterExit (up off a counter lean: IdleChairExitStart)
 
 		RE::TESQuest* HandQuest()
 		{
@@ -266,6 +267,8 @@ namespace Staff
 			float      serving = 0.0f;  // (serving a customer: stood, till this runs out)
 			float      age = 0.0f;
 			float      enlistTry = 0.0f;
+			float      standTry = 0.0f;  // (serving and still leaning: till she's asked to stand up again)
+			int        stands = 0;
 			float      visCheck = 0.0f;
 			float      traceIn = 0.0f;  // (till her doings are next written to the log)
 			std::string lastTrace;
@@ -576,6 +579,27 @@ namespace Staff
 			SetRank(a_w, a, someone ? kServe : kLean);
 			// at the counter: leaning on it, or stood within reach of her spot (a little further to stop being there)
 			const bool  inFurniture = a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
+			// Serving and still leaning: up off the counter. The serve package (the game's DoNothing) runs, but never
+			// takes anyone out of furniture (0.16.0's log: "stand-and-serve ... leaning (in furniture)" through a whole
+			// sale). The counter's own way up (IdleCounterExit), as the game plays it; still leaning a moment later,
+			// the exit sent to her animation straight
+			if (a_w.rank == kServe && inFurniture) {
+				if ((a_w.standTry -= a_dt) <= 0.0f) {
+					a_w.standTry = 1.5f;
+					++a_w.stands;
+					if (a_w.stands == 1) {
+						auto*      idle = RE::TESForm::LookupByID<RE::TESIdleForm>(kCounterExit);
+						const bool asked = idle && Call(a, "PlayIdle", idle);
+						spdlog::info("Staff: {} up off the counter to serve (the counter's way up{})", NameOf(a_w.actor), asked ? "" : ": couldn't ask");
+					} else if (a_w.stands <= 4) {
+						a->NotifyAnimationGraph("IdleChairExitStart");
+						spdlog::info("Staff: {} still leaning to serve: the way up sent again ({})", NameOf(a_w.actor), a_w.stands);
+					}
+				}
+			} else {
+				a_w.standTry = 0.0f;
+				a_w.stands = 0;
+			}
 			auto*       lean = World::ByID(a_w.lean);
 			const float d = lean && a->GetParentCell() == lean->GetParentCell() ? World::Dist2D(a->GetPosition(), lean->GetPosition()) : 1e9f;
 			const bool  was = a_w.atPost;

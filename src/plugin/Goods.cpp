@@ -62,6 +62,49 @@ namespace Goods
 				root ? fmt::format("{:.3f}", root->world.scale) : std::string("-"), bottom);
 		}
 
+		// One size for every good: 1. One dropped from storage is the very reference it was when it was picked up, with
+		// that reference's size: a tomato off a kitchen table in the world kept its 1.46, a cabbage from a mod's farm
+		// its 0.86 (0.16.0's log). The preview is 1 and the height under it was worked out at 1: put out bigger, it
+		// stood bigger and sank into the board
+		void OneSize(RE::TESObjectREFR* a_r, const char* a_when)
+		{
+			if (a_r && std::fabs(a_r->GetScale() - 1.0f) > 0.001f) {
+				spdlog::info("[goods] {} {:08X} {}: its size {:.3f} (the reference's own, from where it was picked up) made 1",
+					a_r->GetBaseObject() ? a_r->GetBaseObject()->GetName() : "?", a_r->GetFormID(), a_when, a_r->GetScale());
+				a_r->SetScale(1.0f);
+			}
+		}
+
+		// A good sat into what it's on (put out at another size than it was measured at, or lined up with one that had
+		// been): raised to sit on it. Only when its bottom is known by its model's own points, and straight under it is
+		// a flat board of the furniture it's on
+		bool Reseat(Shops::Shop::Good& a_g, RE::TESObjectREFR* a_r)
+		{
+			float       low = 0.0f;
+			std::string how;
+			bool        exact = false;
+			if (!a_r || !Placement::LowestNow(a_r, low, how, &exact) || !exact) {
+				return false;
+			}
+			const auto p = a_r->GetPosition();
+			World::Hit h;
+			if (!World::Ray(RE::NiPoint3(p.x, p.y, low + 20.0f), RE::NiPoint3(p.x, p.y, low - 40.0f), h, a_r) || !h.ref || h.ref->GetFormID() != a_g.on) {
+				return false;
+			}
+			RE::NiPoint3 n = h.normal;
+			n.Unitize();
+			const float into = h.point.z - low;
+			if (n.z < 0.99f || into <= 1.0f || into > 15.0f) {
+				return false;
+			}
+			a_g.pos.z += into + 0.3f;
+			World::MoveRefAngled(a_r, a_g.pos, a_g.rot);
+			World::Freeze(a_r);
+			spdlog::info("[goods] {} {:08X} was {:.1f} into what it's on: raised to sit on it", a_r->GetBaseObject() ? a_r->GetBaseObject()->GetName() : "?",
+				a_r->GetFormID(), into);
+			return true;
+		}
+
 		// its 3D's own size as it is now (-1: none), before it's set to the reference's
 		float ScaleNow(RE::TESObjectREFR* a_r)
 		{
@@ -289,6 +332,7 @@ namespace Goods
 			}
 		}
 		ref->SetCollision(false);  // (doesn't drop into or knock what's under and beside it before it's held)
+		OneSize(ref, "put out");
 		const float before = ScaleNow(ref);
 		World::MoveRefAngled(ref, a_pos, rot);
 		Placed(a_s, ref);
@@ -437,6 +481,7 @@ namespace Goods
 				if (!g.base && r->GetBaseObject()) {
 					g.base = r->GetBaseObject()->GetFormID();
 				}
+				OneSize(r, "loaded in");
 				const float before = ScaleNow(r);
 				const auto  was = r->GetPosition();
 				if (!g.placed) {
@@ -450,6 +495,7 @@ namespace Goods
 				World::Freeze(r);
 				g_held.insert(g.ref);
 				g_loaded.insert(g.ref);
+				Reseat(g, r);
 				Report(r, fmt::format("loaded in (it was {:.1f} from its spot)", was.GetDistance(g.pos)).c_str(), before);
 			}
 			// sold while you were away: off the shelf now it's here (its place kept for a hand to fill, as any sale)

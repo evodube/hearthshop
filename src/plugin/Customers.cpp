@@ -74,6 +74,7 @@ namespace Customers
 			bool                      mustBuy = false;         // looked round and bought nothing: they take one thing anyway
 			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
+			int                       payTries = 0;  // (no way to the counter's front: tried again this many times)
 			sim::Customer             wants;
 			int                       bought = 0;
 			float                     closeDoorIn = 0.0f;
@@ -996,7 +997,7 @@ namespace Customers
 				return;
 			}
 			const auto from = V2(actor->GetPosition());
-			auto       goTo = [&](RE::FormID a_ref, Phase a_after, int a_back = -2) -> bool {
+			auto       goTo = [&](RE::FormID a_ref, Phase a_after, int a_back = -2, int a_only = -1) -> bool {
                 auto*     r = World::ByID(a_ref);
                 sim::Vec2 c;
                 float     hx, hy, yaw;
@@ -1008,6 +1009,26 @@ namespace Customers
                     a_back = BackOf(r);
                 }
                 sim::Vec2 spot{};
+                if (a_only >= 0) {
+                    // that side and no other (paying: across the counter from the hand, never round beside her)
+                    {
+                        AvoidOthers avoid(&a_v, a_v.shop, from);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
+                    }
+                    if (!ok) {
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
+                    }
+                    a_v.path = ok ? g_grid.FindPath(from, spot) : std::vector<sim::Vec2>{};
+                    if (!ok || a_v.path.empty()) {
+                        return false;
+                    }
+                    Log(fmt::format("  to {:08X}'s side {} (across from the hand): {:.0f},{:.0f}", a_ref, a_only, spot.x, spot.y));
+                    a_v.leg = 0;
+                    a_v.looking = a_ref;
+                    a_v.phase = Phase::Walking;
+                    a_v.after = a_after;
+                    return true;
+                }
                 {
                     AvoidOthers avoid(&a_v, a_v.shop, from);  // (not where someone else stands or is making for)
                     spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
@@ -1143,10 +1164,34 @@ namespace Customers
 					sim::Vec2 c;
 					float     hx, hy, yaw;
 					if (Footprint(hc, c, hx, hy, yaw)) {
+						// across the counter from her: the side opposite hers, and only that side (a customer had paid
+						// standing beside her, round the counter's end: any side but hers had been allowed, and the
+						// nearest free floor to the front could be round it)
 						const int handSide = sideOf(hc, handAt);
-						if (goTo(hc->GetFormID(), Phase::Paying, handSide)) {
+						const int front = handSide == 0 ? 3 : handSide == 3 ? 0 : handSide == 1 ? 2 : handSide == 2 ? 1 : -1;
+						if (front >= 0 && goTo(hc->GetFormID(), Phase::Paying, handSide, front)) {
+							a_v.payTries = 0;
 							if (!a_v.owed.empty()) {
 								Staff::ToCounter(a_s.id);  // (the hand, if off about the shop: back to take the money)
+							}
+							return;
+						}
+						// no way to the front just now (someone in the way): a moment, and tried again; a few times,
+						// then the old way (any side but hers)
+						if (front >= 0 && a_v.payTries++ < 4) {
+							Log(fmt::format("  no way to the front of the Hired Counter (side {}) just now: trying again ({})", front, a_v.payTries));
+							a_v.wander = 2.0f;
+							a_v.phase = Phase::Wandering;
+							a_v.path.clear();
+							a_v.looking = 0;
+							a_v.timer = 0.0f;
+							Hold(actor, true);
+							return;
+						}
+						if (goTo(hc->GetFormID(), Phase::Paying, handSide)) {
+							Log("  to the Hired Counter, not by its front (none could be reached)");
+							if (!a_v.owed.empty()) {
+								Staff::ToCounter(a_s.id);
 							}
 							return;
 						}
@@ -1776,20 +1821,24 @@ namespace Customers
 	{
 		std::set<RE::FormID> g_lidsUp;  // display cases a customer lifted the lid of (put down again when they're done)
 
-		// A customer looking over a glass display case lifts its lid (the goods are under it), and puts it down when
-		// they move on. A case you opened yourself is left as you left it.
+		// A customer lifts a glass display case's lid only to take something out of it: once they've chosen what
+		// they're buying from it, as they come up to it and while they pick it up (not while just looking it over),
+		// and puts it down once they have it. A case you opened yourself is left as you left it.
 		void Lids(bool a_allDown)
 		{
 			std::set<RE::FormID> want;
 			if (!a_allDown) {
 				for (const auto& v : g_visitors) {
-					if (v.phase != Phase::Browsing || !v.looking) {
-						continue;
+					const bool taking = v.phase == Phase::Taking || (v.phase == Phase::Walking && v.after == Phase::Taking);
+					if (!taking || v.picks.empty()) {
+						continue;  // (nothing chosen from it, or already in hand)
 					}
-					auto* c = World::ByID(v.looking);
-					auto* a = ActorOf(v);
-					if (c && a && Display::HasLid(c) && c->Is3DLoaded() && a->GetPosition().GetDistance(c->GetPosition()) < 300.0f) {
-						want.insert(v.looking);
+					const RE::FormID id = v.picks.front().stack.shelf;
+					auto*            c = World::ByID(id);
+					auto*            a = ActorOf(v);
+					const float      reach = v.phase == Phase::Taking ? 300.0f : 160.0f;  // (walking up: once they're close)
+					if (c && a && Display::HasLid(c) && c->Is3DLoaded() && a->GetPosition().GetDistance(c->GetPosition()) < reach) {
+						want.insert(id);
 					}
 				}
 			}
