@@ -689,10 +689,8 @@ namespace Staff
 				if (inFurniture) {
 					a_a->NotifyAnimationGraph("IdleForceDefaultState");  // (out of the lean, now)
 				}
-				if (a_spot) {
-					a_a->SetPosition(a_spot->GetPosition(), true);
-					Face(a_a, a_spot);
-				}
+				// and left where the lean's end put her, turned as she was: not slid to her spot or turned (she
+				// visibly shifted and spun as she came up), kept from walking
 			}
 			StandStill(a_a, true);
 			Hold(a_w, a_a, true);
@@ -1268,10 +1266,9 @@ namespace Staff
 		for (auto& w : g_work) {
 			if (w.shop == a_shopId && w.index == 0 && w.job == Job::AtPost && a_customer) {
 				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(w.actor)) {
-					// up off the lean (held standing: no gesture plays in furniture), turned to them
+					// up off the lean (held standing: no gesture plays in furniture), where she is: not turned to them
 					w.serving = 8.0f;
 					StandStill(a, true);
-					Call(a, "SetAngle", 0.0f, 0.0f, World::Yaw(a->GetPosition(), a_customer->GetPosition()) * 57.29578f);
 					return a;
 				}
 			}
