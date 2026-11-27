@@ -61,6 +61,7 @@ namespace Placement
 			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
 			std::string         why;            // (a good: how its height was found this frame, for the log as it's put down)
+			std::string         aimWhy;         // (what the aim and the ray down hit this frame, for the log when it jumps)
 		};
 		std::optional<Preview> g_preview;
 		// how each kind of thing was last put down (its turn, its flip): the next one comes to hand the same way
@@ -975,6 +976,14 @@ namespace Placement
 				at = cp + cd * dist;
 				const bool aimed = World::Ray(cp, at, h, a_ref);
 				aimHit = h;
+				auto name = [](const World::Hit& a_h) {
+					auto* b = a_h.ref ? a_h.ref->GetBaseObject() : nullptr;
+					return b && b->GetName() && *b->GetName() ? std::string(b->GetName()) :
+					       a_h.ref                             ? fmt::format("{:08X}", a_h.ref->GetFormID()) :
+					       a_h.object && a_h.object->name.c_str() ? fmt::format("'{}' (no reference)", a_h.object->name.c_str()) :
+					                                                std::string("something unnamed");
+				};
+				a_p.aimWhy = aimed ? fmt::format("aimed at {} at {:.1f},{:.1f},{:.1f}", name(h), h.point.x, h.point.y, h.point.z) : "aimed at nothing";
 				aimedAt = aimed;
 				if (a_p.ceiling) {
 					// straight up from where it's aimed (the ceiling itself, or the floor under it) to the ceiling,
@@ -1014,8 +1023,12 @@ namespace Placement
 			const float up = building ? 600.0f : 150.0f;  // (a building: 2000 up found the tops of trees and rocks over it)
 			if (GroundRay(a_p, at + RE::NiPoint3(0, 0, up), at - RE::NiPoint3(0, 0, 3000.0f), down, a_ref)) {
 				a_out = down.point;
+				auto* db = down.ref ? down.ref->GetBaseObject() : nullptr;
+				a_p.aimWhy += fmt::format("; the ground under it: {} at {:.1f}", db && db->GetName() && *db->GetName() ? db->GetName() :
+					down.ref ? fmt::format("{:08X}", down.ref->GetFormID()) : std::string("the floor"), down.point.z);
 			} else {
 				a_out = at;
+				a_p.aimWhy += "; no ground under it";
 			}
 			if (a_p.rug) {
 				// a rug lies on the floor itself: past the shop's furniture (it went onto a table, a bench, another rug,
@@ -1669,7 +1682,16 @@ namespace Placement
 					}
 					return RE::BSVisit::BSVisitControl::kContinue;
 				});
-				spdlog::info("Placing: {:08X}'s model is in: {} piece(s) of collision{}{}", r->GetFormID(), n, n ? ", on layers " : "", layers);
+				std::string nodes;
+				RE::BSVisit::TraverseScenegraphCollision(node, [&](RE::bhkNiCollisionObject* a_c) {
+					if (auto* so = a_c ? a_c->sceneObject : nullptr) {
+						const auto d = so->world.translate - node->world.translate;
+						nodes += fmt::format(" [{}: {:.1f},{:.1f},{:.1f}]", so->name.c_str() ? so->name.c_str() : "?", d.x, d.y, d.z);
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+				spdlog::info("Placing: {:08X}'s model is in: {} piece(s) of collision{}{}; their nodes from its origin:{}", r->GetFormID(), n, n ? ", on layers " : "",
+					layers, nodes);
 			}
 		}
 		if (g_preview->age - a_dt < 2.0f && g_preview->age >= 2.0f && !g_preview->arriving) {
@@ -1742,15 +1764,17 @@ namespace Placement
 			static std::string  s_prevWhy;
 			static float        s_saidAt = -10.0f;
 			const float         jump = pos.GetDistance(s_prev);
-			if (jump > 3.0f && pos.GetDistance(s_prev2) < 1.0f && g_preview->age - s_saidAt > 2.0f) {
+			const std::string why = (g_preview->onBoard ? g_preview->why : std::string("not on a board")) + "; " + g_preview->aimWhy;
+			const bool        back = pos.GetDistance(s_prev2) < 1.0f;
+			if (g_preview->good && jump > 6.0f && g_preview->age > 0.3f && g_preview->age - s_saidAt > 0.5f) {
 				s_saidAt = g_preview->age;
-				spdlog::info("Placing: {} jumps {:.1f} between {:.1f},{:.1f},{:.1f} ({}) and {:.1f},{:.1f},{:.1f} ({})",
-					g_preview->base && g_preview->base->GetName() ? g_preview->base->GetName() : "?", jump, pos.x, pos.y, pos.z,
-					g_preview->onBoard ? g_preview->why : "not on a board", s_prev.x, s_prev.y, s_prev.z, s_prevWhy);
+				spdlog::info("Placing: {} jumps {:.1f}{} to {:.1f},{:.1f},{:.1f} ({}) from {:.1f},{:.1f},{:.1f} ({})",
+					g_preview->base && g_preview->base->GetName() ? g_preview->base->GetName() : "?", jump, back ? " and back" : "", pos.x, pos.y, pos.z,
+					why, s_prev.x, s_prev.y, s_prev.z, s_prevWhy);
 			}
 			s_prev2 = s_prev;
 			s_prev = pos;
-			s_prevWhy = g_preview->onBoard ? g_preview->why : "not on a board";
+			s_prevWhy = why;
 		}
 		if (g_preview->outside && furniture) {
 			auto* s = Shops::Furnishing();
