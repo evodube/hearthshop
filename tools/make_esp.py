@@ -501,7 +501,10 @@ def build(p, picks, out_esp, out_h):
         if not key.startswith("_"):
             ids.kept[key] = int(v, 16)
             ids.pinned.add(int(v, 16))
-    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": [], "PACK": []}
+    for key, v in picks.get("hired_hand", {}).items():
+        if not key.startswith("_"):
+            ids.pinned.add(int(v["id"], 16))
+    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": []}
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
@@ -1090,39 +1093,68 @@ def build(p, picks, out_esp, out_h):
     else:
         print("!! Tamriel or its persistent cell not found: no map markers")
 
-    # ---- the hired hand's package: what the game's own shopkeepers do behind their counters. Belethor's
-    # (WhiterunBelethorGeneralGoodsSellPackage: SandboxAndKeepEyeOn, sandboxing in 50 units of the CounterLeanMarker
-    # behind his counter, so he leans on it, keeping an eye on you), with its places made "near the linked ref" (the
-    # DLL puts a CounterLeanMarker behind the Hired Counter and links the hand to it) and all day, not 8 to 8
-    hand_packs = {}
-    for key in ("hand_package", "hand_lean_package"):
-        hp = picks.get(key)
-        if not hp:
-            continue
-        src = find_raw(p, "PACK", int(hp["from"], 16))
-        if src is None:
-            print("!! the hand's package: Skyrim.esm's", hp["from"], "not found")
-            continue
-        r = src.copy(OWN | int(hp["id"], 16))
-        for sb in r.subs:
-            if sb.tag == "EDID":
-                sb.data = zstr(hp["edid"])
-            elif sb.tag == "PSDT":
-                # any month, day, date, hour, minute; no end
-                sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)
-        plds = [sb for sb in r.subs if sb.tag == "PLDT"]
-        for sb, radius in zip(plds, hp.get("radii", [])):
-            sb.data = struct.pack("<iIi", 6, 0, int(radius))  # near the linked ref (no keyword)
-        tops["PACK"].append(r)
-        hand_packs[key] = r.formid
-        print(f"the hand's package: {hp['edid']} {r.formid & 0xFFFFFF:03X} (from {hp['from']}), {len(plds)} places")
-    hand_pack = hand_packs.get("hand_package")
-    hand_lean = hand_packs.get("hand_lean_package")
+    # ---- the hired hand: a quest of Hearthshop's own whose aliases a hand at work is put in, and the packages they
+    # carry. An alias's packages come before the actor's own, whatever those are (a hired wench's sandbox at her
+    # editor location always won over packages handed her by the DLL: the game threw those away on every look at her
+    # AI). Which of the two runs is her rank in HSHiredHandFaction: 0, leaning on the counter (Skyrim.esm
+    # GuardRiftenExteriorTowerStay: sat on her linked ref, a CounterLeanMarker the DLL puts behind the Hired Counter);
+    # 1, stood where she is, serving (Skyrim.esm DoNothing). Not in the faction (let go): neither, her own life again
+    hand_h = {}
+    hh = picks.get("hired_hand")
+    if hh:
+        fac_id = OWN | int(hh["faction"]["id"], 16)
+        tops["FACT"].append(Record("FACT", 0, fac_id, [
+            Sub("EDID", zstr(hh["faction"]["edid"])),
+            Sub("DATA", struct.pack("<I", 0x1)),  # (hidden from the player)
+            Sub("CRVA", bytes(20))]))  # (no crime)
+        hand_h["faction"] = fac_id
+        packs = []
+        for part in ("lean_package", "serve_package"):
+            hp = hh[part]
+            src = find_raw(p, "PACK", int(hp["from"], 16))
+            if src is None:
+                print("!! the hand's package: Skyrim.esm's", hp["from"], "not found")
+                continue
+            r = src.copy(OWN | int(hp["id"], 16))
+            subs = []
+            for sb in r.subs:
+                if sb.tag == "EDID":
+                    sb.data = zstr(hp["edid"])
+                elif sb.tag == "PSDT":
+                    sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)  # (any day, any hour)
+                subs.append(sb)
+                if sb.tag == "PSDT":
+                    # GetFactionRank HSHiredHandFaction == rank (on the subject): -1 not in it, so neither runs
+                    subs.append(Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0x00, b"\0\0\0", float(hp["rank"]), 73, 0,
+                                                        fac_id, 0, 0, 0, -1)))
+            r.subs = subs
+            tops["PACK"].append(r)
+            packs.append(r.formid)
+            hand_h[part] = r.formid
+            print(f"the hand's package: {hp['edid']} {r.formid & 0xFFFFFF:03X} (from {hp['from']}), at rank {hp['rank']}")
+        q = hh["quest"]
+        slots = int(q["slots"])
+        qsubs = [Sub("EDID", zstr(q["edid"])),
+                 # Start Game Enabled (and enabled), its priority; no type
+                 Sub("DNAM", struct.pack("<HBB4sI", 0x0011, int(q["priority"]), 0, b"\0\0\0\0", 0)),
+                 Sub("NEXT", b""),
+                 Sub("ANAM", struct.pack("<I", slots))]
+        for i in range(slots):
+            # optional, filled by the DLL (ForceRefTo), and allowed to take someone another quest has reserved
+            qsubs += [Sub("ALST", struct.pack("<I", i)), Sub("ALID", zstr(f"Hand{i}")),
+                      Sub("FNAM", struct.pack("<I", 0x2 | 0x80 | 0x200 | 0x10000))]
+            qsubs += [Sub("ALPC", struct.pack("<I", pk)) for pk in packs]
+            qsubs += [Sub("VTCK", struct.pack("<I", 0)), Sub("ALED", b"")]
+        quest_id = OWN | int(q["id"], 16)
+        tops["QUST"].append(Record("QUST", 0, quest_id, qsubs))
+        hand_h["quest"] = quest_id
+        hand_h["slots"] = slots
+        print(f"the hand's quest: {q['edid']} {quest_id & 0xFFFFFF:03X}, {slots} aliases, {len(packs)} packages each")
 
     # ---- write
     recs = []
     payload = b""
-    for tag in ("STAT", "DOOR", "CONT", "ACTI", "LIGH", "PACK"):
+    for tag in ("STAT", "DOOR", "CONT", "ACTI", "LIGH", "FACT", "PACK", "QUST"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]
@@ -1181,8 +1213,12 @@ def build(p, picks, out_esp, out_h):
                      f"{x0:.1f}f, {y0:.1f}f, {x1:.1f}f, {y1:.1f}f, {fz:.1f}f }},  // {k}")
     L.append("\t};")
     L.append("\t// the buildings' other doorways: each gets a door that takes you in too")
-    L.append(f"\tinline constexpr std::uint32_t kHandLeanPackage = 0x{(hand_lean or 0) & 0xFFFFFF:03X};  // PACK: the hand leaning on the counter (its linked ref, a CounterLeanMarker)")
-    L.append(f"\tinline constexpr std::uint32_t kHandPackage = 0x{(hand_pack or 0) & 0xFFFFFF:03X};  // PACK: the hand behind the Hired Counter (0: none)")
+    L.append("\t// the hired hand at work: put in one of the quest's aliases, her rank in the faction picking its package")
+    L.append(f"\tinline constexpr std::uint32_t kHandQuest = 0x{hand_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: HSHiredHandsQuest (0: none)")
+    L.append(f"\tinline constexpr std::uint32_t kHandSlots = {hand_h.get('slots', 0)};  // its aliases, IDs 0 up")
+    L.append(f"\tinline constexpr std::uint32_t kHandFaction = 0x{hand_h.get('faction', 0) & 0xFFFFFF:03X};  // FACT: rank 0 leaning, 1 serving")
+    L.append(f"\tinline constexpr std::uint32_t kHandLeanPackage = 0x{hand_h.get('lean_package', 0) & 0xFFFFFF:03X};  // PACK: leaning on her linked ref (a CounterLeanMarker)")
+    L.append(f"\tinline constexpr std::uint32_t kHandServePackage = 0x{hand_h.get('serve_package', 0) & 0xFFFFFF:03X};  // PACK: stood where she is")
     L.append(f"\tinline constexpr std::uint32_t kSettleMarker = 0x{settle_marker & 0xFFFFFF:03X};  // REFR: the waiting room's spot")
     L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")
     for k, x, y, z, yaw, oy in more_doors_h:

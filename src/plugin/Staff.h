@@ -9,9 +9,9 @@ namespace Shops
 
 // Hired hands: one per shop, anyone from the town who isn't busy with a quest. Paid a daily wage from the
 // till (two days unpaid and they quit). They keep the shop's hours (open in the morning, shut at night), serve while
-// you're away (more trade), and while you're in the shop and it's open they're at work: behind the counter, and now
-// and then carrying goods from storage (a chest, a barrel) to the shelves. Out of hours, or once you leave, they go
-// back to their own lives.
+// you're away (more trade), and while you're in the shop they're at work behind the counter: in an alias of
+// Hearthshop's own quest, whose packages have them lean on it, or stand and serve. Once you leave, they go back to
+// their own lives.
 namespace Staff
 {
 	constexpr int kMaxHires = 1;
@@ -31,7 +31,7 @@ namespace Staff
 	bool                   IsHired(const RE::Actor* a_actor);
 	// a customer on the way to pay: the hand back behind the counter (from a walk round the shop), and whether one's there
 	void                   ToCounter(int a_shopId, bool a_hurry = false);  // a_hurry: put there, not walked
-	RE::Actor*             Serve(int a_shopId, RE::Actor* a_customer);  // the hand at the counter turned to them (or null)
+	RE::Actor*             Serve(int a_shopId, RE::Actor* a_customer);  // the hand at the counter stood to serve them, where she is (or null)
 	// a line from one of the game's own topics, in their own voice (the game picks which, as it would)
 	bool                   Speak(RE::Actor* a_a, RE::FormID a_topic);
 	// a hand at work behind the Hired Counter: the counter, and where they stand behind it (else null)

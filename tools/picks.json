@@ -375,25 +375,41 @@
     "Blacksmith": "WRHouseBlackSmith01",
     "Tavern": "WRHouseBanneredMare01"
   },
-  "buildings_no_snow": ["GeneralGoods"],
+  "buildings_no_snow": [
+    "GeneralGoods"
+  ],
   "door_names": {
     "094192": "Whiterun Door",
     "0CC163": "Solitude Door (Right)",
     "0CC16A": "Solitude Door (Left)",
     "0CE7E3": "Solitude Barred Door"
   },
-  "hand_package": {
-    "_comment": "The hired hand's package: Belethor's (Skyrim.esm WhiterunBelethorGeneralGoodsSellPackage), its places near the linked ref (a CounterLeanMarker the DLL puts behind the Hired Counter): sandbox 50, the shop 1500, back to 50.",
-    "from": "02BE19",
-    "id": "D31",
-    "edid": "HSHiredHandCounterPackage",
-    "radii": [50, 1500, 50]
-  },
-  "hand_lean_package": {
-    "_comment": "The hired hand leaning on the counter: Skyrim.esm GuardRiftenExteriorTowerStay (SitTarget on the linked ref, all day). The DLL links her to a CounterLeanMarker behind the Hired Counter.",
-    "from": "10DE37",
-    "id": "D32",
-    "edid": "HSHiredHandLeanPackage"
+  "hired_hand": {
+    "_comment": "The hired hand at work: Hearthshop's own quest (start game enabled) with aliases the DLL puts her in (ForceRefTo); each alias carries both packages, and her rank in the faction picks one (0 leaning on the counter, 1 stood serving; not in it, her own life). IDs pinned: saves refer to them.",
+    "faction": {
+      "id": "D33",
+      "edid": "HSHiredHandFaction"
+    },
+    "lean_package": {
+      "from": "10DE37",
+      "id": "D32",
+      "edid": "HSHiredHandLeanPackage",
+      "rank": 0,
+      "_comment": "Skyrim.esm GuardRiftenExteriorTowerStay: sat on her linked ref (a CounterLeanMarker behind the Hired Counter), all day"
+    },
+    "serve_package": {
+      "from": "0654E2",
+      "id": "D34",
+      "edid": "HSHiredHandServePackage",
+      "rank": 1,
+      "_comment": "Skyrim.esm DoNothing: stood where she is"
+    },
+    "quest": {
+      "id": "D35",
+      "edid": "HSHiredHandsQuest",
+      "slots": 4,
+      "priority": 80
+    }
   },
   "keep_ids": {
     "_comment": "Forms made after the rooms, each kept at the ID it had in a released build (changing one room had moved them all). New ones: the next free ID.",
