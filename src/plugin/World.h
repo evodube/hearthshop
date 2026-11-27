@@ -10,6 +10,7 @@ namespace World
 		RE::NiPoint3   point;
 		RE::NiPoint3   normal;
 		RE::TESObjectREFR* ref = nullptr;  // what was hit, if it's a reference
+		RE::NiAVObject*    object = nullptr;  // (the part of a model it was: found when the reference isn't)
 		float          fraction = 1.0f;
 	};
 

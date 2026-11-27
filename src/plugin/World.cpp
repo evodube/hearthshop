@@ -28,7 +28,20 @@ namespace World
 			_mm_store_ps(n, pick.rayOutput.normal.quad);
 			a_hit.normal = RE::NiPoint3(n[0], n[1], n[2]);
 			a_hit.ref = pick.rayOutput.rootCollidable ? RE::TESHavokUtilities::FindCollidableRef(*pick.rayOutput.rootCollidable) : nullptr;
+			a_hit.object = pick.rayOutput.rootCollidable ? RE::TESHavokUtilities::FindCollidableObject(*pick.rayOutput.rootCollidable) : nullptr;
 			return true;
+		}
+
+		// a part of that reference's model (its 3D, or under it)
+		bool PartOf(const RE::NiAVObject* a_o, const RE::TESObjectREFR* a_ref)
+		{
+			const auto* root = a_ref ? a_ref->Get3D() : nullptr;
+			for (int d = 0; a_o && root && d < 64; ++d, a_o = a_o->parent) {
+				if (a_o == root) {
+					return true;
+				}
+			}
+			return false;
 		}
 	}
 
@@ -52,7 +65,10 @@ namespace World
 			if (!RayOnce(world, from, a_to, h)) {
 				return false;
 			}
-			if (a_ignore && (h.ref == a_ignore || h.ref == player)) {
+			// (the one to look past, known by its reference, or by its model when the game can't say whose it is: a
+			// necklace held to be placed was hit by the aim every frame, put where it was hit, and so crept back
+			// toward your eyes, and was put out in the air in front of you)
+			if (a_ignore && (h.ref == a_ignore || h.ref == player || (!h.ref && PartOf(h.object, a_ignore)))) {
 				from = h.point + unit * 2.0f;  // past it, and on
 				continue;
 			}

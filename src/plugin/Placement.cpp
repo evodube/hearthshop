@@ -1582,6 +1582,23 @@ namespace Placement
 			if (auto* node = r->Get3D(); node && node != g_preview->ghost) {
 				node->SetCollisionLayer(RE::COL_LAYER::kNonCollidable);
 				g_preview->ghost = node;
+				// (the log: its collision as held, each piece's layer and whether the game knows it's this reference's.
+				// A necklace was hit by the aim as if it were something else)
+				int         n = 0, known = 0;
+				std::string layers;
+				RE::BSVisit::TraverseScenegraphCollision(node, [&](RE::bhkNiCollisionObject* a_c) {
+					auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkWorldObject*>(a_c->body.get()) : nullptr;
+					auto* hk = body ? static_cast<RE::hkpWorldObject*>(body->referencedObject.get()) : nullptr;
+					if (hk) {
+						++n;
+						const auto layer = static_cast<std::uint32_t>(hk->collidable.GetCollisionLayer());
+						const bool mine = RE::TESHavokUtilities::FindCollidableRef(hk->collidable) == r;
+						known += mine ? 1 : 0;
+						layers += fmt::format("{}{}{}", layers.empty() ? "" : ", ", layer, mine ? "" : " (not known as it)");
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+				spdlog::info("Placing: {:08X}'s model is in: {} piece(s) of collision{}{}", r->GetFormID(), n, n ? ", on layers " : "", layers);
 			}
 		}
 		if (g_preview->age - a_dt < 2.0f && g_preview->age >= 2.0f && !g_preview->arriving) {
