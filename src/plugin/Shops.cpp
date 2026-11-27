@@ -1327,17 +1327,18 @@ namespace Shops
 
 		void ShutDoorsSoon(int a_shopId)
 		{
-			// now (the side you're leaving), and again once you're through (the side you arrive at, once it's loaded)
-			if (auto* s = ById(a_shopId)) {
-				ShutDoors(*s);
-			}
+			// Once you're through: never as you use it. Shut at once as it was used, a door sometimes didn't take you
+			// through (shut under the game as it opened it: 0.16.3's log, the front door used five times in five
+			// seconds before it went). Then a few times more, as the side you arrive at may take a while to load
 			std::thread([a_shopId]() {
-				std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-				SKSE::GetTaskInterface()->AddTask([a_shopId]() {
-					if (auto* s = ById(a_shopId)) {
-						ShutDoors(*s);
-					}
-				});
+				for (const int ms : { 1500, 2500, 4000, 7000 }) {
+					std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+					SKSE::GetTaskInterface()->AddTask([a_shopId]() {
+						if (auto* s = ById(a_shopId)) {
+							ShutDoors(*s);
+						}
+					});
+				}
 			}).detach();
 		}
 	}
