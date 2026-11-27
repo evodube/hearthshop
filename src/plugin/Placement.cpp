@@ -60,6 +60,7 @@ namespace Placement
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
+			std::string         why;            // (a good: how its height was found this frame, for the log as it's put down)
 		};
 		std::optional<Preview> g_preview;
 		// how each kind of thing was last put down (its turn, its flip): the next one comes to hand the same way
@@ -314,12 +315,19 @@ namespace Placement
 			return true;
 		}
 
+		// (how GoodLow last found a good's bottom: for the log as it's put down)
+		std::string g_lowHow;
+
 		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box, float a_tilt = 0.0f, float a_roll = 0.0f)
 		{
 			auto* root = a_ref ? a_ref->Get3D() : nullptr;
 			// its own shape's lowest point: sat right on the board (a sane one: not far off its box)
-			if (float rel = 0.0f; MeshLow(a_b, a_ref, a_tilt, a_roll, root ? root->local.scale : 1.0f, rel) && std::fabs(rel - a_box) < 60.0f) {
-				return rel;
+			float meshRel = 0.0f;
+			const bool mesh = MeshLow(a_b, a_ref, a_tilt, a_roll, root ? root->local.scale : 1.0f, meshRel);
+			if (mesh && std::fabs(meshRel - a_box) < 60.0f) {
+				g_lowHow = fmt::format("its model's points at scale {:.3f} (3D {}): {:.1f} (its box: {:.1f})", root ? root->local.scale : 1.0f,
+					root ? "in" : "not in yet", meshRel, a_box);
+				return meshRel;
 			}
 			if (root) {
 				const float inv = RE::bhkWorld::GetWorldScaleInverse();
@@ -342,10 +350,16 @@ namespace Placement
 				if (high - low > 0.5f && std::isfinite(rel) && std::fabs(rel - a_box) < 40.0f) {
 					// (both its collision and its record's box reach at least as low as the thing itself: the higher of the
 					// two is the nearer. A haunch of meat's collision hangs well under it, and it sat in the air on it)
+					g_lowHow = fmt::format("its collision: {:.1f}, its box {:.1f}: the higher, {:.1f} ({})", rel, a_box, (std::max)(rel, a_box),
+						mesh ? fmt::format("its model's points, {:.1f}, too far off its box", meshRel) : std::string("its model unreadable: skinned, or not loaded"));
 					return (std::max)(rel, a_box);
 				}
 			}
-			return JewelLow(a_b, a_ref, a_box);
+			const float j = JewelLow(a_b, a_ref, a_box);
+			g_lowHow = fmt::format("{}: {:.1f} ({}; {})", IsJewelry(a_b) ? "jewelry, its parts" : "its record's box", j,
+				mesh ? fmt::format("its model's points, {:.1f}, too far off", meshRel) : std::string("its model unreadable"),
+				root ? "its collision no good" : "no 3D yet");
+			return j;
 		}
 
 		void ItemBox(const RE::TESBoundObject* a_b, float a_tilt, float a_turn, float a_lo[3], float a_hi[3], float a_roll = 0.0f);
@@ -731,9 +745,15 @@ namespace Placement
 					}
 				}
 			}
+			const float rayZ = a_out.z;
 			if (matchLift && std::fabs(*matchLift - 0.3f) > 1.0f) {
 				a_out.z = b.z + *matchLift - lo[2];  // (the one beside it was raised or lowered: at its height)
 			}
+			a_p.why = fmt::format("{} {:08X}, board height {:.1f}; its bottom {:.1f} below its origin by {}; seated at {:.1f} (on the "
+			                      "surface found straight down: {:.1f}){}; tipped {:.2f}/{:.2f} (slope {:.2f}/{:.2f})",
+				glassCase ? "a case's bed" : "a board of", b.shelf, b.z, -lo[2], g_lowHow, a_out.z, rayZ,
+				matchLift && std::fabs(*matchLift - 0.3f) > 1.0f ? fmt::format("; raised {:.1f} to match the good beside it", *matchLift) : std::string(),
+				a_p.tilt, a_p.roll, a_p.slopeX, a_p.slopeY);
 			return true;
 		}
 
@@ -1102,6 +1122,9 @@ namespace Placement
 			if (p.purpose == Purpose::Good) {
 				// the preview goes; the thing itself comes out of storage and stands there
 				const float yaw = ref->GetAngleZ();
+				spdlog::info("[goods] putting out {} at {:.1f},{:.1f},{:.1f}: {} (the preview's 3D scale {:.3f}, its ref's {:.3f})",
+					p.base && p.base->GetName() ? p.base->GetName() : "?", p.last.x, p.last.y, p.last.z, p.onBoard ? p.why : "not on a board",
+					ref->Get3D() ? ref->Get3D()->local.scale : -1.0f, ref->GetScale());
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
 					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.roll + p.slopeY)) {
@@ -1136,7 +1159,10 @@ namespace Placement
 				break;
 			case Purpose::Move:
 				if (Shops::Shop* gs = nullptr; Goods::IsGood(ref, &gs) && gs) {
+					spdlog::info("[goods] moved {} to {:.1f},{:.1f},{:.1f}: {}", p.base && p.base->GetName() ? p.base->GetName() : "?", p.last.x, p.last.y,
+						p.last.z, p.onBoard ? p.why : "not on a board");
 					Goods::Placed(*gs, ref);  // (a good: held still where it stands now, and what it's on)
+					Goods::Describe(ref, "moved, held there");
 					break;
 				}
 				if (auto* s = Shops::Furnishing()) {
@@ -1179,6 +1205,49 @@ namespace Placement
 									 (Goods::IsGood(a_ref, &gs) && gs == s));
 		}
 
+	}
+
+	bool LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how)
+	{
+		auto* root = a_ref ? a_ref->Get3D() : nullptr;
+		auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		if (!root || !base) {
+			return false;
+		}
+		// its model's points through its 3D as it stands (where it's drawn, at the size it's drawn)
+		if (const auto* pts = PointsOf(base, a_ref)) {
+			const auto& w = root->world;
+			float       low = 1e9f;
+			for (const auto& pt : *pts) {
+				const RE::NiPoint3 q = w.rotate * pt;
+				low = (std::min)(low, q.z * w.scale + w.translate.z);
+			}
+			a_z = low;
+			a_how = fmt::format("its model's points, drawn at scale {:.3f}", w.scale);
+			return std::isfinite(low);
+		}
+		// else its collision as it stands
+		const float inv = RE::bhkWorld::GetWorldScaleInverse();
+		float       low = 1e9f;
+		RE::BSVisit::TraverseScenegraphCollision(root, [&](RE::bhkNiCollisionObject* a_c) {
+			auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkRigidBody*>(a_c->body.get()) : nullptr;
+			if (body) {
+				RE::hkAabb box;
+				body->GetAabbWorldspace(box);
+				alignas(16) float mn[4]{};
+				_mm_store_ps(mn, box.min.quad);
+				low = (std::min)(low, mn[2] * inv);
+			}
+			return RE::BSVisit::BSVisitControl::kContinue;
+		});
+		if (low < 1e8f) {
+			a_z = low;
+			a_how = "its collision (its model unreadable: skinned?)";
+			return true;
+		}
+		a_z = a_ref->GetPosition().z + static_cast<float>(base->boundData.boundMin.z) * root->world.scale;
+		a_how = "its record's box";
+		return true;
 	}
 
 	bool Begin(Purpose a_purpose, RE::TESBoundObject* a_base, sim::ShopKind a_kind, int a_catalog, RE::FormID a_moving)

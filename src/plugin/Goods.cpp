@@ -24,6 +24,51 @@ namespace Goods
 		int                  g_arrivedIn = 0;  // the shop you came into (a hand restocks what sold while you were away)
 		float                g_arrivedAt = -1.0f;
 
+		// ---- the log: where a good stands, the size it's drawn at, and how far its bottom is into or above what's
+		// under it (a tomato, a cabbage drawn bigger now and then; tomatoes and a pheasant breast sunk into a shelf)
+		std::map<RE::FormID, float> g_lastSaid;  // (a correction told at most every 10 s a good)
+
+		void Report(RE::TESObjectREFR* a_r, const char* a_when, float a_scaleBefore = -1.0f)
+		{
+			auto* base = a_r ? a_r->GetBaseObject() : nullptr;
+			if (!base) {
+				return;
+			}
+			auto*       root = a_r->Get3D();
+			const auto  p = a_r->GetPosition();
+			const auto  a = a_r->GetAngle();
+			const auto* m = base->As<RE::TESModel>();
+			const char* model = m ? m->GetModel() : nullptr;
+			std::string bottom = "its 3D not in yet";
+			float       low = 0.0f;
+			std::string how;
+			if (root && Placement::LowestNow(a_r, low, how)) {
+				World::Hit h;
+				if (World::Ray(RE::NiPoint3(p.x, p.y, low + 25.0f), RE::NiPoint3(p.x, p.y, low - 40.0f), h, a_r)) {
+					const float into = h.point.z - low;
+					auto*       hb = h.ref ? h.ref->GetBaseObject() : nullptr;
+					bottom = fmt::format("its bottom at {:.1f} by {}; under it {} at {:.1f}: {}", low, how,
+						hb && hb->GetName() && *hb->GetName() ? hb->GetName() : h.ref ? fmt::format("{:08X}", h.ref->GetFormID()) : std::string("something"),
+						h.point.z, into > 0.5f ? fmt::format("{:.1f} INTO it", into) : into < -1.0f ? fmt::format("{:.1f} above it", -into) : std::string("sat on it"));
+				} else {
+					bottom = fmt::format("its bottom at {:.1f} by {}; nothing found under it", low, how);
+				}
+			}
+			spdlog::info("[goods] {} {} ({:08X} {:08X}, {}): at {:.1f},{:.1f},{:.1f} turned {:.2f},{:.2f},{:.2f}; size: its ref {:.3f}, its 3D {}{}, "
+			             "drawn at {}; {}",
+				a_when, base->GetName(), a_r->GetFormID(), base->GetFormID(), model && *model ? model : "no model", p.x, p.y, p.z, a.x, a.y, a.z,
+				a_r->GetScale(), root ? fmt::format("{:.3f}", root->local.scale) : std::string("-"),
+				a_scaleBefore >= 0.0f ? fmt::format(" (it was {:.3f} till we set it)", a_scaleBefore) : std::string(),
+				root ? fmt::format("{:.3f}", root->world.scale) : std::string("-"), bottom);
+		}
+
+		// its 3D's own size as it is now (-1: none), before it's set to the reference's
+		float ScaleNow(RE::TESObjectREFR* a_r)
+		{
+			auto* root = a_r ? a_r->Get3D() : nullptr;
+			return root ? root->local.scale : -1.0f;
+		}
+
 		bool Sellable(const Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::InventoryEntryData* a_data, int a_count)
 		{
 			return a_item && a_count > 0 && a_item != World::Gold() && !(a_data && a_data->IsQuestObject()) &&
@@ -195,6 +240,11 @@ namespace Goods
 		}
 	}
 
+	void Describe(RE::TESObjectREFR* a_ref, const char* a_when)
+	{
+		Report(a_ref, a_when);
+	}
+
 	void Placed(Shops::Shop& a_s, RE::TESObjectREFR* a_ref)
 	{
 		if (!a_ref) {
@@ -239,9 +289,11 @@ namespace Goods
 			}
 		}
 		ref->SetCollision(false);  // (doesn't drop into or knock what's under and beside it before it's held)
+		const float before = ScaleNow(ref);
 		World::MoveRefAngled(ref, a_pos, rot);
 		Placed(a_s, ref);
 		g_fresh[ref->GetFormID()] = { a_pos, rot, 0.0f };
+		Report(ref, "put out (as dropped)", before);
 		return ref;
 	}
 
@@ -318,6 +370,10 @@ namespace Goods
 		for (std::size_t k = 0; k < a_s.gaps.size() && n < a_most;) {
 			const auto g = a_s.gaps[k];
 			auto*      item = RE::TESForm::LookupByID<RE::TESBoundObject>(g.base);
+			if (item) {
+				spdlog::info("[goods] refilling a gap: {} at {:.1f},{:.1f},{:.1f} (turned {:.2f}, tipped {:.2f})", item->GetName(), g.pos.x, g.pos.y, g.pos.z,
+					g.yaw, g.tilt);
+			}
 			if (item && PutOut(a_s, item, g.pos, g.yaw, g.tilt)) {
 				a_s.gaps.erase(a_s.gaps.begin() + static_cast<std::ptrdiff_t>(k));
 				++n;
@@ -353,11 +409,13 @@ namespace Goods
 				++it;
 				continue;
 			}
+			const float before = ScaleNow(r);
 			World::MoveRefAngled(r, it->second.pos, it->second.rot);
 			World::Freeze(r);
 			g_held.insert(r->GetFormID());
 			if (it->second.age > 0.15f) {
 				r->SetCollision(true);
+				Report(r, "put out, held there", before);
 				it = g_fresh.erase(it);
 			} else {
 				++it;
@@ -379,6 +437,8 @@ namespace Goods
 				if (!g.base && r->GetBaseObject()) {
 					g.base = r->GetBaseObject()->GetFormID();
 				}
+				const float before = ScaleNow(r);
+				const auto  was = r->GetPosition();
 				if (!g.placed) {
 					// (put out before this was kept: where it is now, from here on)
 					g.pos = r->GetPosition();
@@ -390,6 +450,7 @@ namespace Goods
 				World::Freeze(r);
 				g_held.insert(g.ref);
 				g_loaded.insert(g.ref);
+				Report(r, fmt::format("loaded in (it was {:.1f} from its spot)", was.GetDistance(g.pos)).c_str(), before);
 			}
 			// sold while you were away: off the shelf now it's here (its place kept for a hand to fill, as any sale)
 			std::vector<RE::FormID> soldAway;
@@ -433,8 +494,13 @@ namespace Goods
 				}
 				const auto p = r->GetPosition();
 				if (p.GetDistance(g.pos) > 1.0f) {
+					const float before = ScaleNow(r);
 					World::MoveRefAngled(r, g.pos, g.rot);
 					World::Freeze(r);
+					if (auto [it, fresh] = g_lastSaid.try_emplace(g.ref, -100.0f); g_clock - it->second > 10.0f) {
+						it->second = g_clock;
+						Report(r, fmt::format("put back on its spot (it had moved {:.1f}: {:.1f} down)", p.GetDistance(g.pos), g.pos.z - p.z).c_str(), before);
+					}
 				}
 			}
 		}
