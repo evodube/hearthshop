@@ -238,14 +238,9 @@ namespace Placement
 			const std::uint8_t*  raw = gd.rendererData ? gd.rendererData->rawVertexData : nullptr;
 			auto                 desc = gd.vertexDesc;
 			std::uint32_t        n = tri->GetTrishapeRuntimeData().vertexCount;
-			if (gd.skinInstance) {
-				auto* skin = gd.skinInstance->skinPartition.get();
-				auto* buf = skin && skin->numPartitions > 0 ? skin->partitions[0].buffData : nullptr;
-				raw = buf ? buf->rawVertexData : nullptr;
-				desc = skin && skin->numPartitions > 0 ? skin->partitions[0].vertexDesc : desc;
-				n = skin ? skin->vertexCount : 0;
-			}
-			if (a_o->AsDynamicTriShape() || !raw) {
+			// (a skinned shape, a pheasant's or a chicken's breast made as a dead animal's part, is drawn by its bones:
+			// its skin's own vertices, read in 0.16.1, gave its bottom at its origin, and on that it sat sunk in. Not read)
+			if (gd.skinInstance || a_o->AsDynamicTriShape() || !raw) {
 				a_bad = true;  // (a shape we can't read: its lowest unknown)
 				return;
 			}
@@ -328,6 +323,20 @@ namespace Placement
 		// (how GoodLow last found a good's bottom: for the log as it's put down)
 		std::string g_lowHow;
 
+		// any of its shapes drawn by bones
+		bool Skinned(RE::NiAVObject* a_root)
+		{
+			bool skinned = false;
+			RE::BSVisit::TraverseScenegraphGeometries(a_root, [&](RE::BSGeometry* a_g) {
+				if (a_g && a_g->GetGeometryRuntimeData().skinInstance) {
+					skinned = true;
+					return RE::BSVisit::BSVisitControl::kStop;
+				}
+				return RE::BSVisit::BSVisitControl::kContinue;
+			});
+			return skinned;
+		}
+
 		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box, float a_tilt = 0.0f, float a_roll = 0.0f)
 		{
 			auto* root = a_ref ? a_ref->Get3D() : nullptr;
@@ -357,6 +366,12 @@ namespace Placement
 				});
 				const float rel = low - root->world.translate.z;
 				// (a sane one: some height to it, and not far off the box: a stray part or a stale transform else)
+				if (high - low > 0.5f && std::isfinite(rel) && std::fabs(rel - a_box) < 40.0f && Skinned(root)) {
+					// skinned (drawn by its bones, so its model can't be read): by its collision, all there is of its shape.
+					// The box of a pheasant's breast starts at its origin, and by it the breast sat sunk 3 into the board
+					g_lowHow = fmt::format("its collision, {:.1f} (skinned: its model not read; its box {:.1f})", rel, a_box);
+					return rel;
+				}
 				if (high - low > 0.5f && std::isfinite(rel) && std::fabs(rel - a_box) < 40.0f) {
 					// (both its collision and its record's box reach at least as low as the thing itself: the higher of the
 					// two is the nearer. A haunch of meat's collision hangs well under it, and it sat in the air on it)
