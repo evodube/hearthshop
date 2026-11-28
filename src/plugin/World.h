@@ -57,4 +57,5 @@ namespace World
 	void SoundAt(RE::FormID a_descriptor, RE::TESObjectREFR* a_at);
 	// held still by the physics: keyframed, asleep, no speed left in it (a good on a shelf)
 	void Freeze(RE::TESObjectREFR* a_ref);
+	void PinParts(RE::TESObjectREFR* a_ref);  // its parts hung on bones (a breast's) where they rest on them, as made, held there
 }

@@ -320,11 +320,39 @@ namespace World
 
 namespace World
 {
+	void PinParts(RE::TESObjectREFR* a_ref)
+	{
+		auto* root = a_ref ? a_ref->Get3D() : nullptr;
+		if (!root) {
+			return;
+		}
+		const float scale = RE::bhkWorld::GetWorldScale();
+		RE::BSVisit::TraverseScenegraphCollision(root, [&](RE::bhkNiCollisionObject* a_c) {
+			auto* so = a_c ? a_c->sceneObject : nullptr;
+			auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkRigidBody*>(a_c->body.get()) : nullptr;
+			if (!so || so == root || !so->parent || !body) {
+				return RE::BSVisit::BSVisitControl::kContinue;
+			}
+			// where it rests on what it hangs from, as made
+			so->world = so->parent->world * so->local;
+			const RE::NiQuaternion q(so->world.rotate);
+			RE::hkVector4    pos(so->world.translate.x * scale, so->world.translate.y * scale, so->world.translate.z * scale, 0.0f);
+			RE::hkQuaternion rot;
+			rot.vec = RE::hkVector4(q.x, q.y, q.z, q.w);
+			body->SetPositionAndRotation(pos, rot);
+			const RE::hkVector4 zero(0.0f, 0.0f, 0.0f, 0.0f);
+			body->SetLinearVelocity(zero);
+			body->SetAngularVelocity(zero);
+			return RE::BSVisit::BSVisitControl::kContinue;
+		});
+	}
+
 	void Freeze(RE::TESObjectREFR* a_ref)
 	{
 		if (!a_ref) {
 			return;
 		}
+		PinParts(a_ref);  // (a part hung on a bone, a breast's: where it rests, not settled off it)
 		// (not woken as it's made keyframed: an awake keyframed body moves by whatever speed it had, and a potato, a
 		// leek, a chop that had rocked a hair as they settled kept trembling on the shelf)
 		a_ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, false);
