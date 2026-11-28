@@ -267,9 +267,9 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 14px; }
 .item { position: relative; border-radius: 8px; padding: 10px 10px 12px; background: rgba(0, 0, 0, 0.18); border: 1px solid var(--line); text-align: center; transition: transform 0.22s var(--ease), border-color 0.2s, background 0.2s; cursor: pointer; }
 .item:hover { transform: translateY(-4px); border-color: var(--line2); background: rgba(255, 240, 210, 0.05); }
-.item .pic { height: 108px; display: grid; place-items: center; position: relative; }
+.item .pic { height: 108px; display: grid; place-items: center; position: relative; overflow: hidden; }
 .item .pic::before { content: ""; position: absolute; left: 18%; right: 18%; bottom: 6px; height: 12px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), transparent 70%); }
-.item .pic img { max-width: 100%; max-height: 100%; position: relative; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45)); transition: transform 0.3s var(--ease); }
+.item .pic img { width: 76px; height: 76px; object-fit: contain; position: relative; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45)); transition: transform 0.3s var(--ease); }
 .item:hover .pic img, .item:hover .pic .mark { transform: scale(1.06) rotate(-2deg); }
 .mark { width: 66px; height: 66px; position: relative; transition: transform 0.3s var(--ease); }
 .mark svg { width: 100%; height: 100%; fill: rgba(211, 171, 85, 0.14); stroke: rgba(211, 171, 85, 0.6); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
@@ -291,7 +291,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 .bestrow:hover { background: rgba(255, 240, 210, 0.05); }
 .bestrow .r { font: 600 22px/1 var(--display); color: var(--brass); text-align: center; }
 .bestrow .p { width: 52px; height: 52px; display: grid; place-items: center; }
-.bestrow .p img { max-width: 100%; max-height: 100%; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.5)); }
+.bestrow .p img { width: 44px; height: 44px; object-fit: contain; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.5)); }
 .bestrow .p .mark { width: 40px; height: 40px; }
 .bestrow .nm { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bestrow .bar { height: 4px; border-radius: 2px; background: rgba(211, 171, 85, 0.7); margin-top: 5px; }
@@ -325,7 +325,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 /* ---------------- the hired hand: a portrait in a frame */
 .hand { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 26px; align-items: stretch; }
 .frame { position: relative; height: 340px; border-radius: 130px 130px 8px 8px; overflow: hidden; border: 1px solid var(--line2); background: radial-gradient(ellipse at 50% 30%, rgba(255, 196, 107, 0.22), transparent 62%), linear-gradient(180deg, #1d3c32, #0d211b); box-shadow: inset 0 0 0 6px rgba(0, 0, 0, 0.25), inset 0 0 0 7px rgba(211, 171, 85, 0.25); }
-.frame img { position: absolute; left: 50%; bottom: 0; height: 104%; transform: translateX(-50%); filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6)); animation: breathe 6s ease-in-out infinite; transform-origin: 50% 100%; }
+.frame img { position: absolute; left: 50%; top: 26px; height: 165%; max-width: none; transform: translateX(-50%); filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6)); animation: breathe 6s ease-in-out infinite; transform-origin: 50% 0; }
 @keyframes breathe { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.008, 1.012); } }
 .sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 92%; fill: rgba(5, 14, 11, 0.75); }
 .sil .rim { fill: none; stroke: rgba(211, 171, 85, 0.35); stroke-width: 2; }
@@ -343,7 +343,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 .person { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.18); transition: transform 0.22s var(--ease), border-color 0.2s; }
 .person:hover { transform: translateY(-4px); border-color: var(--line2); }
 .person .ph { position: relative; height: 190px; background: radial-gradient(ellipse at 50% 35%, rgba(255, 196, 107, 0.14), transparent 65%), linear-gradient(180deg, #17352b, #0c1f19); overflow: hidden; }
-.person .ph img { position: absolute; left: 50%; bottom: 0; height: 108%; transform: translateX(-50%); filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
+.person .ph img { position: absolute; left: 50%; top: 14px; height: 170%; max-width: none; transform: translateX(-50%); filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.55)); }
 .person .ph .sil { height: 88%; }
 .person .bd { padding: 10px 12px 12px; }
 .person .nm { font: 600 20px/1.15 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -356,7 +356,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 .piece:first-child { border-top: 0; }
 .piece .pi { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 6px; background: radial-gradient(ellipse at 50% 35%, rgba(255, 196, 107, 0.14), rgba(0, 0, 0, 0.2) 70%); }
 .piece .pi svg { width: 26px; height: 26px; fill: rgba(211, 171, 85, 0.15); stroke: var(--brass); stroke-width: 1.3; stroke-linejoin: round; }
-.piece .pi img { max-width: 56px; max-height: 56px; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5)); }
+.piece .pi img { width: 48px; height: 48px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5)); }
 .piece .nm { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .piece .nm em { font-style: normal; color: var(--faint); font-size: 14px; margin-left: 8px; }
 .piece .m { font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
