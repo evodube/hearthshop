@@ -646,7 +646,6 @@ namespace Staff
 				OffWork(a, "not at work");
 			}
 		}
-		}
 
 
 		// ---- the hours and the wages (every few seconds, all shops)
