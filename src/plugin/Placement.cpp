@@ -1186,10 +1186,27 @@ namespace Placement
 				spdlog::info("[goods] putting out {} at {:.1f},{:.1f},{:.1f}: {} (the preview's 3D scale {:.3f}, its ref's {:.3f})",
 					p.base && p.base->GetName() ? p.base->GetName() : "?", p.last.x, p.last.y, p.last.z, p.onBoard ? p.why : "not on a board",
 					ref->Get3D() ? ref->Get3D()->local.scale : -1.0f, ref->GetScale());
+				// a part of it that moves on its own (a breast's bone): where the preview shows it, to keep it there
+				std::string  part;
+				RE::NiPoint3 partAt;
+				if (auto* root = ref->Get3D()) {
+					RE::BSVisit::TraverseScenegraphCollision(root, [&](RE::bhkNiCollisionObject* a_c) {
+						auto* so = a_c ? a_c->sceneObject : nullptr;
+						if (so && so != root && so->name.c_str() && *so->name.c_str()) {
+							part = so->name.c_str();
+							partAt = so->world.translate - ref->GetPosition();
+							return RE::BSVisit::BSVisitControl::kStop;
+						}
+						return RE::BSVisit::BSVisitControl::kContinue;
+					});
+				}
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
-					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.roll + p.slopeY)) {
+					auto* out = Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.roll + p.slopeY);
+					if (!out) {
 						World::Notify("There's none of that left in storage");
+					} else if (!part.empty()) {
+						Goods::KeepPart(out, part, partAt);
 					}
 				}
 				return;

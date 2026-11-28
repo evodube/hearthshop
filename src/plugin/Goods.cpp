@@ -18,6 +18,8 @@ namespace Goods
 		{
 			RE::NiPoint3 pos, rot;
 			float        age = 0.0f;
+			std::string  part;    // (a part of it that moves on its own, a breast's bone: where the preview showed it)
+			RE::NiPoint3 partAt;  // (from its origin)
 		};
 		std::map<RE::FormID, Fresh> g_fresh;   // just put down: no collision, no physics, until it's held exactly there
 		float                g_clock = 0.0f;
@@ -272,6 +274,14 @@ namespace Goods
 		}
 	}
 
+	void KeepPart(RE::TESObjectREFR* a_ref, const std::string& a_part, const RE::NiPoint3& a_from)
+	{
+		if (auto it = a_ref ? g_fresh.find(a_ref->GetFormID()) : g_fresh.end(); it != g_fresh.end()) {
+			it->second.part = a_part;
+			it->second.partAt = a_from;
+		}
+	}
+
 	void Describe(RE::TESObjectREFR* a_ref, const char* a_when)
 	{
 		Report(a_ref, a_when);
@@ -447,6 +457,28 @@ namespace Goods
 			World::Freeze(r);
 			g_held.insert(r->GetFormID());
 			if (it->second.age > 0.15f) {
+				// a part of it that moves on its own (a pheasant's or chicken's breast hangs on a bone, which settles
+				// forward of where the preview held it): the whole moved so that part is where the preview showed it
+				auto* root = r->Get3D();
+				auto* part = root && !it->second.part.empty() ? root->GetObjectByName(it->second.part) : nullptr;
+				if (part) {
+					RE::NiPoint3 d = it->second.partAt - (part->world.translate - r->GetPosition());
+					d.z = 0.0f;
+					if (d.Length() > 0.5f && d.Length() < 40.0f) {
+						it->second.pos += d;
+						World::MoveRefAngled(r, it->second.pos, it->second.rot);
+						World::Freeze(r);
+						if (auto* cur = Shops::Current()) {
+							for (auto& g : cur->goods) {
+								if (g.ref == r->GetFormID()) {
+									g.pos = it->second.pos;
+								}
+							}
+						}
+						spdlog::info("[goods] {} {:08X}: its {} had settled {:.1f} off where it showed: moved back by it", r->GetBaseObject() ? r->GetBaseObject()->GetName() : "?",
+							r->GetFormID(), it->second.part, d.Length());
+					}
+				}
 				r->SetCollision(true);
 				Report(r, "put out, held there", before);
 				it = g_fresh.erase(it);
