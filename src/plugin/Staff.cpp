@@ -222,6 +222,11 @@ namespace Staff
 			if (auto* linked = a_a->extraList.GetLinkedRef(nullptr)) {
 				auto* base = linked->GetBaseObject();
 				if (base && base->GetFormID() == kCounterLean) {
+					// (sat on it, up off it first: taken away under her, she was left leaning on nothing, and her packages
+					// never ran again, hers neither the alias's: she walked at the wall)
+					if (a_a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
+						a_a->StopInteractingQuick(true);
+					}
 					a_a->extraList.SetLinkedRef(nullptr, nullptr);
 					World::Remove(linked);
 				}
@@ -250,8 +255,10 @@ namespace Staff
 			float      serving = 0.0f;  // (serving a customer: stood, till this runs out)
 			float      age = 0.0f;
 			float      enlistTry = 0.0f;
-			float      standTry = 0.0f;
-			float      seatTry = 0.0f;   // (in the wrong seat at work: till she's taken out of it again)  // (serving and still leaning: till she's asked to stand up again)
+			float      standTry = 0.0f;  // (serving and still leaning: till she's asked to stand up again)
+			float      seatTry = 0.0f;   // (in the wrong seat at work: till she's taken out of it again)
+			float      notOurs = 0.0f;   // (how long her own package has run her at work, not the alias's)
+			int        reclaims = 0;     // (times she's been put back under the alias's packages since they last ran her)
 			int        stands = 0;
 			float      visCheck = 0.0f;
 			float      traceIn = 0.0f;  // (till her doings are next written to the log)
@@ -576,6 +583,9 @@ namespace Staff
 				if (linked->formFlags & RE::TESForm::RecordFlags::kPersistent) {
 					w.lean = linked->GetFormID();  // (stayed in the shop: her lean marker, kept)
 				} else {
+					if (a_a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
+						a_a->StopInteractingQuick(true);  // (up off it first)
+					}
 					a_a->extraList.SetLinkedRef(nullptr, nullptr);  // (one from 0.16.6 or 0.16.7, temporary: a new one)
 					World::Remove(linked);
 				}
@@ -600,6 +610,64 @@ namespace Staff
 		}
 
 		// one hire's work this frame; false: they're done here
+		bool OursRunning(RE::Actor* a_a)
+		{
+			auto*       proc = a_a->GetActorRuntimeData().currentProcess;
+			const auto* pk = proc ? proc->currentPackage.package : nullptr;
+			return pk && (pk == OurPackage(EspIds::kHandLeanPackage) || pk == OurPackage(EspIds::kHandServePackage) ||
+							 pk == OurPackage(EspIds::kHandOffPackage));
+		}
+
+		// At work, in the alias, and her own package running her 4 s on (0.16.8's log: rank 0, her editor-location
+		// sandbox, walking at the shop's wall towards wherever she came from): the alias's hold put back - her link to
+		// the lean marker, the alias, her rank - and her AI asked again, from scratch the second time. Still hers the
+		// third time: a new lean marker (the one she has, one she can't get to or use)
+		bool Reclaim(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot, float a_dt)
+		{
+			if (OursRunning(a_a)) {
+				a_w.notOurs = 0.0f;
+				a_w.reclaims = 0;
+				return false;
+			}
+			if ((a_w.notOurs += a_dt) < 4.0f) {
+				return false;
+			}
+			a_w.notOurs = 0.0f;
+			++a_w.reclaims;
+			auto*       proc = a_a->GetActorRuntimeData().currentProcess;
+			const auto* pk = proc ? proc->currentPackage.package : nullptr;
+			if (a_w.reclaims >= 3) {
+				if (auto* old = World::ByID(a_w.lean)) {
+					if (a_a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
+						a_a->StopInteractingQuick(true);
+					}
+					a_a->extraList.SetLinkedRef(nullptr, nullptr);
+					World::Remove(old);
+				}
+				a_w.lean = 0;
+			}
+			auto* lean = LeanFor(a_w, a_spot);
+			if (lean && a_a->extraList.GetLinkedRef(nullptr) != lean) {
+				a_a->extraList.SetLinkedRef(lean, nullptr);
+			}
+			if (auto* al = Slot(static_cast<std::uint32_t>(a_w.slot))) {
+				al->ForceRefTo(a_a);
+			}
+			const int rank = a_w.rank;
+			a_w.rank = -1;
+			if (auto* f = HandFaction(); f && a_a->IsInFaction(f)) {
+				a_a->RemoveFromFaction(f);  // (and back in, below: her rank set fresh)
+			}
+			SetRank(a_w, a_a, rank < 0 ? kLean : rank);
+			a_a->EvaluatePackage(true, a_w.reclaims >= 2);
+			spdlog::info("Staff: {} run by her own package {:08X} at work, not the alias's: put back under it ({}{}{})", NameOf(a_w.actor),
+				pk ? pk->GetFormID() : 0, a_w.reclaims, a_w.reclaims >= 2 ? ", her AI from scratch" : "", a_w.reclaims >= 3 ? ", a new lean marker" : "");
+			if (a_w.reclaims >= 3) {
+				a_w.reclaims = 0;
+			}
+			return true;
+		}
+
 		bool Update(Work& a_w, Shops::Shop& a_s, float a_dt)
 		{
 			auto* a = ActorOf(a_w.actor);
@@ -621,6 +689,9 @@ namespace Staff
 				return true;  // (in a fight: left to it, kept on)
 			}
 			LeanFor(a_w, spot);  // (moved along if the counter was)
+			if (Reclaim(a_w, a, spot, a_dt)) {
+				return true;
+			}
 			// Someone on the way to pay, or being served: stood (the serve package: where she is, not moved or
 			// turned). Nobody: leaning on the counter
 			if (a_w.serving > 0.0f) {
@@ -684,6 +755,7 @@ namespace Staff
 				if (pk) {
 					pkName = pk == OurPackage(EspIds::kHandLeanPackage) ? "the alias's lean" :
 					         pk == OurPackage(EspIds::kHandServePackage) ? "the alias's stand-and-serve" :
+					         pk == OurPackage(EspIds::kHandOffPackage)   ? "the alias's off-work sandbox" :
 					                                                  fmt::format("her own {:08X}", pk->GetFormID());
 				}
 				auto*             f = HandFaction();
