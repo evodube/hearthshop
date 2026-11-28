@@ -77,6 +77,8 @@ All text the player sees must go through `Lang`:
 - `Lang::F("{count} sold for {gold} gold", fmt::arg("count", n), fmt::arg("gold", g))`: give every blank a name. Write whole sentences, not pieces joined together, and split plurals into two lines (`"1 day"`, `"{days} days"`).
 - `Lang::N("...")` (or `LANG_N` in `src/sim`) marks a literal in a table. Translate it where it's shown, with `Lang::T(ptr)`, or `Lang::TS(str)` for a copy kept in a `std::string`.
 
+The Magelight pages (`assets/magelight/Hearthshop/views`) do the same in JavaScript: `t("Plain text")`, `tf("{gold} gold", { gold: n })` with named blanks, and `N("...")` for a table's lines. Their text lands in the same `english.json`, and the game sends the page the player's translation, so one language file covers both ledgers.
+
 Logs, ini keys, editor IDs and other text the player never sees stay plain.
 
 Afterwards, run `python3 tools/lang_extract.py` to rewrite `assets/lang/english.json`. CI fails if the file is out of date, or if any `Lang::F` blank has no `fmt::arg`.
