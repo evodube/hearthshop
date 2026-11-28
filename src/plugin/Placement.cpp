@@ -1402,8 +1402,14 @@ namespace Placement
 				}
 			}
 			if (p.good) {
-				p.tilt = p.oldTilt = ref->GetAngleX();
-				p.roll = p.oldRoll = ref->GetAngleY();
+				// Its flips only, in quarter turns: what it stands on tips it as well (a case's sloping bed), and that
+				// is added again where it's put. Taken whole, a necklace moved in a case came out tipped twice the bed's
+				// slope (0.21 became 0.42), and every one after it of the same kind came to hand tipped like that too
+				p.oldTilt = ref->GetAngleX();
+				p.oldRoll = ref->GetAngleY();
+				const float q = kPi * 0.5f;
+				p.tilt = std::round(p.oldTilt / q) * q;
+				p.roll = std::round(p.oldRoll / q) * q;
 			}
 			p.turn = p.oldYaw - (player->GetAngleZ() + kPi - DoorOut(p));
 			Display::Clear(ref->GetFormID());
@@ -1797,10 +1803,13 @@ namespace Placement
 			const float         jump = pos.GetDistance(s_prev);
 			const std::string why = (g_preview->onBoard ? g_preview->why : std::string("not on a board")) + "; " + g_preview->aimWhy;
 			const bool        back = pos.GetDistance(s_prev2) < 1.0f;
-			if (g_preview->good && jump > 6.0f && g_preview->age > 0.3f && g_preview->age - s_saidAt > 0.5f) {
+			static float s_prevYaw = 0.0f;
+			const float  turned = std::fabs(std::remainder(yaw - s_prevYaw, 2.0f * kPi));
+			s_prevYaw = yaw;
+			if (g_preview->good && (jump > 1.5f || turned > 0.05f) && g_preview->age > 0.3f && g_preview->age - s_saidAt > 0.5f) {
 				s_saidAt = g_preview->age;
-				spdlog::info("Placing: {} jumps {:.1f}{} to {:.1f},{:.1f},{:.1f} ({}) from {:.1f},{:.1f},{:.1f} ({})",
-					g_preview->base && g_preview->base->GetName() ? g_preview->base->GetName() : "?", jump, back ? " and back" : "", pos.x, pos.y, pos.z,
+				spdlog::info("Placing: {} jumps {:.1f} (turns {:.2f}){} to {:.1f},{:.1f},{:.1f} ({}) from {:.1f},{:.1f},{:.1f} ({})",
+					g_preview->base && g_preview->base->GetName() ? g_preview->base->GetName() : "?", jump, turned, back ? " and back" : "", pos.x, pos.y, pos.z,
 					why, s_prev.x, s_prev.y, s_prev.z, s_prevWhy);
 			}
 			s_prev2 = s_prev;
