@@ -250,7 +250,8 @@ namespace Staff
 			float      serving = 0.0f;  // (serving a customer: stood, till this runs out)
 			float      age = 0.0f;
 			float      enlistTry = 0.0f;
-			float      standTry = 0.0f;  // (serving and still leaning: till she's asked to stand up again)
+			float      standTry = 0.0f;
+			float      seatTry = 0.0f;   // (in the wrong seat at work: till she's taken out of it again)  // (serving and still leaning: till she's asked to stand up again)
 			int        stands = 0;
 			float      visCheck = 0.0f;
 			float      traceIn = 0.0f;  // (till her doings are next written to the log)
@@ -533,6 +534,31 @@ namespace Staff
 			// (the lean marker stays: her linked ref, the middle of where she goes about; taken up again as she's back at work)
 		}
 
+		// At work and sat in something not her lean marker, or on it but off its spot (from about the shop while you
+		// were away: back in, she was leaning 60 units on, in the counter, and the lean package left her be, "at the
+		// counter"). Up out of it at once and slid to her spot behind the counter; the lean package seats her right
+		bool OutOfWrongSeat(Work& a_w, RE::Actor* a_a, RE::TESObjectREFR* a_spot, const char* a_when)
+		{
+			if (!a_a || a_a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kIsSitting) {
+				return false;
+			}
+			auto*       lean = World::ByID(a_w.lean);
+			auto        furnH = a_a->GetOccupiedFurniture();
+			auto        furn = furnH.get();
+			const float d = lean && a_a->GetParentCell() == lean->GetParentCell() ? World::Dist2D(a_a->GetPosition(), lean->GetPosition()) : 1e9f;
+			if (lean && (!furn || furn.get() == lean) && d < 40.0f) {
+				return false;
+			}
+			auto* base = furn ? furn->GetBaseObject() : nullptr;
+			spdlog::info("Staff: {} {} sat in {} {:08X} ({}), {:.0f} from the lean marker: up out of it, to her spot", NameOf(a_w.actor), a_when,
+				furn ? (furn.get() == lean ? "her lean marker, off its spot," : "the wrong seat,") : "something", base ? base->GetFormID() : 0,
+				base && base->GetName() ? base->GetName() : "", d > 1e8f ? -1.0f : d);
+			a_a->StopInteractingQuick(true);
+			PutAt(a_a, a_spot ? a_spot : lean);
+			a_a->EvaluatePackage(true, false);
+			return true;
+		}
+
 		void Begin(Shops::Shop& a_s, int a_index, RE::Actor* a_a)
 		{
 			const auto* f = Shops::Forms(a_s.kind);
@@ -566,6 +592,8 @@ namespace Staff
 				spdlog::info("Staff: {} is at work in {} (brought to the counter)", NameOf(w.actor), a_s.name);
 			} else {
 				spdlog::info("Staff: {} is in {} already: to the counter", NameOf(w.actor), a_s.name);
+				LeanFor(w, spot);
+				OutOfWrongSeat(w, a_a, spot, "back at work,");
 			}
 			Enlist(w, a_a, spot);
 			g_work.push_back(w);
@@ -622,6 +650,12 @@ namespace Staff
 			} else {
 				a_w.standTry = 0.0f;
 				a_w.stands = 0;
+			}
+			if (a_w.rank == kLean && (a_w.seatTry -= a_dt) <= 0.0f) {
+				a_w.seatTry = 2.0f;
+				if (OutOfWrongSeat(a_w, a, spot, "at work,")) {
+					return true;
+				}
 			}
 			auto*       lean = World::ByID(a_w.lean);
 			const float d = lean && a->GetParentCell() == lean->GetParentCell() ? World::Dist2D(a->GetPosition(), lean->GetPosition()) : 1e9f;

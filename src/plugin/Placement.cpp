@@ -1294,6 +1294,7 @@ namespace Placement
 			{ 0, "Hearty Venison Chop", 2, 1 },
 			{ 0, "Cooked Venison", 2, 1 },
 			{ 0x00064B41, "Potato", 0, 1 },          // a potato on its side (FoodPotato)
+			{ 0x000669A5, "Leek", 0, 1 },            // a leek lying down (FoodLeek)
 		};
 	}
 
