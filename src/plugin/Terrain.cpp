@@ -559,7 +559,7 @@ namespace Terrain
 					auto* room = RE::TESForm::LookupByID<RE::TESObjectREFR>(World::Ours(EspIds::kSettleMarker));
 					auto* cell = player->GetParentCell();
 					if (!room || !cell || !cell->IsExteriorCell() || player->IsInCombat() || player->IsOnMount()) {
-						World::Notify("The ground settles round it the next time this area loads (step inside and back out)");
+						World::Notify(Lang::T("The ground settles round it the next time this area loads (step inside and back out)"));
 						g_hop = Hop::kIdle;
 						return;
 					}
@@ -640,7 +640,7 @@ namespace Terrain
 			g_hop = Hop::kRequested;
 			g_hopTime = 0.0f;
 		} else if (!Config::Get().settleNow) {
-			World::Notify("The ground settles round it the next time this area loads (step inside and back out)");
+			World::Notify(Lang::T("The ground settles round it the next time this area loads (step inside and back out)"));
 		}
 	}
 

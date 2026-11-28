@@ -26,6 +26,8 @@ jobs:
           mkdir -p build
           g++ -std=c++20 -O2 -Wall -Wextra -Werror -o build/shop_test tests/shop_test.cpp src/sim/Economy.cpp src/sim/WalkGrid.cpp
           ./build/shop_test
+      - name: Language file up to date (and every Lang::F's blanks given)
+        run: python3 tools/lang_extract.py --check
 
   plugin:
     runs-on: windows-2022
@@ -160,6 +162,9 @@ jobs:
           Copy-Item build/Release/Hearthshop.dll "$out/Data/SKSE/Plugins/"
           Copy-Item Hearthshop.ini "$out/Data/SKSE/Plugins/"
           Copy-Item assets/fonts/* "$p/Fonts/"
+          New-Item -ItemType Directory -Force -Path "$p/Lang" | Out-Null
+          Copy-Item assets/lang/* "$p/Lang/"
+          Copy-Item TRANSLATING.md "$p/Lang/"
           if (Test-Path Hearthshop.esp) { Copy-Item Hearthshop.esp "$out/Data/" } else { Write-Output "::warning::Hearthshop.esp not built yet (tools/make_esp.py)" }
           Copy-Item LICENSE.txt "$p/"
           Copy-Item assets/download/README.txt "$p/"

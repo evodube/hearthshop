@@ -1198,7 +1198,7 @@ namespace Placement
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
 					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.roll + p.slopeY)) {
-						World::Notify("There's none of that left in storage");
+						World::Notify(Lang::T("There's none of that left in storage"));
 					}
 				}
 				return;
@@ -1256,7 +1256,7 @@ namespace Placement
 				break;
 			}
 			if (p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop && LayoutBlocked()) {
-				World::Notify("Customers may not get from the door to the counter now (they'll look from where they can)");
+				World::Notify(Lang::T("Customers may not get from the door to the counter now (they'll look from where they can)"));
 			}
 			// Loaded again from its model where it stands: its collision back (the preview's had been put on the layer
 			// nothing touches, and a switch off and on in one frame kept that 3D: placed pieces had none). A chair is
@@ -1396,7 +1396,7 @@ namespace Placement
 					Goods::PutAway(*s, real->GetFormID());
 					return false;
 				}
-				World::Notify("There's none of that left in storage");
+				World::Notify(Lang::T("There's none of that left in storage"));
 				return false;
 			}
 		}
@@ -1530,13 +1530,13 @@ namespace Placement
 			return false;
 		};
 		if (!EspIds::kGenerated) {
-			return fail("Hearthshop.esp hasn't been built for this version yet");
+			return fail(Lang::T("Hearthshop.esp hasn't been built for this version yet"));
 		}
 		if (!Shops::Furnishing()) {
-			return fail("Stand in your shop (or at your stall, or in a shop's yard outside) to furnish it");
+			return fail(Lang::T("Stand in your shop (or at your stall, or in a shop's yard outside) to furnish it"));
 		}
 		if (g_preview) {
-			return fail("You're already placing something");
+			return fail(Lang::T("You're already placing something"));
 		}
 		return true;
 	}
@@ -1584,14 +1584,14 @@ namespace Placement
 		if (s->packed) {
 			auto* cell = player->GetParentCell();
 			if (!cell || !cell->IsExteriorCell()) {
-				World::Notify("A shop has to be set up outdoors");
+				World::Notify(Lang::T("A shop has to be set up outdoors"));
 				return false;
 			}
 			return Begin(Purpose::MoveShop, b->GetBaseObject(), s->kind, a_shopId, s->building);
 		}
 		auto* ws = player->GetWorldspace();
 		if (!ws || ws->GetFormID() != s->worldspace || World::Dist2D(player->GetPosition(), b->GetPosition()) > 6000.0f) {
-			World::Notify("Go to the shop (outside it) to move it");
+			World::Notify(Lang::T("Go to the shop (outside it) to move it"));
 			return false;
 		}
 		Customers::SendAllHome();
@@ -1626,7 +1626,7 @@ namespace Placement
 				}
 			}
 			if (moved > 0) {
-				World::Notify(fmt::format("{} item{} from it put in your pack", moved, moved == 1 ? "" : "s"));
+				World::Notify(moved == 1 ? std::string(Lang::T("1 item from it put in your pack")) : Lang::F("{count} items from it put in your pack", fmt::arg("count", moved)));
 			}
 		}
 		Display::Clear(a_id);
@@ -1666,37 +1666,40 @@ namespace Placement
 	std::vector<std::pair<std::string, std::string>> Keys()
 	{
 		const auto& c = Config::Get();
+		// (the mouse's buttons as words, then " / " and the keys: the workshop bar takes "Right-click / " off the front)
+		const std::string click = Lang::T("Click"), right = Lang::T("Right-click"), middle = Lang::T("Middle-click");
 		std::vector<std::pair<std::string, std::string>> k;
-		k.push_back({ c.placeKey > 0 ? fmt::format("Click / {}", Config::KeyName(c.placeKey)) : std::string("Click"), "Put it down" });
-		k.push_back({ fmt::format("Right-click / {}{}", Config::KeyName(c.ledgerKey), c.cancelKey > 0 ? fmt::format(" / {}", Config::KeyName(c.cancelKey)) : std::string()),
-			"Cancel" });
-		k.push_back({ "Wheel", c.fineKey > 0 ? fmt::format("Turn (hold {}: finely)", Config::KeyName(c.fineKey)) : std::string("Turn") });
-		k.push_back({ fmt::format("{} / {}", Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey)), "Turn" });
+		k.push_back({ c.placeKey > 0 ? click + " / " + Config::KeyName(c.placeKey) : click, Lang::T("Put it down") });
+		k.push_back({ right + " / " + Config::KeyName(c.ledgerKey) + (c.cancelKey > 0 ? std::string(" / ") + Config::KeyName(c.cancelKey) : std::string()),
+			Lang::T("Cancel") });
+		k.push_back({ Lang::T("Wheel"), c.fineKey > 0 ? Lang::F("Turn (hold {key}: finely)", fmt::arg("key", Config::KeyName(c.fineKey))) : std::string(Lang::T("Turn")) });
+		k.push_back({ fmt::format("{} / {}", Config::KeyName(c.rotateLeftKey), Config::KeyName(c.rotateRightKey)), Lang::T("Turn") });
 		if ((g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move) && (c.scaleUpKey > 0 || c.scaleDownKey > 0) &&
 			!(World::ByID(g_preview->ref) && World::ByID(g_preview->ref)->As<RE::Actor>())) {
 			k.push_back({ fmt::format("{} / {}", Config::KeyName(c.scaleUpKey), Config::KeyName(c.scaleDownKey)),
-				fmt::format("Bigger / smaller ({:.0f}%)", g_preview->scale * 100.0f) });
+				Lang::F("Bigger / smaller ({percent}%)", fmt::arg("percent", static_cast<int>(std::round(g_preview->scale * 100.0f)))) });
 		}
 		if (c.wheelMoveKey > 0) {
-			k.push_back({ fmt::format("{} + wheel", Config::KeyName(c.wheelMoveKey)), "Nearer / further" });
+			k.push_back({ Lang::F("{key} + wheel", fmt::arg("key", Config::KeyName(c.wheelMoveKey))), Lang::T("Nearer / further") });
 		}
 		if (c.snap && c.freeKey > 0) {
-			k.push_back({ fmt::format("{} (hold)", Config::KeyName(c.freeKey)), "No snapping" });
+			k.push_back({ Lang::F("{key} (hold)", fmt::arg("key", Config::KeyName(c.freeKey))), Lang::T("No snapping") });
 		}
 		if (c.nearerKey > 0 || c.furtherKey > 0) {
-			k.push_back({ fmt::format("{} / {}", Config::KeyName(c.nearerKey), Config::KeyName(c.furtherKey)), "Nearer / further" });
+			k.push_back({ fmt::format("{} / {}", Config::KeyName(c.nearerKey), Config::KeyName(c.furtherKey)), Lang::T("Nearer / further") });
 		}
-		k.push_back({ fmt::format("{} / {} (hold)", Config::KeyName(c.raiseKey), Config::KeyName(c.lowerKey)), "Up / down" });
+		k.push_back({ Lang::F("{key} (hold)", fmt::arg("key", fmt::format("{} / {}", Config::KeyName(c.raiseKey), Config::KeyName(c.lowerKey)))),
+			Lang::T("Up / down") });
 		if (g_preview && g_preview->good) {
 			if (c.flipKey > 0) {
-				k.push_back({ Config::KeyName(c.flipKey), "Flip" });
+				k.push_back({ Config::KeyName(c.flipKey), Lang::T("Flip") });
 			}
 			if (c.sideFlipKey > 0) {
-				k.push_back({ Config::KeyName(c.sideFlipKey), "Flip on its side" });
+				k.push_back({ Config::KeyName(c.sideFlipKey), Lang::T("Flip on its side") });
 			}
 		}
-		k.push_back({ c.lookKey > 0 ? fmt::format("Middle-click / {}", Config::KeyName(c.lookKey)) : std::string("Middle-click"),
-			g_preview && g_preview->looking ? "Back to aiming" : "Look around it" });
+		k.push_back({ c.lookKey > 0 ? middle + " / " + Config::KeyName(c.lookKey) : middle,
+			g_preview && g_preview->looking ? Lang::T("Back to aiming") : Lang::T("Look around it") });
 		return k;
 	}
 
@@ -1743,7 +1746,7 @@ namespace Placement
 		if (g_preview->age - a_dt < 2.0f && g_preview->age >= 2.0f && !g_preview->arriving) {
 			if (auto* r = World::ByID(g_preview->ref); r && !r->Get3D()) {
 				spdlog::warn("Placing: {:08X}'s model hasn't loaded after 2 s", r->GetFormID());
-				World::Notify("Its model didn't load (see Hearthshop.log)");
+				World::Notify(Lang::T("Its model didn't load (see Hearthshop.log)"));
 			}
 		}
 		// held: up and down (faster for a building), as long as the key is down
@@ -1763,7 +1766,7 @@ namespace Placement
 			auto* player = RE::PlayerCharacter::GetSingleton();
 			if (!player || ref->GetParentCell() != player->GetParentCell()) {
 				if (g_preview->age > 10.0f) {
-					World::Notify("It couldn't be brought here");
+					World::Notify(Lang::T("It couldn't be brought here"));
 					Cancel();
 				}
 				return;  // (still on its way)
@@ -1958,7 +1961,7 @@ namespace Placement
 			p.heldTurn = p.turn;
 			p.heldRaise = p.raise;
 			FreeCamera(true);
-			World::Notify("Looking around: fly with the movement keys and mouse. Click to put it here, middle-click to go back.");
+			World::Notify(Lang::T("Looking around: fly with the movement keys and mouse. Click to put it here, middle-click to go back."));
 		} else {
 			p.looking = false;
 			FreeCamera(false);
@@ -1982,7 +1985,7 @@ namespace Placement
 				std::string why;
 				auto*       s = g_preview->outside ? Shops::Furnishing() : nullptr;
 				auto*       ref = World::ByID(g_preview->ref);
-				World::Notify(s && ref && !Shops::InYard(*s, ref->GetPosition(), &why) ? why : std::string("It won't stand there"));
+				World::Notify(s && ref && !Shops::InYard(*s, ref->GetPosition(), &why) ? why : std::string(Lang::T("It won't stand there")));
 				return;
 			}
 			if (g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move || g_preview->purpose == Purpose::Good) {
@@ -1998,7 +2001,7 @@ namespace Placement
 					return;
 				}
 				if (sim::IsStall(s->kind) && World::Dist2D(ref->GetPosition(), s->pos) > 900.0f) {
-					World::Notify("Keep it by your stall");
+					World::Notify(Lang::T("Keep it by your stall"));
 					return;
 				}
 			}

@@ -556,7 +556,8 @@ namespace Display
 					continue;
 				}
 				shelf->RemoveItem(item, a_count, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
-				World::Notify(fmt::format("{} deals in {}: {} is back in your pack", s.name, sim::TradeName(s.kind), item->GetName()));
+				World::Notify(Lang::F("{shop} deals in {goods}: {item} is back in your pack", fmt::arg("shop", s.name), fmt::arg("goods", Lang::T(sim::TradeName(s.kind))),
+					fmt::arg("item", item->GetName())));
 				return;
 			}
 		}

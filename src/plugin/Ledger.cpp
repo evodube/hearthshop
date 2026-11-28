@@ -1386,8 +1386,8 @@ namespace Ledger
 					if (r.first == turnKeys) {
 						continue;  // (the arrows pick, while the bar's up)
 					}
-					if (r.first.rfind("Right-click / ", 0) == 0) {
-						r.first = r.first.substr(14);  // (right-click goes back)
+					if (const std::string rc = std::string(Lang::T("Right-click")) + " / "; r.first.rfind(rc, 0) == 0) {
+						r.first = r.first.substr(rc.size());  // (right-click goes back)
 					}
 					rows.push_back(r);
 				}

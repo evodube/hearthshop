@@ -17,5 +17,8 @@ the shop.
 
 Settings and keys: the ledger's Settings page or SKSE Menu Framework (saved to Data\SKSE\Plugins\Hearthshop.ini). Log: Documents\My Games\Skyrim Special Edition\SKSE\Hearthshop.log
 
+Other languages: the game's own, from Hearthshop\Lang\<language>.json (Language= in Hearthshop.ini to choose). To
+translate, see Hearthshop\Lang\TRANSLATING.md: one file, no tools needed.
+
 Hearthshop is free software under the GNU General Public License v3 (LICENSE.txt). Source:
 https://github.com/evodube/Hearthshop

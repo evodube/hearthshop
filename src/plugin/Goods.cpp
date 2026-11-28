@@ -606,8 +606,8 @@ namespace Goods
 				}
 			}
 			if (moved > 0) {
-				World::Notify(fmt::format("{} thing{} from the shelves, cases and counters moved to {}", moved, moved == 1 ? "" : "s",
-					to->IsPlayerRef() ? "your pack" : "storage"));
+				World::Notify(to->IsPlayerRef() ? Lang::F("{count} from the shelves, cases and counters moved to your pack", fmt::arg("count", moved)) :
+				                                  Lang::F("{count} from the shelves, cases and counters moved to storage", fmt::arg("count", moved)));
 			}
 		}
 		if (g_arrivedAt >= 0.0f && g_clock - g_arrivedAt > 2.0f) {

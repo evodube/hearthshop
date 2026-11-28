@@ -47,7 +47,7 @@ namespace Shops
 		{
 			auto* p = RE::PlayerCharacter::GetSingleton();
 			const char* n = p ? p->GetName() : nullptr;
-			return n && *n ? n : "Your";
+			return n && *n ? n : Lang::T("Your");
 		}
 
 		int Day(double a_hours) { return static_cast<int>(std::floor(a_hours / 24.0)); }
@@ -83,9 +83,9 @@ namespace Shops
 			if (paid < owed) {
 				// short: the tax man takes it out of the shop's good name
 				a_s.state.reputation = sim::ClampRep(a_s.state.reputation - 2.0f * days);
-				AddLog(a_s, fmt::format("Rent and taxes: {} of {} gold paid; the collector was not pleased", paid, owed), -paid);
+				AddLog(a_s, Lang::F("Rent and taxes: {paid} of {owed} gold paid; the collector was not pleased", fmt::arg("paid", paid), fmt::arg("owed", owed)), -paid);
 			} else {
-				AddLog(a_s, fmt::format("Rent and taxes for {} day{}", days, days == 1 ? "" : "s"), -paid);
+				AddLog(a_s, days == 1 ? std::string(Lang::T("Rent and taxes for 1 day")) : Lang::F("Rent and taxes for {days} days", fmt::arg("days", days)), -paid);
 			}
 		}
 
@@ -111,11 +111,11 @@ namespace Shops
 			auto* player = RE::PlayerCharacter::GetSingleton();
 			auto* loc = player ? player->GetCurrentLocation() : nullptr;
 			std::string name = loc && loc->GetName() ? loc->GetName() : "";
-			const std::pair<const char*, float> kTowns[] = { { "Solitude", 1.4f }, { "Whiterun", 1.15f }, { "Markarth", 1.2f }, { "Windhelm", 1.05f },
-				{ "Riften", 0.95f }, { "Falkreath", 0.85f }, { "Morthal", 0.8f }, { "Dawnstar", 0.8f }, { "Winterhold", 0.65f },
-				{ "Riverwood", 0.8f }, { "Rorikstead", 0.75f }, { "Ivarstead", 0.75f }, { "Dragon Bridge", 0.7f }, { "Raven Rock", 0.75f } };
+			const std::pair<const char*, float> kTowns[] = { { Lang::N("Solitude"), 1.4f }, { Lang::N("Whiterun"), 1.15f }, { Lang::N("Markarth"), 1.2f }, { Lang::N("Windhelm"), 1.05f },
+				{ Lang::N("Riften"), 0.95f }, { Lang::N("Falkreath"), 0.85f }, { Lang::N("Morthal"), 0.8f }, { Lang::N("Dawnstar"), 0.8f }, { Lang::N("Winterhold"), 0.65f },
+				{ Lang::N("Riverwood"), 0.8f }, { Lang::N("Rorikstead"), 0.75f }, { Lang::N("Ivarstead"), 0.75f }, { Lang::N("Dragon Bridge"), 0.7f }, { Lang::N("Raven Rock"), 0.75f } };
 			for (const auto& [t, w] : kTowns) {
-				if (name.find(t) != std::string::npos) {
+				if (name.find(t) != std::string::npos || name.find(Lang::T(t)) != std::string::npos) {  // (as the game names it, in its language)
 					return w;
 				}
 			}
@@ -126,8 +126,8 @@ namespace Shops
 		std::string Named(const RE::TESBoundObject* a_item, int a_n)
 		{
 			const char* n = a_item ? a_item->GetName() : nullptr;
-			std::string s = n && *n ? n : "goods";
-			return a_n > 1 ? fmt::format("{} {}", a_n, s) : s;
+			std::string s = n && *n ? n : Lang::T("goods");
+			return a_n > 1 ? Lang::F("{count} {item}", fmt::arg("count", a_n), fmt::arg("item", s)) : s;
 		}
 
 		void ShutDoorsSoon(int a_shopId);
@@ -312,20 +312,20 @@ namespace Shops
 			return false;
 		}
 		if (!EspIds::kGenerated) {
-			a_why = "Hearthshop.esp hasn't been built for this version yet";
+			a_why = Lang::T("Hearthshop.esp hasn't been built for this version yet");
 			return false;
 		}
 		if (InteriorTaken(a_kind)) {
-			a_why = "You already own this kind of shop";
+			a_why = Lang::T("You already own this kind of shop");
 			return false;
 		}
 		auto* cell = player->GetParentCell();
 		if (!cell || !cell->IsExteriorCell()) {
-			a_why = "A shop has to be built outdoors";
+			a_why = Lang::T("A shop has to be built outdoors");
 			return false;
 		}
 		if (player->GetGoldAmount() < Price(a_kind)) {
-			a_why = fmt::format("You need {} gold", Price(a_kind));
+			a_why = Lang::F("You need {gold} gold", fmt::arg("gold", Price(a_kind)));
 			return false;
 		}
 		RE::TESBoundObject* base = nullptr;
@@ -335,7 +335,7 @@ namespace Shops
 			base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stall));
 		}
 		if (!base) {
-			a_why = "Hearthshop.esp is missing or out of date (see Hearthshop.log)";
+			a_why = Lang::T("Hearthshop.esp is missing or out of date (see Hearthshop.log)");
 			spdlog::error("Buying {}: its building ({:08X}) isn't in the game", sim::KindName(a_kind),
 				Forms(a_kind) ? World::Ours(Forms(a_kind)->building) : (StallFormsOf(a_kind) ? World::Ours(StallFormsOf(a_kind)->stall) : 0));
 			return false;
@@ -358,7 +358,7 @@ namespace Shops
 		}
 		const int price = Price(a_kind);
 		if (player->GetGoldAmount() < price) {
-			World::Notify("You can't afford it after all");
+			World::Notify(Lang::T("You can't afford it after all"));
 			World::Remove(a_building);
 			return;
 		}
@@ -367,7 +367,8 @@ namespace Shops
 		s.id = g_nextId++;
 		s.kind = a_kind;
 		s.maxAtOnce = Config::Get().maxCustomers;  // (the ini's MaxAtOnce: a new shop's to start with)
-		s.name = sim::IsStall(a_kind) ? fmt::format("{}'s Stall", PlayerName()) : fmt::format("{}'s {}", PlayerName(), sim::KindName(a_kind));
+		s.name = sim::IsStall(a_kind) ? Lang::F("{player}'s Stall", fmt::arg("player", PlayerName())) :
+		                                Lang::F("{player}'s {kind}", fmt::arg("player", PlayerName()), fmt::arg("kind", Lang::T(sim::KindName(a_kind))));
 		s.building = a_building->GetFormID();
 		s.pos = a_building->GetPosition();
 		s.yaw = a_building->GetAngleZ();
@@ -415,9 +416,9 @@ namespace Shops
 		g_shops.push_back(std::move(s));
 		LinkDoors(g_shops.back());
 		auto& sref = g_shops.back();
-		AddLog(sref, fmt::format("Bought for {} gold", price), -price);
+		AddLog(sref, Lang::F("Bought for {gold} gold", fmt::arg("gold", price)), -price);
 		spdlog::info("Founded shop {} ({}) at {:.0f},{:.0f},{:.0f}", sref.id, sim::KindName(a_kind), sref.pos.x, sref.pos.y, sref.pos.z);
-		World::Notify(fmt::format("{} is yours. Open it for business in the ledger.", sref.name), "UIQuestComplete");
+		World::Notify(Lang::F("{shop} is yours. Open it for business in the ledger.", fmt::arg("shop", sref.name)), "UIQuestComplete");
 	}
 
 	void NameDoor(const Shop& a_s)
@@ -762,7 +763,7 @@ namespace Shops
 		}
 		auto* player = RE::PlayerCharacter::GetSingleton();
 		if (const auto* f = Forms(a_s.kind); f && player && player->GetParentCell() && player->GetParentCell()->GetFormID() == World::Ours(f->cell)) {
-			a_why = "Step outside first";
+			a_why = Lang::T("Step outside first");
 			return false;
 		}
 		if (a_s.state.open) {
@@ -799,9 +800,9 @@ namespace Shops
 		}
 		a_s.packed = true;
 		a_s.present = false;
-		AddLog(a_s, "Picked up and put away", 0);
+		AddLog(a_s, Lang::T("Picked up and put away"), 0);
 		Terrain::AfterChange(Terrain::Refresh());  // the ground as it was
-		World::Notify(fmt::format("{} is packed away. Set it up again from the ledger.", a_s.name));
+		World::Notify(Lang::F("{shop} is packed away. Set it up again from the ledger.", fmt::arg("shop", a_s.name)));
 		spdlog::info("{} packed away", a_s.name);
 		return true;
 	}
@@ -812,7 +813,7 @@ namespace Shops
 		a_s.lastSim = World::Hours();
 		a_s.lastUpkeepDay = static_cast<int>(std::floor(a_s.lastSim / 24.0));
 		Moved(a_s);
-		AddLog(a_s, "Set up again", 0);
+		AddLog(a_s, Lang::T("Set up again"), 0);
 		spdlog::info("{} set up again", a_s.name);
 	}
 
@@ -1078,7 +1079,7 @@ namespace Shops
 		auto* b = World::ByID(a_shop.building);
 		auto* base = b ? b->GetBaseObject() : nullptr;
 		if (!base) {
-			return fail("Its building isn't here");
+			return fail(Lang::T("Its building isn't here"));
 		}
 		const float dx = a_pos.x - a_shop.pos.x, dy = a_pos.y - a_shop.pos.y;
 		const float c = std::cos(a_shop.yaw), sn = std::sin(a_shop.yaw);
@@ -1086,13 +1087,13 @@ namespace Shops
 		float x0, y0, x1, y1;
 		YardBox(a_shop, x0, y0, x1, y1);
 		if (lx < x0 || lx > x1 || ly < y0 || ly > y1) {
-			return fail("Keep it in the yard: inside the square round the shop");
+			return fail(Lang::T("Keep it in the yard: inside the square round the shop"));
 		}
 		// not on or against the building: its footprint and a metre round it
 		const auto& bd = base->boundData;
 		const float gap = 70.0f, sc = b->GetScale();
 		if (lx > bd.boundMin.x * sc - gap && lx < bd.boundMax.x * sc + gap && ly > bd.boundMin.y * sc - gap && ly < bd.boundMax.y * sc + gap) {
-			return fail("Not against the building: a little further off it");
+			return fail(Lang::T("Not against the building: a little further off it"));
 		}
 		return true;
 	}
@@ -1193,10 +1194,10 @@ namespace Shops
 		a_shop.goldTotal += gold;
 		const char* iname = a_item->GetName();
 		a_shop.bestSellers[iname && *iname ? iname : "goods"] += a_count;
-		const std::string who = a_buyer && *a_buyer ? std::string(a_buyer) : std::string("A ") + sim::CustomerName(a_who);
-		AddLog(a_shop, fmt::format("{} bought {}", who, Named(a_item, a_count)), gold);
+		const std::string who = a_buyer && *a_buyer ? std::string(a_buyer) : Lang::F("A {customer}", fmt::arg("customer", Lang::T(sim::CustomerName(a_who))));
+		AddLog(a_shop, Lang::F("{who} bought {what}", fmt::arg("who", who), fmt::arg("what", Named(a_item, a_count))), gold);
 		if (a_toast && Config::Get().toasts) {
-			World::Notify(fmt::format("{} bought {} ({} gold)", who, Named(a_item, a_count), gold), "ITMGoldUp");
+			World::Notify(Lang::F("{who} bought {what} ({gold} gold)", fmt::arg("who", who), fmt::arg("what", Named(a_item, a_count)), fmt::arg("gold", gold)), "ITMGoldUp");
 		}
 	}
 
@@ -1250,7 +1251,8 @@ namespace Shops
 		a_shop.awayVisitors += visitors;
 		a_shop.awayGold += gold;
 		if (a_report && a_shop.awayVisitors > 0) {
-			World::Notify(fmt::format("{}: {} customers while you were away, {} gold in the till", a_shop.name, a_shop.awayVisitors, a_shop.till));
+			World::Notify(Lang::F("{shop}: {count} customers while you were away, {gold} gold in the till", fmt::arg("shop", a_shop.name),
+			fmt::arg("count", a_shop.awayVisitors), fmt::arg("gold", a_shop.till)));
 			a_shop.awayVisitors = 0;
 			a_shop.awayGold = 0;
 		}
@@ -1265,9 +1267,9 @@ namespace Shops
 		}
 		player->AddObjectToContainer(World::Gold(), nullptr, take, nullptr);
 		a_shop.till -= take;
-		AddLog(a_shop, a_shop.till > 0 ? fmt::format("You took {} gold from the till ({} left in it)", take, a_shop.till) :
-		                                 fmt::format("You took {} gold from the till", take), 0);
-		World::Notify(fmt::format("{} gold collected", take), "ITMGoldUp");
+		AddLog(a_shop, a_shop.till > 0 ? Lang::F("You took {gold} gold from the till ({left} left in it)", fmt::arg("gold", take), fmt::arg("left", a_shop.till)) :
+		                                 Lang::F("You took {gold} gold from the till", fmt::arg("gold", take)), 0);
+		World::Notify(Lang::F("{gold} gold collected", fmt::arg("gold", take)), "ITMGoldUp");
 	}
 
 	bool NothingOut(const Shop& a_shop) { return a_shop.goods.empty(); }
@@ -1278,13 +1280,13 @@ namespace Shops
 			return;
 		}
 		if (a_open && NothingOut(a_shop)) {
-			World::Notify(fmt::format("{} has nothing out to sell: put goods out first", a_shop.name));
+			World::Notify(Lang::F("{shop} has nothing out to sell: put goods out first", fmt::arg("shop", a_shop.name)));
 			return;
 		}
 		CatchUp(a_shop, false);  // the time before counts as it was
 		a_shop.state.open = a_open;
-		AddLog(a_shop, a_open ? "Opened for business" : "Closed up", 0);
-		World::Notify(fmt::format("{} is {}", a_shop.name, a_open ? "open for business" : "closed"));
+		AddLog(a_shop, a_open ? Lang::T("Opened for business") : Lang::T("Closed up"), 0);
+		World::Notify(a_open ? Lang::F("{shop} is open for business", fmt::arg("shop", a_shop.name)) : Lang::F("{shop} is closed", fmt::arg("shop", a_shop.name)));
 	}
 
 	namespace
@@ -1361,7 +1363,7 @@ namespace Shops
 		if (!entry || !a_who) {
 			if (a_who && a_who->IsPlayerRef()) {
 				spdlog::error("{}: no way in: the arrival marker {:08X} isn't in the game", a_shop.name, f ? World::Ours(f->entry) : 0);
-				World::Notify("The door is stuck (Hearthshop.esp is missing or out of date)");
+				World::Notify(Lang::T("The door is stuck (Hearthshop.esp is missing or out of date)"));
 			}
 			return;
 		}
@@ -1603,7 +1605,7 @@ namespace Shops
 				return;
 			}
 			auto*       ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(a_cur->worldspace);
-			const char* where = ws && ws->GetName() && *ws->GetName() ? ws->GetName() : "Outside";
+			const char* where = ws && ws->GetName() && *ws->GetName() ? ws->GetName() : Lang::T("Outside");
 			std::vector<RE::FormID> doors{ World::Ours(f->exitDoor) };
 			for (const auto& e : EspIds::kMoreExits) {
 				if (e.door && e.shop == InteriorIndex(a_cur->kind)) {
@@ -1815,8 +1817,8 @@ namespace Shops
 			if (s.state.open && !s.packed && !SomethingToSell(s)) {
 				CatchUp(s, false);
 				s.state.open = false;
-				AddLog(s, "Closed: nothing left out to sell", 0);
-				World::Notify(fmt::format("{} closed: nothing left out to sell", s.name));
+				AddLog(s, Lang::T("Closed: nothing left out to sell"), 0);
+				World::Notify(Lang::F("{shop} closed: nothing left out to sell", fmt::arg("shop", s.name)));
 			}
 			const bool here = IsPresent(s);
 			if (here && !s.present) {

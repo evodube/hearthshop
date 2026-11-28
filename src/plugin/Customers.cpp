@@ -2046,7 +2046,7 @@ namespace Customers
 					const char* n = a->GetDisplayFullName();
 					spdlog::info("Customers at {}: {} is coming in", shop->name, n && *n ? n : "someone");
 					if (Config::Get().toasts) {
-						World::Notify(fmt::format("{} comes into {}", n && *n ? n : "Someone", shop->name));
+						World::Notify(Lang::F("{name} comes into {shop}", fmt::arg("name", n && *n ? n : Lang::T("Someone")), fmt::arg("shop", shop->name)));
 					}
 					Arrive(*shop, a);
 					++shop->visitorsTotal;

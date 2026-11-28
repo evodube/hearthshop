@@ -38,7 +38,11 @@ namespace Lang
 		{
 			char buf[64]{};
 			::GetPrivateProfileStringA("Interface", "Language", "", buf, sizeof(buf), "Data\\SKSE\\Plugins\\Hearthshop.ini");
-			if (auto s = Trim(buf); !s.empty()) {
+			std::string v = buf;
+			if (const auto semi = v.find(';'); semi != std::string::npos) {
+				v.erase(semi);  // (a comment after it)
+			}
+			if (auto s = Trim(v); !s.empty()) {
 				return Lower(s);
 			}
 			if (auto* set = RE::GetINISetting("sLanguage:General"); set && set->GetType() == RE::Setting::Type::kString) {

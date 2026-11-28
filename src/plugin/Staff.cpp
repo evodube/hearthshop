@@ -754,10 +754,10 @@ namespace Staff
 				const bool in = sim::InHours(s.kind, hour);
 				if (in && !s.state.open && !s.heldShut && Shops::SomethingToSell(s)) {
 					Shops::SetOpen(s, true);
-					Shops::AddLog(s, fmt::format("{} opened up", NameOf(s.hires.front().actor)), 0);
+					Shops::AddLog(s, Lang::F("{name} opened up", fmt::arg("name", NameOf(s.hires.front().actor))), 0);
 				} else if (!in && s.state.open) {
 					Shops::SetOpen(s, false);
-					Shops::AddLog(s, fmt::format("{} shut up shop for the night", NameOf(s.hires.front().actor)), 0);
+					Shops::AddLog(s, Lang::F("{name} shut up shop for the night", fmt::arg("name", NameOf(s.hires.front().actor))), 0);
 				}
 				// the wages, from the till; two days unpaid and they're gone
 				const int today = Day(now);
@@ -771,16 +771,16 @@ namespace Staff
 						if (s.till >= it->wage) {
 							s.till -= it->wage;
 							it->unpaid = 0;
-							Shops::AddLog(s, fmt::format("{}'s wage", NameOf(it->actor)), -it->wage);
+							Shops::AddLog(s, Lang::F("{name}'s wage", fmt::arg("name", NameOf(it->actor))), -it->wage);
 						} else {
 							++it->unpaid;
-							Shops::AddLog(s, fmt::format("{} went unpaid (the till was short)", NameOf(it->actor)), 0);
+							Shops::AddLog(s, Lang::F("{name} went unpaid (the till was short)", fmt::arg("name", NameOf(it->actor))), 0);
 							quit = it->unpaid >= 2;
 						}
 					}
 					if (quit) {
-						World::Notify(fmt::format("{} quit {}: two days without pay", NameOf(it->actor), s.name));
-						Shops::AddLog(s, fmt::format("{} quit, unpaid", NameOf(it->actor)), 0);
+						World::Notify(Lang::F("{name} quit {shop}: two days without pay", fmt::arg("name", NameOf(it->actor)), fmt::arg("shop", s.name)));
+						Shops::AddLog(s, Lang::F("{name} quit, unpaid", fmt::arg("name", NameOf(it->actor))), 0);
 						const RE::FormID gone = it->actor;
 						for (auto w = g_work.begin(); w != g_work.end();) {
 							if (w->actor == gone) {
@@ -806,12 +806,12 @@ namespace Staff
 			return true;
 		}
 		if (!HiredCounter(a_shop)) {
-			a_why = "A hand needs a Hired Counter to stand behind: put one in the shop first (the workshop bar's Counters).";
+			a_why = Lang::T("A hand needs a Hired Counter to stand behind: put one in the shop first (the workshop bar's Counters).");
 			return false;
 		}
 		if (!a_shop.counterRoom) {
-			a_why = "There's no room behind the Hired Counter for a hand to stand: clear the space behind it (go in, and it's "
-			        "looked at again).";
+			a_why = Lang::T("There's no room behind the Hired Counter for a hand to stand: clear the space behind it (go in, and it's "
+			                "looked at again).");
 			return false;
 		}
 		return true;
@@ -827,7 +827,7 @@ namespace Staff
 	{
 		auto*       a = ActorOf(a_actor);
 		const char* n = a ? a->GetDisplayFullName() : nullptr;
-		return n && *n ? n : "Your hand";
+		return n && *n ? n : Lang::T("Your hand");
 	}
 
 	bool IsHired(const RE::Actor* a_actor)
@@ -877,7 +877,7 @@ namespace Staff
 				break;
 			}
 			const char* n = a->GetDisplayFullName();
-			out.push_back({ a->GetFormID(), n && *n ? n : "Someone", WageFor(a) });
+			out.push_back({ a->GetFormID(), n && *n ? n : Lang::T("Someone"), WageFor(a) });
 		}
 		return out;
 	}
@@ -886,15 +886,15 @@ namespace Staff
 	{
 		auto* a = ActorOf(a_actor);
 		if (!a) {
-			a_why = "They're not here";
+			a_why = Lang::T("They're not here");
 			return false;
 		}
 		if (static_cast<int>(a_shop.hires.size()) >= kMaxHires) {
-			a_why = "A shop has one hand: let the one you have go first";
+			a_why = Lang::T("A shop has one hand: let the one you have go first");
 			return false;
 		}
 		if (IsHired(a)) {
-			a_why = "They already work for you";
+			a_why = Lang::T("They already work for you");
 			return false;
 		}
 		if (!ReadyForHand(a_shop, a_why)) {
@@ -906,8 +906,8 @@ namespace Staff
 		h.lastPaidDay = Day(World::Hours());
 		a_shop.hires.push_back(h);
 		a_shop.state.staff = static_cast<int>(a_shop.hires.size());
-		Shops::AddLog(a_shop, fmt::format("Took on {} at {} gold a day", NameOf(a_actor), h.wage), 0);
-		World::Notify(fmt::format("{} works for {} now ({} gold a day)", NameOf(a_actor), a_shop.name, h.wage));
+		Shops::AddLog(a_shop, Lang::F("Took on {name} at {gold} gold a day", fmt::arg("name", NameOf(a_actor)), fmt::arg("gold", h.wage)), 0);
+		World::Notify(Lang::F("{name} works for {shop} now ({gold} gold a day)", fmt::arg("name", NameOf(a_actor)), fmt::arg("shop", a_shop.name), fmt::arg("gold", h.wage)));
 		return true;
 	}
 
@@ -924,7 +924,7 @@ namespace Staff
 		const auto before = a_shop.hires.size();
 		std::erase_if(a_shop.hires, [&](const Shops::Shop::Hire& h) { return h.actor == a_actor; });
 		if (a_shop.hires.size() != before) {
-			Shops::AddLog(a_shop, fmt::format("Let {} go", NameOf(a_actor)), 0);
+			Shops::AddLog(a_shop, Lang::F("Let {name} go", fmt::arg("name", NameOf(a_actor))), 0);
 		}
 		a_shop.state.staff = static_cast<int>(a_shop.hires.size());
 	}
@@ -1084,7 +1084,7 @@ namespace Staff
 			moved += n;
 		}
 		if (moved > 0) {
-			Shops::AddLog(a_shop, fmt::format("Your hands put {} thing{} out on the shelves", moved, moved == 1 ? "" : "s"), 0);
+			Shops::AddLog(a_shop, moved == 1 ? std::string(Lang::T("Your hands put 1 thing out on the shelves")) : Lang::F("Your hands put {count} things out on the shelves", fmt::arg("count", moved)), 0);
 		}
 	}
 
@@ -1099,7 +1099,7 @@ namespace Staff
 			for (auto& s : Shops::All()) {
 				while (static_cast<int>(s.hires.size()) > kMaxHires) {
 					const RE::FormID gone = s.hires.back().actor;
-					World::Notify(fmt::format("{} no longer works at {}: a shop has one hand now", NameOf(gone), s.name));
+					World::Notify(Lang::F("{name} no longer works at {shop}: a shop has one hand now", fmt::arg("name", NameOf(gone)), fmt::arg("shop", s.name)));
 					LetGo(s, gone);
 				}
 			}
