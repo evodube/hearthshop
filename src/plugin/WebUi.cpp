@@ -1019,6 +1019,23 @@ namespace WebUi
 		if (Host(2900)) {
 			g_api->SetViewSounds(g_view, "UIJournalOpen", "UIJournalClose");
 		}
+		if (Host(3101)) {
+			// Hearthcooking's pointer: a pale arrow with a dark rim (img/cursor.png, drawn 4x: its tip at 6,6)
+			for (const auto state : { ML::kCursorArrow, ML::kCursorPointer }) {
+				ML::CursorDesc cd{};
+				cd.size = sizeof(cd);
+				cd.state = state;
+				cd.imagePath = "img/cursor.png";
+				cd.hotspotX = 6.0f;
+				cd.hotspotY = 6.0f;
+				cd.height = 28.0f;
+				cd.pressShrink = true;
+				if (const auto r = g_api->SetViewCursor(g_view, &cd); r != ML::Result::Ok) {
+					spdlog::info("Ledger page: Magelight's own pointer kept ({})", static_cast<int>(r));
+					break;
+				}
+			}
+		}
 		if (!hud.empty()) {
 			g_hud = MakeView("hud", hud, true);
 			if (g_hud) {
