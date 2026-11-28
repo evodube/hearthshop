@@ -172,6 +172,12 @@ namespace Lang
 
 	const std::string& Language() { return g_language; }
 
+	std::vector<std::pair<std::string, std::string>> All()
+	{
+		std::scoped_lock lk(g_lock);
+		return { g_text.begin(), g_text.end() };
+	}
+
 	const char* T(const char* a_en)
 	{
 		if (!a_en) {

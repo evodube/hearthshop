@@ -17,6 +17,10 @@ namespace Lang
 
 	const std::string& Language();  // "english", "french", "russian", ...
 
+	// Every line the language file translates (English, translation): for the Magelight page, which looks its own
+	// text up in them (WebUi)
+	std::vector<std::pair<std::string, std::string>> All();
+
 	// The text in the player's language. a_en must be a string literal (or a pointer to one, from a table marked
 	// with N): the answer's kept against its address
 	const char* T(const char* a_en);

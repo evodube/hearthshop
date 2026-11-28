@@ -127,6 +127,10 @@ namespace Menu
 				Hint(Lang::T("Takes effect when you let go of the slider."));
 			}
 			c |= UI::SliderFloat(Lang::T("Pointer speed"), &v.mouseSpeed, 0.2f, 3.0f, "%.2f");
+			c |= UI::Checkbox(Lang::T("The ledger as a Magelight UI page"), &v.webLedger);
+			Hint(Lang::T("With Magelight UI installed. Off: the classic ledger and workshop bar."));
+			c |= UI::Checkbox(Lang::T("Pictures from Phantasm"), &v.pictures);
+			Hint(Lang::T("With Phantasm installed: portraits of your hands and pictures of your goods in the ledger."));
 			c |= UI::Checkbox(Lang::T("Log customers (Hearthshop.log)"), &v.logCustomers);
 			if (c) {
 				Config::Save();

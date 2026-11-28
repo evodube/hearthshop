@@ -17,6 +17,10 @@ the shop.
 
 Settings and keys: the ledger's Settings page or SKSE Menu Framework (saved to Data\SKSE\Plugins\Hearthshop.ini). Log: Documents\My Games\Skyrim Special Edition\SKSE\Hearthshop.log
 
+Optional: Magelight UI (an SKSE plugin) draws the ledger and the workshop bar as its own pages, animated, with the
+game's own sounds; WebLedger=0 in Hearthshop.ini keeps the classic ones. Phantasm (an SKSE plugin) adds pictures:
+your goods drawn in 3D (and turned in your hand in the ledger), and portraits of your hired hands. Neither is needed.
+
 Other languages: the game's own, from Hearthshop\Lang\<language>.json (Language= in Hearthshop.ini to choose). To
 translate, see Hearthshop\Lang\TRANSLATING.md: one file, no tools needed.
 

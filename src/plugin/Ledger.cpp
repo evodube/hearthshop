@@ -5,6 +5,7 @@
 // title, tabs along the top (each shop, Buy a Shop, Settings at the right), the page on a panel below, key hints at the
 // foot.
 #include "Ledger.h"
+#include "WebUi.h"
 
 #include "Config.h"
 #include "Customers.h"
@@ -794,33 +795,9 @@ namespace Ledger
 			g_setColW = (std::min)(avail, S(960.0f));
 			g_setColX = ImGui::GetCursorPosX() + (std::max)(0.0f, (avail - g_setColW) * 0.5f);
 			g_pendingSection = Lang::T("Keys");  // (its own tab: Controls)
-			KeyRow(Lang::T("Open the ledger"), Lang::T("Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
-			                          "SKSE Menu Framework (Hearthshop > Settings)."), v.ledgerKey);
-			KeyRow(Lang::T("Put it down"), Lang::T("While placing something: put it down there. A click does it too."), v.placeKey);
-			KeyRow(Lang::T("Cancel"), Lang::T("While placing something: never mind. Right-click, Esc and the ledger key do it too."), v.cancelKey);
-			KeyRow(Lang::T("Turn left"), Lang::T("While placing something (hold the fine-turn key: a degree at a time). The mouse wheel turns things too."), v.rotateLeftKey);
-			KeyRow(Lang::T("Turn right"), Lang::T("While placing something."), v.rotateRightKey);
-			KeyRow(Lang::T("Raise"), Lang::T("While placing something, held: up. A shop can go up or down to sit right on a slope."), v.raiseKey);
-			KeyRow(Lang::T("Lower"), Lang::T("While placing something, held: down."), v.lowerKey);
-			KeyRow(Lang::T("Nearer"), Lang::T("While placing something: bring it nearer you."), v.nearerKey);
-			KeyRow(Lang::T("Further"), Lang::T("While placing something: push it further off."), v.furtherKey);
-			KeyRow(Lang::T("Fine turn (hold)"), Lang::T("Held while turning (the turn keys or the wheel): a degree at a time. With Bigger / Smaller: 1% at a time."), v.fineKey);
-			KeyRow(Lang::T("Bigger"), Lang::T("While placing furniture or a decoration: 5% bigger (up to three times its size). Remembered for the next of it."), v.scaleUpKey);
-			KeyRow(Lang::T("Smaller"), Lang::T("While placing furniture or a decoration: 5% smaller (down to a quarter)."), v.scaleDownKey);
-			KeyRow(Lang::T("Wheel moves it (hold)"), Lang::T("Held with the mouse wheel: it moves nearer or further instead of turning."), v.wheelMoveKey);
-			KeyRow(Lang::T("Free placement (hold)"), Lang::T("Held while placing: no snapping to the grid or to 15 degrees, and goods go just where you aim on a shelf (no rows, not pulled in beside the next). Shelves, walls and ceilings still catch things."), v.freeKey);
-			KeyRow(Lang::T("Flip"), Lang::T("While placing a good: a quarter turn end over end (press twice to turn it upside down)."), v.flipKey);
-			KeyRow(Lang::T("Flip on its side"), Lang::T("While placing a good: a quarter turn over on its side (press twice to turn it upside down that way)."), v.sideFlipKey);
-			KeyRow(Lang::T("Look around"), Lang::T("While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too."), v.lookKey);
-			KeyRow(Lang::T("Workshop bar"), Lang::T("In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back."), v.workshopKey);
-			KeyRow(Lang::T("Bar: left"), Lang::T("The workshop bar: the card to the left."), v.barLeftKey);
-			KeyRow(Lang::T("Bar: right"), Lang::T("The workshop bar: the card to the right."), v.barRightKey);
-			KeyRow(Lang::T("Bar: open / take out"), Lang::T("The workshop bar: open the group picked, or take the piece picked out to place it. A click does it too."), v.barOpenKey);
-			KeyRow(Lang::T("Bar: back"), Lang::T("The workshop bar: from the pieces back to the groups. Backspace and right-click do it too."), v.barBackKey);
-			KeyRow(Lang::T("Bar: pick up"), Lang::T("The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key."), v.barPickUpKey);
-			KeyRow(Lang::T("Bar: put away"), Lang::T("The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack."), v.barRemoveKey);
-			KeyRow(Lang::T("Bar: dress"), Lang::T("The workshop bar: open the inventory of the mannequin you're looking at, to dress it."), v.barDressKey);
-
+			for (const auto& k : Ledger::Keys()) {
+				KeyRow(Lang::T(k.label), Lang::T(k.help), v.*k.field);
+			}
 		}
 
 		void DrawSettings()
@@ -1164,7 +1141,7 @@ namespace Ledger
 			}
 		}
 
-		void DrawPlacingHud() { DrawKeysPanel(Placement::Keys()); }
+		void DrawPlacingHud() { DrawKeysPanel(Ledger::Bar().keys); }
 
 		// ---- the yard's edge, drawn on the ground while you furnish outside: a line round the square, on the ground.
 		// Its heights are read by rays down on the game's own thread (YardTick), the line drawn here from that
@@ -1245,166 +1222,87 @@ namespace Ledger
 			}
 		}
 
-		// ---- the workshop bar: a strip of cards along the bottom of the screen, the picked one in the middle
+		// ---- the workshop bar: a strip of cards along the bottom of the screen, the picked one in the middle (what it
+		// shows: Ledger::Bar, which the Magelight page draws too)
 		void DrawWorkshopBar()
 		{
 			if (auto* ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused()) {
 				return;  // (a menu's up over it)
 			}
-			const auto& v = Workshop::Get();
+			const auto  m = Ledger::Bar();
 			auto&       io = ImGui::GetIO();
 			auto*       dl = ImGui::GetForegroundDrawList();
 			ImFont*     lf = Theme::Label();
 			ImFont*     bf = Theme::Body();
 			const float lfs = lf->FontSize, bfs = bf->FontSize;
-			const float cw = S(176.0f), ch = v.level >= 1 ? S(196.0f) : S(74.0f), gap = S(10.0f);
+			const float cw = S(176.0f), ch = m.level >= 1 ? S(196.0f) : S(74.0f), gap = S(10.0f);
 			const float cy = io.DisplaySize.y - S(84.0f) - ch;
 			const float mid = io.DisplaySize.x * 0.5f;
 			auto centred = [&](ImFont* a_f, float a_fs, float a_y, ImU32 a_col, const std::string& a_t) {
 				const float w = a_f->CalcTextSizeA(a_fs, FLT_MAX, 0.0f, a_t.c_str()).x;
 				dl->AddText(a_f, a_fs, ImVec2(mid - w * 0.5f, a_y), a_col, a_t.c_str());
 			};
-			// what's being shown: the groups, or the pieces in one
-			auto groupName = [&](int c) -> const char* {
-				return c == Workshop::kGoods ? Lang::T("Goods") : (c >= 0 && c < static_cast<int>(std::size(kCatNames)) ? Lang::T(kCatNames[c]) : Lang::T("Other"));
-			};
-			std::vector<std::string> names;
-			std::vector<RE::FormID>  pics;  // (each card's picture: the thing's base form)
-			int                      sel = 0;
-			const bool inGoods = v.group < static_cast<int>(v.groups.size()) && v.groups[v.group] == Workshop::kGoods;
-			if (v.level == 0) {
-				for (const int c : v.groups) {
-					names.emplace_back(groupName(c));
+			if (m.bar) {
+				// the title above the cards
+				std::string title;
+				for (const auto& c : m.crumbs) {
+					title += (title.empty() ? "" : "  \xC2\xB7  ") + c;
 				}
-				sel = v.group;
-			} else if (v.subbed && v.level == 1) {
-				for (std::size_t i = 0; i < v.kinds.size(); ++i) {
-					const std::string kn = inGoods ? std::string(Lang::T(sim::CatName(static_cast<sim::ItemCat>(v.kinds[i])))) :
-					                       v.kinds[i] < static_cast<int>(v.subNames.size()) ? Lang::TS(v.subNames[v.kinds[i]]) : std::string(Lang::T("Other"));
-					names.emplace_back(fmt::format("{}  \xC3\x97{}", kn, v.kindCounts[i]));
-					pics.push_back(v.kindPics[i] ? v.kindPics[i]->GetFormID() : 0);
-				}
-				sel = v.kind;
-			} else if (inGoods) {
-				for (const auto& [item, n] : v.goods) {
-					const char* nm = item->GetName();
-					names.emplace_back(fmt::format("{}{}", nm && *nm ? nm : Lang::T("Something"), n > 1 ? fmt::format("  \xC3\x97{}", n) : std::string()));
-					pics.push_back(item->GetFormID());
-				}
-				sel = v.piece;
-			} else {
-				for (const int i : v.pieces) {
-					names.emplace_back(Lang::T(EspIds::kCatalog[i].name));
-					auto* base = Placement::CatalogBase(i);
-					pics.push_back(base ? base->GetFormID() : 0);
-				}
-				sel = v.piece;
-			}
-			// the title above the cards
-			{
-				std::string title = Lang::T("Workshop");
-				if (v.level >= 1 && v.group < static_cast<int>(v.groups.size())) {
-					title += std::string("  \xC2\xB7  ") + groupName(v.groups[v.group]);
-				}
-				if (v.level == 2 && v.kind < static_cast<int>(v.kinds.size())) {
-					title += std::string("  \xC2\xB7  ") + (inGoods ? std::string(Lang::T(sim::CatName(static_cast<sim::ItemCat>(v.kinds[v.kind])))) :
-					                                           v.kinds[v.kind] < static_cast<int>(v.subNames.size()) ? Lang::TS(v.subNames[v.kinds[v.kind]]) : std::string());
-				}
-				if (!names.empty()) {
-					title += fmt::format("    {} / {}", sel + 1, names.size());
+				if (!m.pos.empty()) {
+					title += "    " + m.pos;
 				}
 				centred(lf, lfs, cy - lfs - S(14.0f), Theme::Gold(), title);
-			}
-			// the cards: as many either side as fit
-			const int fit = 2;  // (five cards across: the picked one and two either side)
-			for (int k = -fit; k <= fit; ++k) {
-				const int i = sel + k;
-				if (i < 0 || i >= static_cast<int>(names.size())) {
-					continue;
-				}
-				const float  x = mid + k * (cw + gap) - cw * 0.5f;
-				const ImVec2 a(x, cy), b(x + cw, cy + ch);
-				const bool   on = k == 0;
-				Glass(dl, a, b, on);
-				if (!on) {
-					dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 70), S(10.0f));
-				}
-				// a piece: its picture (the model itself, as Fallout 4's workshop), its name under it
-				const float wrap = cw - S(20.0f);
-				if (v.level >= 1) {
-					const RE::FormID cat = i < static_cast<int>(pics.size()) ? pics[i] : 0;
-					if (cat) {
-						Icons::Want(cat);
+				// the cards: the picked one and two either side
+				for (int k = -2; k <= 2; ++k) {
+					const int i = m.sel + k;
+					if (i < 0 || i >= static_cast<int>(m.cards.size())) {
+						continue;
 					}
-					const float  pic = ch - bfs * 2.0f - S(16.0f);
-					const ImVec2 pa(x + (cw - pic) * 0.5f, cy + S(6.0f));
-					if (void* tex = cat ? Icons::Get(cat) : nullptr) {
-						dl->AddImage(reinterpret_cast<ImTextureID>(tex), pa, ImVec2(pa.x + pic, pa.y + pic), ImVec2(0, 0), ImVec2(1, 1),
-							on ? IM_COL32_WHITE : IM_COL32(190, 190, 190, 200));
+					const auto&       card = m.cards[i];
+					const std::string name = card.n > 1 ? fmt::format("{}  \xC3\x97{}", card.name, card.n) : card.name;
+					const float       x = mid + k * (cw + gap) - cw * 0.5f;
+					const ImVec2      a(x, cy), b(x + cw, cy + ch);
+					const bool        on = k == 0;
+					Glass(dl, a, b, on);
+					if (!on) {
+						dl->AddRectFilled(a, b, IM_COL32(0, 0, 0, 70), S(10.0f));
 					}
-					const ImVec2 ts = bf->CalcTextSizeA(bfs, FLT_MAX, wrap, names[i].c_str());
-					const float  ty = cy + ch - (std::min)(ts.y, bfs * 2.0f) - S(8.0f);
-					dl->PushClipRect(a, b, true);
-					dl->AddText(bf, bfs, ImVec2(x + (cw - (std::min)(ts.x, wrap)) * 0.5f, ty), on ? Theme::Cream() : Theme::InkSoft(),
-						names[i].c_str(), nullptr, wrap);
-					dl->PopClipRect();
-					continue;
-				}
-				const ImVec2 ts = bf->CalcTextSizeA(bfs, FLT_MAX, wrap, names[i].c_str());
-				const float  ty = cy + (std::max)(S(8.0f), (ch - ts.y) * 0.5f);
-				dl->AddText(bf, bfs, ImVec2(x + (cw - (std::min)(ts.x, wrap)) * 0.5f, ty), on ? Theme::Cream() : Theme::InkSoft(), names[i].c_str(),
-					nullptr, wrap);
-			}
-			if (names.empty()) {
-				centred(bf, bfs, cy + S(24.0f), Theme::Cream(), Lang::T("Nothing to put in this shop"));
-			}
-			// what you're looking at, and the keys
-			float y = cy + ch + S(14.0f);
-			const auto& k = Config::Get();
-			auto*       cm = RE::ControlMap::GetSingleton();
-			const int   act = k.barPickUpKey > 0 ? k.barPickUpKey :
-			                  cm                 ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) :
-			                                       0x12;
-			if (v.target && !Placement::Active()) {
-				auto*       r = World::ByID(v.target);
-				std::string t = fmt::format("{}:  {}{}", r ? NameOf(r) : std::string(Lang::T("This")),
-					Lang::F("{key} pick up    ", fmt::arg("key", Config::KeyName(act))),
-					Goods::IsGood(r) ? Lang::F("{key}: back into storage", fmt::arg("key", Config::KeyName(k.barRemoveKey))) :
-					v.confirmRemove  ? Lang::F("{key} again: put it away (what's in it to your pack)", fmt::arg("key", Config::KeyName(k.barRemoveKey))) :
-				                       Lang::F("{key}: put away", fmt::arg("key", Config::KeyName(k.barRemoveKey))));
-				if (v.mannequin) {
-					t += "    " + Lang::F("{key}: dress", fmt::arg("key", Config::KeyName(k.barDressKey)));
-				}
-				centred(lf, lfs, y, Theme::Gold(), t);
-				y += lfs + S(6.0f);
-			}
-			std::vector<std::pair<std::string, std::string>> rows;
-			if (Placement::Active()) {
-				// something in hand from the bar: placing's keys, with left and right picking another, right-click back
-				const std::string turnKeys = fmt::format("{} / {}", Config::KeyName(k.rotateLeftKey), Config::KeyName(k.rotateRightKey));
-				for (auto& r : Placement::Keys()) {
-					if (r.first == turnKeys) {
-						continue;  // (the arrows pick, while the bar's up)
+					// a piece: its picture (the model itself, as Fallout 4's workshop), its name under it
+					const float wrap = cw - S(20.0f);
+					if (m.level >= 1) {
+						if (card.base) {
+							Icons::Want(card.base);
+						}
+						const float  pic = ch - bfs * 2.0f - S(16.0f);
+						const ImVec2 pa(x + (cw - pic) * 0.5f, cy + S(6.0f));
+						if (void* tex = card.base ? Icons::Get(card.base) : nullptr) {
+							dl->AddImage(reinterpret_cast<ImTextureID>(tex), pa, ImVec2(pa.x + pic, pa.y + pic), ImVec2(0, 0), ImVec2(1, 1),
+								on ? IM_COL32_WHITE : IM_COL32(190, 190, 190, 200));
+						}
+						const ImVec2 ts = bf->CalcTextSizeA(bfs, FLT_MAX, wrap, name.c_str());
+						const float  ty = cy + ch - (std::min)(ts.y, bfs * 2.0f) - S(8.0f);
+						dl->PushClipRect(a, b, true);
+						dl->AddText(bf, bfs, ImVec2(x + (cw - (std::min)(ts.x, wrap)) * 0.5f, ty), on ? Theme::Cream() : Theme::InkSoft(), name.c_str(), nullptr, wrap);
+						dl->PopClipRect();
+						continue;
 					}
-					if (const std::string rc = std::string(Lang::T("Right-click")) + " / "; r.first.rfind(rc, 0) == 0) {
-						r.first = r.first.substr(rc.size());  // (right-click goes back)
-					}
-					rows.push_back(r);
+					const ImVec2 ts = bf->CalcTextSizeA(bfs, FLT_MAX, wrap, name.c_str());
+					const float  ty = cy + (std::max)(S(8.0f), (ch - ts.y) * 0.5f);
+					dl->AddText(bf, bfs, ImVec2(x + (cw - (std::min)(ts.x, wrap)) * 0.5f, ty), on ? Theme::Cream() : Theme::InkSoft(), name.c_str(), nullptr, wrap);
 				}
-				rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), Lang::T("Pick another") });
-				rows.push_back({ Lang::T("Right-click"), Lang::T("Back") });
-				rows.push_back({ Config::KeyName(k.workshopKey), Lang::T("Close") });
-				DrawKeysPanel(rows);
-				return;
+				if (m.cards.empty()) {
+					centred(bf, bfs, cy + S(24.0f), Theme::Cream(), m.empty);
+				}
+				// what you're looking at
+				if (m.hasTarget) {
+					std::string t = m.target + ":";
+					for (const auto& [key, what, warn] : m.targetKeys) {
+						t += "    " + key + " " + what;
+					}
+					centred(lf, lfs, cy + ch + S(14.0f), Theme::Gold(), t);
+				}
 			}
-			rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), Lang::T("Pick") });
-			const bool kindsUp = v.level == 1 && v.subbed;
-			rows.push_back({ Lang::F("{key} / Click", fmt::arg("key", Config::KeyName(k.barOpenKey))), v.level == 0 || kindsUp ? Lang::T("Open") : Lang::T("Take it out") });
-			if (v.level >= 1) {
-				rows.push_back({ Lang::F("{key} / Right-click", fmt::arg("key", Config::KeyName(k.barBackKey))), Lang::T("Back") });
-			}
-			rows.push_back({ Config::KeyName(k.workshopKey), Lang::T("Close") });
-			DrawKeysPanel(rows);
+			DrawKeysPanel(m.keys);
 		}
 
 		// ---- the menu: pauses the game while the ledger is open
@@ -1450,6 +1348,144 @@ namespace Ledger
 		};
 	}
 
+	// ------------------------------------------------------------ shared with the Magelight page (WebUi)
+	const std::vector<KeyInfo>& Keys()
+	{
+		using V = Config::Values;
+		static const std::vector<KeyInfo> k = {
+			{ "ledgerKey", Lang::N("Open the ledger"), Lang::N("Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from SKSE Menu Framework (Hearthshop > Settings)."), &V::ledgerKey, 0 },
+			{ "placeKey", Lang::N("Put it down"), Lang::N("While placing something: put it down there. A click does it too."), &V::placeKey, 0 },
+			{ "cancelKey", Lang::N("Cancel"), Lang::N("While placing something: never mind. Right-click, Esc and the ledger key do it too."), &V::cancelKey, 0 },
+			{ "rotateLeftKey", Lang::N("Turn left"), Lang::N("While placing something (hold the fine-turn key: a degree at a time). The mouse wheel turns things too."), &V::rotateLeftKey, 0 },
+			{ "rotateRightKey", Lang::N("Turn right"), Lang::N("While placing something."), &V::rotateRightKey, 0 },
+			{ "raiseKey", Lang::N("Raise"), Lang::N("While placing something, held: up. A shop can go up or down to sit right on a slope."), &V::raiseKey, 0 },
+			{ "lowerKey", Lang::N("Lower"), Lang::N("While placing something, held: down."), &V::lowerKey, 0 },
+			{ "nearerKey", Lang::N("Nearer"), Lang::N("While placing something: bring it nearer you."), &V::nearerKey, 0 },
+			{ "furtherKey", Lang::N("Further"), Lang::N("While placing something: push it further off."), &V::furtherKey, 0 },
+			{ "fineKey", Lang::N("Fine turn (hold)"), Lang::N("Held while turning (the turn keys or the wheel): a degree at a time. With Bigger / Smaller: 1% at a time."), &V::fineKey, 0 },
+			{ "scaleUpKey", Lang::N("Bigger"), Lang::N("While placing furniture or a decoration: 5% bigger (up to three times its size). Remembered for the next of it."), &V::scaleUpKey, 0 },
+			{ "scaleDownKey", Lang::N("Smaller"), Lang::N("While placing furniture or a decoration: 5% smaller (down to a quarter)."), &V::scaleDownKey, 0 },
+			{ "wheelMoveKey", Lang::N("Wheel moves it (hold)"), Lang::N("Held with the mouse wheel: it moves nearer or further instead of turning."), &V::wheelMoveKey, 0 },
+			{ "freeKey", Lang::N("Free placement (hold)"), Lang::N("Held while placing: no snapping to the grid or to 15 degrees, and goods go just where you aim on a shelf (no rows, not pulled in beside the next). Shelves, walls and ceilings still catch things."), &V::freeKey, 0 },
+			{ "flipKey", Lang::N("Flip"), Lang::N("While placing a good: a quarter turn end over end (press twice to turn it upside down)."), &V::flipKey, 0 },
+			{ "sideFlipKey", Lang::N("Flip on its side"), Lang::N("While placing a good: a quarter turn over on its side (press twice to turn it upside down that way)."), &V::sideFlipKey, 0 },
+			{ "lookKey", Lang::N("Look around"), Lang::N("While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too."), &V::lookKey, 0 },
+			{ "workshopKey", Lang::N("Workshop bar"), Lang::N("In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back."), &V::workshopKey, 1 },
+			{ "barLeftKey", Lang::N("Bar: left"), Lang::N("The workshop bar: the card to the left."), &V::barLeftKey, 1 },
+			{ "barRightKey", Lang::N("Bar: right"), Lang::N("The workshop bar: the card to the right."), &V::barRightKey, 1 },
+			{ "barOpenKey", Lang::N("Bar: open / take out"), Lang::N("The workshop bar: open the group picked, or take the piece picked out to place it. A click does it too."), &V::barOpenKey, 1 },
+			{ "barBackKey", Lang::N("Bar: back"), Lang::N("The workshop bar: from the pieces back to the groups. Backspace and right-click do it too."), &V::barBackKey, 1 },
+			{ "barPickUpKey", Lang::N("Bar: pick up"), Lang::N("The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key."), &V::barPickUpKey, 1 },
+			{ "barRemoveKey", Lang::N("Bar: put away"), Lang::N("The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack."), &V::barRemoveKey, 1 },
+			{ "barDressKey", Lang::N("Bar: dress"), Lang::N("The workshop bar: open the inventory of the mannequin you're looking at, to dress it."), &V::barDressKey, 1 },
+		};
+		return k;
+	}
+
+	const char* Blurb(sim::ShopKind a_kind) { return KindBlurb(a_kind); }
+	std::string PieceName(RE::TESObjectREFR* a_ref) { return NameOf(a_ref); }
+
+	BarView Bar()
+	{
+		BarView m;
+		const auto& k = Config::Get();
+		if (Workshop::IsOpen()) {
+			const auto& v = Workshop::Get();
+			m.bar = true;
+			m.level = v.level;
+			auto groupName = [&](int c) -> std::string {
+				return c == Workshop::kGoods ? Lang::T("Goods") : (c >= 0 && c < static_cast<int>(std::size(kCatNames)) ? Lang::T(kCatNames[c]) : Lang::T("Other"));
+			};
+			auto groupMark = [&](int c) { return c == Workshop::kGoods ? std::string("goods") : fmt::format("piece:{}", c); };
+			const bool inGoods = v.group < static_cast<int>(v.groups.size()) && v.groups[v.group] == Workshop::kGoods;
+			const int  pieceGroup = v.group < static_cast<int>(v.groups.size()) ? v.groups[v.group] : 6;
+			if (v.level == 0) {
+				for (const int c : v.groups) {
+					m.cards.push_back({ groupName(c), 0, 0, groupMark(c) });
+				}
+				m.sel = v.group;
+			} else if (v.subbed && v.level == 1) {
+				for (std::size_t i = 0; i < v.kinds.size(); ++i) {
+					std::string kn = inGoods ? std::string(Lang::T(sim::CatName(static_cast<sim::ItemCat>(v.kinds[i])))) :
+					                 v.kinds[i] < static_cast<int>(v.subNames.size()) ? Lang::TS(v.subNames[v.kinds[i]]) : std::string(Lang::T("Other"));
+					m.cards.push_back({ std::move(kn), v.kindCounts[i], v.kindPics[i] ? v.kindPics[i]->GetFormID() : 0u,
+						inGoods ? fmt::format("cat:{}", v.kinds[i]) : fmt::format("piece:{}", pieceGroup) });
+				}
+				m.sel = v.kind;
+			} else if (inGoods) {
+				for (const auto& [item, n] : v.goods) {
+					const char* nm = item->GetName();
+					m.cards.push_back({ nm && *nm ? nm : Lang::T("Something"), n, item->GetFormID(), fmt::format("cat:{}", static_cast<int>(Shops::CatOf(item))) });
+				}
+				m.sel = v.piece;
+			} else {
+				for (const int i : v.pieces) {
+					auto* base = Placement::CatalogBase(i);
+					m.cards.push_back({ Lang::T(EspIds::kCatalog[i].name), 0, base ? base->GetFormID() : 0u, fmt::format("piece:{}", pieceGroup) });
+				}
+				m.sel = v.piece;
+			}
+			m.crumbs.push_back(Lang::T("Workshop"));
+			if (v.level >= 1 && v.group < static_cast<int>(v.groups.size())) {
+				m.crumbs.push_back(groupName(v.groups[v.group]));
+			}
+			if (v.level == 2 && v.kind < static_cast<int>(v.kinds.size())) {
+				m.crumbs.push_back(inGoods ? std::string(Lang::T(sim::CatName(static_cast<sim::ItemCat>(v.kinds[v.kind])))) :
+				                   v.kinds[v.kind] < static_cast<int>(v.subNames.size()) ? Lang::TS(v.subNames[v.kinds[v.kind]]) : std::string());
+			}
+			if (!m.cards.empty()) {
+				m.pos = fmt::format("{} / {}", m.sel + 1, m.cards.size());
+			}
+			m.empty = Lang::T("Nothing to put in this shop");
+			// what you're looking at, and its keys
+			auto*     cm = RE::ControlMap::GetSingleton();
+			const int act = k.barPickUpKey > 0 ? k.barPickUpKey : cm ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) : 0x12;
+			if (v.target && !Placement::Active()) {
+				auto* r = World::ByID(v.target);
+				m.hasTarget = true;
+				m.target = r ? NameOf(r) : std::string(Lang::T("This"));
+				m.targetKeys.push_back({ Config::KeyName(act), Lang::T("pick up"), false });
+				m.targetKeys.push_back({ Config::KeyName(k.barRemoveKey),
+					Goods::IsGood(r) ? Lang::T("back into storage") : v.confirmRemove ? Lang::T("again: put it away (what's in it to your pack)") : Lang::T("put away"),
+					v.confirmRemove && !Goods::IsGood(r) });
+				if (v.mannequin) {
+					m.targetKeys.push_back({ Config::KeyName(k.barDressKey), Lang::T("dress"), false });
+				}
+			}
+			if (Placement::Active()) {
+				// something in hand from the bar: placing's keys, with left and right picking another, right-click back
+				const std::string turnKeys = fmt::format("{} / {}", Config::KeyName(k.rotateLeftKey), Config::KeyName(k.rotateRightKey));
+				for (auto& r : Placement::Keys()) {
+					if (r.first == turnKeys) {
+						continue;  // (the arrows pick, while the bar's up)
+					}
+					if (const std::string rc = std::string(Lang::T("Right-click")) + " / "; r.first.rfind(rc, 0) == 0) {
+						r.first = r.first.substr(rc.size());  // (right-click goes back)
+					}
+					m.keys.push_back(r);
+				}
+				m.keys.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), Lang::T("Pick another") });
+				m.keys.push_back({ Lang::T("Right-click"), Lang::T("Back") });
+				m.keys.push_back({ Config::KeyName(k.workshopKey), Lang::T("Close") });
+				m.keysTitle = Lang::T("Placing");
+				return m;
+			}
+			m.keys.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), Lang::T("Pick") });
+			const bool kindsUp = v.level == 1 && v.subbed;
+			m.keys.push_back({ Lang::F("{key} / Click", fmt::arg("key", Config::KeyName(k.barOpenKey))), v.level == 0 || kindsUp ? Lang::T("Open") : Lang::T("Take it out") });
+			if (v.level >= 1) {
+				m.keys.push_back({ Lang::F("{key} / Right-click", fmt::arg("key", Config::KeyName(k.barBackKey))), Lang::T("Back") });
+			}
+			m.keys.push_back({ Config::KeyName(k.workshopKey), Lang::T("Close") });
+			return m;
+		}
+		if (Placement::Active()) {
+			m.keys = Placement::Keys();
+			m.keysTitle = Lang::T("Placing");
+		}
+		return m;
+	}
+
 	void Register()
 	{
 		if (auto* ui = RE::UI::GetSingleton()) {
@@ -1458,11 +1494,11 @@ namespace Ledger
 		}
 	}
 
-	bool IsOpen() { return g_open.load(); }
+	bool IsOpen() { return g_open.load() || WebUi::IsOpen(); }
 
 	void Open()
 	{
-		if (g_open || Placement::Active()) {
+		if (IsOpen() || Placement::Active()) {
 			return;
 		}
 		auto* ui = RE::UI::GetSingleton();
@@ -1485,6 +1521,12 @@ namespace Ledger
 		} else if (g_page == -1 && !Shops::All().empty()) {
 			g_page = Shops::All().front().id;
 		}
+		if (WebUi::Available()) {
+			// the Magelight page: opened at the shop you're in (its Furnish page when you were looking at a piece)
+			auto* cur = Shops::Furnishing();
+			WebUi::Open(cur ? cur->id : 0, cur && Placement::LookedAtWhenOpened() ? "furnish" : "");
+			return;
+		}
 		g_open = true;
 		Overlay::SetOpen(true);
 		if (auto* q = RE::UIMessageQueue::GetSingleton()) {
@@ -1494,6 +1536,9 @@ namespace Ledger
 
 	void Close()
 	{
+		if (WebUi::IsOpen()) {
+			WebUi::Close();
+		}
 		if (!g_open) {
 			return;
 		}
@@ -1507,6 +1552,13 @@ namespace Ledger
 
 	void OpenFurnish()
 	{
+		if (WebUi::Available()) {
+			if (auto* s = Shops::Furnishing(); s && !IsOpen() && !Placement::Active()) {
+				Placement::NoteLookedAt();
+				WebUi::Open(s->id, "furnish");
+				return;
+			}
+		}
 		Open();
 		if (auto* s = g_open ? Shops::Furnishing() : nullptr) {
 			g_page = s->id;
@@ -1526,7 +1578,7 @@ namespace Ledger
 
 	void Toggle()
 	{
-		if (g_open) {
+		if (IsOpen()) {
 			Close();
 		} else {
 			Open();
@@ -1614,6 +1666,9 @@ namespace Ledger
 		}
 		if (Workshop::IsOpen() || Placement::Active()) {
 			DrawYard();  // (outside, in a shop's yard)
+		}
+		if (WebUi::HudShown()) {
+			return;  // (the Magelight page draws the bar and the keys)
 		}
 		if (Workshop::IsOpen()) {
 			DrawWorkshopBar();  // (with what's in your hand from it, if anything: the placing keys in its panel)

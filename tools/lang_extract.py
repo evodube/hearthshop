@@ -2,7 +2,8 @@
 """Writes assets/lang/english.json: every piece of text Hearthshop shows, as written in the code.
 
 The text is found where the code marks it: Lang::T("..."), Lang::F("..."), Lang::N("...") and LANG_N("...") in src/,
-and the catalog's names in src/plugin/EspIds.h. Each line of the file is "English": "English"; a translation is a
+the catalog's names in src/plugin/EspIds.h, and t("..."), tf("...") and N("...") in the Magelight pages' scripts
+(assets/magelight; not their sample data, mock.js). Each line of the file is "English": "English"; a translation is a
 copy with the right-hand sides translated (see TRANSLATING.md).
 
     python3 tools/lang_extract.py           write it
@@ -18,6 +19,7 @@ OUT = ROOT / 'assets' / 'lang' / 'english.json'
 MARK = re.compile(r'\b(?:Lang::[TFN]|LANG_N)\(\s*"')
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 GAP = re.compile(r'(?:\s|//[^\n]*\n|/\*.*?\*/)*', re.S)
+JS_CALL = re.compile(r'(?<![\w.$])(?:t|tf|N)\(\s*"((?:[^"\\\n]|\\.)*)"')
 CATALOG = re.compile(r'\{\s*0x[0-9A-Fa-f]+,\s*(?:true|false),\s*Cat::\w+,\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\s*\}')
 
 
@@ -100,6 +102,13 @@ def collect():
         src = strip_comments(f.read_text(encoding='utf-8'))
         for m in MARK.finditer(src):
             text = literals_at(src, m.end() - 1)
+            if text and text not in seen:
+                seen[text] = f.relative_to(ROOT).as_posix()
+    for f in sorted((ROOT / 'assets' / 'magelight').rglob('*.js')):
+        if f.name == 'mock.js':
+            continue
+        for m in JS_CALL.finditer(f.read_text(encoding='utf-8')):
+            text = json.loads('"' + m.group(1) + '"')
             if text and text not in seen:
                 seen[text] = f.relative_to(ROOT).as_posix()
     espids = (ROOT / 'src' / 'plugin' / 'EspIds.h').read_text(encoding='utf-8')

@@ -26,6 +26,7 @@
 #include "World.h"
 #include "Staff.h"
 #include "Terrain.h"
+#include "WebUi.h"
 
 // One DLL for every version: CommonLibSSE-NG built for SE and AE, every game address taken from Address Library by
 // ID, and the plugin declared version-independent, so it loads on 1.5.97, every 1.6 release and 1.7.x, Steam and GOG.
@@ -66,8 +67,30 @@ namespace
 		}
 	}
 
+	// The Magelight pages' turn on the game's thread, once a frame (the game paused under the ledger too: the player's
+	// update, below, stops then)
+	std::atomic<bool> g_webTickQueued{ false };
+	std::atomic<bool> g_webTickDisabled{ false };
+
+	void SafeWebTick()
+	{
+		__try {
+			WebUi::Tick();
+		} __except (Overlay::SehFilter(GetExceptionInformation(), "WebUi::Tick")) {
+			g_webTickDisabled = true;
+		}
+	}
+
 	HRESULT STDMETHODCALLTYPE HookedPresent(IDXGISwapChain* a_sc, UINT a_sync, UINT a_flags)
 	{
+		if (!g_webTickDisabled && !g_webTickQueued.exchange(true)) {
+			SKSE::GetTaskInterface()->AddTask([] {
+				g_webTickQueued = false;
+				if (!g_webTickDisabled) {
+					SafeWebTick();
+				}
+			});
+		}
 		if (!g_presentDisabled) {
 			SafeOnPresent(a_sc);
 		}
@@ -305,6 +328,7 @@ namespace
 		case SKSE::MessagingInterface::kDataLoaded:
 			Lang::Load();  // (before anything's said, and before the ledger's fonts)
 			Ledger::Register();
+			WebUi::Startup();  // (Magelight wants its mods registered by kDataLoaded at the latest)
 			Shops::OnDataLoaded();
 			Display::Install();
 			Terrain::Install();

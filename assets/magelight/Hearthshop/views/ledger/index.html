@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthshop Ledger</title>
+<!-- Hearthshop - run your own shop in Skyrim Special Edition. GPL-3.0 (LICENSE.txt).
+     The shop ledger, drawn by Magelight UI. Hearthshop.dll sends the shops with window.hsState(json), the player's
+     language with window.hsLang(json), and answers to the page's magelight.send('act', json) (src/plugin/WebUi.cpp). -->
+<link rel="stylesheet" href="ledger.css">
+</head>
+<body>
+<div id="backdrop"></div>
+<canvas id="motes"></canvas>
+<div id="stage">
+	<div class="desk" id="desk">
+		<aside class="spine" id="spine"></aside>
+		<main class="book">
+			<button class="close" data-act="close" data-ml-sound="cancel" title="Close (Esc)"><svg viewBox="0 0 16 16"><path d="M3 3 L13 13 M13 3 L3 13"/></svg></button>
+			<header class="head" id="head"></header>
+			<nav class="leaves" id="leaves"></nav>
+			<div class="page" id="page"></div>
+		</main>
+	</div>
+	<div id="inspect"></div>
+	<div id="toasts"></div>
+	<div id="modal"></div>
+</div>
+<script src="../marks.js"></script>
+<script src="mock.js"></script>
+<script src="ledger.js"></script>
+</body>
+</html>

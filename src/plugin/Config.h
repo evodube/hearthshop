@@ -64,6 +64,8 @@ namespace Config
 		float uiScale = 1.0f;
 		float mouseSpeed = 1.0f;
 		bool  toasts = true;             // "Ulfberth bought 2 Iron Daggers"
+		bool  webLedger = true;          // the ledger as Magelight UI's HTML page, when it's installed (off: the classic one)
+		bool  pictures = true;           // portraits of hands and pictures of goods, drawn by Phantasm when it's installed
 
 		// Diagnostics
 		bool debugGrid = false;          // show the customers' walk grid on the Furnish page
