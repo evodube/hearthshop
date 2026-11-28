@@ -1109,7 +1109,9 @@ def build(p, picks, out_esp, out_h):
             Sub("CRVA", bytes(20))]))  # (no crime)
         hand_h["faction"] = fac_id
         packs = []
-        for part in ("lean_package", "serve_package"):
+        for part in ("lean_package", "serve_package", "off_package"):
+            if part not in hh:
+                continue
             hp = hh[part]
             src = find_raw(p, "PACK", int(hp["from"], 16))
             if src is None:
@@ -1122,6 +1124,8 @@ def build(p, picks, out_esp, out_h):
                     sb.data = zstr(hp["edid"])
                 elif sb.tag == "PSDT":
                     sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)  # (any day, any hour)
+                elif sb.tag == "PLDT" and hp.get("location"):
+                    sb.data = struct.pack("<IIi", *hp["location"])  # (where: type, form, radius)
                 subs.append(sb)
                 if sb.tag == "PSDT":
                     # GetFactionRank HSHiredHandFaction == rank (on the subject): -1 not in it, so neither runs
@@ -1219,6 +1223,7 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kHandFaction = 0x{hand_h.get('faction', 0) & 0xFFFFFF:03X};  // FACT: rank 0 leaning, 1 serving")
     L.append(f"\tinline constexpr std::uint32_t kHandLeanPackage = 0x{hand_h.get('lean_package', 0) & 0xFFFFFF:03X};  // PACK: leaning on her linked ref (a CounterLeanMarker)")
     L.append(f"\tinline constexpr std::uint32_t kHandServePackage = 0x{hand_h.get('serve_package', 0) & 0xFFFFFF:03X};  // PACK: stood where she is")
+    L.append(f"\tinline constexpr std::uint32_t kHandOffPackage = 0x{hand_h.get('off_package', 0) & 0xFFFFFF:03X};  // PACK: about the shop while you're away (wander, sit, sleep)")
     L.append(f"\tinline constexpr std::uint32_t kSettleMarker = 0x{settle_marker & 0xFFFFFF:03X};  // REFR: the waiting room's spot")
     L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")
     for k, x, y, z, yaw, oy in more_doors_h:

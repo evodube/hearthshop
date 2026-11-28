@@ -385,7 +385,7 @@
     "0CE7E3": "Solitude Barred Door"
   },
   "hired_hand": {
-    "_comment": "The hired hand at work: Hearthshop's own quest (start game enabled) with aliases the DLL puts her in (ForceRefTo); each alias carries both packages, and her rank in the faction picks one (0 leaning on the counter, 1 stood serving; not in it, her own life). IDs pinned: saves refer to them.",
+    "_comment": "The hired hand at work: Hearthshop's own quest (start game enabled) with aliases the DLL puts her in (ForceRefTo); each alias carries both packages, and her rank in the faction picks one (0 leaning on the counter, 1 stood serving, 2 about the shop while you're away; not in it, her own life). IDs pinned: saves refer to them.",
     "faction": {
       "id": "D33",
       "edid": "HSHiredHandFaction"
@@ -409,6 +409,18 @@
       "edid": "HSHiredHandsQuest",
       "slots": 4,
       "priority": 80
+    },
+    "off_package": {
+      "from": "01B217",
+      "id": "D36",
+      "edid": "HSHiredHandOffPackage",
+      "rank": 2,
+      "location": [
+        6,
+        0,
+        1500
+      ],
+      "_comment": "Skyrim.esm DefaultSandboxEditorLocation512 (what shopkeepers do off hours: wander, sit, eat, sleep), round her linked ref (the lean marker) 1500 out: the whole shop, while you're away"
     }
   },
   "keep_ids": {

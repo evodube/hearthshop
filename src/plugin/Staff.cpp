@@ -160,6 +160,7 @@ namespace Staff
 		constexpr RE::FormID kCounterLean = 0x0006CF36;  // Skyrim.esm: CounterLeanMarker (furniture: leaning on a counter)
 		constexpr int        kLean = 0;
 		constexpr int        kServe = 1;
+		constexpr int        kOff = 2;  // (you're away: about the shop, sitting, eating, sleeping at night)
 		constexpr RE::FormID kCounterExit = 0x0006C9CA;  // Skyrim.esm: IdleCounterExit (up off a counter lean: IdleChairExitStart)
 
 		RE::TESQuest* HandQuest()
@@ -259,6 +260,13 @@ namespace Staff
 		float             g_clock = 0.0f;
 
 		RE::Actor* ActorOf(RE::FormID a_id) { return RE::TESForm::LookupByID<RE::Actor>(a_id); }
+
+		// still this shop's hire, and the shop not packed away: she lives there
+		bool StillHired(const Work& a_w)
+		{
+			auto* s = Shops::ById(a_w.shop);
+			return s && !s->packed && std::any_of(s->hires.begin(), s->hires.end(), [&](const auto& h) { return h.actor == a_w.actor; });
+		}
 
 		void Release(Work& a_w, const char* a_why = "")
 		{
@@ -504,6 +512,22 @@ namespace Staff
 			return true;
 		}
 
+		// You've left the shop and she's still its hire: she stays in, off work (the alias's sandbox round the counter:
+		// about the shop, sitting, eating, sleeping at night), there when you're back. Not moved, not let go
+		void Stay(Work& a_w)
+		{
+			auto* a = ActorOf(a_w.actor);
+			if (a) {
+				SetRank(a_w, a, kOff);
+			}
+			spdlog::info("Staff: {} stays in the shop while you're away (about it, sitting, sleeping at night)", NameOf(a_w.actor));
+			World::Remove(World::ByID(a_w.home));  // (she lives here now)
+			a_w.home = 0;
+			World::Remove(World::ByID(a_w.behind));
+			a_w.behind = 0;
+			// (the lean marker stays: her linked ref, the middle of where she goes about; taken up again as she's back at work)
+		}
+
 		void Begin(Shops::Shop& a_s, int a_index, RE::Actor* a_a)
 		{
 			const auto* f = Shops::Forms(a_s.kind);
@@ -516,6 +540,10 @@ namespace Staff
 			w.shop = a_s.id;
 			w.index = a_index;
 			UndoOldHolds(a_a);
+			if (auto* linked = a_a->extraList.GetLinkedRef(nullptr); linked && linked->GetBaseObject() &&
+																	   linked->GetBaseObject()->GetFormID() == kCounterLean) {
+				w.lean = linked->GetFormID();  // (stayed in the shop: her lean marker, kept)
+			}
 			auto* spot = PostFor(w, a_s);
 			if (a_a->GetParentCell() != entry->GetParentCell()) {
 				// Not in the shop (you've come in, and she works here): already at the counter as you arrive
@@ -641,6 +669,14 @@ namespace Staff
 				auto* a = al ? al->GetActorReference() : nullptr;
 				if (!a || !a->IsInFaction(f) ||
 					std::any_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == a->GetFormID() && w.slot == static_cast<int>(i); })) {
+					continue;
+				}
+				// (still some shop's hire: staying in it while you're away)
+				const auto  id = a->GetFormID();
+				const auto& all = Shops::All();
+				if (std::any_of(all.begin(), all.end(), [&](const auto& sh) {
+						return !sh.packed && std::any_of(sh.hires.begin(), sh.hires.end(), [&](const auto& h) { return h.actor == id; });
+					})) {
 					continue;
 				}
 				OffWork(a, "not at work");
@@ -1031,9 +1067,15 @@ namespace Staff
 		for (auto w = g_work.begin(); w != g_work.end();) {
 			const bool hired = cur && w->shop == cur->id &&
 			                   std::any_of(cur->hires.begin(), cur->hires.end(), [&](const auto& h) { return h.actor == w->actor; });
-			if (!hired || !working || !Update(*w, *cur, a_dt)) {
-				Release(*w, !cur ? "you're out of the shop" : !hired ? "not hired here" : !working ? "the shop's packed" :
-				            "gone (dead, or not in the game)");
+			const bool there = cur && hired && working;
+			if (!there || !Update(*w, *cur, a_dt)) {
+				auto* a = ActorOf(w->actor);
+				if (!there && a && !a->IsDead() && StillHired(*w)) {
+					Stay(*w);  // (you've gone, or into another shop: she stays in hers)
+				} else {
+					Release(*w, !cur ? "you're out of the shop" : !hired ? "not hired here" : !working ? "the shop's packed" :
+					            "gone (dead, or not in the game)");
+				}
 				w = g_work.erase(w);
 			} else {
 				++w;
