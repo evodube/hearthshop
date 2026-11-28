@@ -8,7 +8,9 @@
 // - your hired hand, and the people you could hire, standing in a cut-out portrait (Data\...\portraits), drawn once a
 //   game when they're near;
 // - a good turned in your hand: a live view of it, dragged round and wheeled closer on the page.
-// Without Phantasm (or with Pictures=0) there are none: the page draws silhouettes and marks instead.
+// Without Phantasm, goods and pieces are drawn by Hearthshop's own renderer (Icons: the model, lit and textured as the
+// game textures it), kept the same way; portraits and turning things in the hand need Phantasm. With Pictures=0 there
+// are none: the page draws silhouettes and marks instead.
 namespace Pictures
 {
 	void          Startup();  // kDataLoaded: the pictures already made, and Phantasm

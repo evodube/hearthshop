@@ -4,6 +4,7 @@ data, to look at in a browser or share as a preview: the ledger, and the worksho
 
     python3 tools/magelight_preview.py [out.html]
 """
+import base64
 import html
 import pathlib
 import re
@@ -18,6 +19,12 @@ def inline(folder, css_name, extra_head=''):
     page = (VIEWS / folder / 'index.html').read_text(encoding='utf-8')
     css = (VIEWS / folder / css_name).read_text(encoding='utf-8')
     css = re.sub(r'@font-face\s*\{[^}]*\}\s*', '', css)  # (the bundled fonts: Google's copies in a browser)
+
+    def image(m):  # (the page's own pictures, inlined)
+        f = (VIEWS / folder / m.group(1)).resolve()
+        kind = 'jpeg' if f.suffix in ('.jpg', '.jpeg') else f.suffix[1:]
+        return 'url("data:image/' + kind + ';base64,' + base64.b64encode(f.read_bytes()).decode() + '")'
+    css = re.sub(r'url\("(\.\./\.\./img/[^"]+)"\)', image, css)
     page = page.replace(f'<link rel="stylesheet" href="{css_name}">', FONTS + '<style>' + css + '</style>' + extra_head)
 
     def script(m):

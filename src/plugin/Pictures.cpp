@@ -3,6 +3,7 @@
 #include "Pictures.h"
 
 #include "Config.h"
+#include "Icons.h"
 
 #include <deque>
 #include <thread>
@@ -29,6 +30,7 @@ namespace Pictures
 		// what's wanted, and what's being drawn (one shot of ours at a time)
 		std::deque<RE::FormID>                                          g_wantItems;
 		std::unordered_set<RE::FormID>                                  g_asked;         // items asked for this game
+		std::unordered_set<RE::FormID>                                  g_askedIcon;     // items asked of Hearthshop's own drawing
 		std::unordered_map<RE::FormID, std::chrono::steady_clock::time_point> g_retryAt;
 		std::unordered_set<RE::FormID>                                  g_wantPeople;
 		std::unordered_set<RE::FormID>                                  g_drawnPeople;  // this game
@@ -298,8 +300,39 @@ namespace Pictures
 		}
 	}
 
+	// Hearthshop's own drawing of a thing's model (Icons: the workshop bar's pictures), kept as "<key>.icon.png": the
+	// goods' and pieces' pictures without Phantasm
+	void SaveIcon(RE::FormID a_base, std::vector<std::uint8_t>&& a_bgra, unsigned a_w, unsigned a_h)
+	{
+		auto* f = RE::TESForm::LookupByID(a_base);
+		if (!f || !a_w || !a_h) {
+			return;
+		}
+		// cut to what's drawn, with a little room
+		unsigned x0 = a_w, y0 = a_h, x1 = 0, y1 = 0;
+		for (unsigned y = 0; y < a_h; ++y) {
+			for (unsigned x = 0; x < a_w; ++x) {
+				if (a_bgra[(static_cast<std::size_t>(y) * a_w + x) * 4 + 3]) {
+					x0 = (std::min)(x0, x), x1 = (std::max)(x1, x), y0 = (std::min)(y0, y), y1 = (std::max)(y1, y);
+				}
+			}
+		}
+		if (x1 < x0) {
+			return;
+		}
+		const unsigned m = 4;
+		x0 = x0 > m ? x0 - m : 0, y0 = y0 > m ? y0 - m : 0, x1 = (std::min)(a_w - 1, x1 + m), y1 = (std::min)(a_h - 1, y1 + m);
+		const unsigned            w = x1 - x0 + 1, h = y1 - y0 + 1;
+		std::vector<std::uint8_t> out(static_cast<std::size_t>(w) * h * 4);
+		for (unsigned y = 0; y < h; ++y) {
+			std::memcpy(out.data() + static_cast<std::size_t>(y) * w * 4, a_bgra.data() + ((static_cast<std::size_t>(y0 + y) * a_w) + x0) * 4, static_cast<std::size_t>(w) * 4);
+		}
+		Save("pics", Key(f) + ".icon", std::move(out), w, h, false);
+	}
+
 	void Startup()
 	{
+		Icons::SetSaver(&SaveIcon);
 		Scan("pics", g_items);
 		Scan("portraits", g_portraits);
 		auto*       mod = GetModuleHandleW(L"Phantasm.dll");
@@ -333,17 +366,30 @@ namespace Pictures
 		if (!f) {
 			return {};
 		}
+		if (!Config::Get().pictures) {
+			return {};
+		}
 		const std::string key = Key(f);
+		std::string       icon;
 		{
 			std::lock_guard lk(g_mtx);
 			if (const auto it = g_items.find(key); it != g_items.end()) {
-				return "../../pics/" + it->second;
+				return "../../pics/" + it->second;  // (Phantasm's)
+			}
+			if (const auto it = g_items.find(key + ".icon"); it != g_items.end()) {
+				icon = "../../pics/" + it->second;  // (Hearthshop's own)
 			}
 		}
-		if (Phantasm() && g_asked.insert(a_base).second) {
-			g_wantItems.push_back(a_base);
+		if (Phantasm()) {
+			if (g_asked.insert(a_base).second) {
+				g_wantItems.push_back(a_base);
+			}
+			return icon;  // (till Phantasm's is drawn)
 		}
-		return {};
+		if (icon.empty() && g_askedIcon.insert(a_base).second) {
+			Icons::WantFile(a_base);  // (the model drawn by Hearthshop itself, kept as a file)
+		}
+		return icon;
 	}
 
 	std::string PortraitUrl(RE::FormID a_actor)

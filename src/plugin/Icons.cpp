@@ -26,7 +26,57 @@ namespace Icons
 			std::chrono::steady_clock::time_point  loadedAt{};
 			ID3D11ShaderResourceView*              srv = nullptr;
 			bool                                   release = false;  // drawn: the model can go (on the game's thread)
+			bool                                   file = false;     // its pixels to the saver once drawn (a page's picture)
 		};
+		void (*g_saver)(RE::FormID, std::vector<std::uint8_t>&&, unsigned, unsigned) = nullptr;
+
+		// a drawn picture's pixels, read back (BGRA, straight alpha: the drawing's alpha is 1 where the model is)
+		bool ReadPixels(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, ID3D11ShaderResourceView* a_srv, std::vector<std::uint8_t>& a_out, unsigned& a_w, unsigned& a_h)
+		{
+			ID3D11Resource* res = nullptr;
+			a_srv->GetResource(&res);
+			if (!res) {
+				return false;
+			}
+			ID3D11Texture2D* tex = nullptr;
+			res->QueryInterface(IID_PPV_ARGS(&tex));
+			res->Release();
+			if (!tex) {
+				return false;
+			}
+			D3D11_TEXTURE2D_DESC d{};
+			tex->GetDesc(&d);
+			d.Usage = D3D11_USAGE_STAGING;
+			d.BindFlags = 0;
+			d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+			d.MiscFlags = 0;
+			ID3D11Texture2D* st = nullptr;
+			bool             ok = false;
+			if (SUCCEEDED(a_dev->CreateTexture2D(&d, nullptr, &st)) && st) {
+				a_ctx->CopyResource(st, tex);
+				D3D11_MAPPED_SUBRESOURCE m{};
+				if (SUCCEEDED(a_ctx->Map(st, 0, D3D11_MAP_READ, 0, &m))) {
+					a_w = d.Width;
+					a_h = d.Height;
+					a_out.resize(static_cast<std::size_t>(a_w) * a_h * 4);
+					for (unsigned y = 0; y < a_h; ++y) {
+						const auto* in = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
+						auto*       out = a_out.data() + static_cast<std::size_t>(y) * a_w * 4;
+						for (unsigned x = 0; x < a_w; ++x) {
+							out[x * 4 + 0] = in[x * 4 + 2];
+							out[x * 4 + 1] = in[x * 4 + 1];
+							out[x * 4 + 2] = in[x * 4 + 0];
+							out[x * 4 + 3] = in[x * 4 + 3];
+						}
+					}
+					a_ctx->Unmap(st, 0);
+					ok = true;
+				}
+				st->Release();
+			}
+			tex->Release();
+			return ok;
+		}
 		std::mutex                 g_mtx;
 		std::map<RE::FormID, Entry> g_e;
 
@@ -550,6 +600,24 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 		g_e.try_emplace(a_i);
 	}
 
+	void WantFile(RE::FormID a_i)
+	{
+		std::lock_guard lk(g_mtx);
+		auto& e = g_e[a_i];
+		if (!e.file) {
+			e.file = true;
+			if (e.st == St::Done) {
+				e.st = St::Wanted;  // (drawn already, for the ImGui bar: again, to be kept)
+				if (e.srv) {
+					e.srv->Release();
+					e.srv = nullptr;
+				}
+			}
+		}
+	}
+
+	void SetSaver(void (*a_saver)(RE::FormID, std::vector<std::uint8_t>&&, unsigned, unsigned)) { g_saver = a_saver; }
+
 	void* Get(RE::FormID a_i)
 	{
 		std::lock_guard lk(g_mtx);
@@ -631,11 +699,99 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			e.st = r > 0 && srv ? St::Done : St::Failed;
 			e.srv = srv;
 			e.release = true;
+			if (e.file && srv && g_saver) {
+				std::vector<std::uint8_t> px;
+				unsigned                  w = 0, h = 0;
+				if (ReadPixels(a_dev, a_ctx, srv, px, w, h)) {
+					g_saver(i, std::move(px), w, h);
+				}
+			}
 			if (r < 0) {
 				spdlog::warn("Icons: {:08X}'s picture couldn't be drawn", i);
 			}
 			if (++drawn >= 2) {
 				break;
+			}
+		}
+	}
+
+	void RenderAlone(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx)
+	{
+		if (!a_dev || !a_ctx) {
+			return;
+		}
+		{
+			std::lock_guard lk(g_mtx);
+			if (std::none_of(g_e.begin(), g_e.end(), [](const auto& a_p) { return a_p.second.st == St::Loaded && a_p.second.node; })) {
+				return;  // (nothing to draw: the device left alone)
+			}
+		}
+		// what the drawing changes, kept and put back
+		ID3D11RenderTargetView*   rtv = nullptr;
+		ID3D11DepthStencilView*   dsv = nullptr;
+		UINT                      nvp = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+		D3D11_VIEWPORT            vps[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+		ID3D11RasterizerState*    rs = nullptr;
+		ID3D11BlendState*         bs = nullptr;
+		float                     bf[4]{};
+		UINT                      mask = 0;
+		ID3D11DepthStencilState*  dss = nullptr;
+		UINT                      sref = 0;
+		ID3D11InputLayout*        il = nullptr;
+		D3D11_PRIMITIVE_TOPOLOGY  topo{};
+		ID3D11Buffer*             vb = nullptr;
+		UINT                      vbStride = 0, vbOff = 0;
+		ID3D11Buffer*             ib = nullptr;
+		DXGI_FORMAT               ibFmt{};
+		UINT                      ibOff = 0;
+		ID3D11VertexShader*       vs = nullptr;
+		ID3D11PixelShader*        ps = nullptr;
+		ID3D11GeometryShader*     gs = nullptr;
+		ID3D11HullShader*         hs = nullptr;
+		ID3D11DomainShader*       ds = nullptr;
+		ID3D11SamplerState*       smp = nullptr;
+		ID3D11ShaderResourceView* srv = nullptr;
+		ID3D11Buffer*             cb = nullptr;
+		a_ctx->OMGetRenderTargets(1, &rtv, &dsv);
+		a_ctx->RSGetViewports(&nvp, vps);
+		a_ctx->RSGetState(&rs);
+		a_ctx->OMGetBlendState(&bs, bf, &mask);
+		a_ctx->OMGetDepthStencilState(&dss, &sref);
+		a_ctx->IAGetInputLayout(&il);
+		a_ctx->IAGetPrimitiveTopology(&topo);
+		a_ctx->IAGetVertexBuffers(0, 1, &vb, &vbStride, &vbOff);
+		a_ctx->IAGetIndexBuffer(&ib, &ibFmt, &ibOff);
+		a_ctx->VSGetShader(&vs, nullptr, nullptr);
+		a_ctx->PSGetShader(&ps, nullptr, nullptr);
+		a_ctx->GSGetShader(&gs, nullptr, nullptr);
+		a_ctx->HSGetShader(&hs, nullptr, nullptr);
+		a_ctx->DSGetShader(&ds, nullptr, nullptr);
+		a_ctx->PSGetSamplers(0, 1, &smp);
+		a_ctx->PSGetShaderResources(0, 1, &srv);
+		a_ctx->PSGetConstantBuffers(0, 1, &cb);
+
+		Render(a_dev, a_ctx);
+
+		a_ctx->OMSetRenderTargets(1, &rtv, dsv);
+		a_ctx->RSSetViewports(nvp, vps);
+		a_ctx->RSSetState(rs);
+		a_ctx->OMSetBlendState(bs, bf, mask);
+		a_ctx->OMSetDepthStencilState(dss, sref);
+		a_ctx->IASetInputLayout(il);
+		a_ctx->IASetPrimitiveTopology(topo);
+		a_ctx->IASetVertexBuffers(0, 1, &vb, &vbStride, &vbOff);
+		a_ctx->IASetIndexBuffer(ib, ibFmt, ibOff);
+		a_ctx->VSSetShader(vs, nullptr, 0);
+		a_ctx->PSSetShader(ps, nullptr, 0);
+		a_ctx->GSSetShader(gs, nullptr, 0);
+		a_ctx->HSSetShader(hs, nullptr, 0);
+		a_ctx->DSSetShader(ds, nullptr, 0);
+		a_ctx->PSSetSamplers(0, 1, &smp);
+		a_ctx->PSSetShaderResources(0, 1, &srv);
+		a_ctx->PSSetConstantBuffers(0, 1, &cb);
+		for (IUnknown* u : std::initializer_list<IUnknown*>{ rtv, dsv, rs, bs, dss, il, vb, ib, vs, ps, gs, hs, ds, smp, srv, cb }) {
+			if (u) {
+				u->Release();
 			}
 		}
 	}

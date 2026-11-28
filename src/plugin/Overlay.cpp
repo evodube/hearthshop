@@ -726,6 +726,7 @@ namespace Overlay
 		if (sc != g_sc) {
 			return;
 		}
+		Icons::RenderAlone(g_dev, g_ctx);  // (the pictures of things, a couple a frame: the workshop bar's and the pages')
 		if (g_drewInMenu) {
 			g_drewInMenu = false;  // already drawn this frame, under the game's cursor
 			return;
@@ -982,7 +983,6 @@ namespace Overlay
 				spdlog::info("Interface size {:.2f}: fonts rebuilt", want);
 			}
 		}
-		Icons::Render(g_dev, g_ctx);  // (the workshop bar's pictures, a couple a frame, into their own targets)
 		ImGui_ImplDX11_NewFrame();
 		ImGui::NewFrame();
 		Ledger::DrawUi();

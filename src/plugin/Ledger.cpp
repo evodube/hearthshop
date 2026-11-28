@@ -535,10 +535,12 @@ namespace Ledger
 				if (offCount) {
 					std::string kinds;
 					for (const auto& [k, n] : offTrade) {
-						kinds += fmt::format("{}{} {}", kinds.empty() ? "" : ", ", n, Lang::TS(k));
+						kinds += fmt::format("{}{} ({})", kinds.empty() ? "" : ", ", Lang::TS(k), n);
 					}
-					ImGui::TextColored(kRed, "%s", Lang::F("{count} put out that aren't for sale here: {kinds}", fmt::arg("count", offCount), fmt::arg("kinds", kinds)).c_str());
-					Soft(Lang::F("This shop deals in {goods} only.", fmt::arg("goods", Lang::T(sim::TradeName(s.kind)))));
+					ImGui::PushTextWrapPos(0.0f);
+					ImGui::TextColored(kRed, "%s", Lang::F("{things} on the shelves won't sell here. A {kind} only sells {goods}.", fmt::arg("things", kinds),
+						fmt::arg("kind", Lang::T(sim::KindName(s.kind))), fmt::arg("goods", Lang::T(sim::TradeName(s.kind)))).c_str());
+					ImGui::PopTextWrapPos();
 				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
@@ -1051,8 +1053,8 @@ namespace Ledger
 					}
 					ImGui::SameLine();
 					ImGui::AlignTextToFramePadding();
-					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->packed ? Lang::T("Packed away") : cur->state.open ? Lang::T("Open for business") : Lang::T("Closed"));
-					if (!cur->packed && RightButton(cur->state.open ? Lang::T("Close up") : Lang::T("Open for business"), 0.0f, !cur->state.open)) {
+					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->packed ? Lang::T("Packed away") : cur->state.open ? Lang::T("Open") : Lang::T("Closed"));
+					if (!cur->packed && RightButton(cur->state.open ? Lang::T("Close up") : Lang::T("Open up"), 0.0f, !cur->state.open)) {
 						const bool opening = !cur->state.open;
 						Shops::SetOpen(*cur, opening);
 						cur->heldShut = !cur->state.open;  // (shut by you: your hand leaves it shut, there all the same)

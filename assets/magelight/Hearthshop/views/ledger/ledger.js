@@ -124,7 +124,7 @@
 			const hours = tf("Open {from} to {to}", { from: clock(s.hours[0]), to: clock(s.hours[1]) });
 			h = '<div class="tt">' + name + '<div class="sub"><span>' + esc(s.kindName) + '</span><i class="dot"></i><span>' + esc(hours) + '</span><i class="dot"></i>' +
 				(s.packed ? '<span class="shut">' + esc(t("Packed away")) + "</span>" : s.inHours ? '<span class="now">' + esc(t("Within its hours now")) + "</span>" : '<span class="shut">' + esc(t("Outside its hours: nobody comes")) + "</span>") + "</div></div>";
-			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open for business") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : t("Click to open up")) + "</div></div></button>";
+			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : t("Click to open up")) + "</div></div></button>";
 		} else {
 			const ttl = { buy: [t("Buy a shop"), tf("You carry {gold} gold. A shop is built outdoors, where you look; a stall goes anywhere in the open.", { gold: num(S.gold) })], controls: [t("Controls"), t("Every key Hearthshop uses: click one, then press the new key")], settings: [t("Settings"), t("Saved to Hearthshop.ini as you change them")] }[U.where];
 			h = '<div class="tt"><h1>' + esc(ttl[0]) + '</h1><div class="sub"><span>' + esc(ttl[1]) + "</span></div></div>";
@@ -155,7 +155,7 @@
 		const a = appeal(s, s.markup);
 		let h = '<div class="tiles">';
 		h += '<div class="tile till"><div class="l">' + ico("coin") + esc(t("The till")) + '</div><div class="v num" data-count="' + s.till + '">' + num(s.till) + '<small>' + esc(t("gold")) + '</small></div>' + COINS;
-		h += '<div class="acts">' + (s.here && s.till > 0 ? '<button class="btn gold sm" data-act="collect" data-v="' + s.till + '">' + esc(t("Collect all")) + '</button><button class="btn sm" data-act="collectSome">' + esc(t("Some")) + "</button>" : '<span class="note">' + esc(s.here ? t("Nothing to collect yet") : t("Go to the shop to empty the till.")) + "</span>") + "</div></div>";
+		h += '<div class="acts">' + (s.here && s.till > 0 ? '<button class="btn gold sm" data-act="collect" data-v="' + s.till + '">' + esc(t("Collect all")) + '</button><button class="btn sm" data-act="collectSome">' + esc(t("Collect")) + "</button>" : '<span class="note">' + esc(s.here ? t("Nothing to collect yet") : t("Go to the shop to empty the till.")) + "</span>") + "</div></div>";
 		h += '<div class="tile"><div class="l">' + ico("clock") + esc(t("Today")) + '</div><div class="v num" data-count="' + s.goldToday + '">' + num(s.goldToday) + "<small>" + esc(t("gold")) + '</small></div><div class="s">' + esc(tf("{count} sold", { count: s.soldToday })) + "</div></div>";
 		h += '<div class="tile"><div class="l">' + ico("people") + esc(t("Customers")) + '</div><div class="v num" data-count="' + s.visitors + '">' + num(s.visitors) + '</div><div class="s">' + esc(s.here ? tf("{count} in the shop now", { count: s.inNow }) : tf("{count} sold in all, {gold} gold", { count: num(s.soldTotal), gold: num(s.goldTotal) })) + "</div></div>";
 		const pips = Math.round(s.reputation / 10);
@@ -176,26 +176,26 @@
 		return h;
 	}
 	function accountSlip(s) {
-		let h = '<div class="slip"><h2>' + esc(t("The account")) + '<span class="aside">' + esc(t("newest first")) + '</span></h2><ul class="acct">';
+		let h = '<div class="slipwrap"><div class="slip"><h2>' + esc(t("The account")) + '<span class="aside">' + esc(t("newest first")) + '</span></h2><ul class="acct">';
 		if (!s.log.length) h += '<li class="empty"><span>' + esc(t("Nothing written yet.")) + "</span></li>";
 		s.log.forEach((e, i) => { h += '<li class="' + (e.fresh ? "fresh" : "") + '" style="animation-delay:' + Math.min(i, 12) * 0.03 + 's"><span class="w">' + esc(when(e)) + '</span><span class="t">' + esc(e.text) + '</span><span class="g ' + (e.gold < 0 ? "out" : e.gold > 0 ? "in" : "") + '">' + (e.gold ? (e.gold < 0 ? "-" : "+") + num(Math.abs(e.gold)) : "") + "</span></li>"; });
 		h += "</ul>";
 		const net = s.log.reduce((a, e) => a + e.gold, 0);
-		h += '<div class="sum"><span>' + esc(t("In sum")) + "</span><span>" + esc(tf("{count} lines", { count: s.log.length })) + '</span><span class="g" style="color:' + (net < 0 ? "var(--ink-red)" : "#1f3a24") + '">' + (net < 0 ? "-" : "+") + num(Math.abs(net)) + "</span></div></div>";
+		h += '<div class="sum"><span>' + esc(t("In sum")) + "</span><span>" + esc(tf("{count} lines", { count: s.log.length })) + '</span><span class="g" style="color:' + (net < 0 ? "var(--ink-red)" : "#1f3a24") + '">' + (net < 0 ? "-" : "+") + num(Math.abs(net)) + "</span></div></div></div>";
 		return h;
 	}
 
 	function pageGoods(s) {
 		let h = '<div class="sheet" style="margin-bottom:20px"><div class="row" style="align-items:flex-start;gap:30px"><div class="grow"><h2 style="margin-bottom:6px">' + esc(t("What your customers came for")) + '</h2><div class="note">' + esc(tf("Deals in {goods}.", { goods: s.trade })) + '</div><div class="meter"><i data-w="' + Math.round(s.variety * 100) + '"></i></div><div class="note">' + esc(tf("{percent}% of what its customers look for is on the shelves", { percent: Math.round(s.variety * 100) })) + "</div></div>";
 		h += '<div style="max-width:52%"><div class="cats"><button class="cat' + (U.cat < 0 ? " on" : "") + '" data-act="cat" data-v="-1">' + esc(t("All")) + " <b>" + s.items.reduce((a, x) => a + x.n, 0) + "</b></button>" + s.stock.map((c) => '<button class="cat' + (U.cat === c.cat ? " on" : "") + '" data-act="cat" data-v="' + c.cat + '"><svg viewBox="0 0 64 64">' + MARK[c.cat] + "</svg>" + esc(t(CATS[c.cat])) + " <b>" + c.n + "</b></button>").join("") + "</div></div></div></div>";
-		if (s.off.length) h += '<div class="alert" style="margin-bottom:16px">' + ico("warn") + "<div>" + esc(tf("{count} put out that aren't for sale here: {kinds}", { count: s.off.reduce((a, x) => a + x.n, 0), kinds: s.off.map((o) => o.n + " " + t(CATS[o.cat])).join(", ") })) + " " + esc(tf("This shop deals in {goods} only.", { goods: s.trade })) + "</div></div>";
+		if (s.off.length) h += '<div class="alert" style="margin-bottom:16px">' + ico("warn") + "<div>" + esc(tf("{things} on the shelves won't sell here. A {kind} only sells {goods}.", { things: s.off.map((o) => t(CATS[o.cat]) + " (" + o.n + ")").join(", "), kind: s.kindName, goods: s.trade })) + "</div></div>";
 		const list = s.items.filter((x) => U.cat < 0 || x.cat === U.cat);
 		if (!list.length) {
 			h += '<div class="bench">' + piece(0).replace("<svg", '<svg class="big" style="fill:rgba(211,171,85,.15);stroke:#d3ab55;stroke-width:1.2"') + '<div class="grow"><div class="t">' + esc(t("Bare shelves")) + '</div><div class="s">' + esc(t("Put goods out from the workshop bar's Goods: on shelves, tables and in cases.")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="uimenuok">' + esc(t("Open the workshop bar")) + "</button></div>";
 			return h;
 		}
 		h += '<div class="items">' + list.map((x, i) => '<button class="item" data-act="inspect" data-id="' + x.id + '" data-name="' + esc(x.name) + '" data-cat="' + x.cat + '" data-ml-sound-hover="focus" style="animation:rise .35s var(--ease) ' + Math.min(i, 20) * 0.025 + 's both"><span class="ct">×' + x.n + '</span><div class="pic">' + still(x.id, x.cat) + '</div><div class="nm">' + esc(x.name) + '</div><svg class="spin" viewBox="0 0 24 24">' + ICON.turn + "</svg></button>").join("") + "</div>";
-		h += '<div class="note mt">' + esc(S.views ? t("Click a good to turn it in your hand.") : S.phantasm ? t("Pictures are drawn by Phantasm as goods go out.") : t("Pictures of the goods come with Phantasm installed.")) + "</div>";
+		h += '<div class="note mt">' + esc(S.views ? t("Click a good to turn it in your hand.") : S.cfg.pictures ? t("Each good is drawn from its own model the first time it's shown. Click one for a closer look.") : t("Pictures are off (Settings): marks instead.")) + "</div>";
 		return h;
 	}
 
@@ -211,7 +211,7 @@
 			h += '<div class="row mt" style="margin-top:22px">' + (S.phantasm && S.cfg.pictures ? '<button class="btn sm ghost" data-act="retake" data-id="' + hand.id + '">' + ico("turn") + esc(t("A new portrait")) + "</button>" : "") + '<span class="grow"></span><button class="btn danger hold" data-hold="letGo" data-id="' + hand.id + '" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button></div>";
 			h += "</div></div></div>";
 			const lately = s.log.filter((e) => e.text.indexOf(hand.name) >= 0).slice(0, 8);
-			if (lately.length) h += '<div class="slip" style="margin-top:20px"><h2>' + esc(tf("{name} in the account", { name: hand.name })) + '</h2><ul class="acct">' + lately.map((e) => '<li><span class="w">' + esc(when(e)) + '</span><span class="t">' + esc(e.text) + '</span><span class="g ' + (e.gold < 0 ? "out" : e.gold > 0 ? "in" : "") + '">' + (e.gold ? (e.gold < 0 ? "-" : "+") + num(Math.abs(e.gold)) : "") + "</span></li>").join("") + "</ul></div>";
+			if (lately.length) h += '<div class="slipwrap" style="margin-top:20px"><div class="slip"><h2>' + esc(tf("{name} in the account", { name: hand.name })) + '</h2><ul class="acct">' + lately.map((e) => '<li><span class="w">' + esc(when(e)) + '</span><span class="t">' + esc(e.text) + '</span><span class="g ' + (e.gold < 0 ? "out" : e.gold > 0 ? "in" : "") + '">' + (e.gold ? (e.gold < 0 ? "-" : "+") + num(Math.abs(e.gold)) : "") + "</span></li>").join("") + "</ul></div></div>";
 			return h;
 		}
 		h += '<div class="sheet"><h2>' + esc(t("Nobody yet")) + '</h2><div class="note" style="max-width:820px">' + esc(t("A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till.")) + "</div>";
@@ -228,7 +228,7 @@
 	function pieceRow(p, s, cls) {
 		const nm = p.custom ? esc(p.custom) + "<em>" + esc(p.name) + "</em>" : esc(p.name);
 		const moveBtn = '<button class="btn sm' + (p.move ? "" : " off") + '" data-act="movePiece" data-id="' + p.id + '" title="' + esc(p.move ? t("Pick it up and put it somewhere else") : s.outside ? t("Go inside to move it") : t("Go outside, into the yard, to move it")) + '">' + ico("move") + esc(t("Move")) + "</button>";
-		return '<div class="piece ' + (cls || "") + '"><div class="pi">' + piece(p.cat) + '</div><div class="nm">' + nm + '</div><div class="m">' + (p.m != null ? esc(tf("{metres} m", { metres: p.m.toFixed(0) })) : "") + '</div><div class="bt"><button class="btn sm ghost" data-act="renamePiece" data-id="' + p.id + '">' + ico("pen") + "</button>" + moveBtn + '<button class="btn sm danger hold" data-hold="removePiece" data-id="' + p.id + '" title="' + esc(t("Hold to put it away")) + '"><i class="fill"></i><span>' + esc(t("Remove")) + "</span></button></div></div>";
+		return '<div class="piece ' + (cls || "") + '"><div class="pi">' + (p.base && S.pics && S.pics[p.base] ? '<img src="' + esc(S.pics[p.base]) + '" alt="">' : piece(p.cat)) + '</div><div class="nm">' + nm + '</div><div class="m">' + (p.m != null ? esc(tf("{metres} m", { metres: p.m.toFixed(0) })) : "") + '</div><div class="bt"><button class="btn sm ghost" data-act="renamePiece" data-id="' + p.id + '">' + ico("pen") + "</button>" + moveBtn + '<button class="btn sm danger hold" data-hold="removePiece" data-id="' + p.id + '" title="' + esc(t("Hold to put it away")) + '"><i class="fill"></i><span>' + esc(t("Remove")) + "</span></button></div></div>";
 	}
 	function pageFurnish(s) {
 		if (!s.canFurnish) return '<div class="alert soft">' + ico("warn") + "<div>" + esc(s.why || t("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.")) + "</div></div>";
@@ -318,7 +318,7 @@
 			(C.groundOk ? sw("shapeGround", N("Shape the ground to shops"), N("Under a shop the ground is level with its door, and blends into the land around it.")) : '<div class="setting"><div class="main"><div class="t">' + esc(t("Shape the ground to shops")) + '</div><div class="s warn">' + esc(t("Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) + "</div></div></div>") +
 			sw("settleNow", N("Settle the ground right away"), N("After placing, moving or packing a shop: two short loading screens and it's done.")) + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("The ledger")) + "</h2>" + sw("webLedger", N("This ledger"), N("Off: the classic ledger, as before (it opens next time).")) +
-			sw("pictures", N("Pictures from Phantasm"), S.phantasm ? N("Portraits of your hands and pictures of your goods, drawn by Phantasm.") : N("Phantasm isn't installed: silhouettes and marks instead.")) +
+			sw("pictures", N("Pictures of things and people"), S.phantasm ? N("Your goods and furniture drawn from their own models, and portraits of your hands, by Phantasm.") : N("Your goods and furniture drawn from their own models. With Phantasm installed: finer pictures, portraits of your hands, and goods you can turn in your hand.")) +
 			sw("logCustomers", N("Log customers"), N("Every customer's comings and goings in Hearthshop.log, for reporting problems.")) + "</div></div></div>";
 		return h;
 	}
@@ -415,7 +415,7 @@
 		where: (el) => { const v = el.dataset.v; goTo(isNaN(+v) ? v : +v); },
 		leaf: (el) => goTo(U.where, el.dataset.v),
 		cat: (el) => { U.cat = +el.dataset.v; sound("uimenufocus"); render("page"); },
-		toggleOpen: () => { const s = shop(); s.open = !s.open; act("SetOpen", { v: s.open ? 1 : 0 }); toast(s.open ? tf("{shop} is open for business", { shop: s.name }) : tf("{shop} is closed", { shop: s.name })); render("keep"); },
+		toggleOpen: () => { const s = shop(); s.open = !s.open; act("SetOpen", { v: s.open ? 1 : 0 }); toast(s.open ? tf("{shop} is open", { shop: s.name }) : tf("{shop} is closed", { shop: s.name })); render("keep"); },
 		collect: (el) => { const s = shop(), g = +el.dataset.v; act("Collect", { v: g }); sound("itmgoldupsd"); toast(tf("{gold} gold collected", { gold: num(g) }), "gold"); S.gold += g; s.till -= g; render("keep"); },
 		collectSome: () => { const s = shop(); modal({ kind: "amount", title: t("Take from the till"), text: t("Leave some to pay the rent and your hand from."), max: s.till, value: s.till, ok: t("Collect"), run: (v) => { if (v > 0) H.collect({ dataset: { v } }); } }); },
 		editName: () => { U.editName = true; renderHead(); },

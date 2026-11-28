@@ -30,7 +30,7 @@
 					it(0x34c5e, "Alto Wine", 5, 8), it(0x3133b, "Nord Mead", 7, 8), it(0x34cdf, "Salt Pile", 9, 6), it(0x6bc02, "Lavender", 6, 6),
 					it(0x6bc00, "Garlic", 3, 6), it(0x1d4ec, "Iron Ingot", 4, 13), it(0x5ad9d, "Garnet", 2, 13), it(0x75c1a, "Pickaxe", 2, 15), it(0x2e4e2, "Petty Soul Gem", 3, 11),
 				],
-				off: [{ cat: 0, n: 1 }],
+				off: [],
 				best: [["Sweetroll", 64, 0x64b3f], ["Nord Mead", 41, 0x3133b], ["Salt Pile", 37, 0x34cdf], ["Alto Wine", 22, 0x34c5e], ["Apple Pie", 18, 0x65c9f]].map(([name, n, id]) => ({ name, n, id })),
 				log: [
 					[0, 15, "Ysolda bought 2 Sweetrolls", 12, true], [0, 14, "A Traveler bought Alto Wine", 9, true], [0, 13, "Lucia opened up", 0, false],

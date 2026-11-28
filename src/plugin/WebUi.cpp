@@ -6,6 +6,7 @@
 #include "Customers.h"
 #include "EspIds.h"
 #include "Goods.h"
+#include "Icons.h"
 #include "Ledger.h"
 #include "Pictures.h"
 #include "Placement.h"
@@ -312,6 +313,8 @@ namespace WebUi
 			return nullptr;
 		}
 
+		std::map<RE::FormID, bool>* g_picsOut = nullptr;  // (Serialize's: the pieces' pictures sent too)
+
 		void Piece(Json& j, const Shops::Shop& a_s, RE::FormID a_id, bool a_move, const RE::NiPoint3* a_from)
 		{
 			auto* r = World::ByID(a_id);
@@ -323,7 +326,11 @@ namespace WebUi
 			const char* gameName = r->GetBaseObject() ? r->GetBaseObject()->GetName() : nullptr;
 			const std::string name = e && e->name && *e->name ? std::string(Lang::T(e->name)) : gameName && *gameName ? std::string(gameName) : std::string(Lang::T("Piece"));
 			j.Obj().KI("id", a_id).KS("name", name).KS("custom", it != a_s.names.end() ? it->second : std::string());
-			j.KI("cat", e ? static_cast<int>(e->cat) : 6).KB("move", a_move);
+			const RE::FormID base = r->GetBaseObject() ? r->GetBaseObject()->GetFormID() : 0;
+			j.KI("cat", e ? static_cast<int>(e->cat) : 6).KB("move", a_move).KI("base", base);
+			if (g_picsOut && base) {
+				(*g_picsOut)[base] = true;
+			}
 			if (a_from) {
 				j.KF("m", r->GetPosition().GetDistance(*a_from) / 70.0f);  // (about 70 units a metre)
 			}
@@ -341,6 +348,7 @@ namespace WebUi
 			const double now = World::Hours();
 			std::map<RE::FormID, bool> pics;   // item bases shown (their pictures sent too)
 			std::map<RE::FormID, bool> people;
+			g_picsOut = &pics;
 			Json j;
 			j.Obj();
 			j.KI("gold", player ? player->GetGoldAmount() : 0);
@@ -442,6 +450,9 @@ namespace WebUi
 						}
 					}
 					j.Obj().KS("name", best[i].first).KI("n", best[i].second).KI("id", id).EndObj();
+					if (id) {
+						pics[id] = true;
+					}
 				}
 				j.EndArr();
 
@@ -496,7 +507,8 @@ namespace WebUi
 			}
 			j.EndArr();
 
-			// pictures (Phantasm's), by form id
+			// pictures (Phantasm's, or Hearthshop's own drawing), by form id
+			g_picsOut = nullptr;
 			j.K("pics").Obj();
 			for (const auto& [id, _] : pics) {
 				if (auto url = Pictures::ItemUrl(id); !url.empty()) {
@@ -546,7 +558,7 @@ namespace WebUi
 		// ---------------------------------------------------------------- the workshop bar, for its page
 		std::string SerializeBar(const Ledger::BarView& m)
 		{
-			const bool pics = Pictures::Phantasm();
+			const bool pics = Config::Get().pictures;
 			Json       j;
 			j.Obj().KB("bar", m.bar).KI("level", m.level).KS("pos", m.pos).KI("sel", m.sel).KS("empty", m.empty).KS("keysTitle", m.keysTitle);
 			j.K("crumbs").Arr();
@@ -1030,6 +1042,7 @@ namespace WebUi
 	void Tick()
 	{
 		Pictures::Tick();
+		Icons::Prepare();  // (the models of things whose pictures are wanted, one a frame: the game paused under the ledger too)
 		if (!g_api || !g_view) {
 			return;
 		}

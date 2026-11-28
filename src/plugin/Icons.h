@@ -12,4 +12,11 @@ namespace Icons
 	void* Get(RE::FormID a_base);        // its picture (an ImTextureID), or null while it isn't drawn yet / can't be
 	void  Prepare();                     // the game's thread: load the models wanted (one a frame)
 	void  Render(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx);  // the render thread, before the interface is drawn
+	// The same from the game's Present, whatever's on screen (the Magelight ledger's open with no ImGui drawn): the
+	// device's state kept as it was
+	void  RenderAlone(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx);
+
+	// A picture kept as a file too, for the Magelight pages: once drawn, its pixels (BGRA, straight alpha) go to the saver
+	void  WantFile(RE::FormID a_base);
+	void  SetSaver(void (*a_saver)(RE::FormID a_base, std::vector<std::uint8_t>&& a_bgra, unsigned a_w, unsigned a_h));
 }

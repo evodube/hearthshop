@@ -65,7 +65,7 @@ namespace Config
 		float mouseSpeed = 1.0f;
 		bool  toasts = true;             // "Ulfberth bought 2 Iron Daggers"
 		bool  webLedger = true;          // the ledger as Magelight UI's HTML page, when it's installed (off: the classic one)
-		bool  pictures = true;           // portraits of hands and pictures of goods, drawn by Phantasm when it's installed
+		bool  pictures = true;           // the Magelight ledger's pictures: goods and furniture from their models (Phantasm's, or ours), hands' portraits (Phantasm)
 
 		// Diagnostics
 		bool debugGrid = false;          // show the customers' walk grid on the Furnish page

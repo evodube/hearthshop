@@ -1286,7 +1286,7 @@ namespace Shops
 		CatchUp(a_shop, false);  // the time before counts as it was
 		a_shop.state.open = a_open;
 		AddLog(a_shop, a_open ? Lang::T("Opened for business") : Lang::T("Closed up"), 0);
-		World::Notify(a_open ? Lang::F("{shop} is open for business", fmt::arg("shop", a_shop.name)) : Lang::F("{shop} is closed", fmt::arg("shop", a_shop.name)));
+		World::Notify(a_open ? Lang::F("{shop} is open", fmt::arg("shop", a_shop.name)) : Lang::F("{shop} is closed", fmt::arg("shop", a_shop.name)));
 	}
 
 	namespace
