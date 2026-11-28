@@ -174,6 +174,50 @@ namespace World
 		}
 	}
 
+	RE::NiPoint3 GameAngles(const RE::NiPoint3& a_ours)
+	{
+		if (std::fabs(a_ours.x) < 1e-4f && std::fabs(a_ours.y) < 1e-4f) {
+			return a_ours;  // (turned about the vertical only: the same either way)
+		}
+		RE::NiMatrix3 m;
+		m.EulerAnglesToAxesZXY(a_ours.x, a_ours.y, a_ours.z);
+		// SetEulerAnglesXYZ(x, y, z): [0][2] = -sin y, [1][2] = sin x cos y, [2][2] = cos x cos y, [0][1] = cos y sin z,
+		// [0][0] = cos y cos z; when cos y is 0, z is taken as 0 and x from [1][0], [1][1]
+		const float sy = std::clamp(-m.entry[0][2], -1.0f, 1.0f);
+		RE::NiPoint3 g;
+		g.y = std::asin(sy);
+		if (std::fabs(sy) < 0.9999f) {
+			g.x = std::atan2(m.entry[1][2], m.entry[2][2]);
+			g.z = std::atan2(m.entry[0][1], m.entry[0][0]);
+		} else {
+			g.z = 0.0f;
+			g.x = std::atan2(-m.entry[2][1], m.entry[1][1]);  // ([1][1] = cos x, [2][1] = -sin x with z = 0)
+		}
+		return g;
+	}
+
+	RE::NiPoint3 OurAngles(const RE::NiPoint3& a_game)
+	{
+		if (std::fabs(a_game.x) < 1e-4f && std::fabs(a_game.y) < 1e-4f) {
+			return a_game;
+		}
+		RE::NiMatrix3 m;
+		m.SetEulerAnglesXYZ(a_game.x, a_game.y, a_game.z);
+		// EulerAnglesToAxesZXY(x, y, z): [2][1] = -sin x, [2][0] = cos x sin y, [2][2] = cos x cos y, [0][1] = sin z cos x,
+		// [1][1] = cos z cos x; when cos x is 0, y is taken as 0 and z from [0][0] = cos z, [1][0] = -sin z
+		const float sx = std::clamp(-m.entry[2][1], -1.0f, 1.0f);
+		RE::NiPoint3 o;
+		o.x = std::asin(sx);
+		if (std::fabs(sx) < 0.9999f) {
+			o.y = std::atan2(m.entry[2][0], m.entry[2][2]);
+			o.z = std::atan2(m.entry[0][1], m.entry[1][1]);
+		} else {
+			o.y = 0.0f;
+			o.z = std::atan2(-m.entry[1][0], m.entry[0][0]);
+		}
+		return o;
+	}
+
 	void Settle(RE::TESObjectREFR* a_ref)
 	{
 		if (!a_ref) {

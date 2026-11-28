@@ -29,6 +29,13 @@ namespace World
 	void MoveRef(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw);
 	// The same with a tilt (a_angle: x, y, z as the game's references hold them)
 	void MoveRefAngled(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, const RE::NiPoint3& a_angle);
+	// Hearthshop turns a thing (x end over end, y onto its side, z about the vertical) as NiMatrix3::
+	// EulerAnglesToAxesZXY does: tipped first, then turned. The game builds a reference's 3D from its angles the other
+	// way (NiMatrix3::SetEulerAnglesXYZ, as CommonLib's MoveToNode reads them back): the same angles tipped a turned
+	// piece over sideways once it loaded again (the Solitude barred door, stood up, lay on its side, half in the
+	// floor). These give the game's angles for Hearthshop's turn, and back.
+	RE::NiPoint3 GameAngles(const RE::NiPoint3& a_ours);
+	RE::NiPoint3 OurAngles(const RE::NiPoint3& a_game);
 	// After moving something into its place: reloaded there, collision and all
 	void Settle(RE::TESObjectREFR* a_ref);
 	// Loaded again properly where it now stands: off now, on a moment later (switched off and on in one frame, the

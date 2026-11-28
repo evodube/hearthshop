@@ -828,7 +828,9 @@ namespace Placement
 		bool IsCeilingPiece(const RE::TESBoundObject* a_base)
 		{
 			const auto* e = CatalogOf(a_base);
-			return e && e->cat == EspIds::Cat::Light && std::string_view(e->name).find("Chandelier") != std::string_view::npos;
+			// (a chandelier; the herb racks, hung by their ropes from the beams as in Whiterun's houses)
+			return e && ((e->cat == EspIds::Cat::Light && std::string_view(e->name).find("Chandelier") != std::string_view::npos) ||
+			                std::string_view(e->name) == "Herb Drying Rack" || std::string_view(e->name) == "Hanging Herb Rack");
 		}
 
 		bool IsRug(const RE::TESBoundObject* a_base)
@@ -846,15 +848,14 @@ namespace Placement
 				const RE::FormID id = e.vanilla ? e.id : World::Ours(e.id);
 				if (e.id && id == a_base->GetFormID()) {
 					return (e.sub && (std::string_view(e.sub) == "Wall Hangers" || std::string_view(e.sub) == "Banners")) ||
-					       (e.cat == EspIds::Cat::Light && std::string_view(e.name).find("Wall") != std::string_view::npos) ||
-					       std::string_view(e.name) == "Hanging Herb Rack";
+					       (e.cat == EspIds::Cat::Light && std::string_view(e.name).find("Wall") != std::string_view::npos);
 				}
 			}
 			return false;
 		}
 
-		// flipped end over end or onto its side (the flip keys): a good, or furniture and decorations that stand on
-		// the floor or on something (a wall or ceiling piece is hung by its own box, unflipped; an actor stays upright)
+		// flipped end over end or onto its side (the flip keys): a good, or furniture and decorations, standing or
+		// hung from the ceiling (a wall piece is hung flat by its own box, unflipped; an actor stays upright)
 		bool CanFlip(const Preview& a_p)
 		{
 			if (a_p.good) {
@@ -863,7 +864,7 @@ namespace Placement
 			if (a_p.purpose != Purpose::Furniture && a_p.purpose != Purpose::Move) {
 				return false;
 			}
-			if (a_p.wall || a_p.ceiling) {
+			if (a_p.wall) {
 				return false;
 			}
 			auto* r = World::ByID(a_p.ref);
@@ -1050,7 +1051,13 @@ namespace Placement
 					World::Hit   upHit;
 					if (World::Ray(from, from + RE::NiPoint3(0, 0, 3000.0f), upHit, a_ref) && upHit.normal.z < -0.3f) {
 						a_out = upHit.point;
-						a_out.z -= static_cast<float>(a_p.base->boundData.boundMax.z) * a_p.scale;
+						float top = static_cast<float>(a_p.base->boundData.boundMax.z);
+						if (std::fabs(a_p.tilt) > 0.01f || std::fabs(a_p.roll) > 0.01f) {
+							float lo[3], hi[3];
+							ItemBox(a_p.base, a_p.tilt, 0.0f, lo, hi, a_p.roll);  // (flipped: its top as it's turned)
+							top = hi[2];
+						}
+						a_out.z -= top * a_p.scale;
 						a_out.z += a_p.raise;
 						if (GridSnap()) {
 							a_out.x = Snap(a_out.x, 8.0f);
@@ -1216,6 +1223,9 @@ namespace Placement
 						q.tilt = p.oldTilt;
 						q.roll = p.oldRoll;
 						Put(q, ref, p.oldPos, p.oldYaw);
+						if (!q.good) {
+							ref->SetAngle(World::GameAngles(ref->GetAngle()));  // (as the game turns it when it loads again)
+						}
 					}
 					if (auto* s = p.purpose == Purpose::Move ? Shops::Furnishing() : nullptr; s && !Goods::IsGood(ref)) {
 						PlaceParts(*s, ref);  // (back where it was, with its light or fire)
@@ -1257,6 +1267,10 @@ namespace Placement
 				return;
 			}
 			Put(p, ref, p.last, ref->GetAngleZ());
+			if (!p.good) {
+				// kept in the game's angles, so it loads again turned as it's shown now (World::GameAngles)
+				ref->SetAngle(World::GameAngles(ref->GetAngle()));
+			}
 			if (ref->As<RE::Actor>()) {
 				World::Settle(ref);  // (a mannequin: its collision moves with it)
 			}
@@ -1543,7 +1557,10 @@ namespace Placement
 				return false;
 			}
 			p.oldPos = ref->GetPosition();
-			p.oldYaw = ref->GetAngleZ();
+			// (a piece of furniture keeps the game's angles, a good Hearthshop's own (Goods puts it back just so each
+			// time its 3D loads): World::OurAngles)
+			const RE::NiPoint3 was = p.good ? ref->GetAngle() : World::OurAngles(ref->GetAngle());
+			p.oldYaw = was.z;
 			if (a_purpose == Purpose::Move) {
 				if (auto* s = Shops::Furnishing()) {
 					RemoveParts(*s, ref->GetFormID());  // (back with it where it's put down, or where it was)
@@ -1553,8 +1570,8 @@ namespace Placement
 				// Its flips only, in quarter turns: what it stands on tips it as well (a case's sloping bed), and that
 				// is added again where it's put. Taken whole, a necklace moved in a case came out tipped twice the bed's
 				// slope (0.21 became 0.42), and every one after it of the same kind came to hand tipped like that too
-				p.oldTilt = ref->GetAngleX();
-				p.oldRoll = ref->GetAngleY();
+				p.oldTilt = was.x;
+				p.oldRoll = was.y;
 				const float q = kPi * 0.5f;
 				p.tilt = std::round(p.oldTilt / q) * q;
 				p.roll = std::round(p.oldRoll / q) * q;
