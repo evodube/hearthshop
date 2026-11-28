@@ -326,11 +326,12 @@
 			(C.groundOk ? sw("shapeGround", N("Shape the ground to shops"), N("Under a shop the ground is level with its door, and blends into the land around it.")) : '<div class="setting"><div class="main"><div class="t">' + esc(t("Shape the ground to shops")) + '</div><div class="s warn">' + esc(t("Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) + "</div></div></div>") +
 			sw("settleNow", N("Settle the ground right away"), N("After placing, moving or packing a shop: two short loading screens and it's done.")) + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("The ledger")) + "</h2>" + sw("webLedger", N("This ledger"), N("Off: the classic ledger, as before (it opens next time).")) +
+			sl("uiScale", N("Interface size"), N("The ledger and the workshop bar, bigger or smaller."), 0.7, 1.3, 0.05, "pct") +
 			sw("pictures", N("Pictures of things and people"), S.phantasm ? N("Your goods and furniture drawn from their own models, and portraits of your hands, by Phantasm.") : N("Your goods and furniture drawn from their own models. With Phantasm installed: finer pictures, portraits of your hands, and goods you can turn in your hand.")) +
 			sw("logCustomers", N("Log customers"), N("Every customer's comings and goings in Hearthshop.log, for reporting problems.")) + "</div></div></div>";
 		return h;
 	}
-	function fmtVal(f, v) { v = +v; return f === "x" ? "×" + v.toFixed(2) : f === "s" ? tf("{seconds} s", { seconds: v.toFixed(0) }) : f === "deg" ? tf("{degrees}°", { degrees: v.toFixed(0) }) : num(v); }
+	function fmtVal(f, v) { v = +v; return f === "pct" ? tf("{percent}%", { percent: Math.round(v * 100) }) : f === "x" ? "×" + v.toFixed(2) : f === "s" ? tf("{seconds} s", { seconds: v.toFixed(0) }) : f === "deg" ? tf("{degrees}°", { degrees: v.toFixed(0) }) : num(v); }
 
 	// ------------------------------------------------------------ render
 	function render(part) {
@@ -490,7 +491,7 @@
 		const el = e.target, s = shop(), v = +el.value;
 		if (el.id === "markup") { s.markup = v / 100; act("SetMarkup", { v }); sound("uimenufocus"); }
 		else if (el.id === "ground") { s.ground.reach = v * 70; act("SetGround", { v: Math.round(v * 70) }); }
-		else if (el.dataset && el.dataset.cfg) { S.cfg[el.dataset.cfg] = v; send("ui", { cfg: el.dataset.cfg, v }); }
+		else if (el.dataset && el.dataset.cfg) { S.cfg[el.dataset.cfg] = v; send("ui", { cfg: el.dataset.cfg, v }); if (el.dataset.cfg === "uiScale") fit(); }
 		else if (el.id === "shopName") { const n = el.value.trim(); if (!n) { el.value = s.name; toast(t("A shop needs a name"), "warn"); return; } if (n !== s.name) { act("Rename", { t: n }); s.name = n; sound("itmnotepageturn"); toast(t("Renamed")); render("keep"); } }
 	});
 	function commitName() {
@@ -548,12 +549,20 @@
 	});
 
 	// ------------------------------------------------------------ scale to the window
-	function scaleK() { return Math.min(window.innerWidth / 1920, window.innerHeight / 1080); }
+	// (the Interface size setting: the book drawn bigger or smaller, laid out on a stage that much smaller or bigger,
+	// so it still fills the same part of the screen)
+	function uiSize() { const u = S && S.cfg ? +S.cfg.uiScale || 1 : 1; return Math.min(1.3, Math.max(0.7, u)); }
+	function scaleK() { return Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * uiSize(); }
+	let fitted = 0;
 	function fit() {
-		const k = scaleK(), st = $("stage");
+		const u = uiSize(), k = scaleK(), st = $("stage");
+		fitted = u;
+		document.body.classList.toggle("big", u > 1.1);  // (a narrower stage: the till's coin stack would sit on its buttons)
 		st.style.setProperty("--k", k);
-		st.style.left = Math.max(0, (window.innerWidth - 1920 * k) / 2) + "px";
-		st.style.top = Math.max(0, (window.innerHeight - 1080 * k) / 2) + "px";
+		st.style.width = 1920 / u + "px";
+		st.style.height = 1080 / u + "px";
+		st.style.left = Math.max(0, (window.innerWidth - (1920 / u) * k) / 2) + "px";
+		st.style.top = Math.max(0, (window.innerHeight - (1080 / u) * k) / 2) + "px";
 		const cv = $("motes"); cv.width = window.innerWidth; cv.height = window.innerHeight;
 	}
 	window.addEventListener("resize", fit);
@@ -585,6 +594,7 @@
 		try { n = typeof json === "string" ? JSON.parse(json) : json; } catch (e) { console.error("hsState: " + e); return; }
 		const first = !S;
 		S = n;
+		if (uiSize() !== fitted) fit();
 		if (S.focus && S.focus.shop) { U.where = S.focus.shop; if (S.focus.leaf) U.leaf = S.focus.leaf; S.focus = null; }
 		if (typeof U.where === "number" && !shop()) U.where = S.shops.length ? S.shops[0].id : "buy";
 		if (U.where == null) U.where = S.shops.length ? S.shops[0].id : "buy";

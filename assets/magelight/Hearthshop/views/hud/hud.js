@@ -52,9 +52,19 @@
 		lastSel = B && B.bar ? B.sel : -1;
 	}
 
-	function fit() { const k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080); $("stage").style.setProperty("--k", k); $("stage").style.left = Math.max(0, (window.innerWidth - 1920 * k) / 2) + "px"; }
+	// (the Interface size setting: drawn bigger or smaller on a stage that much smaller or bigger, still along the bottom)
+	let fitted = 0;
+	function fit() {
+		const u = Math.min(1.3, Math.max(0.7, B && B.ui ? +B.ui : 1)), k = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * u, st = $("stage");
+		fitted = u;
+		st.style.setProperty("--k", k);
+		st.style.width = 1920 / u + "px";
+		st.style.height = 1080 / u + "px";
+		st.style.left = Math.max(0, (window.innerWidth - (1920 / u) * k) / 2) + "px";
+		st.style.top = Math.max(0, (window.innerHeight - (1080 / u) * k) / 2) + "px";
+	}
 	window.addEventListener("resize", fit);
-	window.hsBar = function (json) { try { B = typeof json === "string" ? JSON.parse(json) : json; } catch (e) { return; } render(); };
+	window.hsBar = function (json) { try { B = typeof json === "string" ? JSON.parse(json) : json; } catch (e) { return; } if (Math.min(1.3, Math.max(0.7, +B.ui || 1)) !== fitted) fit(); render(); };
 	fit();
 	if (ML && ML.on) ML.on("hsBar", window.hsBar);
 	if (IN_GAME) { if (ML) ML.send("ui", JSON.stringify({ ready: 1 })); }

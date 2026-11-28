@@ -230,6 +230,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 .tile.till { background: radial-gradient(ellipse at 85% 30%, rgba(211, 171, 85, 0.18), transparent 60%), linear-gradient(180deg, rgba(211, 171, 85, 0.1), rgba(0, 0, 0, 0.12)); border-color: var(--line2); }
 .tile.till .v { color: var(--brass-hi); font-size: 54px; }
 .tile.till .coins { position: absolute; right: 16px; bottom: 12px; width: 92px; height: 70px; opacity: 0.95; }
+body.big .tile.till .coins { display: none; }
 .tile .acts { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 .rep { display: flex; gap: 4px; margin-top: 12px; }
 .rep i { flex: 1; height: 7px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); }
