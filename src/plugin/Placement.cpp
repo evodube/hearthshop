@@ -883,43 +883,61 @@ namespace Placement
 			const auto* e = CatalogOf(a_base);
 			const bool  door = e && e->sub && std::string_view(e->sub) == "Doors";
 			if (door && dz * 6.0f < (std::min)(dx, dy)) {
-				a_tilt = kPi * 0.5f;  // (end over end: its length stood up)
+				// (end over end, three quarter turns: its length (+Y, the top of its arch) up, as its model's own top
+				// node stands it; the game drops that node's turn for the reference's, so it lay flat)
+				a_tilt = kPi * 1.5f;
 				a_roll = 0.0f;
 			}
 		}
 
-		// flat against the wall it's aimed at, facing out: its back is the side its model starts right at its origin
-		// (a mounted head's, a sconce's), else its thinnest side
-		bool OnWall(const Preview& a_p, const RE::NiPoint3& a_hit, const RE::NiPoint3& a_n, RE::NiPoint3& a_out, float& a_yaw)
+		// Which side of a wall piece goes to the wall: (axis, sign), and how far that side is from its origin (at its
+		// made size). The side its model starts right at its origin (a mounted head's, a sconce's), else its thinnest
+		// side, the + one when its origin is in the middle (checked against the game's models: a wall basket's and the
+		// mounted antlers' plaque face -Y, so +Y goes to the wall). Shared with its picture (PicturePose), so the picture
+		// shows the side that faces the room.
+		struct WallSide
 		{
-			const auto& bd = a_p.base->boundData;
-			const float sc = a_p.scale;  // (as big as it's made)
-			const float x0 = bd.boundMin.x * sc, x1 = bd.boundMax.x * sc, y0 = bd.boundMin.y * sc, y1 = bd.boundMax.y * sc;
-			// which side is its back: (axis, sign), and how far that side is from its origin
-			struct Side
-			{
-				int   axis;   // 0 x, 1 y
-				float sign;   // +1: the + side is the back
-				float at;     // that side's coordinate
-				float score;  // (nearest its origin, of the deepest axis, wins)
-			};
-			const Side sides[4] = { { 0, 1.0f, x1, std::fabs(x1) - 0.01f * (x1 - x0) }, { 0, -1.0f, x0, std::fabs(x0) - 0.01f * (x1 - x0) },
+			int   axis;   // 0 x, 1 y
+			float sign;   // +1: the + side is the back
+			float at;     // that side's coordinate
+			float score;  // (nearest its origin, of the deepest axis, wins)
+		};
+		WallSide WallBack(const RE::TESBoundObject* a_base)
+		{
+			const auto& bd = a_base->boundData;
+			const float x0 = bd.boundMin.x, x1 = bd.boundMax.x, y0 = bd.boundMin.y, y1 = bd.boundMax.y;
+			const WallSide sides[4] = { { 0, 1.0f, x1, std::fabs(x1) - 0.01f * (x1 - x0) }, { 0, -1.0f, x0, std::fabs(x0) - 0.01f * (x1 - x0) },
 				{ 1, 1.0f, y1, std::fabs(y1) - 0.01f * (y1 - y0) }, { 1, -1.0f, y0, std::fabs(y0) - 0.01f * (y1 - y0) } };
-			Side best = sides[0];
+			WallSide best = sides[0];
 			for (const auto& s : sides) {
 				if (s.score < best.score) {
 					best = s;
 				}
 			}
+			const auto* e = CatalogOf(a_base);
 			if (x1 - x0 < 1.0f && y1 - y0 < 1.0f) {
-				// no size in the game's files (an animated banner's cloth): hung as the static banners are, thin front to
-				// back, so its Y axis goes into the wall
+				// no size in the game's files (an animated banner): its cloth, posed by its bones as it rests in its
+				// model, hangs from its origin across Y, out toward -X (10 to 25 units), as the static Civil War banners
+				// do: its +X side to the wall. (Before: Y into the wall, which hung the cloth straight out of it.) The
+				// tall Whiterun one hangs out the other way, toward +X
+				best = e && std::string_view(e->name) == "Whiterun Banner (Inside, Tall)" ? sides[1] : sides[0];
+			} else if (e && std::string_view(e->name) == "Wall Candles") {
+				// (its model: a horn on an arm along Y, the horn at -Y, the arm's end at +Y goes into the wall; its box
+				// is thinnest along X, which hung it side-on)
 				best = sides[2];
 			} else if (std::fabs(best.at) > 3.0f) {
-				// none at its origin: the thinner axis, the side nearer it
+				// none at its origin: the thinner axis, the side nearer it (the + side when they're as near)
 				const bool xThin = (x1 - x0) < (y1 - y0);
-				best = xThin ? (std::fabs(x1) < std::fabs(x0) ? sides[0] : sides[1]) : (std::fabs(y1) < std::fabs(y0) ? sides[2] : sides[3]);
+				best = xThin ? (std::fabs(x1) <= std::fabs(x0) ? sides[0] : sides[1]) : (std::fabs(y1) <= std::fabs(y0) ? sides[2] : sides[3]);
 			}
+			return best;
+		}
+
+		// flat against the wall it's aimed at, facing out (WallBack: which side goes to the wall)
+		bool OnWall(const Preview& a_p, const RE::NiPoint3& a_hit, const RE::NiPoint3& a_n, RE::NiPoint3& a_out, float& a_yaw)
+		{
+			auto best = WallBack(a_p.base);
+			best.at *= a_p.scale;  // (as big as it's made)
 			// turned so its back points into the wall (the game turns local (x, y) to (x c + y s, -x s + y c))
 			RE::NiPoint3 n(a_n.x, a_n.y, 0.0f);
 			if (n.Length() < 0.01f) {
@@ -1339,38 +1357,47 @@ namespace Placement
 		if (!a_base || !CatalogOf(a_base)) {
 			return false;  // (a good: Phantasm draws it as the inventory shows it)
 		}
-		// Which way its front faces, in its model (furniture faces +Y: a chair's or a bench's back is at -Y, in the
-		// game's files). The picture is drawn from its +Y side, so a piece facing another way is turned to face it.
+		// Which way its front faces, in its model. Checked against all of the game's models (each drawn from both sides
+		// and compared): what you sit at or work at (furniture: chairs, benches, workbenches) faces
+		// +Y, its back at -Y; everything else (shelves, cupboards, chests, counters, cases, clutter) faces -Y; a wall
+		// piece faces away from the side that goes to the wall (WallBack). The picture is drawn from its +Y side, so
+		// a piece is turned about the vertical to face it.
 		const auto& bd = a_base->boundData;
 		const float x0 = bd.boundMin.x, x1 = bd.boundMax.x, y0 = bd.boundMin.y, y1 = bd.boundMax.y;
 		const float dx = (std::max)(1.0f, x1 - x0), dy = (std::max)(1.0f, y1 - y0), dz = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
 		const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
 		float       fx = 0.0f, fy = 1.0f;  // (its front)
 		if (IsWallPiece(a_base)) {
-			// it stands out from the wall one way (a mounted head, a shield); a flat one centred on its origin faces
-			// along its thin side, its -X side to the wall as OnWall hangs it
-			const float rx = std::fabs(cx) / dx, ry = std::fabs(cy) / dy;
-			if (x1 - x0 < 1.0f && y1 - y0 < 1.0f) {
-				// (an animated banner's cloth, no size in the game's files: faces along Y, as hung)
-			} else if (dy * 3.0f < dx) {
-				fy = cy < -0.25f * dy ? -1.0f : 1.0f;  // (thin front to back: Y)
-			} else if (dx * 3.0f < dy) {
-				fx = cx < -0.25f * dx ? -1.0f : 1.0f, fy = 0.0f;
-			} else if (ry > 0.25f && ry >= rx) {
-				fy = cy > 0.0f ? 1.0f : -1.0f;
-			} else if (rx > 0.25f) {
-				fx = cx > 0.0f ? 1.0f : -1.0f, fy = 0.0f;
-			} else if (dx < 0.6f * dy) {
-				fx = 1.0f, fy = 0.0f;
-			}
+			const auto back = WallBack(a_base);
+			fx = back.axis == 0 ? -back.sign : 0.0f;
+			fy = back.axis == 1 ? -back.sign : 0.0f;
 		} else if (!IsCeilingPiece(a_base)) {
+			// (some face another way, seen in their models: the market display shelves' tiers, the open chest's lid at
+			// the back, the skull's face, the hand carts' handles and the campfire's stones face +Y; the archery
+			// target and the deer skull face -X)
+			struct Facing
+			{
+				std::string_view name;
+				float            fx, fy;
+			};
+			static constexpr Facing kFacing[] = { { "Whiterun Market Display Shelf 1", 0, 1 }, { "Whiterun Market Display Shelf 2", 0, 1 },
+				{ "Whiterun Market Display Shelf 3", 0, 1 }, { "Open Chest", 0, 1 }, { "Skull", 0, 1 }, { "Campfire", 0, 1 },
+				{ "Hand Cart", 0, 1 }, { "Hand Cart 2", 0, 1 }, { "Archery Target", -1, 0 }, { "Deer Skull", -1, 0 } };
+			const auto* e = CatalogOf(a_base);
+			const auto* own = e ? std::find_if(std::begin(kFacing), std::end(kFacing), [&](const Facing& f) { return f.name == e->name; }) : std::end(kFacing);
+			fy = a_base->Is(RE::FormType::Furniture) ? 1.0f : -1.0f;
 			PieceRest(a_base, a_tilt, a_roll);  // (a door made lying down: stood up, its face then along Y)
 			const bool lying = std::fabs(a_tilt) > 0.01f || std::fabs(a_roll) > 0.01f;
 			const bool cornerX = std::fabs(x0) < 0.15f * dx || std::fabs(x1) < 0.15f * dx;
 			const bool cornerY = std::fabs(y0) < 0.15f * dy || std::fabs(y1) < 0.15f * dy;
-			if (!lying && dx < 0.5f * dy && dz > 2.0f * dx) {
+			const bool stairs = e && e->sub && std::string_view(e->sub) == "Stairs";  // (seen from the foot, not the side)
+			if (own != std::end(kFacing)) {
+				fx = own->fx, fy = own->fy;
+			} else if (lying) {
+				fx = 0.0f, fy = 1.0f;
+			} else if (!stairs && dx < 0.5f * dy && dz > 2.0f * dx) {
 				fx = 1.0f, fy = 0.0f;  // (upright and flat, facing along X: a door, a fence, a wagon wheel)
-			} else if (!lying && cornerX && cornerY && std::fabs(cx) > 0.25f * dx && std::fabs(cy) > 0.25f * dy) {
+			} else if (cornerX && cornerY && std::fabs(cx) > 0.25f * dx && std::fabs(cy) > 0.25f * dy) {
 				fx = cx > 0.0f ? 1.0f : -1.0f, fy = cy > 0.0f ? 1.0f : -1.0f;  // (made round a corner at its origin: faces out of it)
 			}
 		}

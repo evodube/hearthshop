@@ -253,13 +253,82 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			return s.find("marker") != std::string::npos || s.find("collision") != std::string::npos;
 		}
 
+		// A skinned shape's vertices posed by its bones as they rest in the model: for each vertex (its index in the
+		// shared buffer) its bones and weights, and for each of the skin's bones (its place in the model, every node
+		// above it to the model's top) x (skin to bone). Left empty when the skin doesn't say (no weights kept): the
+		// shape is then drawn as it was made.
+		// A catalog piece's model drawn as the game shows it placed: the reference's own turn and place replace its top
+		// node's (the Solitude barred door's model stands only by its top node's quarter turn, which the game drops: it
+		// lies flat, and its picture had stood). Goods keep theirs, as they've always been drawn
+		const RE::NiAVObject* g_dropRoot = nullptr;
+
+		void SkinPose(RE::NiSkinInstance* a_inst, RE::NiSkinPartition* a_skin, int a_nv, std::vector<std::vector<std::pair<int, float>>>& a_vb,
+			std::vector<RE::NiTransform>& a_xf)
+		{
+			a_vb.clear();
+			a_xf.clear();
+			auto* data = a_inst ? a_inst->skinData.get() : nullptr;
+			if (!data || !a_inst->bones || a_nv <= 0) {
+				return;
+			}
+			const std::uint32_t nb = data->GetBoneCount();
+			if (nb == 0 || nb > 512) {
+				return;
+			}
+			a_xf.resize(nb);
+			for (std::uint32_t i = 0; i < nb; ++i) {
+				const RE::NiAVObject* bone = a_inst->bones[i];
+				if (!bone) {
+					a_xf.clear();
+					return;
+				}
+				RE::NiTransform t = bone == g_dropRoot ? RE::NiTransform() : bone->local;
+				int             up = 0;
+				for (const RE::NiAVObject* p = bone->parent; p && p != g_dropRoot && up < 32; p = p->parent, ++up) {
+					t = p->local * t;
+				}
+				a_xf[i] = t * data->GetBoneDataSkinToBone(i);
+			}
+			a_vb.resize(static_cast<std::size_t>(a_nv));
+			for (std::uint32_t k = 0; k < a_skin->numPartitions; ++k) {
+				const auto& part = a_skin->partitions[k];
+				if (!part.bones || !part.weights || !part.bonePalette || part.bonesPerVertex == 0) {
+					a_vb.clear();
+					return;
+				}
+				for (std::uint32_t v = 0; v < part.vertices; ++v) {
+					const std::uint32_t g = part.vertexMap ? part.vertexMap[v] : v;
+					if (g >= static_cast<std::uint32_t>(a_nv)) {
+						continue;
+					}
+					for (std::uint32_t j = 0; j < part.bonesPerVertex; ++j) {
+						const float         wt = part.weights[v * part.bonesPerVertex + j];
+						const std::uint32_t pb = part.bonePalette[v * part.bonesPerVertex + j];
+						if (wt <= 0.0f || pb >= part.numBones || part.bones[pb] >= nb) {
+							continue;
+						}
+						a_vb[g].emplace_back(static_cast<int>(part.bones[pb]), wt);
+					}
+				}
+			}
+			for (auto& vb : a_vb) {
+				float sum = 0.0f;
+				for (const auto& e : vb) {
+					sum += e.second;
+				}
+				for (auto& e : vb) {
+					e.second /= (sum > 0.0f ? sum : 1.0f);
+				}
+			}
+		}
+
 		void Collect(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, RE::NiAVObject* a_o, const RE::NiTransform& a_parent, std::vector<Raw>& a_out,
 			int a_depth)
 		{
 			if (!a_o || a_depth > 24 || a_o->GetFlags().all(RE::NiAVObject::Flag::kHidden) || Skip(a_o)) {
 				return;
 			}
-			const RE::NiTransform w = a_parent * a_o->local;
+			const RE::NiTransform w = a_o == g_dropRoot ? a_parent : a_parent * a_o->local;
 			if (auto* node = a_o->AsNode()) {
 				for (auto& c : node->GetChildren()) {
 					Collect(a_dev, a_ctx, c.get(), w, a_out, a_depth + 1);
@@ -273,9 +342,10 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			}
 			auto& rd = g->GetGeometryRuntimeData();
 			auto* ts = rd.rendererData;
-			// A skinned shape (a pheasant's or a chicken's breast: made as a dead animal's part) keeps its vertices with
-			// its skin: all its pieces share one buffer (the first's), each with its own triangles. Drawn as it was made
-			// (its bones as they rest)
+			// A skinned shape (a pheasant's or a chicken's breast: made as a dead animal's part; an animated banner's
+			// cloth) keeps its vertices with its skin: all its pieces share one buffer (the first's), each with its own
+			// triangles. Drawn posed by its bones as they rest in the model (SkinPose); as it was made, a banner's cloth
+			// lay at a slant across where it hangs
 			RE::NiSkinPartition*       skin = nullptr;
 			std::vector<std::uint16_t> skinTris;
 			if (rd.skinInstance) {
@@ -356,6 +426,12 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			if ((hasUv && oUv + 4 > stride) || (hasN && oN + 3 > stride) || (full ? 12u : 6u) > stride) {
 				return;  // (a layout it can't be)
 			}
+			// each vertex's bones, as they rest in the model: the blend of (bone's place in the model x skin to bone)
+			std::vector<std::vector<std::pair<int, float>>> vbones;
+			std::vector<RE::NiTransform>                     boneXf;
+			if (skin) {
+				SkinPose(rd.skinInstance.get(), skin, nv, vbones, boneXf);
+			}
 			Raw r;
 			r.p.reserve(nv);
 			r.n.reserve(nv);
@@ -372,12 +448,22 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 					std::memcpy(h, b + oP, 6);
 					p = { Half(h[0]), Half(h[1]), Half(h[2]) };
 				}
-				r.p.push_back(w * p);
 				RE::NiPoint3 n(0.0f, 0.0f, 1.0f);
 				if (hasN) {
 					n = { b[oN] / 127.5f - 1.0f, b[oN + 1] / 127.5f - 1.0f, b[oN + 2] / 127.5f - 1.0f };
 				}
-				r.n.push_back(w.rotate * n);
+				if (!vbones.empty() && !vbones[k].empty()) {
+					RE::NiPoint3 sp, sn;
+					for (const auto& [bi, wt] : vbones[k]) {
+						sp += (boneXf[bi] * p) * wt;
+						sn += (boneXf[bi].rotate * n) * wt;
+					}
+					r.p.push_back(sp);  // (in the model already: its bones' places include everything above it)
+					r.n.push_back(sn);
+				} else {
+					r.p.push_back(w * p);
+					r.n.push_back(w.rotate * n);
+				}
 				if (hasUv) {
 					std::uint16_t h[2];
 					std::memcpy(h, b + oUv, 4);
@@ -583,7 +669,9 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 		bool DrawOne(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, Entry& a_e, ID3D11ShaderResourceView*& a_out)
 		{
 			std::vector<Raw> raw;
+			g_dropRoot = a_e.faced ? a_e.node.get() : nullptr;
 			Collect(a_dev, a_ctx, a_e.node.get(), RE::NiTransform(), raw, 0);
+			g_dropRoot = nullptr;
 			if (a_e.posed) {
 				const auto& m = a_e.pose.entry;
 				auto        turn = [&](RE::NiPoint3& a_v) {
