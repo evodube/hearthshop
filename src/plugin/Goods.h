@@ -32,6 +32,7 @@ namespace Goods
 	RE::TESObjectREFR* GapToFill(const Shops::Shop& a_shop, RE::TESObjectREFR** a_from);  // (a hand's walk: from, then to)
 
 	void Hold(RE::TESObjectREFR* a_ref);  // standing still (keyframed), once its 3D is in
+	void InHand(RE::TESObjectREFR* a_ref);  // just put out, and in your hands to place: not held where it was dropped
 	void Describe(RE::TESObjectREFR* a_ref, const char* a_when);  // (the log: where it stands, its size, its bottom against what's under it)
 	void Tick(float a_dt);                // goods held still as they load; ones picked up forgotten; a hand restocks on arrival
 	void Loaded();                        // a game was loaded: every good put back and held again as its 3D comes in

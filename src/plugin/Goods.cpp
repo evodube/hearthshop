@@ -272,6 +272,13 @@ namespace Goods
 		}
 	}
 
+	void InHand(RE::TESObjectREFR* a_ref)
+	{
+		if (a_ref) {
+			g_fresh.erase(a_ref->GetFormID());  // (being placed: not held where it was dropped)
+		}
+	}
+
 	void Describe(RE::TESObjectREFR* a_ref, const char* a_when)
 	{
 		Report(a_ref, a_when);

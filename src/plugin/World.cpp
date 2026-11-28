@@ -365,6 +365,41 @@ namespace World
 		}
 	}
 
+	bool SkinnedModel(const RE::TESBoundObject* a_base)
+	{
+		static std::map<RE::FormID, bool> s_known;
+		if (!a_base) {
+			return false;
+		}
+		if (auto it = s_known.find(a_base->GetFormID()); it != s_known.end()) {
+			return it->second;
+		}
+		bool        skinned = false;
+		const auto* m = a_base->As<RE::TESModel>();
+		const char* path = m ? m->GetModel() : nullptr;
+		if (path && *path) {
+			RE::NiPointer<RE::NiNode>         model;
+			RE::BSModelDB::DBTraits::ArgsType args{};
+			for (const std::string p : { std::string(path), std::string("Meshes\\") + path }) {
+				if (RE::BSModelDB::Demand(p.c_str(), model, args) == RE::BSResource::ErrorCode::kNone && model) {
+					break;
+				}
+				model.reset();
+			}
+			if (model) {
+				RE::BSVisit::TraverseScenegraphGeometries(model.get(), [&](RE::BSGeometry* a_g) {
+					if (a_g && a_g->GetGeometryRuntimeData().skinInstance) {
+						skinned = true;
+						return RE::BSVisit::BSVisitControl::kStop;
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+			}
+		}
+		s_known[a_base->GetFormID()] = skinned;
+		return skinned;
+	}
+
 	void PinParts(RE::TESObjectREFR* a_ref)
 	{
 		auto* root = a_ref ? a_ref->Get3D() : nullptr;

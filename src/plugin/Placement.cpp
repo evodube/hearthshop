@@ -62,6 +62,7 @@ namespace Placement
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
 			std::string         why;            // (a good: how its height was found this frame, for the log as it's put down)
 			std::string         aimWhy;         // (what the aim and the ray down hit this frame, for the log when it jumps)
+			bool                        fromStorage = false;  // (a good taken out to be placed as itself: back into storage if cancelled)
 			std::optional<RE::NiPoint3> shown;      // (a good: where it shows, kept through a frame or two elsewhere)
 			float                       shownYaw = 0.0f;
 			std::optional<RE::NiPoint3> candidate;  // (somewhere else it's aimed: taken once it holds three frames)
@@ -1141,7 +1142,7 @@ namespace Placement
 			g_preview.reset();
 			Controls(false);
 			Overlay::SetHud(false);
-			BackToLedger(p.purpose);
+			BackToLedger(p.fromStorage ? Purpose::Good : p.purpose);  // (a good placed as itself: the next of it to hand, as for any good)
 			if (!ref) {
 				return;
 			}
@@ -1151,6 +1152,10 @@ namespace Placement
 					ref->Disable();  // still packed
 					if (shop) {
 						Shops::HideParts(*shop);
+					}
+				} else if (p.fromStorage) {
+					if (Shops::Shop* gs = nullptr; Goods::IsGood(ref, &gs) && gs) {
+						Goods::PutAway(*gs, ref->GetFormID());  // (taken out to be placed, and not: back into storage)
 					}
 				} else if (p.purpose == Purpose::Move || p.purpose == Purpose::MoveShop) {
 					{
@@ -1365,6 +1370,34 @@ namespace Placement
 		auto* player = RE::PlayerCharacter::GetSingleton();
 		if (!player || g_preview) {
 			return false;
+		}
+		// A good drawn by bones (a pheasant's or chicken's breast) is placed as itself, not a copy: its bone settles
+		// on its own and every copy of it came out in another spot from the one it showed in. Taken out of storage
+		// now, moved about in your hands as you aim, put down where it is (back into storage if you cancel)
+		if (a_purpose == Purpose::Good && a_base && World::SkinnedModel(a_base)) {
+			if (auto* s = Shops::Current()) {
+				float tilt = 0.0f, roll = 0.0f;
+				if (const auto it = g_lastTurn.find(a_base->GetFormID()); it != g_lastTurn.end()) {
+					tilt = it->second.tilt;
+					roll = it->second.roll;
+				} else {
+					GoodRest(a_base, tilt, roll);
+				}
+				const float  yaw = player->GetAngleZ();
+				RE::NiPoint3 at = player->GetPosition() + RE::NiPoint3(std::sin(yaw) * 80.0f, std::cos(yaw) * 80.0f, 60.0f);
+				if (auto* real = Goods::PutOut(*s, a_base, at, yaw + kPi, tilt, roll)) {
+					Goods::InHand(real);
+					spdlog::info("Placing: {} is placed as itself (drawn by bones: a copy settles elsewhere)", a_base->GetName());
+					if (Begin(Purpose::Move, a_base, a_kind, a_catalog, real->GetFormID())) {
+						g_preview->fromStorage = true;
+						return true;
+					}
+					Goods::PutAway(*s, real->GetFormID());
+					return false;
+				}
+				World::Notify("There's none of that left in storage");
+				return false;
+			}
 		}
 		Preview p;
 		p.purpose = a_purpose;

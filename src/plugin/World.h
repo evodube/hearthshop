@@ -58,4 +58,5 @@ namespace World
 	// held still by the physics: keyframed, asleep, no speed left in it (a good on a shelf)
 	void Freeze(RE::TESObjectREFR* a_ref);
 	void PinParts(RE::TESObjectREFR* a_ref);  // its parts hung on bones (a breast's) where they rest on them, as made, held there
+	bool SkinnedModel(const RE::TESBoundObject* a_base);  // its model drawn by bones (a breast, made as a dead animal's part)
 }
