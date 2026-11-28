@@ -181,7 +181,7 @@
 		s.log.forEach((e, i) => { h += '<li class="' + (e.fresh ? "fresh" : "") + '" style="animation-delay:' + Math.min(i, 12) * 0.03 + 's"><span class="w">' + esc(when(e)) + '</span><span class="t">' + esc(e.text) + '</span><span class="g ' + (e.gold < 0 ? "out" : e.gold > 0 ? "in" : "") + '">' + (e.gold ? (e.gold < 0 ? "-" : "+") + num(Math.abs(e.gold)) : "") + "</span></li>"; });
 		h += "</ul>";
 		const net = s.log.reduce((a, e) => a + e.gold, 0);
-		h += '<div class="sum"><span>' + esc(t("In sum")) + "</span><span>" + esc(tf("{count} lines", { count: s.log.length })) + '</span><span class="g" style="color:' + (net < 0 ? "var(--ink-red)" : "#1f3a24") + '">' + (net < 0 ? "-" : "+") + num(Math.abs(net)) + "</span></div></div></div>";
+		h += '<div class="sum"><span>' + esc(t("In sum")) + "</span><span>" + esc(tf("{count} lines", { count: s.log.length })) + '</span><span class="g" style="color:' + (net < 0 ? "var(--ink-red)" : "#3a2c1f") + '">' + (net < 0 ? "-" : "+") + num(Math.abs(net)) + "</span></div></div></div>";
 		return h;
 	}
 
