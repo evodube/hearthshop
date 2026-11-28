@@ -904,7 +904,7 @@ namespace Ledger
 				toggle("##showyard", &v.showYard);
 			}
 			if (SetRow(Lang::T("Shape the ground to shops"), Terrain::Active() ? Lang::T("Under a shop the ground is level with its door, and blends into the land around it (each shop's Business page: how far, up to 5 m): no floating, no hill through the floor.") :
-			                                                             Lang::T("Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) {
+			                                                             Lang::T("Off: this game version's ground loading wasn't recognised (see Hearthshop.log)."))) {
 				toggle("##shape", &v.shapeGround);
 			}
 			if (SetRow(Lang::T("Settle the ground right away"), Lang::T("After placing, moving or packing a shop: two short loading screens and it's done. Off: it settles the next time the area loads."))) {

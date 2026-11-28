@@ -33,7 +33,7 @@ namespace Menu
 			UI::Text("%s:", a_label);
 			UI::SameLine();
 			if (waiting) {
-				UI::TextColored(UI::ImVec4{ 0.87f, 0.75f, 0.47f, 1.0f }, "Press a key... (Esc: never mind)");
+				UI::TextColored(UI::ImVec4{ 0.87f, 0.75f, 0.47f, 1.0f }, Lang::T("Press a key... (Esc: never mind)"));
 				const int k = Config::PollKeyPress();
 				if (k == 0x01) {
 					g_binding = nullptr;
@@ -45,12 +45,12 @@ namespace Menu
 			} else {
 				UI::TextColored(a_key > 0 ? UI::ImVec4{ 1.0f, 1.0f, 1.0f, 1.0f } : UI::ImVec4{ 0.6f, 0.6f, 0.6f, 1.0f }, "%s", Config::KeyName(a_key));
 				UI::SameLine();
-				if (UI::Button("Bind")) {
+				if (UI::Button(Lang::T("Bind"))) {
 					g_binding = &a_key;
 					Config::ResetKeyPoll();
 				}
 				UI::SameLine();
-				if (UI::Button("Unbind") && a_key > 0) {
+				if (UI::Button(Lang::T("Unbind")) && a_key > 0) {
 					a_key = 0;
 					changed = true;
 				}
@@ -63,76 +63,76 @@ namespace Menu
 		{
 			auto& v = Config::Edit();
 			bool  c = false;
-			UI::SeparatorText("Keys");
-			c |= KeyRow("Open the ledger", v.ledgerKey);
-			Hint("The shop ledger: buying, business, furnishing, settings. While placing something it cancels.");
-			if (UI::Button("Open the ledger now")) {
+			UI::SeparatorText(Lang::T("Keys"));
+			c |= KeyRow(Lang::T("Open the ledger"), v.ledgerKey);
+			Hint(Lang::T("The shop ledger: buying, business, furnishing, settings. While placing something it cancels."));
+			if (UI::Button(Lang::T("Open the ledger now"))) {
 				Ledger::OpenWhenPlaying();  // (once this menu is closed)
 			}
-			Hint(v.ledgerKey > 0 ? "Opens as soon as you close this menu." : "Unbound: open the ledger from here (it opens when you close this menu).");
-			c |= KeyRow("Turn left (placing)", v.rotateLeftKey);
-			c |= KeyRow("Turn right (placing)", v.rotateRightKey);
-			c |= KeyRow("Raise (placing, held)", v.raiseKey);
-			c |= KeyRow("Lower (placing, held)", v.lowerKey);
-			c |= KeyRow("Look around (placing)", v.lookKey);
-			c |= KeyRow("Flip (placing a good)", v.flipKey);
-			c |= KeyRow("Flip on its side (placing a good)", v.sideFlipKey);
-			c |= KeyRow("Workshop bar (in your shop)", v.workshopKey);
-			c |= KeyRow("Bar: left", v.barLeftKey);
-			c |= KeyRow("Bar: right", v.barRightKey);
-			c |= KeyRow("Bar: open / take out", v.barOpenKey);
-			c |= KeyRow("Bar: back", v.barBackKey);
-			c |= KeyRow("Bar: pick up (unbound: activate)", v.barPickUpKey);
-			c |= KeyRow("Bar: put away (twice)", v.barRemoveKey);
-			c |= KeyRow("Bar: dress a mannequin", v.barDressKey);
-			Hint("While placing, the mouse wheel turns things (hold Ctrl: a degree at a time); Shift + wheel moves them further or nearer.");
-			UI::SeparatorText("Customers");
-			Hint("How many people in a shop at once: each shop's own, on its Business page in the ledger.");
-			c |= UI::SliderFloat("How often they come", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
-			c |= UI::SliderFloat("Time at each shelf", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
-			c |= UI::Checkbox("Chatter", &v.customerChatter);
-			c |= UI::SliderFloat("Town radius", &v.searchRadius, 1000.0f, 200000.0f, "%.0f units");
-			c |= UI::Checkbox("Essential people shop too", &v.allowEssential);
-			Hint("Anyone on a quest never does.");
-			c |= UI::Checkbox("People walk up to stalls", &v.stallWalkers);
+			Hint(v.ledgerKey > 0 ? Lang::T("Opens as soon as you close this menu.") : Lang::T("Unbound: open the ledger from here (it opens when you close this menu)."));
+			c |= KeyRow(Lang::T("Turn left (placing)"), v.rotateLeftKey);
+			c |= KeyRow(Lang::T("Turn right (placing)"), v.rotateRightKey);
+			c |= KeyRow(Lang::T("Raise (placing, held)"), v.raiseKey);
+			c |= KeyRow(Lang::T("Lower (placing, held)"), v.lowerKey);
+			c |= KeyRow(Lang::T("Look around (placing)"), v.lookKey);
+			c |= KeyRow(Lang::T("Flip (placing a good)"), v.flipKey);
+			c |= KeyRow(Lang::T("Flip on its side (placing a good)"), v.sideFlipKey);
+			c |= KeyRow(Lang::T("Workshop bar (in your shop)"), v.workshopKey);
+			c |= KeyRow(Lang::T("Bar: left"), v.barLeftKey);
+			c |= KeyRow(Lang::T("Bar: right"), v.barRightKey);
+			c |= KeyRow(Lang::T("Bar: open / take out"), v.barOpenKey);
+			c |= KeyRow(Lang::T("Bar: back"), v.barBackKey);
+			c |= KeyRow(Lang::T("Bar: pick up (unbound: activate)"), v.barPickUpKey);
+			c |= KeyRow(Lang::T("Bar: put away (twice)"), v.barRemoveKey);
+			c |= KeyRow(Lang::T("Bar: dress a mannequin"), v.barDressKey);
+			Hint(Lang::T("While placing, the mouse wheel turns things (hold Ctrl: a degree at a time); Shift + wheel moves them further or nearer."));
+			UI::SeparatorText(Lang::T("Customers"));
+			Hint(Lang::T("How many people in a shop at once: each shop's own, on its Business page in the ledger."));
+			c |= UI::SliderFloat(Lang::T("How often they come"), &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
+			c |= UI::SliderFloat(Lang::T("Time at each shelf"), &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
+			c |= UI::Checkbox(Lang::T("Chatter"), &v.customerChatter);
+			c |= UI::SliderFloat(Lang::T("Town radius"), &v.searchRadius, 1000.0f, 200000.0f, Lang::T("%.0f units"));
+			c |= UI::Checkbox(Lang::T("Essential people shop too"), &v.allowEssential);
+			Hint(Lang::T("Anyone on a quest never does."));
+			c |= UI::Checkbox(Lang::T("People walk up to stalls"), &v.stallWalkers);
 			{
-				const char* whoNames[] = { "Everyone", "Women only", "Men only" };
-				c |= UI::Combo("Who comes in", &v.customerSex, whoNames, 3);
+				const char* whoNames[] = { Lang::T("Everyone"), Lang::T("Women only"), Lang::T("Men only") };
+				c |= UI::Combo(Lang::T("Who comes in"), &v.customerSex, whoNames, 3);
 			}
-			UI::SeparatorText("Trade");
-			c |= UI::SliderFloat("Gold from each sale", &v.sellScale, 0.25f, 10.0f, "x%.2f");
-			c |= UI::Checkbox("Daily rent and taxes", &v.upkeep);
-			c |= UI::Checkbox("A note for every sale", &v.toasts);
-			UI::SeparatorText("Placing things");
-			c |= UI::SliderFloat("Turn step", &v.rotateStep, 5.0f, 90.0f, "%.0f degrees");
-			c |= UI::SliderFloat("Furniture distance", &v.placeDistance, 100.0f, 800.0f, "%.0f");
-			c |= UI::SliderFloat("Shop distance", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
-			c |= UI::Checkbox("Snap furniture to a grid", &v.snap);
-			c |= UI::Checkbox("Shape the ground to shops", &v.shapeGround);
-			c |= UI::Checkbox("Settle the ground right away", &v.settleNow);
-			Hint("Under a shop the ground is level with its door, blended into the land around it as far as its Business page says (5 m at most).");
-			UI::SeparatorText("The ledger");
+			UI::SeparatorText(Lang::T("Trade"));
+			c |= UI::SliderFloat(Lang::T("Gold from each sale"), &v.sellScale, 0.25f, 10.0f, "x%.2f");
+			c |= UI::Checkbox(Lang::T("Daily rent and taxes"), &v.upkeep);
+			c |= UI::Checkbox(Lang::T("A note for every sale"), &v.toasts);
+			UI::SeparatorText(Lang::T("Placing things"));
+			c |= UI::SliderFloat(Lang::T("Turn step"), &v.rotateStep, 5.0f, 90.0f, Lang::T("%.0f degrees"));
+			c |= UI::SliderFloat(Lang::T("Furniture distance"), &v.placeDistance, 100.0f, 800.0f, "%.0f");
+			c |= UI::SliderFloat(Lang::T("Shop distance"), &v.buildDistance, 300.0f, 3000.0f, "%.0f");
+			c |= UI::Checkbox(Lang::T("Snap furniture to a grid"), &v.snap);
+			c |= UI::Checkbox(Lang::T("Shape the ground to shops"), &v.shapeGround);
+			c |= UI::Checkbox(Lang::T("Settle the ground right away"), &v.settleNow);
+			Hint(Lang::T("Under a shop the ground is level with its door, blended into the land around it as far as its Business page says (5 m at most)."));
+			UI::SeparatorText(Lang::T("The ledger"));
 			{
 				static float s_pending = -1.0f;  // applied on letting go (as the ledger's own slider)
 				if (s_pending < 0.0f) {
 					s_pending = v.uiScale;
 				}
-				UI::SliderFloat("Ledger size", &s_pending, 0.6f, 1.6f, "%.2f");
+				UI::SliderFloat(Lang::T("Ledger size"), &s_pending, 0.6f, 1.6f, "%.2f");
 				if (UI::IsItemDeactivatedAfterEdit()) {
 					v.uiScale = s_pending;
 					c = true;
 				} else if (!UI::IsItemActive()) {
 					s_pending = v.uiScale;
 				}
-				Hint("Takes effect when you let go of the slider.");
+				Hint(Lang::T("Takes effect when you let go of the slider."));
 			}
-			c |= UI::SliderFloat("Pointer speed", &v.mouseSpeed, 0.2f, 3.0f, "%.2f");
-			c |= UI::Checkbox("Log customers (Hearthshop.log)", &v.logCustomers);
+			c |= UI::SliderFloat(Lang::T("Pointer speed"), &v.mouseSpeed, 0.2f, 3.0f, "%.2f");
+			c |= UI::Checkbox(Lang::T("Log customers (Hearthshop.log)"), &v.logCustomers);
 			if (c) {
 				Config::Save();
 			}
 			UI::Spacing();
-			Hint("Saved to Hearthshop.ini as you change them.");
+			Hint(Lang::T("Saved to Hearthshop.ini as you change them."));
 		}
 	}
 

@@ -181,20 +181,20 @@ namespace Config
 		// DirectInput scan codes, as a keyboard has them
 		const std::map<int, const char*>& KeyTable()
 		{
-			static const std::map<int, const char*> s_names = { { 0x01, "Esc" }, { 0x02, "1" }, { 0x03, "2" }, { 0x04, "3" }, { 0x05, "4" },
+			static const std::map<int, const char*> s_names = { { 0x01, Lang::N("Esc") }, { 0x02, "1" }, { 0x03, "2" }, { 0x04, "3" }, { 0x05, "4" },
 			{ 0x06, "5" }, { 0x07, "6" }, { 0x08, "7" }, { 0x09, "8" }, { 0x0A, "9" }, { 0x0B, "0" }, { 0x0C, "-" }, { 0x0D, "=" },
-			{ 0x0E, "Backspace" }, { 0x0F, "Tab" }, { 0x10, "Q" }, { 0x11, "W" }, { 0x12, "E" }, { 0x13, "R" }, { 0x14, "T" }, { 0x15, "Y" },
-			{ 0x16, "U" }, { 0x17, "I" }, { 0x18, "O" }, { 0x19, "P" }, { 0x1A, "[" }, { 0x1B, "]" }, { 0x1C, "Enter" }, { 0x1D, "Left Ctrl" },
+			{ 0x0E, Lang::N("Backspace") }, { 0x0F, Lang::N("Tab") }, { 0x10, "Q" }, { 0x11, "W" }, { 0x12, "E" }, { 0x13, "R" }, { 0x14, "T" }, { 0x15, "Y" },
+			{ 0x16, "U" }, { 0x17, "I" }, { 0x18, "O" }, { 0x19, "P" }, { 0x1A, "[" }, { 0x1B, "]" }, { 0x1C, Lang::N("Enter") }, { 0x1D, Lang::N("Left Ctrl") },
 			{ 0x1E, "A" }, { 0x1F, "S" }, { 0x20, "D" }, { 0x21, "F" }, { 0x22, "G" }, { 0x23, "H" }, { 0x24, "J" }, { 0x25, "K" }, { 0x26, "L" },
-			{ 0x27, ";" }, { 0x28, "'" }, { 0x29, "`" }, { 0x2A, "Left Shift" }, { 0x2B, "\\" }, { 0x2C, "Z" }, { 0x2D, "X" }, { 0x2E, "C" },
-			{ 0x2F, "V" }, { 0x30, "B" }, { 0x31, "N" }, { 0x32, "M" }, { 0x33, "," }, { 0x34, "." }, { 0x35, "/" }, { 0x36, "Right Shift" },
-			{ 0x37, "Num *" }, { 0x38, "Left Alt" }, { 0x39, "Space" }, { 0x3A, "Caps Lock" }, { 0x3B, "F1" }, { 0x3C, "F2" }, { 0x3D, "F3" },
-			{ 0x3E, "F4" }, { 0x3F, "F5" }, { 0x40, "F6" }, { 0x41, "F7" }, { 0x42, "F8" }, { 0x43, "F9" }, { 0x44, "F10" }, { 0x45, "Num Lock" },
-			{ 0x46, "Scroll Lock" }, { 0x47, "Num 7" }, { 0x48, "Num 8" }, { 0x49, "Num 9" }, { 0x4A, "Num -" }, { 0x4B, "Num 4" }, { 0x4C, "Num 5" },
-			{ 0x4D, "Num 6" }, { 0x4E, "Num +" }, { 0x4F, "Num 1" }, { 0x50, "Num 2" }, { 0x51, "Num 3" }, { 0x52, "Num 0" }, { 0x53, "Num ." },
-			{ 0x57, "F11" }, { 0x58, "F12" }, { 0x9C, "Num Enter" }, { 0x9D, "Right Ctrl" }, { 0xB5, "Num /" }, { 0xB8, "Right Alt" },
-			{ 0xC7, "Home" }, { 0xC8, "Up" }, { 0xC9, "Page Up" }, { 0xCB, "Left" }, { 0xCD, "Right" }, { 0xCF, "End" }, { 0xD0, "Down" },
-			{ 0xD1, "Page Down" }, { 0xD2, "Insert" }, { 0xD3, "Delete" } };
+			{ 0x27, ";" }, { 0x28, "'" }, { 0x29, "`" }, { 0x2A, Lang::N("Left Shift") }, { 0x2B, "\\" }, { 0x2C, "Z" }, { 0x2D, "X" }, { 0x2E, "C" },
+			{ 0x2F, "V" }, { 0x30, "B" }, { 0x31, "N" }, { 0x32, "M" }, { 0x33, "," }, { 0x34, "." }, { 0x35, "/" }, { 0x36, Lang::N("Right Shift") },
+			{ 0x37, Lang::N("Num *") }, { 0x38, Lang::N("Left Alt") }, { 0x39, Lang::N("Space") }, { 0x3A, Lang::N("Caps Lock") }, { 0x3B, "F1" }, { 0x3C, "F2" }, { 0x3D, "F3" },
+			{ 0x3E, "F4" }, { 0x3F, "F5" }, { 0x40, "F6" }, { 0x41, "F7" }, { 0x42, "F8" }, { 0x43, "F9" }, { 0x44, "F10" }, { 0x45, Lang::N("Num Lock") },
+			{ 0x46, Lang::N("Scroll Lock") }, { 0x47, Lang::N("Num 7") }, { 0x48, Lang::N("Num 8") }, { 0x49, Lang::N("Num 9") }, { 0x4A, Lang::N("Num -") }, { 0x4B, Lang::N("Num 4") }, { 0x4C, Lang::N("Num 5") },
+			{ 0x4D, Lang::N("Num 6") }, { 0x4E, Lang::N("Num +") }, { 0x4F, Lang::N("Num 1") }, { 0x50, Lang::N("Num 2") }, { 0x51, Lang::N("Num 3") }, { 0x52, Lang::N("Num 0") }, { 0x53, Lang::N("Num .") },
+			{ 0x57, "F11" }, { 0x58, "F12" }, { 0x9C, Lang::N("Num Enter") }, { 0x9D, Lang::N("Right Ctrl") }, { 0xB5, Lang::N("Num /") }, { 0xB8, Lang::N("Right Alt") },
+			{ 0xC7, Lang::N("Home") }, { 0xC8, Lang::N("Up") }, { 0xC9, Lang::N("Page Up") }, { 0xCB, Lang::N("Left") }, { 0xCD, Lang::N("Right") }, { 0xCF, Lang::N("End") }, { 0xD0, Lang::N("Down") },
+			{ 0xD1, Lang::N("Page Down") }, { 0xD2, Lang::N("Insert") }, { 0xD3, Lang::N("Delete") } };
 			return s_names;
 		}
 	}
@@ -202,11 +202,11 @@ namespace Config
 	const char* KeyName(int a_scan)
 	{
 		if (a_scan <= 0) {
-			return "Unbound";
+			return Lang::T("Unbound");
 		}
 		const auto& t = KeyTable();
 		const auto  it = t.find(a_scan);
-		return it != t.end() ? it->second : "?";
+		return it != t.end() ? Lang::T(it->second) : "?";
 	}
 
 	std::vector<std::pair<int, const char*>> AllKeys()
@@ -214,7 +214,7 @@ namespace Config
 		std::vector<std::pair<int, const char*>> out;
 		for (const auto& [code, name] : KeyTable()) {
 			if (code != 0x01) {  // not Esc
-				out.emplace_back(code, name);
+				out.emplace_back(code, Lang::T(name));
 			}
 		}
 		return out;
