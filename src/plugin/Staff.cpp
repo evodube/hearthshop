@@ -201,23 +201,6 @@ namespace Staff
 			return -1;
 		}
 
-		// an alias emptied (ReferenceAlias.Clear, by the VM: the game has no other way in)
-		bool ClearSlot(RE::BGSRefAlias* a_al)
-		{
-			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
-			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
-			if (!policy || !a_al) {
-				return false;
-			}
-			const auto handle = policy->GetHandleForObject(RE::BGSRefAlias::VMTYPEID, a_al);
-			if (handle == policy->EmptyHandle()) {
-				return false;
-			}
-			auto*                                                    args = RE::MakeFunctionArguments();
-			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
-			return vm->DispatchMethodCall2(handle, "ReferenceAlias", "Clear", args, none);
-		}
-
 		// what older builds left on her (0.15.5 to 0.15.7: kept from walking, where the game keeps her moved, her AI
 		// off while leaning), undone: a save made while she was at work kept it
 		void UndoOldHolds(RE::Actor* a_a)
@@ -242,12 +225,11 @@ namespace Staff
 					World::Remove(linked);
 				}
 			}
-			const int slot = SlotOf(a_a);
-			if (slot >= 0) {
-				const bool asked = ClearSlot(Slot(static_cast<std::uint32_t>(slot)));
-				spdlog::info("Staff: {} out of the hands' alias {} ({}){}", a_a->GetDisplayFullName(), slot, a_why,
-					asked ? "" : ": couldn't ask the game to clear it");
-			}
+			// (left in the alias: its packages run only for someone in the faction at rank 0 or 1, so out of it, it's
+			// nothing to her. Clearing it never went through (the VM call), and stopping the quest to empty it, over
+			// and over, was followed by a crash that switched Hearthshop's frame off: no hand, no building. The next
+			// hand put to work takes the alias over)
+			spdlog::info("Staff: {} off work ({}): out of the hands' faction, her own packages again", a_a->GetDisplayFullName(), a_why);
 			a_a->EvaluatePackage(true, false);
 		}
 
@@ -496,8 +478,11 @@ namespace Staff
 			}
 			int slot = SlotOf(a_a);
 			if (slot < 0) {
+				auto atWork = [](RE::TESObjectREFR* a_r) {
+					return a_r && std::any_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == a_r->GetFormID() && w.slot >= 0; });
+				};
 				for (std::uint32_t i = 0; i < EspIds::kHandSlots && slot < 0; ++i) {
-					if (auto* al = Slot(i); al && !al->GetReference()) {
+					if (auto* al = Slot(i); al && !atWork(al->GetReference())) {  // (empty, or someone left in it off work)
 						al->ForceRefTo(a_a);
 						if (al->GetReference() == a_a) {
 							slot = static_cast<int>(i);
@@ -642,32 +627,25 @@ namespace Staff
 			return true;
 		}
 
-		// Anyone in the hands' alias or faction who isn't at work (a save from while she was, a crash, an older
-		// build): off work. The alias not emptied when asked, and nobody at work: the quest stopped (that empties
-		// them all), started again when someone's next at work
+		// Anyone in the hands' alias still in the faction who isn't at work (a save from while she was, a crash, an older
+		// build): off work. Once (out of the faction, they're nothing to it). The quest's never stopped
 		void Tidy()
 		{
 			auto* q = HandQuest();
-			if (!q || !q->IsRunning()) {
+			auto* f = HandFaction();
+			if (!q || !f || !q->IsRunning()) {
 				return;
 			}
-			static int s_stuck = 0;
-			bool       stale = false;
 			for (std::uint32_t i = 0; i < EspIds::kHandSlots; ++i) {
 				auto* al = Slot(i);
 				auto* a = al ? al->GetActorReference() : nullptr;
-				if (!a || std::any_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == a->GetFormID() && w.slot == static_cast<int>(i); })) {
+				if (!a || !a->IsInFaction(f) ||
+					std::any_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == a->GetFormID() && w.slot == static_cast<int>(i); })) {
 					continue;
 				}
-				stale = true;
 				OffWork(a, "not at work");
 			}
-			s_stuck = stale ? s_stuck + 1 : 0;
-			if (s_stuck >= 2 && g_work.empty()) {
-				spdlog::info("Staff: the hands' alias wouldn't clear: the quest stopped (it empties them all)");
-				q->Stop();
-				s_stuck = 0;
-			}
+		}
 		}
 
 
