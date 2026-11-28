@@ -60,7 +60,7 @@ namespace World
 			return false;
 		}
 		const auto unit = dir / len;
-		for (int k = 0; k < 6; ++k) {
+		for (int k = 0; k < 12; ++k) {
 			Hit h;
 			if (!RayOnce(world, from, a_to, h)) {
 				return false;
@@ -69,7 +69,10 @@ namespace World
 			// necklace held to be placed was hit by the aim every frame, put where it was hit, and so crept back
 			// toward your eyes, and was put out in the air in front of you)
 			if (a_ignore && (h.ref == a_ignore || h.ref == player || (!h.ref && PartOf(h.object, a_ignore)))) {
-				from = h.point + unit * 2.0f;  // past it, and on
+				// past it, and on: from just beyond where it was hit (a ray from inside a shape doesn't hit it). Two units
+				// on, it passed right through a case's bed under a necklace held 0.4 above it: on the floor under the
+				// case that frame, on the bed the next, and put down under the case when it was on the floor
+				from = h.point + unit * 0.1f;
 				continue;
 			}
 			a_hit = h;
