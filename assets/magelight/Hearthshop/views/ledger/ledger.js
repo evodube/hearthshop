@@ -113,10 +113,10 @@
 		for (const s of S.shops) {
 			const lampCls = s.packed ? "packed" : s.open ? "lit" : "";
 			const sub = s.packed ? t("Packed away") : s.here ? t("You're here") : s.kindName;
-			h += '<button class="tag' + (U.where === s.id ? " on" : "") + '" data-act="where" data-v="' + s.id + '" data-ml-sound="uijournaltabssd" data-ml-sound-hover="focus"><div class="ic">' + emblem(s.kind) + '</div><div class="tx"><div class="n">' + esc(s.name) + '</div><div class="k">' + esc(sub) + "</div></div>";
+			h += '<button class="tag' + (U.where === s.id ? " on" : "") + '" data-act="where" data-v="' + s.id + '" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + emblem(s.kind) + '</div><div class="tx"><div class="n">' + esc(s.name) + '</div><div class="k">' + esc(sub) + "</div></div>";
 			h += '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="lamp ' + lampCls + '"></span><span class="gold">' + num(s.till) + "</span></div></button>";
 		}
-		h += '<button class="tag buy' + (U.where === "buy" ? " on" : "") + '" data-act="where" data-v="buy" data-ml-sound="uijournaltabssd" data-ml-sound-hover="focus"><div class="ic">' + ico("plus") + '</div><div class="tx"><div class="n">' + esc(t("Buy a shop")) + '</div><div class="k">' + esc(t("A shop, or a market stall")) + "</div></div></button></div>";
+		h += '<button class="tag buy' + (U.where === "buy" ? " on" : "") + '" data-act="where" data-v="buy" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + ico("plus") + '</div><div class="tx"><div class="n">' + esc(t("Buy a shop")) + '</div><div class="k">' + esc(t("A shop, or a market stall")) + "</div></div></button></div>";
 		h += '<div class="backs"><button class="tab2' + (U.where === "controls" ? " on" : "") + '" data-act="where" data-v="controls" data-ml-sound="uijournaltabssd">' + ico("controls") + esc(t("Controls")) + '</button><button class="tab2' + (U.where === "settings" ? " on" : "") + '" data-act="where" data-v="settings" data-ml-sound="uijournaltabssd">' + ico("settings") + esc(t("Settings")) + "</button></div>";
 		h += '<div class="keys"><span><kbd>Q</kbd><kbd>E</kbd>' + esc(t("Shops")) + "</span><span><kbd>1</kbd>-<kbd>5</kbd>" + esc(t("Pages")) + "</span><span><kbd>Esc</kbd>" + esc(t("Close")) + "</span></div>";
 		$("spine").innerHTML = h;
@@ -201,7 +201,7 @@
 			h += '<div class="bench">' + piece(0).replace("<svg", '<svg class="big" style="fill:rgba(211,171,85,.15);stroke:#d3ab55;stroke-width:1.2"') + '<div class="grow"><div class="t">' + esc(t("Bare shelves")) + '</div><div class="s">' + esc(t("Put goods out from the workshop bar's Goods: on shelves, tables and in cases.")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="uimenuok">' + esc(t("Open the workshop bar")) + "</button></div>";
 			return h;
 		}
-		h += '<div class="items">' + list.map((x, i) => '<button class="item" data-act="inspect" data-id="' + x.id + '" data-name="' + esc(x.name) + '" data-cat="' + x.cat + '" data-ml-sound-hover="focus" style="animation:rise .35s var(--ease) ' + Math.min(i, 20) * 0.025 + 's both"><span class="ct">×' + x.n + '</span><div class="pic">' + still(x.id, x.cat) + '</div><div class="nm">' + esc(x.name) + '</div><svg class="spin" viewBox="0 0 24 24">' + ICON.turn + "</svg></button>").join("") + "</div>";
+		h += '<div class="items">' + list.map((x, i) => '<button class="item" data-act="inspect" data-id="' + x.id + '" data-name="' + esc(x.name) + '" data-cat="' + x.cat + '" data-hover="1" style="animation:rise .35s var(--ease) ' + Math.min(i, 20) * 0.025 + 's both"><span class="ct">×' + x.n + '</span><div class="pic">' + still(x.id, x.cat) + '</div><div class="nm">' + esc(x.name) + '</div><svg class="spin" viewBox="0 0 24 24">' + ICON.turn + "</svg></button>").join("") + "</div>";
 		h += '<div class="note mt">' + esc(S.views ? t("Click a good to turn it in your hand.") : S.cfg.pictures ? t("Each good is drawn from its own model the first time it's shown. Click one for a closer look.") : t("Pictures are off (Settings): marks instead.")) + "</div>";
 		return h;
 	}
@@ -378,7 +378,7 @@
 		if (!I) { el.className = ""; el.innerHTML = ""; return; }
 		el.className = "on";
 		const live = I.url ? '<img src="' + esc(I.url) + '" alt="" draggable="false">' : S.pics && S.pics[I.id] ? '<img src="' + esc(S.pics[I.id]) + '" alt="" style="object-fit:contain">' : mark(I.cat);
-		el.innerHTML = '<div class="turn"><div class="view" id="turnView">' + live + '<div class="hint">' + esc(I.url ? t("Drag to turn it; the wheel brings it closer") : S.views ? t("Bringing it out...") : t("Turning goods in your hand needs Phantasm")) + '</div></div><div class="bd"><div class="grow"><div class="nm">' + esc(I.name) + '</div><div class="s">' + esc(t(CATS[I.cat] || "")) + '</div></div><button class="btn" data-act="inspectClose" data-ml-sound="cancel">' + esc(t("Put it back")) + "</button></div></div>";
+		el.innerHTML = '<div class="turn"><div class="view" id="turnView">' + live + '<div class="hint">' + esc(I.url ? t("Drag to turn it; the wheel brings it closer") : S.views ? t("Bringing it out...") : t("Turning goods in your hand needs Phantasm")) + '</div></div><div class="bd"><div class="grow"><div class="nm">' + esc(I.name) + '</div><div class="s">' + esc(t(CATS[I.cat] || "")) + '</div></div><button class="btn" data-act="inspectClose">' + esc(t("Put it back")) + "</button></div></div>";
 	}
 	function openInspect(id, name, cat) {
 		U.inspect = { id, name, cat, url: "" };
@@ -455,6 +455,16 @@
 	};
 	const HOLD_SOUND = { letGo: "itmnoteclose", removePiece: "itmclothingdownsd", pack: "itmbookclosesd" };
 
+	// hover sounds, played here and not by Magelight's data-ml-sound-hover: the page is drawn again as the game sends
+	// it (and after every click), which put a new element under a still mouse, and Magelight played the hover sound
+	// again for it, a second sound on each click. Once per thing hovered, known by what it does, not by the element
+	let hoverKey = null;
+	document.addEventListener("mouseover", (e) => {
+		const el = e.target.closest && e.target.closest("[data-hover]");
+		const key = el ? (el.dataset.act || "") + ":" + (el.dataset.v || el.dataset.id || "") : null;
+		if (key && key !== hoverKey) sound("focus");
+		hoverKey = key;
+	});
 	document.addEventListener("click", (e) => {
 		if (U.editName && !e.target.closest(".rename")) commitName();
 		const el = e.target.closest("[data-act]");
