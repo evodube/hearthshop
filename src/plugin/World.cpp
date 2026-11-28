@@ -323,6 +323,48 @@ namespace World
 
 namespace World
 {
+	// A part's place on what it hangs from as its model was made: read from the model itself as the game keeps it
+	// loaded (not a copy in the world, whose bone the physics has already moved: a breast's preview had it 2 off at
+	// one spot, 1.3 off at another, while a placed one's settled 5.6 forward)
+	namespace
+	{
+		std::map<std::pair<RE::FormID, std::string>, std::optional<RE::NiTransform>> g_rest;
+
+		std::optional<RE::NiTransform> RestLocal(RE::TESObjectREFR* a_ref, const char* a_node)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base || !a_node) {
+				return std::nullopt;
+			}
+			const auto key = std::make_pair(base->GetFormID(), std::string(a_node));
+			if (auto it = g_rest.find(key); it != g_rest.end()) {
+				return it->second;
+			}
+			std::optional<RE::NiTransform> out;
+			const auto*                    m = base->As<RE::TESModel>();
+			const char*                    path = m ? m->GetModel() : nullptr;
+			if (path && *path) {
+				RE::NiPointer<RE::NiNode>              model;
+				RE::BSModelDB::DBTraits::ArgsType      args{};
+				for (const std::string p : { std::string(path), std::string("Meshes\\") + path }) {
+					if (RE::BSModelDB::Demand(p.c_str(), model, args) == RE::BSResource::ErrorCode::kNone && model) {
+						break;
+					}
+					model.reset();
+				}
+				if (model) {
+					if (auto* o = model->GetObjectByName(a_node)) {
+						out = o->local;
+					}
+				}
+			}
+			spdlog::info("Pinning: {}'s {} as made: {}", base->GetName(), a_node,
+				out ? fmt::format("{:.1f},{:.1f},{:.1f} on what it hangs from", out->translate.x, out->translate.y, out->translate.z) : std::string("not found (its model not read)"));
+			g_rest[key] = out;
+			return out;
+		}
+	}
+
 	void PinParts(RE::TESObjectREFR* a_ref)
 	{
 		auto* root = a_ref ? a_ref->Get3D() : nullptr;
@@ -336,7 +378,11 @@ namespace World
 			if (!so || so == root || !so->parent || !body) {
 				return RE::BSVisit::BSVisitControl::kContinue;
 			}
-			// where it rests on what it hangs from, as made
+			// where it rests on what it hangs from, as made (the model's own; what the world's copy says if that can't
+			// be read)
+			if (const auto rest = RestLocal(a_ref, so->name.c_str())) {
+				so->local = *rest;
+			}
 			so->world = so->parent->world * so->local;
 			const RE::NiQuaternion q(so->world.rotate);
 			RE::hkVector4    pos(so->world.translate.x * scale, so->world.translate.y * scale, so->world.translate.z * scale, 0.0f);

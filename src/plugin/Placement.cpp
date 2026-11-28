@@ -1285,8 +1285,9 @@ namespace Placement
 			int              sides; // onto its side
 		};
 		constexpr Rest kRests[] = {
-			{ 0x000722BD, "Venison Chop", 0, 1 },    // cooked venison (FoodVenisonCooked)
-			{ 0, "Cooked Venison", 0, 1 },
+			{ 0x000722BD, "Venison Chop", 2, 1 },    // cooked venison (FoodVenisonCooked): over, and on its side (as you put one)
+			{ 0, "Hearty Venison Chop", 2, 1 },
+			{ 0, "Cooked Venison", 2, 1 },
 			{ 0x00064B41, "Potato", 0, 1 },          // a potato on its side (FoodPotato)
 		};
 	}
