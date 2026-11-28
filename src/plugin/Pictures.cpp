@@ -246,16 +246,17 @@ namespace Pictures
 			}
 		}
 
-		// a piece Phantasm would draw side-on or lying down (a shield on a wall, a door made lying flat): Hearthshop's
-		// own drawing, turned to face you, instead (Placement::PicturePose)
+		// Furniture and decorations: Hearthshop's own drawing, each turned so its front faces you (Placement::PicturePose:
+		// a wall shield faces along X, a door made lying flat is stood up). Phantasm's stills look at a thing from its
+		// inventory side, which for a piece of furniture is its back or its edge as often as not. Goods: Phantasm's.
 		bool OwnDrawing(RE::FormID a_base)
 		{
 			static std::unordered_map<RE::FormID, bool> known;
 			if (const auto it = known.find(a_base); it != known.end()) {
 				return it->second;
 			}
-			float      tilt = 0.0f, roll = 0.0f;
-			const bool own = Placement::PicturePose(RE::TESForm::LookupByID<RE::TESBoundObject>(a_base), tilt, roll);
+			float      tilt = 0.0f, roll = 0.0f, turn = 0.0f;
+			const bool own = Placement::PicturePose(RE::TESForm::LookupByID<RE::TESBoundObject>(a_base), tilt, roll, turn);
 			known[a_base] = own;
 			return own;
 		}
@@ -315,7 +316,7 @@ namespace Pictures
 		}
 	}
 
-	// Hearthshop's own drawing of a thing's model (Icons: the workshop bar's pictures), kept as "<key>.icon.png": the
+	// Hearthshop's own drawing of a thing's model (Icons: the workshop bar's pictures), kept as "<key>.icon2.png": the
 	// goods' and pieces' pictures without Phantasm
 	void SaveIcon(RE::FormID a_base, std::vector<std::uint8_t>&& a_bgra, unsigned a_w, unsigned a_h)
 	{
@@ -342,7 +343,7 @@ namespace Pictures
 		for (unsigned y = 0; y < h; ++y) {
 			std::memcpy(out.data() + static_cast<std::size_t>(y) * w * 4, a_bgra.data() + ((static_cast<std::size_t>(y0 + y) * a_w) + x0) * 4, static_cast<std::size_t>(w) * 4);
 		}
-		Save("pics", Key(f) + ".icon", std::move(out), w, h, false);
+		Save("pics", Key(f) + ".icon2", std::move(out), w, h, false);  // (".icon2": pieces turned to face you; the old ".icon" ones are left)
 	}
 
 	void Startup()
@@ -392,7 +393,7 @@ namespace Pictures
 			if (const auto it = g_items.find(key); it != g_items.end() && !own) {
 				return "../../pics/" + it->second;  // (Phantasm's)
 			}
-			if (const auto it = g_items.find(key + ".icon"); it != g_items.end()) {
+			if (const auto it = g_items.find(key + ".icon2"); it != g_items.end()) {
 				icon = "../../pics/" + it->second;  // (Hearthshop's own)
 			}
 		}

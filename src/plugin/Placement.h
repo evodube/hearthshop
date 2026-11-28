@@ -39,10 +39,11 @@ namespace Placement
 	bool                     LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how, bool* a_exact = nullptr);
 	// how a good comes to hand the first time: its flips (soul gems on their side, cooked venison on its side, ...)
 	void                     GoodRest(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll);
-	// How a catalog piece is pictured: stood up as it first comes to hand (a_tilt, a_roll: the Solitude barred door's
-	// model lies flat), and whether it needs Hearthshop's own drawing (true) because Phantasm's still, taken from the
-	// side a hung head faces, would show it side-on (a shield on a wall faces along X) or lying down
-	bool                     PicturePose(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll);
+	// How a catalog piece (furniture, a decoration) is pictured by Hearthshop's own drawing, which looks at its +Y
+	// side: stood up as it first comes to hand (a_tilt, a_roll: the Solitude barred door's model lies flat) and turned
+	// about the vertical (a_turn, radians) so its front faces that way (a wall shield faces along X). False for
+	// anything else (goods: Phantasm's, as the inventory shows them)
+	bool                     PicturePose(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll, float& a_turn);
 
 	void Tick(float a_dt);
 	void OnKey(int a_scan);          // gameplay keys while placing

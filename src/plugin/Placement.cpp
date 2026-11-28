@@ -1333,29 +1333,50 @@ namespace Placement
 		};
 	}
 
-	bool PicturePose(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll)
+	bool PicturePose(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll, float& a_turn)
 	{
-		a_tilt = a_roll = 0.0f;
+		a_tilt = a_roll = a_turn = 0.0f;
 		if (!a_base || !CatalogOf(a_base)) {
-			return false;  // (a good: as Phantasm draws it)
+			return false;  // (a good: Phantasm draws it as the inventory shows it)
 		}
+		// Which way its front faces, in its model (furniture faces +Y: a chair's or a bench's back is at -Y, in the
+		// game's files). The picture is drawn from its +Y side, so a piece facing another way is turned to face it.
+		const auto& bd = a_base->boundData;
+		const float x0 = bd.boundMin.x, x1 = bd.boundMax.x, y0 = bd.boundMin.y, y1 = bd.boundMax.y;
+		const float dx = (std::max)(1.0f, x1 - x0), dy = (std::max)(1.0f, y1 - y0), dz = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
+		const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
+		float       fx = 0.0f, fy = 1.0f;  // (its front)
 		if (IsWallPiece(a_base)) {
-			// it stands out from the wall one way: along -Y (a mounted head) Phantasm draws it from the front; along X
-			// or +Y it would be side-on or from behind
-			const auto& bd = a_base->boundData;
-			const float dx = (std::max)(1.0f, static_cast<float>(bd.boundMax.x - bd.boundMin.x)), dy = (std::max)(1.0f, static_cast<float>(bd.boundMax.y - bd.boundMin.y));
-			const float cx = 0.5f * static_cast<float>(bd.boundMax.x + bd.boundMin.x), cy = 0.5f * static_cast<float>(bd.boundMax.y + bd.boundMin.y);
+			// it stands out from the wall one way (a mounted head, a shield); a flat one centred on its origin faces
+			// along its thin side, its -X side to the wall as OnWall hangs it
 			const float rx = std::fabs(cx) / dx, ry = std::fabs(cy) / dy;
-			if (ry > 0.25f && ry >= rx) {
-				return cy > 0.0f;
+			if (x1 - x0 < 1.0f && y1 - y0 < 1.0f) {
+				// (an animated banner's cloth, no size in the game's files: faces along Y, as hung)
+			} else if (dy * 3.0f < dx) {
+				fy = cy < -0.25f * dy ? -1.0f : 1.0f;  // (thin front to back: Y)
+			} else if (dx * 3.0f < dy) {
+				fx = cx < -0.25f * dx ? -1.0f : 1.0f, fy = 0.0f;
+			} else if (ry > 0.25f && ry >= rx) {
+				fy = cy > 0.0f ? 1.0f : -1.0f;
+			} else if (rx > 0.25f) {
+				fx = cx > 0.0f ? 1.0f : -1.0f, fy = 0.0f;
+			} else if (dx < 0.6f * dy) {
+				fx = 1.0f, fy = 0.0f;
 			}
-			return rx > 0.25f;
+		} else if (!IsCeilingPiece(a_base)) {
+			PieceRest(a_base, a_tilt, a_roll);  // (a door made lying down: stood up, its face then along Y)
+			const bool lying = std::fabs(a_tilt) > 0.01f || std::fabs(a_roll) > 0.01f;
+			const bool cornerX = std::fabs(x0) < 0.15f * dx || std::fabs(x1) < 0.15f * dx;
+			const bool cornerY = std::fabs(y0) < 0.15f * dy || std::fabs(y1) < 0.15f * dy;
+			if (!lying && dx < 0.5f * dy && dz > 2.0f * dx) {
+				fx = 1.0f, fy = 0.0f;  // (upright and flat, facing along X: a door, a fence, a wagon wheel)
+			} else if (!lying && cornerX && cornerY && std::fabs(cx) > 0.25f * dx && std::fabs(cy) > 0.25f * dy) {
+				fx = cx > 0.0f ? 1.0f : -1.0f, fy = cy > 0.0f ? 1.0f : -1.0f;  // (made round a corner at its origin: faces out of it)
+			}
 		}
-		if (IsCeilingPiece(a_base)) {
-			return false;
-		}
-		PieceRest(a_base, a_tilt, a_roll);
-		return std::fabs(a_tilt) > 0.01f || std::fabs(a_roll) > 0.01f;
+		constexpr float kHalfPi = 1.57079633f;
+		a_turn = kHalfPi - std::atan2(fy, fx);  // (turned about the vertical so its front faces +Y)
+		return true;
 	}
 
 	void GoodRest(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll)

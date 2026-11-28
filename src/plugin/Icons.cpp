@@ -30,6 +30,7 @@ namespace Icons
 			bool                                   file = false;     // its pixels to the saver once drawn (a page's picture)
 			std::int64_t                           order = 0;        // (loaded lowest first: what's on screen ahead of the rest)
 			bool                                   posed = false;    // drawn turned as it stands (a door made lying down)
+			bool                                   faced = false;    // (a catalog piece: turned to face +Y, the camera's side)
 			RE::NiMatrix3                          pose;
 		};
 		std::int64_t g_seq = 0;    // (the next asked for goes after the rest)
@@ -417,7 +418,7 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 		}
 
 		// the picture: the model from a little above, front left (its front is the side that faces you when you place it)
-		ID3D11ShaderResourceView* Draw(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, std::vector<Raw>& a_raw)
+		ID3D11ShaderResourceView* Draw(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, std::vector<Raw>& a_raw, bool a_faced)
 		{
 			RE::NiPoint3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
 			for (const auto& r : a_raw) {
@@ -432,8 +433,9 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			const RE::NiPoint3 c = (lo + hi) * 0.5f;
 			RE::NiPoint3       back(-0.42f, 1.0f, 0.5f);  // camera side: +Y (the front), a little left, above
 			// A wall piece (a mounted head, a basket, a banner) starts at its origin, on the wall, and stands out one way:
-			// that way's its front (it had been drawn from behind, or the side)
-			{
+			// that way's its front (it had been drawn from behind, or the side). A piece of the catalog comes already
+			// turned to face +Y (Placement::PicturePose)
+			if (!a_faced) {
 				const float rx = std::fabs(c.x) / (std::max)(hi.x - lo.x, 0.01f), ry = std::fabs(c.y) / (std::max)(hi.y - lo.y, 0.01f);
 				if (ry > 0.25f && ry >= rx) {
 					back = RE::NiPoint3(c.y > 0.0f ? -0.42f : 0.42f, c.y > 0.0f ? 1.0f : -1.0f, 0.5f);  // (out along +Y or -Y)
@@ -597,7 +599,7 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			if (young && std::any_of(raw.begin(), raw.end(), [](const Raw& r) { return r.texPending; })) {
 				return false;
 			}
-			a_out = raw.empty() ? nullptr : Draw(a_dev, a_ctx, raw);
+			a_out = raw.empty() ? nullptr : Draw(a_dev, a_ctx, raw, a_e.faced);
 			return true;
 		}
 
@@ -691,13 +693,23 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 				node = nullptr;
 			}
 		}
-		float tilt = 0.0f, roll = 0.0f;
-		Placement::PicturePose(base, tilt, roll);
+		float tilt = 0.0f, roll = 0.0f, turn = 0.0f;
+		const bool faced = Placement::PicturePose(base, tilt, roll, turn);
 		std::lock_guard lk(g_mtx);
 		auto& e = g_e[want];
-		e.posed = std::fabs(tilt) > 0.01f || std::fabs(roll) > 0.01f;
+		e.faced = faced;
+		e.posed = std::fabs(tilt) > 0.01f || std::fabs(roll) > 0.01f || std::fabs(std::remainder(turn, 6.2831853f)) > 0.01f;
 		if (e.posed) {
-			e.pose.EulerAnglesToAxesZXY(tilt, roll, 0.0f);
+			// stood up as it comes to hand, then turned about the vertical so its front faces the camera's side (+Y)
+			RE::NiMatrix3 stand;
+			stand.EulerAnglesToAxesZXY(tilt, roll, 0.0f);
+			const float   c = std::cos(turn), s = std::sin(turn);
+			const float   rz[3][3] = { { c, -s, 0.0f }, { s, c, 0.0f }, { 0.0f, 0.0f, 1.0f } };
+			for (int r = 0; r < 3; ++r) {
+				for (int k = 0; k < 3; ++k) {
+					e.pose.entry[r][k] = rz[r][0] * stand.entry[0][k] + rz[r][1] * stand.entry[1][k] + rz[r][2] * stand.entry[2][k];
+				}
+			}
 		}
 		if (node) {
 			e.node = node;
