@@ -69,7 +69,14 @@
 		f: '<svg class="sil" viewBox="0 0 200 220" preserveAspectRatio="xMidYMax meet"><path d="M100 26c-28 0-46 22-46 50 0 22 4 42-6 60 10 4 22 2 30-2l-1 6c-32 7-54 24-62 50-3 10-3 22-3 30h176c0-8 0-20-3-30-8-26-30-43-62-50l-1-6c8 4 20 6 30 2-10-18-6-38-6-60 0-28-18-50-46-50z"/><path class="rim" d="M54 76c0-28 18-50 46-50s46 22 46 50"/></svg>',
 	};
 	const portrait = (p) => { const u = S.portraits && S.portraits[p.id]; return u ? '<img src="' + esc(u) + '" alt="">' : SIL[p.female ? "f" : "m"]; };
-	const still = (id, cat) => { const u = S.pics && S.pics[id]; return u ? '<img src="' + esc(u) + '" alt="">' : mark(cat); };
+	const still = (id, cat) => { SHOWN.push(id); const u = S.pics && S.pics[id]; return u ? '<img src="' + esc(u) + '" alt="">' : mark(cat); };
+	// the pictures on the page, top first: the game draws those ahead of the rest
+	let SHOWN = [], lastWant = "";
+	function wantShown() {
+		const w = Array.from(new Set(SHOWN.filter((id) => id && !(S.pics && S.pics[id])))).join(",");
+		if (w && w !== lastWant && IN_GAME) send("ui", { want: w });
+		lastWant = w;
+	}
 	const COINS = '<svg class="coins" viewBox="0 0 92 70"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8e2a2"/><stop offset="1" stop-color="#a87a2c"/></linearGradient></defs>' +
 		[0, 1, 2, 3, 4].map((i) => '<ellipse cx="34" cy="' + (60 - i * 7) + '" rx="22" ry="7" fill="url(#cg)" stroke="#6b4f1e"/>').join("") +
 		[0, 1, 2].map((i) => '<ellipse cx="68" cy="' + (62 - i * 7) + '" rx="18" ry="6" fill="url(#cg)" stroke="#6b4f1e"/>').join("") + "</svg>";
@@ -228,6 +235,7 @@
 	function pieceRow(p, s, cls) {
 		const nm = p.custom ? esc(p.custom) + "<em>" + esc(p.name) + "</em>" : esc(p.name);
 		const moveBtn = '<button class="btn sm' + (p.move ? "" : " off") + '" data-act="movePiece" data-id="' + p.id + '" title="' + esc(p.move ? t("Pick it up and put it somewhere else") : s.outside ? t("Go inside to move it") : t("Go outside, into the yard, to move it")) + '">' + ico("move") + esc(t("Move")) + "</button>";
+		if (p.base) SHOWN.push(p.base);
 		return '<div class="piece ' + (cls || "") + '"><div class="pi">' + (p.base && S.pics && S.pics[p.base] ? '<img src="' + esc(S.pics[p.base]) + '" alt="">' : piece(p.cat)) + '</div><div class="nm">' + nm + '</div><div class="m">' + (p.m != null ? esc(tf("{metres} m", { metres: p.m.toFixed(0) })) : "") + '</div><div class="bt"><button class="btn sm ghost" data-act="renamePiece" data-id="' + p.id + '">' + ico("pen") + "</button>" + moveBtn + '<button class="btn sm danger hold" data-hold="removePiece" data-id="' + p.id + '" title="' + esc(t("Hold to put it away")) + '"><i class="fill"></i><span>' + esc(t("Remove")) + "</span></button></div></div>";
 	}
 	function pageFurnish(s) {
@@ -331,6 +339,7 @@
 		const s = shop();
 		const pg = $("page");
 		const top = pg.scrollTop;
+		SHOWN = [];
 		let h;
 		if (s) h = { overview: pageOverview, goods: pageGoods, hand: pageHand, furnish: pageFurnish, shop: pageShop }[U.leaf](s);
 		else h = U.where === "buy" ? pageBuy() : U.where === "controls" ? pageControls() : pageSettings();
@@ -340,6 +349,7 @@
 		if (s && U.leaf === "overview" && U.seenShop !== s.id) { U.seenShop = s.id; countUp(); }
 		renderModal();
 		renderInspect();
+		wantShown();
 	}
 	// the figures count up as a shop's counting table opens
 	function countUp() {

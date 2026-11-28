@@ -127,7 +127,7 @@ namespace Placement
 		// a preview put somewhere this frame: turned about the vertical, and (a good) tipped over as flipped
 		void Put(const Preview& a_p, RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_pos, float a_yaw)
 		{
-			if (a_p.good) {
+			if (a_p.good || std::fabs(a_p.tilt) > 0.01f || std::fabs(a_p.roll) > 0.01f) {
 				World::MoveRefAngled(a_ref, a_pos, RE::NiPoint3(a_p.tilt + a_p.slopeX, a_p.roll + a_p.slopeY, a_yaw));
 			} else {
 				World::MoveRef(a_ref, a_pos, a_yaw);
@@ -415,12 +415,12 @@ namespace Placement
 		float Bottom(const Preview& a_p)
 		{
 			const auto& bd = a_p.base->boundData;
-			if (!a_p.good || (std::fabs(a_p.tilt) < 0.01f && std::fabs(a_p.roll) < 0.01f)) {
+			if (std::fabs(a_p.tilt) < 0.01f && std::fabs(a_p.roll) < 0.01f) {
 				return static_cast<float>(bd.boundMin.z) * a_p.scale;
 			}
 			float lo[3], hi[3];
 			ItemBox(a_p.base, a_p.tilt, 0.0f, lo, hi, a_p.roll);  // (its z once flipped and turned on its side)
-			return lo[2];
+			return lo[2] * a_p.scale;
 		}
 
 		// Where the preview goes this frame: along the camera's line, then down to the ground
@@ -851,6 +851,41 @@ namespace Placement
 				}
 			}
 			return false;
+		}
+
+		// flipped end over end or onto its side (the flip keys): a good, or furniture and decorations that stand on
+		// the floor or on something (a wall or ceiling piece is hung by its own box, unflipped; an actor stays upright)
+		bool CanFlip(const Preview& a_p)
+		{
+			if (a_p.good) {
+				return true;
+			}
+			if (a_p.purpose != Purpose::Furniture && a_p.purpose != Purpose::Move) {
+				return false;
+			}
+			if (a_p.wall || a_p.ceiling) {
+				return false;
+			}
+			auto* r = World::ByID(a_p.ref);
+			return !(r && r->As<RE::Actor>()) && !(a_p.base && a_p.base->Is(RE::FormType::NPC));
+		}
+
+		// how a piece comes to hand the first time: one made lying down (the Solitude barred door's model lies flat,
+		// 2 m long and 10 units thick) stood up
+		void PieceRest(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll)
+		{
+			if (!a_base) {
+				return;
+			}
+			const auto& bd = a_base->boundData;
+			const float dx = static_cast<float>(bd.boundMax.x - bd.boundMin.x), dy = static_cast<float>(bd.boundMax.y - bd.boundMin.y),
+						dz = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
+			const auto* e = CatalogOf(a_base);
+			const bool  door = e && e->sub && std::string_view(e->sub) == "Doors";
+			if (door && dz * 6.0f < (std::min)(dx, dy)) {
+				a_tilt = kPi * 0.5f;  // (end over end: its length stood up)
+				a_roll = 0.0f;
+			}
 		}
 
 		// flat against the wall it's aimed at, facing out: its back is the side its model starts right at its origin
@@ -1298,6 +1333,31 @@ namespace Placement
 		};
 	}
 
+	bool PicturePose(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll)
+	{
+		a_tilt = a_roll = 0.0f;
+		if (!a_base || !CatalogOf(a_base)) {
+			return false;  // (a good: as Phantasm draws it)
+		}
+		if (IsWallPiece(a_base)) {
+			// it stands out from the wall one way: along -Y (a mounted head) Phantasm draws it from the front; along X
+			// or +Y it would be side-on or from behind
+			const auto& bd = a_base->boundData;
+			const float dx = (std::max)(1.0f, static_cast<float>(bd.boundMax.x - bd.boundMin.x)), dy = (std::max)(1.0f, static_cast<float>(bd.boundMax.y - bd.boundMin.y));
+			const float cx = 0.5f * static_cast<float>(bd.boundMax.x + bd.boundMin.x), cy = 0.5f * static_cast<float>(bd.boundMax.y + bd.boundMin.y);
+			const float rx = std::fabs(cx) / dx, ry = std::fabs(cy) / dy;
+			if (ry > 0.25f && ry >= rx) {
+				return cy > 0.0f;
+			}
+			return rx > 0.25f;
+		}
+		if (IsCeilingPiece(a_base)) {
+			return false;
+		}
+		PieceRest(a_base, a_tilt, a_roll);
+		return std::fabs(a_tilt) > 0.01f || std::fabs(a_roll) > 0.01f;
+	}
+
 	void GoodRest(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll)
 	{
 		if (!a_base) {
@@ -1416,11 +1476,16 @@ namespace Placement
 			if (const auto it = g_lastTurn.find(a_base->GetFormID()); it != g_lastTurn.end()) {
 				p.turn = it->second.turn;  // (as the last of these was put down)
 				p.tilt = it->second.tilt;
-				p.roll = a_purpose == Purpose::Good ? it->second.roll : 0.0f;
+				p.roll = it->second.roll;
 				p.fineTurn = it->second.fine;
 				p.scale = a_purpose == Purpose::Furniture ? it->second.scale : 1.0f;
+				if (!CanFlip(p)) {
+					p.tilt = p.roll = 0.0f;
+				}
 			} else if (a_purpose == Purpose::Good) {
 				GoodRest(a_base, p.tilt, p.roll);  // (how it comes to hand the first time: some lie better turned)
+			} else if (CanFlip(p)) {
+				PieceRest(a_base, p.tilt, p.roll);
 			}
 		}
 		RE::TESObjectREFR* ref = nullptr;
@@ -1436,7 +1501,7 @@ namespace Placement
 					RemoveParts(*s, ref->GetFormID());  // (back with it where it's put down, or where it was)
 				}
 			}
-			if (p.good) {
+			if (p.good || CanFlip(p)) {
 				// Its flips only, in quarter turns: what it stands on tips it as well (a case's sloping bed), and that
 				// is added again where it's put. Taken whole, a necklace moved in a case came out tipped twice the bed's
 				// slope (0.21 became 0.42), and every one after it of the same kind came to hand tipped like that too
@@ -1690,7 +1755,7 @@ namespace Placement
 		}
 		k.push_back({ Lang::F("{key} (hold)", fmt::arg("key", fmt::format("{} / {}", Config::KeyName(c.raiseKey), Config::KeyName(c.lowerKey)))),
 			Lang::T("Up / down") });
-		if (g_preview && g_preview->good) {
+		if (g_preview && CanFlip(*g_preview)) {
 			if (c.flipKey > 0) {
 				k.push_back({ Config::KeyName(c.flipKey), Lang::T("Flip") });
 			}
@@ -1899,7 +1964,7 @@ namespace Placement
 			}
 			return;
 		}
-		if (g_preview->good && c.sideFlipKey > 0 && a_scan == c.sideFlipKey) {
+		if (CanFlip(*g_preview) && c.sideFlipKey > 0 && a_scan == c.sideFlipKey) {
 			// a quarter turn over on its side (twice: upside down that way)
 			g_preview->roll = std::fmod(g_preview->roll + kPi * 0.5f + 0.001f, kPi * 2.0f) - 0.001f;
 			if (g_preview->roll < 0.0f) {
@@ -1907,7 +1972,7 @@ namespace Placement
 			}
 			return;
 		}
-		if (g_preview->good && c.flipKey > 0 && a_scan == c.flipKey) {
+		if (CanFlip(*g_preview) && c.flipKey > 0 && a_scan == c.flipKey) {
 			// a quarter turn end over end (twice: upside down)
 			g_preview->tilt = std::fmod(g_preview->tilt + kPi * 0.5f + 0.001f, kPi * 2.0f) - 0.001f;
 			if (g_preview->tilt < 0.0f) {

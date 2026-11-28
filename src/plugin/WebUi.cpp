@@ -566,13 +566,34 @@ namespace WebUi
 				j.S(c);
 			}
 			j.EndArr().K("cards").Arr();
+			std::vector<RE::FormID> sight;
 			for (std::size_t i = 0; i < m.cards.size(); ++i) {
 				const auto& c = m.cards[i];
 				// (pictures only for the cards in sight: five across)
 				const bool inSight = std::abs(static_cast<int>(i) - m.sel) <= 3;
 				j.Obj().KS("name", c.name).KI("n", c.n).KS("mark", c.mark).KS("pic", pics && inSight && c.base ? Pictures::ItemUrl(c.base) : std::string()).EndObj();
+				if (pics && inSight && c.base) {
+					sight.push_back(c.base);
+				}
 			}
 			j.EndArr();
+			// the chosen card's picture first, then out from it
+			std::stable_sort(sight.begin(), sight.end(), [&](RE::FormID a, RE::FormID b) {
+				auto at = [&](RE::FormID x) {
+					for (std::size_t i = 0; i < m.cards.size(); ++i) {
+						if (m.cards[i].base == x) {
+							return std::abs(static_cast<int>(i) - m.sel);
+						}
+					}
+					return 99;
+				};
+				return at(a) < at(b);
+			});
+			static std::vector<RE::FormID> s_lastSight;
+			if (sight != s_lastSight) {
+				s_lastSight = sight;
+				Pictures::Hurry(sight);
+			}
 			if (m.hasTarget) {
 				j.K("target").Obj().KS("name", m.target).K("keys").Arr();
 				for (const auto& k : m.targetKeys) {
@@ -783,6 +804,23 @@ namespace WebUi
 			if (m.count("ready")) {
 				g_needLang = true;
 				g_needState = true;
+			}
+			if (const auto w = m.find("want"); w != m.end()) {
+				// the pictures on the page now, top first: drawn ahead of the rest
+				std::vector<RE::FormID> ids;
+				for (std::size_t i = 0; i < w->second.size();) {
+					auto j = w->second.find(',', i);
+					if (j == std::string::npos) {
+						j = w->second.size();
+					}
+					std::uint32_t id = 0;
+					std::from_chars(w->second.data() + i, w->second.data() + j, id);
+					if (id) {
+						ids.push_back(id);
+					}
+					i = j + 1;
+				}
+				Pictures::Hurry(ids);
 			}
 			if (m.count("retake")) {
 				Pictures::Retake(static_cast<RE::FormID>(Num(m, "retake")));

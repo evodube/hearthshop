@@ -75,8 +75,8 @@ namespace Menu
 			c |= KeyRow(Lang::T("Raise (placing, held)"), v.raiseKey);
 			c |= KeyRow(Lang::T("Lower (placing, held)"), v.lowerKey);
 			c |= KeyRow(Lang::T("Look around (placing)"), v.lookKey);
-			c |= KeyRow(Lang::T("Flip (placing a good)"), v.flipKey);
-			c |= KeyRow(Lang::T("Flip on its side (placing a good)"), v.sideFlipKey);
+			c |= KeyRow(Lang::T("Flip (placing)"), v.flipKey);
+			c |= KeyRow(Lang::T("Flip on its side (placing)"), v.sideFlipKey);
 			c |= KeyRow(Lang::T("Workshop bar (in your shop)"), v.workshopKey);
 			c |= KeyRow(Lang::T("Bar: left"), v.barLeftKey);
 			c |= KeyRow(Lang::T("Bar: right"), v.barRightKey);

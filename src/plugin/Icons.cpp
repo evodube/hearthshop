@@ -3,6 +3,7 @@
 #include "Icons.h"
 
 #include "EspIds.h"
+#include "Placement.h"
 
 #include <d3dcompiler.h>
 
@@ -27,7 +28,12 @@ namespace Icons
 			ID3D11ShaderResourceView*              srv = nullptr;
 			bool                                   release = false;  // drawn: the model can go (on the game's thread)
 			bool                                   file = false;     // its pixels to the saver once drawn (a page's picture)
+			std::int64_t                           order = 0;        // (loaded lowest first: what's on screen ahead of the rest)
+			bool                                   posed = false;    // drawn turned as it stands (a door made lying down)
+			RE::NiMatrix3                          pose;
 		};
+		std::int64_t g_seq = 0;    // (the next asked for goes after the rest)
+		std::int64_t g_front = 0;  // (the next hurried goes ahead of all)
 		void (*g_saver)(RE::FormID, std::vector<std::uint8_t>&&, unsigned, unsigned) = nullptr;
 
 		// a drawn picture's pixels, read back (BGRA, straight alpha: the drawing's alpha is 1 where the model is)
@@ -576,6 +582,17 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 		{
 			std::vector<Raw> raw;
 			Collect(a_dev, a_ctx, a_e.node.get(), RE::NiTransform(), raw, 0);
+			if (a_e.posed) {
+				const auto& m = a_e.pose.entry;
+				auto        turn = [&](RE::NiPoint3& a_v) {
+                    a_v = RE::NiPoint3(m[0][0] * a_v.x + m[0][1] * a_v.y + m[0][2] * a_v.z, m[1][0] * a_v.x + m[1][1] * a_v.y + m[1][2] * a_v.z,
+                        m[2][0] * a_v.x + m[2][1] * a_v.y + m[2][2] * a_v.z);
+				};
+				for (auto& r : raw) {
+					std::for_each(r.p.begin(), r.p.end(), turn);
+					std::for_each(r.n.begin(), r.n.end(), turn);
+				}
+			}
 			const bool young = std::chrono::steady_clock::now() - a_e.loadedAt < std::chrono::seconds(4);
 			if (young && std::any_of(raw.begin(), raw.end(), [](const Raw& r) { return r.texPending; })) {
 				return false;
@@ -597,13 +614,19 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 	void Want(RE::FormID a_i)
 	{
 		std::lock_guard lk(g_mtx);
-		g_e.try_emplace(a_i);
+		if (auto [it, fresh] = g_e.try_emplace(a_i); fresh) {
+			it->second.order = ++g_seq;
+		}
 	}
 
 	void WantFile(RE::FormID a_i)
 	{
 		std::lock_guard lk(g_mtx);
-		auto& e = g_e[a_i];
+		auto [it, fresh] = g_e.try_emplace(a_i);
+		auto& e = it->second;
+		if (fresh) {
+			e.order = ++g_seq;
+		}
 		if (!e.file) {
 			e.file = true;
 			if (e.st == St::Done) {
@@ -625,10 +648,11 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 		return it != g_e.end() && it->second.st == St::Done ? static_cast<void*>(it->second.srv) : nullptr;
 	}
 
-	void Prepare()
+	bool PrepareOne()
 	{
 		RE::FormID         want = 0;
 		bool               any = false;
+		std::int64_t       best = 0;
 		std::vector<RE::NiPointer<RE::NiNode>> drop;
 		{
 			std::lock_guard lk(g_mtx);
@@ -638,15 +662,16 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 					e.node = nullptr;
 					e.release = false;
 				}
-				if (!any && e.st == St::Wanted) {
+				if (e.st == St::Wanted && (!any || e.order < best)) {
 					want = i;
+					best = e.order;
 					any = true;
 				}
 			}
 		}
 		drop.clear();
 		if (!any) {
-			return;
+			return false;
 		}
 		auto*       base = RE::TESForm::LookupByID<RE::TESBoundObject>(want);
 		const char* path = nullptr;
@@ -666,14 +691,44 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 				node = nullptr;
 			}
 		}
+		float tilt = 0.0f, roll = 0.0f;
+		Placement::PicturePose(base, tilt, roll);
 		std::lock_guard lk(g_mtx);
 		auto& e = g_e[want];
+		e.posed = std::fabs(tilt) > 0.01f || std::fabs(roll) > 0.01f;
+		if (e.posed) {
+			e.pose.EulerAnglesToAxesZXY(tilt, roll, 0.0f);
+		}
 		if (node) {
 			e.node = node;
 			e.loadedAt = std::chrono::steady_clock::now();
 			e.st = St::Loaded;
 		} else {
 			e.st = St::Failed;  // (a mannequin: an actor, no model of its own)
+		}
+		return true;
+	}
+
+	void Hurry(const std::vector<RE::FormID>& a_ids)
+	{
+		std::lock_guard lk(g_mtx);
+		g_front -= static_cast<std::int64_t>(a_ids.size()) + 1;
+		std::int64_t o = g_front;
+		for (const auto id : a_ids) {
+			if (auto it = g_e.find(id); it != g_e.end()) {
+				it->second.order = ++o;  // (in the order they're shown)
+			}
+		}
+	}
+
+	void Prepare()
+	{
+		// a few models a frame, the ones on screen first, while they take little time
+		const auto t0 = std::chrono::steady_clock::now();
+		for (int k = 0; k < 4 && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(6); ++k) {
+			if (!PrepareOne()) {
+				return;
+			}
 		}
 	}
 
@@ -709,7 +764,7 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			if (r < 0) {
 				spdlog::warn("Icons: {:08X}'s picture couldn't be drawn", i);
 			}
-			if (++drawn >= 2) {
+			if (++drawn >= 4) {
 				break;
 			}
 		}

@@ -20,6 +20,7 @@ namespace Pictures
 	std::string   ItemUrl(RE::FormID a_base);      // "../../pics/<file>", or "" (one is drawn when it can be)
 	std::string   PortraitUrl(RE::FormID a_actor); // "../../portraits/<file>", or "" (drawn when they're near)
 	void          Retake(RE::FormID a_actor);      // a new portrait, the next time they're near
+	void          Hurry(const std::vector<RE::FormID>& a_bases);  // drawn first: on screen now, in this order
 	std::uint32_t Stamp();    // counts up with each new picture
 
 	// the live view of a good (one at a time): its picture's URL comes to the sink when it's drawing, "" when it ends

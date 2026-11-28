@@ -715,7 +715,7 @@ namespace Shops
 				if (r->GetWorldspace() != b->GetWorldspace() || r->GetParentCell() != b->GetParentCell()) {
 					r->MoveTo(b);
 				}
-				World::MoveRef(r, Offset(a_s.pos, a_s.yaw, lx, ly, p.z - oldPos.z), a_s.yaw + lyaw);
+				World::MoveRefAngled(r, Offset(a_s.pos, a_s.yaw, lx, ly, p.z - oldPos.z), RE::NiPoint3(r->GetAngleX(), r->GetAngleY(), a_s.yaw + lyaw));  // (its flips kept)
 				World::Settle(r);
 				Display::Refresh(r);
 			}

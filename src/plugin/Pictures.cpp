@@ -4,6 +4,7 @@
 
 #include "Config.h"
 #include "Icons.h"
+#include "Placement.h"
 
 #include <deque>
 #include <thread>
@@ -245,6 +246,20 @@ namespace Pictures
 			}
 		}
 
+		// a piece Phantasm would draw side-on or lying down (a shield on a wall, a door made lying flat): Hearthshop's
+		// own drawing, turned to face you, instead (Placement::PicturePose)
+		bool OwnDrawing(RE::FormID a_base)
+		{
+			static std::unordered_map<RE::FormID, bool> known;
+			if (const auto it = known.find(a_base); it != known.end()) {
+				return it->second;
+			}
+			float      tilt = 0.0f, roll = 0.0f;
+			const bool own = Placement::PicturePose(RE::TESForm::LookupByID<RE::TESBoundObject>(a_base), tilt, roll);
+			known[a_base] = own;
+			return own;
+		}
+
 		void Shoot(Job* a_job, RE::FormID a_form)
 		{
 			std::uint32_t req = 0;
@@ -370,24 +385,24 @@ namespace Pictures
 			return {};
 		}
 		const std::string key = Key(f);
+		const bool        own = OwnDrawing(a_base);
 		std::string       icon;
 		{
 			std::lock_guard lk(g_mtx);
-			if (const auto it = g_items.find(key); it != g_items.end()) {
+			if (const auto it = g_items.find(key); it != g_items.end() && !own) {
 				return "../../pics/" + it->second;  // (Phantasm's)
 			}
 			if (const auto it = g_items.find(key + ".icon"); it != g_items.end()) {
 				icon = "../../pics/" + it->second;  // (Hearthshop's own)
 			}
 		}
-		if (Phantasm()) {
-			if (g_asked.insert(a_base).second) {
-				g_wantItems.push_back(a_base);
-			}
-			return icon;  // (till Phantasm's is drawn)
+		if (Phantasm() && !own && g_asked.insert(a_base).second) {
+			g_wantItems.push_back(a_base);  // (Phantasm's finer still: half a second each, one at a time)
 		}
 		if (icon.empty() && g_askedIcon.insert(a_base).second) {
-			Icons::WantFile(a_base);  // (the model drawn by Hearthshop itself, kept as a file)
+			// the model drawn by Hearthshop itself, kept as a file: a few a frame, so something shows at once (with
+			// Phantasm, till its still is drawn)
+			Icons::WantFile(a_base);
 		}
 		return icon;
 	}
@@ -404,6 +419,20 @@ namespace Pictures
 		std::lock_guard lk(g_mtx);
 		const auto      it = g_portraits.find(Key(f));
 		return it == g_portraits.end() ? std::string() : "../../portraits/" + it->second;
+	}
+
+	void Hurry(const std::vector<RE::FormID>& a_bases)
+	{
+		// Phantasm's queue: these taken next, in this order
+		std::vector<RE::FormID> front;
+		for (const auto id : a_bases) {
+			if (const auto it = std::find(g_wantItems.begin(), g_wantItems.end(), id); it != g_wantItems.end()) {
+				g_wantItems.erase(it);
+				front.push_back(id);
+			}
+		}
+		g_wantItems.insert(g_wantItems.begin(), front.begin(), front.end());
+		Icons::Hurry(a_bases);
 	}
 
 	void Retake(RE::FormID a_actor)

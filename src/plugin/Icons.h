@@ -18,5 +18,6 @@ namespace Icons
 
 	// A picture kept as a file too, for the Magelight pages: once drawn, its pixels (BGRA, straight alpha) go to the saver
 	void  WantFile(RE::FormID a_base);
+	void  Hurry(const std::vector<RE::FormID>& a_bases);  // these first (on screen now, in this order)
 	void  SetSaver(void (*a_saver)(RE::FormID a_base, std::vector<std::uint8_t>&& a_bgra, unsigned a_w, unsigned a_h));
 }
