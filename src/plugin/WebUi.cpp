@@ -557,8 +557,8 @@ namespace WebUi
 			for (std::size_t i = 0; i < m.cards.size(); ++i) {
 				const auto& c = m.cards[i];
 				// (pictures only for the cards in sight: five across)
-				const bool near = std::abs(static_cast<int>(i) - m.sel) <= 3;
-				j.Obj().KS("name", c.name).KI("n", c.n).KS("mark", c.mark).KS("pic", pics && near && c.base ? Pictures::ItemUrl(c.base) : std::string()).EndObj();
+				const bool inSight = std::abs(static_cast<int>(i) - m.sel) <= 3;
+				j.Obj().KS("name", c.name).KI("n", c.n).KS("mark", c.mark).KS("pic", pics && inSight && c.base ? Pictures::ItemUrl(c.base) : std::string()).EndObj();
 			}
 			j.EndArr();
 			if (m.hasTarget) {

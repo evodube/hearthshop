@@ -4,6 +4,9 @@
 
 #include "Config.h"
 
+#include <deque>
+#include <thread>
+#include <unordered_set>
 #include <wincodec.h>
 
 #include "phantasm/Phantasm_API.h"  // Phantasm's public API (MIT, src/phantasm/LICENSE-Phantasm.txt)
