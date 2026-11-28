@@ -39,7 +39,7 @@ namespace Ledger
 		RE::FormID            g_confirmRemove = 0;  // "Sure?" on a piece's Remove
 		std::atomic<bool>     g_openPending{ false };
 
-		const char* kCatNames[] = { "Shelves", "Displays", "Counters", "Tables", "Seats", "Storage", "Decorations", "Lighting" };
+		const char* kCatNames[] = { Lang::N("Shelves"), Lang::N("Displays"), Lang::N("Counters"), Lang::N("Tables"), Lang::N("Seats"), Lang::N("Storage"), Lang::N("Decorations"), Lang::N("Lighting") };
 
 		// ------------------------------------------------------------ colours and text (as Hearthsworn)
 		ImU32 Accent() { return Theme::Gold(); }
@@ -165,37 +165,37 @@ namespace Ledger
 		const char* KindBlurb(sim::ShopKind a_k)
 		{
 			switch (a_k) {
-			case sim::ShopKind::GeneralGoods: return "A little of everything: food, tools, ingredients. Steady trade all day.";
-			case sim::ShopKind::Alchemy: return "Potions, poisons and ingredients. Adventurers pay well for a good draught.";
-			case sim::ShopKind::Jewelry: return "Rings, necklaces and gems. Few customers, deep purses: nobles come here.";
-			case sim::ShopKind::Clothing: return "Fine clothes and shoes. The well-to-do of the town are your trade.";
-			case sim::ShopKind::Blacksmith: return "Arms and armour, ore and ingots. Guards, sellswords and adventurers.";
-			case sim::ShopKind::Tavern: return "Food and drink, from late morning to the small hours. The busiest of all.";
-			case sim::ShopKind::StallWhiterun: return "An open plains-market stall. Cheap to set up, busy in daylight.";
-			case sim::ShopKind::StallRiften: return "A canal-market stall under a canopy. Locals and Khajiit traders.";
-			case sim::ShopKind::StallWinterhold: return "A cold-country stall. Few passers-by, but they need what you sell.";
+			case sim::ShopKind::GeneralGoods: return Lang::T("A little of everything: food, tools, ingredients. Steady trade all day.");
+			case sim::ShopKind::Alchemy: return Lang::T("Potions, poisons and ingredients. Adventurers pay well for a good draught.");
+			case sim::ShopKind::Jewelry: return Lang::T("Rings, necklaces and gems. Few customers, deep purses: nobles come here.");
+			case sim::ShopKind::Clothing: return Lang::T("Fine clothes and shoes. The well-to-do of the town are your trade.");
+			case sim::ShopKind::Blacksmith: return Lang::T("Arms and armour, ore and ingots. Guards, sellswords and adventurers.");
+			case sim::ShopKind::Tavern: return Lang::T("Food and drink, from late morning to the small hours. The busiest of all.");
+			case sim::ShopKind::StallWhiterun: return Lang::T("An open plains-market stall. Cheap to set up, busy in daylight.");
+			case sim::ShopKind::StallRiften: return Lang::T("A canal-market stall under a canopy. Locals and Khajiit traders.");
+			case sim::ShopKind::StallWinterhold: return Lang::T("A cold-country stall. Few passers-by, but they need what you sell.");
 			default: return "";
 			}
 		}
 
 		const char* RepWord(float a_r)
 		{
-			if (a_r < 15) return "Unknown";
-			if (a_r < 35) return "Known in town";
-			if (a_r < 55) return "Well thought of";
-			if (a_r < 75) return "Respected";
-			if (a_r < 90) return "Renowned";
-			return "Famous across the hold";
+			if (a_r < 15) return Lang::T("Unknown");
+			if (a_r < 35) return Lang::T("Known in town");
+			if (a_r < 55) return Lang::T("Well thought of");
+			if (a_r < 75) return Lang::T("Respected");
+			if (a_r < 90) return Lang::T("Renowned");
+			return Lang::T("Famous across the hold");
 		}
 
 		void DrawBuy()
 		{
 			auto*     player = RE::PlayerCharacter::GetSingleton();
 			const int purse = player ? player->GetGoldAmount() : 0;
-			Soft(fmt::format("You carry {} gold. A shop is built outdoors, where you look; a stall goes anywhere in the open.", Gold(purse)));
+			Soft(Lang::F("You carry {gold} gold. A shop is built outdoors, where you look; a stall goes anywhere in the open.", fmt::arg("gold", Gold(purse))));
 			ImGui::Dummy(ImVec2(0, S(8.0f)));
 			if (!EspIds::kGenerated) {
-				ImGui::TextColored(kRed, "Hearthshop.esp hasn't been built into this version yet.");
+				ImGui::TextColored(kRed, "%s", Lang::T("Hearthshop.esp hasn't been built into this version yet."));
 				return;
 			}
 			// cards, two to a row
@@ -208,10 +208,10 @@ namespace Ledger
 				const auto& p = sim::Profile(kind);
 				const bool  taken = Shops::InteriorTaken(kind);
 				if (k == 0) {
-					Theme::SectionLabel("Shops, with a room inside");
+					Theme::SectionLabel(Lang::T("Shops, with a room inside"));
 					ImGui::Dummy(ImVec2(0, S(4.0f)));
 				} else if (k == 6) {
-					Theme::SectionLabel("Market stalls");
+					Theme::SectionLabel(Lang::T("Market stalls"));
 					ImGui::Dummy(ImVec2(0, S(4.0f)));
 				}
 				const int    col = (k < 6 ? k : k - 6) % 2;
@@ -225,27 +225,27 @@ namespace Ledger
 				ImGui::SetCursorScreenPos(a + ImVec2(S(18.0f), S(14.0f)));
 				ImGui::BeginGroup();
 				ImGui::PushFont(Theme::Label());
-				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s", sim::KindName(kind));
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s", Lang::T(sim::KindName(kind)));
 				ImGui::PopFont();
 				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cw - S(190.0f));
 				Soft(KindBlurb(kind));
 				ImGui::PopTextWrapPos();
 				ImGui::EndGroup();
 				// the price, and the button, at the right
-				const std::string price = fmt::format("{} gold", Gold(p.price));
-				const std::string upkeep = fmt::format("{} a day", p.upkeepPerDay);
+				const std::string price = Lang::F("{gold} gold", fmt::arg("gold", Gold(p.price)));
+				const std::string upkeep = Lang::F("{gold} a day", fmt::arg("gold", p.upkeepPerDay));
 				ImFont*           lf = Theme::Label();
 				ImFont*           itf = Theme::Italic();
 				dl->AddText(lf, lf->FontSize, ImVec2(b.x - S(18.0f) - lf->CalcTextSizeA(lf->FontSize, FLT_MAX, 0, price.c_str()).x, a.y + S(16.0f)), Accent(),
 					price.c_str());
 				dl->AddText(itf, itf->FontSize, ImVec2(b.x - S(18.0f) - itf->CalcTextSizeA(itf->FontSize, FLT_MAX, 0, upkeep.c_str()).x, a.y + S(42.0f)), Dim(),
 					upkeep.c_str());
-				const float bw = ButtonW("Owned");
+				const float bw = ButtonW(Lang::T("Owned"));
 				ImGui::SetCursorScreenPos(ImVec2(b.x - S(18.0f) - bw, b.y - S(54.0f)));
 				if (!can) {
 					ImGui::BeginDisabled();
 				}
-				if (Theme::Button(taken ? "Owned" : "Buy", ImVec2(bw, S(38.0f)), true) && can) {
+				if (Theme::Button(taken ? Lang::T("Owned") : Lang::T("Buy"), ImVec2(bw, S(38.0f)), true) && can) {
 					std::string why;
 					if (Shops::StartBuying(kind, why)) {
 						Close();
@@ -274,7 +274,7 @@ namespace Ledger
 			}
 			ImGui::TableNextColumn();
 			// ---- its name
-			Theme::SectionLabel("Name");
+			Theme::SectionLabel(Lang::T("Name"));
 			{
 				static int  s_for = -1;
 				static char s_buf[41]{};
@@ -282,14 +282,14 @@ namespace Ledger
 					s_for = s.id;
 					std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
 				}
-				ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ButtonW("Rename") - S(12.0f));
-				const bool enter = ImGui::InputTextWithHint("##name", "The shop's name", s_buf, sizeof s_buf, ImGuiInputTextFlags_EnterReturnsTrue);
+				ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ButtonW(Lang::T("Rename")) - S(12.0f));
+				const bool enter = ImGui::InputTextWithHint("##name", Lang::T("The shop's name"), s_buf, sizeof s_buf, ImGuiInputTextFlags_EnterReturnsTrue);
 				ImGui::SameLine();
 				const bool changed = std::string(s_buf) != s.name;
 				if (!changed) {
 					ImGui::BeginDisabled();
 				}
-				const bool click = Theme::Button("Rename", ImVec2(ButtonW("Rename"), 0), true);
+				const bool click = Theme::Button(Lang::T("Rename"), ImVec2(ButtonW(Lang::T("Rename")), 0), true);
 				if (!changed) {
 					ImGui::EndDisabled();
 				}
@@ -302,114 +302,115 @@ namespace Ledger
 						n.erase(n.begin());
 					}
 					if (n.empty()) {
-						Flash("A shop needs a name");
+						Flash(Lang::T("A shop needs a name"));
 						std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
 					} else {
-						Shops::AddLog(s, fmt::format("Renamed from {}", s.name), 0);
+						Shops::AddLog(s, Lang::F("Renamed from {name}", fmt::arg("name", s.name)), 0);
 						s.name = n;
 						Shops::NameDoor(s);
 						std::snprintf(s_buf, sizeof s_buf, "%s", s.name.c_str());
 					}
 				}
-				Soft("Shown in the ledger, on its doors and in the notes in the corner.");
+				Soft(Lang::T("Shown in the ledger, on its doors and in the notes in the corner."));
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- prices
-			Theme::SectionLabel("Prices");
+			Theme::SectionLabel(Lang::T("Prices"));
 			{
 				const float fair = sim::Profile(s.kind).suggestedMarkup;
 				float       pct = s.state.markup * 100.0f;
-				if (Theme::SliderFloat("##markup", &pct, 50.0f, 300.0f, "%.0f%% of value", ImGui::GetContentRegionAvail().x - ButtonW("Fair") - S(12.0f))) {
+				if (Theme::SliderFloat("##markup", &pct, 50.0f, 300.0f, Lang::T("%.0f%% of value"), ImGui::GetContentRegionAvail().x - ButtonW(Lang::T("Fair")) - S(12.0f))) {
 					s.state.markup = std::round(pct) / 100.0f;
 				}
 				ImGui::SameLine();
-				if (Theme::Button("Fair", ImVec2(ButtonW("Fair"), 0))) {
+				if (Theme::Button(Lang::T("Fair"), ImVec2(ButtonW(Lang::T("Fair")), 0))) {
 					s.state.markup = fair;
 				}
 				const float appeal = sim::PriceAppeal(s.state);
-				const char* word = appeal > 1.4f ? "A bargain: crowds, thin profit" : appeal > 0.95f ? "Fair: the town's price" :
-				                   appeal > 0.5f ? "Dear: fewer will buy" : "Gouging: hardly anyone will buy";
-				Soft(fmt::format("{} (fair is {}%)", word, static_cast<int>(std::round(fair * 100.0f))));
+				const char* word = appeal > 1.4f ? Lang::T("A bargain: crowds, thin profit") : appeal > 0.95f ? Lang::T("Fair: the town's price") :
+				                   appeal > 0.5f ? Lang::T("Dear: fewer will buy") : Lang::T("Gouging: hardly anyone will buy");
+				Soft(Lang::F("{verdict} (fair is {percent}%)", fmt::arg("verdict", word), fmt::arg("percent", static_cast<int>(std::round(fair * 100.0f)))));
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- customers at once (this shop's own)
-			Theme::SectionLabel("Customers at Once");
-			Theme::SliderInt("##atonce", &s.maxAtOnce, 0, 12, s.maxAtOnce == 0 ? "Nobody comes in" : s.maxAtOnce == 1 ? "1 at a time" : "%d at a time",
+			Theme::SectionLabel(Lang::T("Customers at Once"));
+			Theme::SliderInt("##atonce", &s.maxAtOnce, 0, 12, s.maxAtOnce == 0 ? Lang::T("Nobody comes in") : s.maxAtOnce == 1 ? Lang::T("1 at a time") : Lang::T("%d at a time"),
 				ImGui::GetContentRegionAvail().x);
-			Soft(sim::IsStall(s.kind) ? "How many can be at the stall at the same time." : "How many people can be inside at the same time.");
+			Soft(sim::IsStall(s.kind) ? Lang::T("How many can be at the stall at the same time.") : Lang::T("How many people can be inside at the same time."));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- the ground round it (this shop's own)
 			if (!sim::IsStall(s.kind) && Terrain::Active() && Config::Get().shapeGround) {
-				Theme::SectionLabel("Ground Around It");
+				Theme::SectionLabel(Lang::T("Ground Around It"));
 				float m = s.groundReach / 70.0f;  // (70 units to a metre)
 				if (Theme::SliderFloat("##groundreach", &m, 0.0f, Shops::kMaxGroundReach / 70.0f,
-						m < 0.05f ? "Only under the building" : "Eased into the land over %.1f m", ImGui::GetContentRegionAvail().x)) {
+						m < 0.05f ? Lang::T("Only under the building") : Lang::T("Eased into the land over %.1f m"), ImGui::GetContentRegionAvail().x)) {
 					s.groundReach = std::clamp(std::round(m * 10.0f) / 10.0f * 70.0f, 0.0f, Shops::kMaxGroundReach);
 				}
-				Soft("Level with the door under the shop and 2.5 m all round it, then sloped back into the land by this far past its walls, and no further. "
-					 "Changes show the next time the area loads.");
+				Soft(Lang::T("Level with the door under the shop and 2.5 m all round it, then sloped back into the land by this far past its walls, and no further. "
+					 "Changes show the next time the area loads."));
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
 			// ---- reputation
-			Theme::SectionLabel("Reputation");
+			Theme::SectionLabel(Lang::T("Reputation"));
 			Strong(RepWord(s.state.reputation));
 			Bar(s.state.reputation / 100.0f, ImGui::GetContentRegionAvail().x, Fade(Accent(), 0.85f));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- the till
-			Theme::SectionLabel("The Till");
+			Theme::SectionLabel(Lang::T("The Till"));
 			ImGui::AlignTextToFramePadding();
 			ImGui::PushFont(Theme::Label());
-			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "%s gold", Gold(s.till).c_str());
+			ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), Lang::T("%s gold"), Gold(s.till).c_str());
 			ImGui::PopFont();
 			// how much to take: all of it to start with, or less (some left to pay the rent and the hand from)
 			static std::map<int, int> s_take;  // shop -> gold chosen (all of it till you move the slider)
 			auto       it = s_take.find(s.id);
 			int        take = it == s_take.end() ? s.till : (std::min)(it->second, s.till);
 			const bool can = here && s.till > 0;
-			if (RightButton("Collect", S(36.0f), true, can && take > 0)) {
+			if (RightButton(Lang::T("Collect"), S(36.0f), true, can && take > 0)) {
 				Shops::Collect(s, take);
 				s_take.erase(s.id);  // (next time: all of it again)
 			}
 			if (can) {
-				const float allW = ButtonW("All");
-				if (Theme::SliderInt("##take", &take, 0, s.till, "%d gold", ImGui::GetContentRegionAvail().x - allW - S(12.0f))) {
+				const float allW = ButtonW(Lang::T("All"));
+				if (Theme::SliderInt("##take", &take, 0, s.till, Lang::T("%d gold"), ImGui::GetContentRegionAvail().x - allW - S(12.0f))) {
 					s_take[s.id] = take;
 				}
 				ImGui::SameLine();
-				if (Theme::Button("All", ImVec2(allW, 0))) {
+				if (Theme::Button(Lang::T("All"), ImVec2(allW, 0))) {
 					s_take.erase(s.id);
 				}
-				Soft("Ctrl+click the slider to type an amount.");
+				Soft(Lang::T("Ctrl+click the slider to type an amount."));
 			}
 			if (!here) {
-				Soft("Go to the shop to empty the till.");
+				Soft(Lang::T("Go to the shop to empty the till."));
 			}
-			Soft(fmt::format("Rent and taxes: {} gold a day, taken from the till.", sim::Profile(s.kind).upkeepPerDay));
+			Soft(Lang::F("Rent and taxes: {gold} gold a day, taken from the till.", fmt::arg("gold", sim::Profile(s.kind).upkeepPerDay)));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- trade
-			Theme::SectionLabel("Trade");
-			Soft(fmt::format("Deals in {}.", sim::TradeName(s.kind)));
-			ImGui::TextUnformatted(fmt::format("Today: {} sold for {} gold", s.soldToday, Gold(s.goldToday)).c_str());
-			ImGui::TextUnformatted(fmt::format("In all: {} sold for {} gold", s.soldTotal, Gold(s.goldTotal)).c_str());
-			ImGui::TextUnformatted(fmt::format("Customers: {}", s.visitorsTotal).c_str());
+			Theme::SectionLabel(Lang::T("Trade"));
+			Soft(Lang::F("Deals in {goods}.", fmt::arg("goods", Lang::T(sim::TradeName(s.kind)))));
+			ImGui::TextUnformatted(Lang::F("Today: {count} sold for {gold} gold", fmt::arg("count", s.soldToday), fmt::arg("gold", Gold(s.goldToday))).c_str());
+			ImGui::TextUnformatted(Lang::F("In all: {count} sold for {gold} gold", fmt::arg("count", s.soldTotal), fmt::arg("gold", Gold(s.goldTotal))).c_str());
+			ImGui::TextUnformatted(Lang::F("Customers: {count}", fmt::arg("count", s.visitorsTotal)).c_str());
 			if (here) {
-				ImGui::TextUnformatted(fmt::format("In the shop now: {}", Customers::InShop()).c_str());
+				ImGui::TextUnformatted(Lang::F("In the shop now: {count}", fmt::arg("count", Customers::InShop())).c_str());
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- hired hands
-			Theme::SectionLabel("Hired Hands");
+			Theme::SectionLabel(Lang::T("Hired Hands"));
 			if (s.hires.empty()) {
-				Soft("Nobody yet. A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the "
-				     "Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till.");
+				Soft(Lang::T("Nobody yet. A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the "
+				     "Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till."));
 			}
 			for (const auto& h : std::vector<Shops::Shop::Hire>(s.hires)) {
 				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted(fmt::format("{}  -  {} gold a day{}", Staff::NameOf(h.actor), h.wage, h.unpaid ? "  (owed a day's pay)" : "").c_str());
+				ImGui::TextUnformatted((h.unpaid ? Lang::F("{name}  -  {gold} gold a day  (owed a day's pay)", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.wage)) :
+				               Lang::F("{name}  -  {gold} gold a day", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.wage))).c_str());
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(h.actor));
 				static RE::FormID s_confirmGo = 0;
 				const bool        sure = s_confirmGo == h.actor;
-				if (Theme::Button(sure ? "Sure? Let go" : "Let go", ImVec2(0, S(30.0f)), sure)) {
+				if (Theme::Button(sure ? Lang::T("Sure? Let go") : Lang::T("Let go"), ImVec2(0, S(30.0f)), sure)) {
 					if (sure) {
 						Staff::LetGo(s, h.actor);
 						s_confirmGo = 0;
@@ -432,15 +433,15 @@ namespace Ledger
 					s_listShop = s.id;
 				}
 				if (s_list.empty()) {
-					Soft("Nobody near you to take on: hire someone where they are (people not on a quest, not guards).");
+					Soft(Lang::T("Nobody near you to take on: hire someone where they are (people not on a quest, not guards)."));
 				} else {
-					Soft("Near you:");
+					Soft(Lang::T("Near you:"));
 					for (const auto& c : s_list) {
 						ImGui::PushID(static_cast<int>(c.actor) + 7);
 						ImGui::AlignTextToFramePadding();
-						ImGui::TextUnformatted(fmt::format("{}  -  {} gold a day", c.name, c.wage).c_str());
+						ImGui::TextUnformatted(Lang::F("{name}  -  {gold} gold a day", fmt::arg("name", c.name), fmt::arg("gold", c.wage)).c_str());
 						ImGui::SameLine();
-						if (Theme::Button("Hire", ImVec2(0, S(30.0f)), true)) {
+						if (Theme::Button(Lang::T("Hire"), ImVec2(0, S(30.0f)), true)) {
 							std::string why;
 							if (!Staff::Hire(s, c.actor, why)) {
 								Flash(why);
@@ -452,18 +453,18 @@ namespace Ledger
 				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
-			Theme::SectionLabel(sim::IsStall(s.kind) ? "The Stall" : "The Building");
+			Theme::SectionLabel(sim::IsStall(s.kind) ? Lang::T("The Stall") : Lang::T("The Building"));
 			if (s.packed) {
-				Soft("Packed away: no trade and no rent until it's set up again. Everything in it is kept.");
-				if (Theme::Button("Set it up here", ImVec2(0, S(38.0f)), true)) {
+				Soft(Lang::T("Packed away: no trade and no rent until it's set up again. Everything in it is kept."));
+				if (Theme::Button(Lang::T("Set it up here"), ImVec2(0, S(38.0f)), true)) {
 					if (Placement::MoveShop(s.id)) {
 						Close();
 					}
 				}
 			} else {
-				Soft(sim::IsStall(s.kind) ? "Move it now, or pick it up to set up somewhere else later: its goods go with it." :
-				                            "Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it.");
-				if (Theme::Button("Move it", ImVec2(0, S(38.0f)))) {
+				Soft(sim::IsStall(s.kind) ? Lang::T("Move it now, or pick it up to set up somewhere else later: its goods go with it.") :
+				                            Lang::T("Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it."));
+				if (Theme::Button(Lang::T("Move it"), ImVec2(0, S(38.0f)))) {
 					if (Placement::MoveShop(s.id)) {
 						Close();
 					}
@@ -471,7 +472,7 @@ namespace Ledger
 				ImGui::SameLine();
 				static int s_confirmPack = 0;
 				const bool confirm = s_confirmPack == s.id;
-				if (Theme::Button(confirm ? "Sure? Pick it up" : "Pick it up", ImVec2(0, S(38.0f)), confirm)) {
+				if (Theme::Button(confirm ? Lang::T("Sure? Pick it up") : Lang::T("Pick it up"), ImVec2(0, S(38.0f)), confirm)) {
 					if (confirm) {
 						std::string why;
 						if (!Shops::Pack(s, why)) {
@@ -486,7 +487,7 @@ namespace Ledger
 
 			ImGui::TableNextColumn();
 			// ---- the shelves
-			Theme::SectionLabel("On the Shelves");
+			Theme::SectionLabel(Lang::T("On the Shelves"));
 			{
 				std::vector<Shops::Stack> stacks;
 				const auto                stock = Shops::Stock(s, stacks);
@@ -508,17 +509,17 @@ namespace Ledger
 					}
 				}
 				if (!sim::IsStall(s.kind) && !Goods::HasShopChest(s)) {
-					Soft("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours.");
+					Soft(Lang::T("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours."));
 				}
 				if (total == 0) {
-					ImGui::TextColored(kRed, offCount ? "Nothing this shop sells!" : "Nothing! Nobody stops at bare shelves.");
+					ImGui::TextColored(kRed, offCount ? Lang::T("Nothing this shop sells!") : Lang::T("Nothing! Nobody stops at bare shelves."));
 					if (!offCount) {
-						Soft("Put goods out from the workshop bar's Goods: on shelves, tables and in cases.");
+						Soft(Lang::T("Put goods out from the workshop bar's Goods: on shelves, tables and in cases."));
 					}
 				} else {
 					for (int c = 0; c < sim::kItemCats; ++c) {
 						if (byCat[c]) {
-							ImGui::TextUnformatted(sim::CatName(static_cast<sim::ItemCat>(c)));
+							ImGui::TextUnformatted(Lang::T(sim::CatName(static_cast<sim::ItemCat>(c))));
 							const std::string n = std::to_string(byCat[c]);
 							{
 								const float rx = ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(n.c_str()).x;
@@ -528,20 +529,20 @@ namespace Ledger
 							ImGui::TextUnformatted(n.c_str());
 						}
 					}
-					Soft(fmt::format("What your customers came for: {}%", static_cast<int>(sim::Variety(s.kind, stock) * 100.0f)));
+					Soft(Lang::F("What your customers came for: {percent}%", fmt::arg("percent", static_cast<int>(sim::Variety(s.kind, stock) * 100.0f))));
 				}
 				if (offCount) {
 					std::string kinds;
 					for (const auto& [k, n] : offTrade) {
-						kinds += fmt::format("{}{} {}", kinds.empty() ? "" : ", ", n, k);
+						kinds += fmt::format("{}{} {}", kinds.empty() ? "" : ", ", n, Lang::TS(k));
 					}
-					ImGui::TextColored(kRed, "%s", fmt::format("{} put out that aren't for sale here: {}", offCount, kinds).c_str());
-					Soft(fmt::format("This shop deals in {} only.", sim::TradeName(s.kind)));
+					ImGui::TextColored(kRed, "%s", Lang::F("{count} put out that aren't for sale here: {kinds}", fmt::arg("count", offCount), fmt::arg("kinds", kinds)).c_str());
+					Soft(Lang::F("This shop deals in {goods} only.", fmt::arg("goods", Lang::T(sim::TradeName(s.kind)))));
 				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			if (!s.bestSellers.empty()) {
-				Theme::SectionLabel("Best Sellers");
+				Theme::SectionLabel(Lang::T("Best Sellers"));
 				std::vector<std::pair<std::string, int>> best(s.bestSellers.begin(), s.bestSellers.end());
 				std::sort(best.begin(), best.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
 				for (std::size_t i = 0; i < (std::min)(best.size(), static_cast<std::size_t>(5)); ++i) {
@@ -563,7 +564,7 @@ namespace Ledger
 		std::string NameOf(RE::TESObjectREFR* a_r)
 		{
 			if (!a_r) {
-				return "Piece";
+				return Lang::T("Piece");
 			}
 			for (const auto& s : Shops::All()) {
 				if (const auto it = s.names.find(a_r->GetFormID()); it != s.names.end() && !it->second.empty()) {
@@ -574,12 +575,12 @@ namespace Ledger
 			if (b) {
 				for (const auto& e : EspIds::kCatalog) {
 					if (e.id && b->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id)) && e.name && *e.name) {
-						return e.name;
+						return Lang::T(e.name);
 					}
 				}
 			}
 			const char* n = b ? b->GetName() : nullptr;
-			return n && *n ? n : "Piece";
+			return n && *n ? n : Lang::T("Piece");
 		}
 
 		RE::FormID g_renaming = 0;  // the piece being renamed on the Furnish page
@@ -602,11 +603,11 @@ namespace Ledger
 			if (g_renaming == a_id) {
 				// its name, typed: Enter or Save keeps it, empty gives it back its own
 				ImGui::SetNextItemWidth(S(260.0f));
-				const bool enter = ImGui::InputTextWithHint("##piece", "Its name", g_renameBuf, sizeof g_renameBuf, ImGuiInputTextFlags_EnterReturnsTrue);
+				const bool enter = ImGui::InputTextWithHint("##piece", Lang::T("Its name"), g_renameBuf, sizeof g_renameBuf, ImGuiInputTextFlags_EnterReturnsTrue);
 				ImGui::SameLine();
-				const bool save = Theme::Button("Save", ImVec2(ButtonW("Save"), 0), true);
+				const bool save = Theme::Button(Lang::T("Save"), ImVec2(ButtonW(Lang::T("Save")), 0), true);
 				ImGui::SameLine();
-				const bool cancel = Theme::Button("Cancel", ImVec2(ButtonW("Cancel"), 0));
+				const bool cancel = Theme::Button(Lang::T("Cancel"), ImVec2(ButtonW(Lang::T("Cancel")), 0));
 				if (enter || save) {
 					std::string n = g_renameBuf;
 					while (!n.empty() && n.back() == ' ') {
@@ -635,8 +636,8 @@ namespace Ledger
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), "%s", a_detail.c_str());
 			}
 			const bool  confirm = g_confirmRemove == a_id;
-			const float rw = ButtonW(confirm ? "Sure?" : "Remove");
-			if (rightButton(confirm ? "Sure?" : "Remove", confirm, 0.0f)) {
+			const float rw = ButtonW(confirm ? Lang::T("Sure?") : Lang::T("Remove"));
+			if (rightButton(confirm ? Lang::T("Sure?") : Lang::T("Remove"), confirm, 0.0f)) {
 				if (confirm) {
 					Placement::RemovePiece(a_id);
 					g_confirmRemove = 0;
@@ -644,22 +645,22 @@ namespace Ledger
 					g_confirmRemove = a_id;
 				}
 			}
-			const float mw = ButtonW("Move");
+			const float mw = ButtonW(Lang::T("Move"));
 			if (!a_canMove) {
 				ImGui::BeginDisabled();
 			}
-			if (rightButton("Move", false, rw + S(8.0f)) && a_canMove) {
+			if (rightButton(Lang::T("Move"), false, rw + S(8.0f)) && a_canMove) {
 				if (Placement::MovePiece(a_id)) {
 					Close();
 				}
 			}
 			if (!a_canMove) {
 				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-					ImGui::SetTooltip("Go %s to move it", Shops::Current() ? "outside, into the yard," : "inside");
+					ImGui::SetTooltip("%s", Shops::Current() ? Lang::T("Go outside, into the yard, to move it") : Lang::T("Go inside to move it"));
 				}
 				ImGui::EndDisabled();
 			}
-			if (rightButton("Rename", false, rw + mw + S(16.0f))) {
+			if (rightButton(Lang::T("Rename"), false, rw + mw + S(16.0f))) {
 				g_renaming = a_id;
 				std::snprintf(g_renameBuf, sizeof g_renameBuf, "%s", a_label.c_str());
 			}
@@ -671,7 +672,7 @@ namespace Ledger
 			std::string why;
 			bool        outside = false;
 			if (Shops::Furnishing(&outside) != &s) {
-				Soft("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.");
+				Soft(Lang::T("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it."));
 				return;
 			}
 			if (!Placement::CanFurnish(&why)) {
@@ -679,23 +680,23 @@ namespace Ledger
 				return;
 			}
 			if (!outside && Placement::LayoutBlocked()) {
-				ImGui::TextColored(kRed, "Customers may not reach the counter or every shelf from the door: they'll look from where they can.");
+				ImGui::TextColored(kRed, Lang::T("Customers may not reach the counter or every shelf from the door: they'll look from where they can."));
 				ImGui::Dummy(ImVec2(0, S(6.0f)));
 			}
 			if (!ImGui::BeginTable("##furnish", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
 				return;
 			}
 			ImGui::TableNextColumn();
-			Theme::SectionLabel("Add");
+			Theme::SectionLabel(Lang::T("Add"));
 			{
 				const auto& k = Config::Get();
 				Soft(k.workshopKey > 0 ?
-				         fmt::format("Press {} in your shop for the workshop bar: cards along the bottom of the screen while you walk about. "
+				         Lang::F("Press {key} in your shop for the workshop bar: cards along the bottom of the screen while you walk about. "
 							 "Left / Right pick, Up opens a group or takes the piece out, click puts it down. Look at a piece and press your "
-							 "activate key to pick it up, Delete to put it away.", Config::KeyName(k.workshopKey)).c_str() :
-				         "The workshop bar: cards along the bottom of the screen while you walk about (give it a key in Settings).");
+							 "activate key to pick it up, Delete to put it away.", fmt::arg("key", Config::KeyName(k.workshopKey))) :
+				         std::string(Lang::T("The workshop bar: cards along the bottom of the screen while you walk about (give it a key in Settings).")));
 				ImGui::Dummy(ImVec2(0, S(6.0f)));
-				if (Theme::Button("Open the workshop bar", ImVec2(ButtonW("Open the workshop bar"), 0), true)) {
+				if (Theme::Button(Lang::T("Open the workshop bar"), ImVec2(ButtonW(Lang::T("Open the workshop bar")), 0), true)) {
 					Close();
 					Workshop::Open();
 				}
@@ -703,7 +704,7 @@ namespace Ledger
 
 			ImGui::TableNextColumn();
 			if (const auto looked = Placement::LookedAtWhenOpened(); looked && World::ByID(looked)) {
-				Theme::SectionLabel("You were looking at");
+				Theme::SectionLabel(Lang::T("You were looking at"));
 				PieceRow(looked, NameOf(World::ByID(looked)), "");
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
@@ -734,14 +735,14 @@ namespace Ledger
 			};
 			// where you stand first: the yard's pieces outside, the room's inside
 			if (outside) {
-				list(s.yard, "Outside, in the Yard", "Nothing out here yet. Furniture, decor and lights can go anywhere inside the yard's edge.", true);
+				list(s.yard, Lang::T("Outside, in the Yard"), Lang::T("Nothing out here yet. Furniture, decor and lights can go anywhere inside the yard's edge."), true);
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
-				list(s.furniture, "Placed Furniture (inside)", "Nothing inside yet.", false);
+				list(s.furniture, Lang::T("Placed Furniture (inside)"), Lang::T("Nothing inside yet."), false);
 			} else {
-				list(s.furniture, "Placed Furniture", "Nothing yet. Place a shelf and a counter to start.", true);
+				list(s.furniture, Lang::T("Placed Furniture"), Lang::T("Nothing yet. Place a shelf and a counter to start."), true);
 				if (!s.yard.empty()) {
 					ImGui::Dummy(ImVec2(0, S(10.0f)));
-					list(s.yard, "Outside, in the Yard", "", false);
+					list(s.yard, Lang::T("Outside, in the Yard"), "", false);
 				}
 			}
 			ImGui::EndTable();
@@ -757,7 +758,7 @@ namespace Ledger
 			ImGui::AlignTextToFramePadding();
 			const float x0 = ImGui::GetCursorPosX();
 			if (waiting) {
-				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), "Press a key...");
+				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Accent()), Lang::T("Press a key..."));
 			} else {
 				ImGui::PushFont(Theme::Label());
 				ImGui::TextUnformatted(Config::KeyName(a_key));
@@ -765,7 +766,7 @@ namespace Ledger
 			}
 			ImGui::SameLine();
 			ImGui::SetCursorPosX(x0 + S(150.0f));  // (SameLine's offset counts from the row's group: it had gone off the page)
-			if (Theme::Button(waiting ? "Cancel" : "Bind", ImVec2(ButtonW("Cancel"), 0))) {
+			if (Theme::Button(waiting ? Lang::T("Cancel") : Lang::T("Bind"), ImVec2(ButtonW(Lang::T("Cancel")), 0))) {
 				g_binding = waiting ? nullptr : &a_key;
 			}
 			if (!waiting) {
@@ -773,7 +774,7 @@ namespace Ledger
 				if (a_key <= 0) {
 					ImGui::BeginDisabled();
 				}
-				if (Theme::Button("Unbind", ImVec2(ButtonW("Unbind"), 0)) && a_key > 0) {
+				if (Theme::Button(Lang::T("Unbind"), ImVec2(ButtonW(Lang::T("Unbind")), 0)) && a_key > 0) {
 					a_key = 0;
 					Config::Save();
 				}
@@ -792,33 +793,33 @@ namespace Ledger
 			const float avail = ImGui::GetContentRegionAvail().x;
 			g_setColW = (std::min)(avail, S(960.0f));
 			g_setColX = ImGui::GetCursorPosX() + (std::max)(0.0f, (avail - g_setColW) * 0.5f);
-			g_pendingSection = "Keys";  // (its own tab: Controls)
-			KeyRow("Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
-			                          "SKSE Menu Framework (Hearthshop > Settings).", v.ledgerKey);
-			KeyRow("Put it down", "While placing something: put it down there. A click does it too.", v.placeKey);
-			KeyRow("Cancel", "While placing something: never mind. Right-click, Esc and the ledger key do it too.", v.cancelKey);
-			KeyRow("Turn left", "While placing something (hold the fine-turn key: a degree at a time). The mouse wheel turns things too.", v.rotateLeftKey);
-			KeyRow("Turn right", "While placing something.", v.rotateRightKey);
-			KeyRow("Raise", "While placing something, held: up. A shop can go up or down to sit right on a slope.", v.raiseKey);
-			KeyRow("Lower", "While placing something, held: down.", v.lowerKey);
-			KeyRow("Nearer", "While placing something: bring it nearer you.", v.nearerKey);
-			KeyRow("Further", "While placing something: push it further off.", v.furtherKey);
-			KeyRow("Fine turn (hold)", "Held while turning (the turn keys or the wheel): a degree at a time. With Bigger / Smaller: 1% at a time.", v.fineKey);
-			KeyRow("Bigger", "While placing furniture or a decoration: 5% bigger (up to three times its size). Remembered for the next of it.", v.scaleUpKey);
-			KeyRow("Smaller", "While placing furniture or a decoration: 5% smaller (down to a quarter).", v.scaleDownKey);
-			KeyRow("Wheel moves it (hold)", "Held with the mouse wheel: it moves nearer or further instead of turning.", v.wheelMoveKey);
-			KeyRow("Free placement (hold)", "Held while placing: no snapping to the grid or to 15 degrees, and goods go just where you aim on a shelf (no rows, not pulled in beside the next). Shelves, walls and ceilings still catch things.", v.freeKey);
-			KeyRow("Flip", "While placing a good: a quarter turn end over end (press twice to turn it upside down).", v.flipKey);
-			KeyRow("Flip on its side", "While placing a good: a quarter turn over on its side (press twice to turn it upside down that way).", v.sideFlipKey);
-			KeyRow("Look around", "While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too.", v.lookKey);
-			KeyRow("Workshop bar", "In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back.", v.workshopKey);
-			KeyRow("Bar: left", "The workshop bar: the card to the left.", v.barLeftKey);
-			KeyRow("Bar: right", "The workshop bar: the card to the right.", v.barRightKey);
-			KeyRow("Bar: open / take out", "The workshop bar: open the group picked, or take the piece picked out to place it. A click does it too.", v.barOpenKey);
-			KeyRow("Bar: back", "The workshop bar: from the pieces back to the groups. Backspace and right-click do it too.", v.barBackKey);
-			KeyRow("Bar: pick up", "The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key.", v.barPickUpKey);
-			KeyRow("Bar: put away", "The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack.", v.barRemoveKey);
-			KeyRow("Bar: dress", "The workshop bar: open the inventory of the mannequin you're looking at, to dress it.", v.barDressKey);
+			g_pendingSection = Lang::T("Keys");  // (its own tab: Controls)
+			KeyRow(Lang::T("Open the ledger"), Lang::T("Anywhere: buying, business, furnishing, settings. While placing something, it cancels. Unbound: open it from "
+			                          "SKSE Menu Framework (Hearthshop > Settings)."), v.ledgerKey);
+			KeyRow(Lang::T("Put it down"), Lang::T("While placing something: put it down there. A click does it too."), v.placeKey);
+			KeyRow(Lang::T("Cancel"), Lang::T("While placing something: never mind. Right-click, Esc and the ledger key do it too."), v.cancelKey);
+			KeyRow(Lang::T("Turn left"), Lang::T("While placing something (hold the fine-turn key: a degree at a time). The mouse wheel turns things too."), v.rotateLeftKey);
+			KeyRow(Lang::T("Turn right"), Lang::T("While placing something."), v.rotateRightKey);
+			KeyRow(Lang::T("Raise"), Lang::T("While placing something, held: up. A shop can go up or down to sit right on a slope."), v.raiseKey);
+			KeyRow(Lang::T("Lower"), Lang::T("While placing something, held: down."), v.lowerKey);
+			KeyRow(Lang::T("Nearer"), Lang::T("While placing something: bring it nearer you."), v.nearerKey);
+			KeyRow(Lang::T("Further"), Lang::T("While placing something: push it further off."), v.furtherKey);
+			KeyRow(Lang::T("Fine turn (hold)"), Lang::T("Held while turning (the turn keys or the wheel): a degree at a time. With Bigger / Smaller: 1% at a time."), v.fineKey);
+			KeyRow(Lang::T("Bigger"), Lang::T("While placing furniture or a decoration: 5% bigger (up to three times its size). Remembered for the next of it."), v.scaleUpKey);
+			KeyRow(Lang::T("Smaller"), Lang::T("While placing furniture or a decoration: 5% smaller (down to a quarter)."), v.scaleDownKey);
+			KeyRow(Lang::T("Wheel moves it (hold)"), Lang::T("Held with the mouse wheel: it moves nearer or further instead of turning."), v.wheelMoveKey);
+			KeyRow(Lang::T("Free placement (hold)"), Lang::T("Held while placing: no snapping to the grid or to 15 degrees, and goods go just where you aim on a shelf (no rows, not pulled in beside the next). Shelves, walls and ceilings still catch things."), v.freeKey);
+			KeyRow(Lang::T("Flip"), Lang::T("While placing a good: a quarter turn end over end (press twice to turn it upside down)."), v.flipKey);
+			KeyRow(Lang::T("Flip on its side"), Lang::T("While placing a good: a quarter turn over on its side (press twice to turn it upside down that way)."), v.sideFlipKey);
+			KeyRow(Lang::T("Look around"), Lang::T("While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too."), v.lookKey);
+			KeyRow(Lang::T("Workshop bar"), Lang::T("In your shop: furnish it from the cards along the bottom of the screen while you walk about. Left / Right pick, Up opens or takes the piece out, Down goes back."), v.workshopKey);
+			KeyRow(Lang::T("Bar: left"), Lang::T("The workshop bar: the card to the left."), v.barLeftKey);
+			KeyRow(Lang::T("Bar: right"), Lang::T("The workshop bar: the card to the right."), v.barRightKey);
+			KeyRow(Lang::T("Bar: open / take out"), Lang::T("The workshop bar: open the group picked, or take the piece picked out to place it. A click does it too."), v.barOpenKey);
+			KeyRow(Lang::T("Bar: back"), Lang::T("The workshop bar: from the pieces back to the groups. Backspace and right-click do it too."), v.barBackKey);
+			KeyRow(Lang::T("Bar: pick up"), Lang::T("The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key."), v.barPickUpKey);
+			KeyRow(Lang::T("Bar: put away"), Lang::T("The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack."), v.barRemoveKey);
+			KeyRow(Lang::T("Bar: dress"), Lang::T("The workshop bar: open the inventory of the mannequin you're looking at, to dress it."), v.barDressKey);
 
 		}
 
@@ -839,27 +840,27 @@ namespace Ledger
 				SetRowEnd();
 			};
 
-			g_pendingSection = "Customers";  // (how many at once: each shop's own, on its Business page)
-			if (SetRow("How often they come", "On top of the shop's own trade: its kind, reputation, prices and stock.")) {
+			g_pendingSection = Lang::T("Customers");  // (how many at once: each shop's own, on its Business page)
+			if (SetRow(Lang::T("How often they come"), Lang::T("On top of the shop's own trade: its kind, reputation, prices and stock."))) {
 				sliderF("##arr", &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
 			}
-			if (SetRow("Time at each shelf", "How long a customer looks before deciding.")) {
+			if (SetRow(Lang::T("Time at each shelf"), Lang::T("How long a customer looks before deciding."))) {
 				sliderF("##browse", &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
 			}
-			if (SetRow("Chatter", "Customers and your hand talk, in their own voices and the game's own lines: the hand's greeting at the counter, a goodbye.")) {
+			if (SetRow(Lang::T("Chatter"), Lang::T("Customers and your hand talk, in their own voices and the game's own lines: the hand's greeting at the counter, a goodbye."))) {
 				toggle("##chatter", &v.customerChatter);
 			}
-			if (SetRow("Town radius", "How far from the shop's door people are taken from.")) {
+			if (SetRow(Lang::T("Town radius"), Lang::T("How far from the shop's door people are taken from."))) {
 				sliderF("##radius", &v.searchRadius, 1000.0f, 200000.0f, "%.0f");
 			}
-			if (SetRow("Essential people shop too", "Anyone on a quest never does.")) {
+			if (SetRow(Lang::T("Essential people shop too"), Lang::T("Anyone on a quest never does."))) {
 				toggle("##ess", &v.allowEssential);
 			}
-			if (SetRow("People walk up to stalls", "Off: stalls only trade while you're away.")) {
+			if (SetRow(Lang::T("People walk up to stalls"), Lang::T("Off: stalls only trade while you're away."))) {
 				toggle("##walk", &v.stallWalkers);
 			}
-			if (SetRow("Who comes in", "Everyone, only women, or only men (the trade while you're away is the same).")) {
-				const char* whoNames[] = { "Everyone", "Women", "Men" };
+			if (SetRow(Lang::T("Who comes in"), Lang::T("Everyone, only women, or only men (the trade while you're away is the same)."))) {
+				const char* whoNames[] = { Lang::T("Everyone"), Lang::T("Women"), Lang::T("Men") };
 				for (int i = 0; i < 3; ++i) {
 					if (i) {
 						ImGui::SameLine();
@@ -872,46 +873,46 @@ namespace Ledger
 				SetRowEnd();
 			}
 
-			g_pendingSection = "Trade";
-			if (SetRow("Gold from each sale", "x the price each sale makes.")) {
+			g_pendingSection = Lang::T("Trade");
+			if (SetRow(Lang::T("Gold from each sale"), Lang::T("x the price each sale makes."))) {
 				sliderF("##sell", &v.sellScale, 0.25f, 10.0f, "x%.2f");
 			}
-			if (SetRow("Daily rent and taxes", "Taken from the till each day; short, and the shop's good name suffers.")) {
+			if (SetRow(Lang::T("Daily rent and taxes"), Lang::T("Taken from the till each day; short, and the shop's good name suffers."))) {
 				toggle("##upkeep", &v.upkeep);
 			}
-			if (SetRow("A note for every sale", "\"Ysolda bought 2 Sweetrolls (6 gold)\" in the corner while you're there.")) {
+			if (SetRow(Lang::T("A note for every sale"), Lang::T("\"Ysolda bought 2 Sweetrolls (6 gold)\" in the corner while you're there."))) {
 				toggle("##toasts", &v.toasts);
 			}
 
-			g_pendingSection = "Placing things";
-			if (SetRow("Turn step", "Each click of the mouse wheel or the turn keys.")) {
-				sliderF("##step", &v.rotateStep, 5.0f, 90.0f, "%.0f degrees");
+			g_pendingSection = Lang::T("Placing things");
+			if (SetRow(Lang::T("Turn step"), Lang::T("Each click of the mouse wheel or the turn keys."))) {
+				sliderF("##step", &v.rotateStep, 5.0f, 90.0f, Lang::T("%.0f degrees"));
 			}
-			if (SetRow("Furniture distance", "How far in front of you a piece appears.")) {
+			if (SetRow(Lang::T("Furniture distance"), Lang::T("How far in front of you a piece appears."))) {
 				sliderF("##fd", &v.placeDistance, 100.0f, 800.0f, "%.0f");
 			}
-			if (SetRow("Shop distance", "How far in front of you a shop or stall appears (its near side; 700 is 10 m). The mouse wheel while placing, too.")) {
+			if (SetRow(Lang::T("Shop distance"), Lang::T("How far in front of you a shop or stall appears (its near side; 700 is 10 m). The mouse wheel while placing, too."))) {
 				sliderF("##bd", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
 			}
-			if (SetRow("Snap furniture to a grid", "8 units and 15 degrees, so pieces line up.")) {
+			if (SetRow(Lang::T("Snap furniture to a grid"), Lang::T("8 units and 15 degrees, so pieces line up."))) {
 				toggle("##snap", &v.snap);
 			}
-			if (SetRow("Yard size", "Outside, round each shop: how far out each way from its middle you can furnish (900 is 12.5 m: 25 m across), and always 4 m past its walls. Never against the building.")) {
+			if (SetRow(Lang::T("Yard size"), Lang::T("Outside, round each shop: how far out each way from its middle you can furnish (900 is 12.5 m: 25 m across), and always 4 m past its walls. Never against the building."))) {
 				sliderF("##yard", &v.yardSize, 600.0f, 5000.0f, "%.0f");
 			}
-			if (SetRow("Show the yard's edge", "While you furnish outside: a line on the ground round the square you can build in.")) {
+			if (SetRow(Lang::T("Show the yard's edge"), Lang::T("While you furnish outside: a line on the ground round the square you can build in."))) {
 				toggle("##showyard", &v.showYard);
 			}
-			if (SetRow("Shape the ground to shops", Terrain::Active() ? "Under a shop the ground is level with its door, and blends into the land around it (each shop's Business page: how far, up to 5 m): no floating, no hill through the floor." :
-			                                                             "Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) {
+			if (SetRow(Lang::T("Shape the ground to shops"), Terrain::Active() ? Lang::T("Under a shop the ground is level with its door, and blends into the land around it (each shop's Business page: how far, up to 5 m): no floating, no hill through the floor.") :
+			                                                             Lang::T("Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) {
 				toggle("##shape", &v.shapeGround);
 			}
-			if (SetRow("Settle the ground right away", "After placing, moving or packing a shop: two short loading screens and it's done. Off: it settles the next time the area loads.")) {
+			if (SetRow(Lang::T("Settle the ground right away"), Lang::T("After placing, moving or packing a shop: two short loading screens and it's done. Off: it settles the next time the area loads."))) {
 				toggle("##settle", &v.settleNow);
 			}
 
-			g_pendingSection = "The ledger";
-			if (SetRow("Interface size", "Takes effect when you let go of the slider. Ctrl + mouse wheel in the ledger, too.")) {
+			g_pendingSection = Lang::T("The ledger");
+			if (SetRow(Lang::T("Interface size"), Lang::T("Takes effect when you let go of the slider. Ctrl + mouse wheel in the ledger, too."))) {
 				// held while dragging and applied on letting go: changing it live rebuilt the fonts and the window under
 				// the pointer mid-drag, and the slider chased its own value
 				static float s_pending = -1.0f;
@@ -929,10 +930,10 @@ namespace Ledger
 				}
 				SetRowEnd();
 			}
-			if (SetRow("Pointer speed", "With the mouse in the ledger.")) {
+			if (SetRow(Lang::T("Pointer speed"), Lang::T("With the mouse in the ledger."))) {
 				sliderF("##ms", &v.mouseSpeed, 0.2f, 3.0f, "%.2f");
 			}
-			if (SetRow("Log customers", "Every customer's comings and goings in Hearthshop.log, for reporting problems.")) {
+			if (SetRow(Lang::T("Log customers"), Lang::T("Every customer's comings and goings in Hearthshop.log, for reporting problems."))) {
 				toggle("##logc", &v.logCustomers);
 			}
 			if (c) {
@@ -940,7 +941,7 @@ namespace Ledger
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			ImGui::SetCursorPosX(g_setColX);
-			Soft("Saved to Hearthshop.ini as you change them. The same settings are in SKSE Menu Framework.");
+			Soft(Lang::T("Saved to Hearthshop.ini as you change them. The same settings are in SKSE Menu Framework."));
 		}
 
 		void DrawBook()
@@ -967,11 +968,12 @@ namespace Ledger
 			if (visible) {
 				auto*             player = RE::PlayerCharacter::GetSingleton();
 				auto*             cur = Shops::ById(g_page);
-				const std::string title = cur ? cur->name : g_page == -2 ? "Settings" : g_page == -3 ? "Controls" : "Shop Ledger";
-				const std::string sub = cur ? fmt::format("{} \xC2\xB7 {} \xC2\xB7 {} gold in the till", sim::KindName(cur->kind),
-												  cur->state.open ? "open" : "closed", Gold(cur->till)) :
-				                              fmt::format("{} shop{} \xC2\xB7 you carry {} gold", shops.size(), shops.size() == 1 ? "" : "s",
-												  Gold(player ? player->GetGoldAmount() : 0));
+				const std::string title = cur ? cur->name : g_page == -2 ? Lang::T("Settings") : g_page == -3 ? Lang::T("Controls") : Lang::T("Shop Ledger");
+				const auto        carry = Gold(player ? player->GetGoldAmount() : 0);
+				const std::string sub = cur ? (cur->state.open ? Lang::F("{kind} \xC2\xB7 open \xC2\xB7 {gold} gold in the till", fmt::arg("kind", Lang::T(sim::KindName(cur->kind))), fmt::arg("gold", Gold(cur->till))) :
+				                                                 Lang::F("{kind} \xC2\xB7 closed \xC2\xB7 {gold} gold in the till", fmt::arg("kind", Lang::T(sim::KindName(cur->kind))), fmt::arg("gold", Gold(cur->till)))) :
+				                        shops.size() == 1 ? Lang::F("1 shop \xC2\xB7 you carry {gold} gold", fmt::arg("gold", carry)) :
+				                                            Lang::F("{count} shops \xC2\xB7 you carry {gold} gold", fmt::arg("count", shops.size()), fmt::arg("gold", carry));
 				if (Theme::Header(title.c_str(), sub.c_str(), nullptr, 0, true)) {
 					Close();
 				}
@@ -982,7 +984,7 @@ namespace Ledger
 					const float  gap = S(22.0f);
 					const ImVec2 row = ImGui::GetCursorScreenPos();
 					const float  rowW = ImGui::GetContentRegionAvail().x;
-					const float  rightW = Theme::ButtonLabelWidth("Buy a Shop") + Theme::ButtonLabelWidth("Controls") + Theme::ButtonLabelWidth("Settings") +
+					const float  rightW = Theme::ButtonLabelWidth(Lang::T("Buy a Shop")) + Theme::ButtonLabelWidth(Lang::T("Controls")) + Theme::ButtonLabelWidth(Lang::T("Settings")) +
 					                     S(24.0f) + gap * 3.0f;
 					const float  stripW = (std::max)(S(120.0f), rowW - rightW);
 					static bool  s_dragged = false;
@@ -999,7 +1001,7 @@ namespace Ledger
 						for (auto& sh : shops) {
 							std::string n = sh.name.size() > 24 ? sh.name.substr(0, 22) + "..." : sh.name;
 							if (sh.packed) {
-								n += "  packed";  // (a dim tag)
+								n += Lang::T("  packed");  // (a dim tag)
 							}
 							ImGui::SetCursorPos(ImVec2(x, 0.0f));
 							ImGui::PushID(1000 + sh.id);
@@ -1052,28 +1054,28 @@ namespace Ledger
                         ImGui::PopID();
                         x = ImGui::GetItemRectMax().x + gap;
 					};
-					tab("Buy a Shop", -1, 1);
-					const float sw = Theme::ButtonLabelWidth("Controls") + Theme::ButtonLabelWidth("Settings") + S(16.0f) + gap;
+					tab(Lang::T("Buy a Shop"), -1, 1);
+					const float sw = Theme::ButtonLabelWidth(Lang::T("Controls")) + Theme::ButtonLabelWidth(Lang::T("Settings")) + S(16.0f) + gap;
 					x = (std::max)(x, row.x + rowW - sw);
-					tab("Controls", -3, 3);
-					tab("Settings", -2, 2);
+					tab(Lang::T("Controls"), -3, 3);
+					tab(Lang::T("Settings"), -2, 2);
 					ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + tabH));
 					ImGui::Dummy(ImVec2(rowW, 0));
 				}
 				ImGui::Spacing();
 				// a shop's two pages, and opening and closing it
 				if (cur) {
-					if (Theme::Chip("Business", g_sub == 0)) {
+					if (Theme::Chip(Lang::T("Business"), g_sub == 0)) {
 						g_sub = 0;
 					}
 					ImGui::SameLine();
-					if (Theme::Chip("Furnish", g_sub == 1)) {
+					if (Theme::Chip(Lang::T("Furnish"), g_sub == 1)) {
 						g_sub = 1;
 					}
 					ImGui::SameLine();
 					ImGui::AlignTextToFramePadding();
-					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->packed ? "Packed away" : cur->state.open ? "Open for business" : "Closed");
-					if (!cur->packed && RightButton(cur->state.open ? "Close up" : "Open for business", 0.0f, !cur->state.open)) {
+					ImGui::TextColored(cur->state.open ? kGreen : kRed, "   %s", cur->packed ? Lang::T("Packed away") : cur->state.open ? Lang::T("Open for business") : Lang::T("Closed"));
+					if (!cur->packed && RightButton(cur->state.open ? Lang::T("Close up") : Lang::T("Open for business"), 0.0f, !cur->state.open)) {
 						const bool opening = !cur->state.open;
 						Shops::SetOpen(*cur, opening);
 						cur->heldShut = !cur->state.open;  // (shut by you: your hand leaves it shut, there all the same)
@@ -1083,11 +1085,13 @@ namespace Ledger
 						const auto& pf = sim::Profile(cur->kind);
 						auto        clock = [](int a_h) {
                             a_h %= 24;
-                            return a_h == 0 ? std::string("midnight") : a_h == 12 ? std::string("noon") : fmt::format("{} {}", a_h % 12 == 0 ? 12 : a_h % 12, a_h < 12 ? "am" : "pm");
+                            return a_h == 0 ? std::string(Lang::T("midnight")) : a_h == 12 ? std::string(Lang::T("noon")) :
+                                   a_h < 12  ? Lang::F("{hour} am", fmt::arg("hour", a_h % 12 == 0 ? 12 : a_h % 12)) :
+                                               Lang::F("{hour} pm", fmt::arg("hour", a_h % 12 == 0 ? 12 : a_h % 12));
 						};
 						const bool now = sim::InHours(cur->kind, World::HourOfDay());
-						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), "Hours: %s to %s   (%s)", clock(pf.openHour).c_str(), clock(pf.closeHour).c_str(),
-							now ? "within its hours now" : "outside its hours now: nobody comes");
+						ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Dim()), Lang::T("Hours: %s to %s   (%s)"), clock(pf.openHour).c_str(), clock(pf.closeHour).c_str(),
+							now ? Lang::T("within its hours now") : Lang::T("outside its hours now: nobody comes"));
 					}
 					ImGui::Spacing();
 				}
@@ -1122,8 +1126,8 @@ namespace Ledger
 				if (Theme::FooterHeight() > 0.0f) {
 					static std::string key;
 					key = Config::KeyName(Config::Get().ledgerKey);
-					const char* keys[] = { key.c_str(), "Esc", "Ctrl+Wheel" };
-					const char* labels[] = { "Close", "Close", "Interface size" };
+					const char* keys[] = { key.c_str(), Lang::T("Esc"), Lang::T("Ctrl+Wheel") };
+					const char* labels[] = { Lang::T("Close"), Lang::T("Close"), Lang::T("Interface size") };
 					Theme::KeyHints(keys, labels, 3);
 				}
 			}
@@ -1262,7 +1266,7 @@ namespace Ledger
 			};
 			// what's being shown: the groups, or the pieces in one
 			auto groupName = [&](int c) -> const char* {
-				return c == Workshop::kGoods ? "Goods" : (c >= 0 && c < static_cast<int>(std::size(kCatNames)) ? kCatNames[c] : "Other");
+				return c == Workshop::kGoods ? Lang::T("Goods") : (c >= 0 && c < static_cast<int>(std::size(kCatNames)) ? Lang::T(kCatNames[c]) : Lang::T("Other"));
 			};
 			std::vector<std::string> names;
 			std::vector<RE::FormID>  pics;  // (each card's picture: the thing's base form)
@@ -1275,8 +1279,8 @@ namespace Ledger
 				sel = v.group;
 			} else if (v.subbed && v.level == 1) {
 				for (std::size_t i = 0; i < v.kinds.size(); ++i) {
-					const std::string kn = inGoods ? std::string(sim::CatName(static_cast<sim::ItemCat>(v.kinds[i]))) :
-					                       v.kinds[i] < static_cast<int>(v.subNames.size()) ? v.subNames[v.kinds[i]] : std::string("Other");
+					const std::string kn = inGoods ? std::string(Lang::T(sim::CatName(static_cast<sim::ItemCat>(v.kinds[i])))) :
+					                       v.kinds[i] < static_cast<int>(v.subNames.size()) ? Lang::TS(v.subNames[v.kinds[i]]) : std::string(Lang::T("Other"));
 					names.emplace_back(fmt::format("{}  \xC3\x97{}", kn, v.kindCounts[i]));
 					pics.push_back(v.kindPics[i] ? v.kindPics[i]->GetFormID() : 0);
 				}
@@ -1284,13 +1288,13 @@ namespace Ledger
 			} else if (inGoods) {
 				for (const auto& [item, n] : v.goods) {
 					const char* nm = item->GetName();
-					names.emplace_back(fmt::format("{}{}", nm && *nm ? nm : "Something", n > 1 ? fmt::format("  \xC3\x97{}", n) : std::string()));
+					names.emplace_back(fmt::format("{}{}", nm && *nm ? nm : Lang::T("Something"), n > 1 ? fmt::format("  \xC3\x97{}", n) : std::string()));
 					pics.push_back(item->GetFormID());
 				}
 				sel = v.piece;
 			} else {
 				for (const int i : v.pieces) {
-					names.emplace_back(EspIds::kCatalog[i].name);
+					names.emplace_back(Lang::T(EspIds::kCatalog[i].name));
 					auto* base = Placement::CatalogBase(i);
 					pics.push_back(base ? base->GetFormID() : 0);
 				}
@@ -1298,13 +1302,13 @@ namespace Ledger
 			}
 			// the title above the cards
 			{
-				std::string title = "Workshop";
+				std::string title = Lang::T("Workshop");
 				if (v.level >= 1 && v.group < static_cast<int>(v.groups.size())) {
 					title += std::string("  \xC2\xB7  ") + groupName(v.groups[v.group]);
 				}
 				if (v.level == 2 && v.kind < static_cast<int>(v.kinds.size())) {
-					title += std::string("  \xC2\xB7  ") + (inGoods ? std::string(sim::CatName(static_cast<sim::ItemCat>(v.kinds[v.kind]))) :
-					                                           v.kinds[v.kind] < static_cast<int>(v.subNames.size()) ? v.subNames[v.kinds[v.kind]] : std::string());
+					title += std::string("  \xC2\xB7  ") + (inGoods ? std::string(Lang::T(sim::CatName(static_cast<sim::ItemCat>(v.kinds[v.kind])))) :
+					                                           v.kinds[v.kind] < static_cast<int>(v.subNames.size()) ? Lang::TS(v.subNames[v.kinds[v.kind]]) : std::string());
 				}
 				if (!names.empty()) {
 					title += fmt::format("    {} / {}", sel + 1, names.size());
@@ -1352,7 +1356,7 @@ namespace Ledger
 					nullptr, wrap);
 			}
 			if (names.empty()) {
-				centred(bf, bfs, cy + S(24.0f), Theme::Cream(), "Nothing to put in this shop");
+				centred(bf, bfs, cy + S(24.0f), Theme::Cream(), Lang::T("Nothing to put in this shop"));
 			}
 			// what you're looking at, and the keys
 			float y = cy + ch + S(14.0f);
@@ -1363,13 +1367,13 @@ namespace Ledger
 			                                       0x12;
 			if (v.target && !Placement::Active()) {
 				auto*       r = World::ByID(v.target);
-				std::string t = fmt::format("{}:  {}{}", r ? NameOf(r) : std::string("This"),
-					fmt::format("{} pick up    ", Config::KeyName(act)),
-					Goods::IsGood(r) ? fmt::format("{}: back into storage", Config::KeyName(k.barRemoveKey)) :
-					v.confirmRemove  ? fmt::format("{} again: put it away (what's in it to your pack)", Config::KeyName(k.barRemoveKey)) :
-				                       fmt::format("{}: put away", Config::KeyName(k.barRemoveKey)));
+				std::string t = fmt::format("{}:  {}{}", r ? NameOf(r) : std::string(Lang::T("This")),
+					Lang::F("{key} pick up    ", fmt::arg("key", Config::KeyName(act))),
+					Goods::IsGood(r) ? Lang::F("{key}: back into storage", fmt::arg("key", Config::KeyName(k.barRemoveKey))) :
+					v.confirmRemove  ? Lang::F("{key} again: put it away (what's in it to your pack)", fmt::arg("key", Config::KeyName(k.barRemoveKey))) :
+				                       Lang::F("{key}: put away", fmt::arg("key", Config::KeyName(k.barRemoveKey))));
 				if (v.mannequin) {
-					t += fmt::format("    {}: dress", Config::KeyName(k.barDressKey));
+					t += "    " + Lang::F("{key}: dress", fmt::arg("key", Config::KeyName(k.barDressKey)));
 				}
 				centred(lf, lfs, y, Theme::Gold(), t);
 				y += lfs + S(6.0f);
@@ -1387,19 +1391,19 @@ namespace Ledger
 					}
 					rows.push_back(r);
 				}
-				rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), "Pick another" });
-				rows.push_back({ "Right-click", "Back" });
-				rows.push_back({ Config::KeyName(k.workshopKey), "Close" });
+				rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), Lang::T("Pick another") });
+				rows.push_back({ Lang::T("Right-click"), Lang::T("Back") });
+				rows.push_back({ Config::KeyName(k.workshopKey), Lang::T("Close") });
 				DrawKeysPanel(rows);
 				return;
 			}
-			rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), "Pick" });
+			rows.push_back({ fmt::format("{} / {}", Config::KeyName(k.barLeftKey), Config::KeyName(k.barRightKey)), Lang::T("Pick") });
 			const bool kindsUp = v.level == 1 && v.subbed;
-			rows.push_back({ fmt::format("{} / Click", Config::KeyName(k.barOpenKey)), v.level == 0 || kindsUp ? "Open" : "Take it out" });
+			rows.push_back({ Lang::F("{key} / Click", fmt::arg("key", Config::KeyName(k.barOpenKey))), v.level == 0 || kindsUp ? Lang::T("Open") : Lang::T("Take it out") });
 			if (v.level >= 1) {
-				rows.push_back({ fmt::format("{} / Right-click", Config::KeyName(k.barBackKey)), "Back" });
+				rows.push_back({ Lang::F("{key} / Right-click", fmt::arg("key", Config::KeyName(k.barBackKey))), Lang::T("Back") });
 			}
-			rows.push_back({ Config::KeyName(k.workshopKey), "Close" });
+			rows.push_back({ Config::KeyName(k.workshopKey), Lang::T("Close") });
 			DrawKeysPanel(rows);
 		}
 
@@ -1546,9 +1550,17 @@ namespace Ledger
 		const std::string regular = fonts + "georgia.ttf", bold = fonts + "georgiab.ttf", italic = fonts + "georgiai.ttf";
 		std::error_code   ec;
 		const std::string own = std::filesystem::absolute("Data\\SKSE\\Plugins\\Hearthshop\\Fonts", ec).string() + "\\";
-		const std::string display = own + "Cinzel-SemiBold.ttf", uiReg = own + "Inter-Regular.ttf", uiSemi = own + "Inter-SemiBold.ttf",
-						  uiItal = own + "Inter-Italic.ttf";
-		Theme::FontFiles files{ regular.c_str(), bold.c_str(), italic.c_str() };
+		std::string display = own + "Cinzel-SemiBold.ttf", uiReg = own + "Inter-Regular.ttf", uiSemi = own + "Inter-SemiBold.ttf",
+					uiItal = own + "Inter-Italic.ttf";
+		// The language's letters: past Latin and Greek, titles in Inter (Cinzel hasn't Cyrillic); with its own font, all
+		// of it in that
+		std::string reg2 = regular, bold2 = bold, ital2 = italic;
+		if (const auto& own2 = Lang::FontFile(); !own2.empty()) {
+			reg2 = bold2 = ital2 = display = uiReg = uiSemi = uiItal = own2;
+		} else if (Lang::NeedsWideFont()) {
+			display = uiSemi;
+		}
+		Theme::FontFiles files{ reg2.c_str(), bold2.c_str(), ital2.c_str() };
 		files.display = display.c_str();
 		files.uiRegular = uiReg.c_str();
 		files.uiSemiBold = uiSemi.c_str();

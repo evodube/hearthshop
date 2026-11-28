@@ -303,6 +303,7 @@ namespace
 			Menu::Register();
 			break;
 		case SKSE::MessagingInterface::kDataLoaded:
+			Lang::Load();  // (before anything's said, and before the ledger's fonts)
 			Ledger::Register();
 			Shops::OnDataLoaded();
 			Display::Install();

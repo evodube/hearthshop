@@ -37,3 +37,5 @@
 #include <vector>
 
 using namespace std::literals;
+
+#include "Lang.h"  // (the player-facing text: everywhere)

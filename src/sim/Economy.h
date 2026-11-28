@@ -11,6 +11,11 @@
 #include <string>
 #include <vector>
 
+// Marks a name shown to the player, for tools/lang_extract.py (translated where it's shown, with Lang::T). Does nothing
+#ifndef LANG_N
+#define LANG_N(a_s) a_s
+#endif
+
 namespace sim
 {
 	enum class ShopKind : std::uint8_t

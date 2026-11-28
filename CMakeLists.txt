@@ -13,19 +13,20 @@ add_subdirectory(extern/CommonLibSSE-NG EXCLUDE_FROM_ALL)
 include(extern/CommonLibSSE-NG/cmake/CommonLibSSE.cmake)
 
 find_package(imgui CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_commonlibsse_plugin(${PROJECT_NAME}
     AUTHOR "evodube"
     USE_ADDRESS_LIBRARY
     SOURCES src/plugin/main.cpp src/plugin/Config.cpp src/plugin/World.cpp src/plugin/Shops.cpp src/plugin/Display.cpp
             src/plugin/Placement.cpp src/plugin/Customers.cpp src/plugin/Ledger.cpp src/plugin/Menu.cpp src/plugin/Overlay.cpp
-            src/plugin/Theme.cpp src/plugin/Terrain.cpp src/plugin/Staff.cpp src/plugin/Workshop.cpp src/plugin/Icons.cpp src/plugin/Goods.cpp
+            src/plugin/Theme.cpp src/plugin/Terrain.cpp src/plugin/Staff.cpp src/plugin/Workshop.cpp src/plugin/Icons.cpp src/plugin/Goods.cpp src/plugin/Lang.cpp
             src/sim/Economy.cpp src/sim/WalkGrid.cpp)
 
 target_include_directories(${PROJECT_NAME} PRIVATE src/plugin extern/SKSEMenuFramework)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/plugin/PCH.h)
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(${PROJECT_NAME} PRIVATE imgui::imgui d3d11 dxgi ole32 d3dcompiler)
+target_link_libraries(${PROJECT_NAME} PRIVATE imgui::imgui nlohmann_json::nlohmann_json d3d11 dxgi ole32 d3dcompiler)
 
 if (MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /utf-8 /permissive- /Zc:preprocessor)

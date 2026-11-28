@@ -76,10 +76,10 @@ namespace sim
 
 	const char* KindName(ShopKind a_k)
 	{
-		static const char* names[kShopKinds] = { "General Goods", "Alchemy", "Jewelry", "Clothing", "Blacksmith", "Tavern",
-			"Whiterun Market Stall", "Riften Market Stall", "Winterhold Market Stall" };
+		static const char* names[kShopKinds] = { LANG_N("General Goods"), LANG_N("Alchemy"), LANG_N("Jewelry"), LANG_N("Clothing"), LANG_N("Blacksmith"), LANG_N("Tavern"),
+			LANG_N("Whiterun Market Stall"), LANG_N("Riften Market Stall"), LANG_N("Winterhold Market Stall") };
 		const int i = static_cast<int>(a_k);
-		return i >= 0 && i < kShopKinds ? names[i] : "Shop";
+		return i >= 0 && i < kShopKinds ? names[i] : LANG_N("Shop");
 	}
 
 	bool Sells(ShopKind a_k, ItemCat a_c)
@@ -105,33 +105,33 @@ namespace sim
 	{
 		switch (a_k) {
 		case ShopKind::Blacksmith:
-			return "arms, armour, ore, tools, hides and leather";
+			return LANG_N("arms, armour, ore, tools, hides and leather");
 		case ShopKind::Alchemy:
-			return "potions, poisons, ingredients, spell tomes, scrolls and soul gems";
+			return LANG_N("potions, poisons, ingredients, spell tomes, scrolls and soul gems");
 		case ShopKind::Jewelry:
-			return "jewellery, gems and books";
+			return LANG_N("jewellery, gems and books");
 		case ShopKind::Clothing:
-			return "clothes";
+			return LANG_N("clothes");
 		case ShopKind::Tavern:
-			return "food and drink";
+			return LANG_N("food and drink");
 		default:
-			return "anything";
+			return LANG_N("anything");
 		}
 	}
 
 	const char* CatName(ItemCat a_c)
 	{
-		static const char* names[kItemCats] = { "Weapons", "Armor", "Clothing", "Jewelry", "Potions", "Poisons", "Ingredients", "Food",
-			"Drink", "Books", "Scrolls", "Soul Gems", "Ore and Ingots", "Miscellaneous", "Spell Tomes", "Tools", "Hides and Leather" };
+		static const char* names[kItemCats] = { LANG_N("Weapons"), LANG_N("Armor"), LANG_N("Clothing"), LANG_N("Jewelry"), LANG_N("Potions"), LANG_N("Poisons"), LANG_N("Ingredients"), LANG_N("Food"),
+			LANG_N("Drink"), LANG_N("Books"), LANG_N("Scrolls"), LANG_N("Soul Gems"), LANG_N("Ore and Ingots"), LANG_N("Miscellaneous"), LANG_N("Spell Tomes"), LANG_N("Tools"), LANG_N("Hides and Leather") };
 		const int i = static_cast<int>(a_c);
-		return i >= 0 && i < kItemCats ? names[i] : "Goods";
+		return i >= 0 && i < kItemCats ? names[i] : LANG_N("Goods");
 	}
 
 	const char* CustomerName(CustomerKind a_k)
 	{
-		static const char* names[kCustomerKinds] = { "Local", "Traveler", "Noble", "Adventurer", "Khajiit trader" };
+		static const char* names[kCustomerKinds] = { LANG_N("Local"), LANG_N("Traveler"), LANG_N("Noble"), LANG_N("Adventurer"), LANG_N("Khajiit trader") };
 		const int i = static_cast<int>(a_k);
-		return i >= 0 && i < kCustomerKinds ? names[i] : "Customer";
+		return i >= 0 && i < kCustomerKinds ? names[i] : LANG_N("Customer");
 	}
 
 	const ShopProfile& Profile(ShopKind a_k)

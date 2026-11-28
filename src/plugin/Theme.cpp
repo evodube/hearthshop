@@ -13,6 +13,7 @@
 // If not, see <https://www.gnu.org/licenses/>.
 
 #include "Theme.h"
+#include "Lang.h"
 
 #include <imgui_internal.h>
 
@@ -438,6 +439,36 @@ namespace Theme
 			return true;
 		}
 
+		// The letters to load, for the language (Lang::Glyphs). Latin (with Latin Extended A and B), Greek, Cyrillic and
+		// general punctuation (curly quotes, dashes, ellipsis) and the euro by default; the CJK, Thai and Vietnamese sets
+		// as ImGui has them, for a language that brings its own font
+		const ImWchar* GlyphRanges()
+		{
+			static const ImWchar kDefault[] = { 0x0020, 0x00FF, 0x0100, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x1E00, 0x1EFF, 0x2010, 0x2027,
+				0x2030, 0x203A, 0x20AC, 0x20AC, 0x2122, 0x2122, 0 };
+			auto&             fonts = *ImGui::GetIO().Fonts;
+			const std::string g = Lang::Glyphs();
+			if (g == "chinese") {
+				return fonts.GetGlyphRangesChineseSimplifiedCommon();
+			}
+			if (g == "chinese-full") {
+				return fonts.GetGlyphRangesChineseFull();
+			}
+			if (g == "japanese") {
+				return fonts.GetGlyphRangesJapanese();
+			}
+			if (g == "korean") {
+				return fonts.GetGlyphRangesKorean();
+			}
+			if (g == "thai") {
+				return fonts.GetGlyphRangesThai();
+			}
+			if (g == "vietnamese") {
+				return fonts.GetGlyphRangesVietnamese();
+			}
+			return kDefault;
+		}
+
 		ImFont* LoadFont(const char* a_path, float a_size)
 		{
 			auto& io = ImGui::GetIO();
@@ -445,9 +476,7 @@ namespace Theme
 				ImFontConfig fc;
 				fc.OversampleH = 2;
 				fc.OversampleV = 2;
-				// Latin + Latin-1 + general punctuation (curly quotes, dashes, ellipsis), so “ ” ‘ ’ – — … draw
-				static const ImWchar kRanges[] = { 0x0020, 0x00FF, 0x0100, 0x017F, 0x2010, 0x2027, 0 };
-				if (auto* f = io.Fonts->AddFontFromFileTTF(a_path, a_size, &fc, kRanges)) {
+				if (auto* f = io.Fonts->AddFontFromFileTTF(a_path, a_size, &fc, GlyphRanges())) {
 					return f;
 				}
 			}
