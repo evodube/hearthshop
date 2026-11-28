@@ -62,6 +62,10 @@ namespace Placement
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
 			std::string         why;            // (a good: how its height was found this frame, for the log as it's put down)
 			std::string         aimWhy;         // (what the aim and the ray down hit this frame, for the log when it jumps)
+			std::optional<RE::NiPoint3> shown;      // (a good: where it shows, kept through a frame or two elsewhere)
+			float                       shownYaw = 0.0f;
+			std::optional<RE::NiPoint3> candidate;  // (somewhere else it's aimed: taken once it holds three frames)
+			int                         candidateFrames = 0;
 		};
 		std::optional<Preview> g_preview;
 		// how each kind of thing was last put down (its turn, its flip): the next one comes to hand the same way
@@ -1774,6 +1778,32 @@ namespace Placement
 		RE::NiPoint3 pos;
 		float        yaw = 0.0f;
 		g_preview->valid = Aim(*g_preview, ref, pos, yaw);
+		// A good jumping somewhere else for a frame (a basket stuttered, and went down where the odd frame put it, under
+		// the floor): it stays where it shows till the new spot holds three frames running. Where it's put down is
+		// where it showed
+		if (g_preview->good && g_preview->valid && g_preview->age > 0.3f) {
+			auto& p = *g_preview;
+			if (p.shown && pos.GetDistance(*p.shown) > 12.0f) {
+				if (p.candidate && pos.GetDistance(*p.candidate) < 4.0f) {
+					++p.candidateFrames;
+				} else {
+					p.candidate = pos;
+					p.candidateFrames = 1;
+				}
+				if (p.candidateFrames < 3) {
+					pos = *p.shown;
+					yaw = p.shownYaw;
+				}
+			}
+			if (!p.shown || pos.GetDistance(*p.shown) <= 12.0f || p.candidateFrames >= 3) {
+				p.shown = pos;
+				p.shownYaw = yaw;
+				if (p.candidateFrames >= 3) {
+					p.candidate.reset();
+					p.candidateFrames = 0;
+				}
+			}
+		}
 		// Jumping back and forth between two spots each frame (a necklace stuttered as it was aimed): the log says
 		// both, and why each (at most every 2 s)
 		{
