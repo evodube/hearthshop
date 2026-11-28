@@ -258,6 +258,7 @@ namespace Staff
 		};
 		std::vector<Work> g_work;
 		float             g_clock = 0.0f;
+		float             g_tidyIn = 0.0f;
 
 		RE::Actor* ActorOf(RE::FormID a_id) { return RE::TESForm::LookupByID<RE::Actor>(a_id); }
 
@@ -676,6 +677,16 @@ namespace Staff
 			for (std::uint32_t i = 0; i < EspIds::kHandSlots; ++i) {
 				auto* al = Slot(i);
 				auto* a = al ? al->GetActorReference() : nullptr;
+				// Not at work, and her lean marker (the middle of her packages) missing or temporary (0.16.6/0.16.7): off
+				// work at once, till she's back at work with a lasting one. Her stay-in package round a temporary marker,
+				// gone once the shop unloaded, crashed the game in the sandbox two minutes after you left
+				if (a && a->IsInFaction(f) && std::none_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == a->GetFormID(); })) {
+					auto* linked = a->extraList.GetLinkedRef(nullptr);
+					if (!linked || !(linked->formFlags & RE::TESForm::RecordFlags::kPersistent)) {
+						OffWork(a, "her lean marker gone or not lasting");
+						continue;
+					}
+				}
 				if (!a || !a->IsInFaction(f) ||
 					std::any_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == a->GetFormID() && w.slot == static_cast<int>(i); })) {
 					continue;
@@ -884,7 +895,11 @@ namespace Staff
 		a_shop.state.staff = static_cast<int>(a_shop.hires.size());
 	}
 
-	void Forget() { g_work.clear(); }
+	void Forget()
+	{
+		g_work.clear();
+		g_tidyIn = 0.0f;  // (looked over on the loaded game's first frame)
+	}
 
 	void ToCounter(int a_shopId, bool a_hurry)
 	{
@@ -1090,10 +1105,9 @@ namespace Staff
 				++w;
 			}
 		}
-		static float s_tidy = 0.0f;
-		if ((s_tidy += a_dt) > 2.0f) {
-			s_tidy = 0.0f;
-			Tidy();
+		if ((g_tidyIn -= a_dt) <= 0.0f) {
+			g_tidyIn = 2.0f;
+			Tidy();  // (at once on a game's first frame, then every 2 s)
 		}
 		{
 			// (in the log: when your hand's working here, and when not, and why)
