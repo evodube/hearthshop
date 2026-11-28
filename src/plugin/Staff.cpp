@@ -435,7 +435,10 @@ namespace Staff
 			}
 			auto* lean = World::ByID(a_w.lean);
 			if (!lean) {
-				lean = World::Place(a_spot, base, false);
+				// (persistent: she's linked to it while you're away too, the middle of where she goes about the shop.
+				// A temporary one is gone from the AI once the shop's unloaded, and with it her stay-in package: her
+				// own took her, out the door and home)
+				lean = World::Place(a_spot, base, true);
 				a_w.lean = lean ? lean->GetFormID() : 0;
 				a_w.leanAt = { 1e9f, 1e9f, 1e9f };
 			}
@@ -466,7 +469,8 @@ namespace Staff
 			a_a->AddToFaction(f, static_cast<std::int8_t>(a_rank));
 			a_a->EvaluatePackage(true, false);
 			spdlog::info("Staff: {} {} (rank {} in the hands' faction: it's {})", NameOf(a_w.actor),
-				a_rank == kServe ? "stood to serve" : "back to leaning on the counter", a_rank, a_a->GetFactionRank(f, false));
+				a_rank == kServe ? "stood to serve" : a_rank == kOff ? "off work, about the shop" : "back to leaning on the counter", a_rank,
+				a_a->GetFactionRank(f, false));
 		}
 
 		// Into an alias (the one she's in, else a free one), linked to her lean marker, and leaning. The quest started
@@ -542,7 +546,12 @@ namespace Staff
 			UndoOldHolds(a_a);
 			if (auto* linked = a_a->extraList.GetLinkedRef(nullptr); linked && linked->GetBaseObject() &&
 																	   linked->GetBaseObject()->GetFormID() == kCounterLean) {
-				w.lean = linked->GetFormID();  // (stayed in the shop: her lean marker, kept)
+				if (linked->formFlags & RE::TESForm::RecordFlags::kPersistent) {
+					w.lean = linked->GetFormID();  // (stayed in the shop: her lean marker, kept)
+				} else {
+					a_a->extraList.SetLinkedRef(nullptr, nullptr);  // (one from 0.16.6 or 0.16.7, temporary: a new one)
+					World::Remove(linked);
+				}
 			}
 			auto* spot = PostFor(w, a_s);
 			if (a_a->GetParentCell() != entry->GetParentCell()) {
