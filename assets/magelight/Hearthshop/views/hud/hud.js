@@ -19,27 +19,56 @@
 	}
 	const keyHtml = (k) => String(k).split(" / ").map((x) => "<kbd>" + esc(x) + "</kbd>").join("");
 
+	// The bar's parts stay put between updates: the cards slide along as you go left and right (each kept by its
+	// place in the row), new ones come in from the side, a new group's come up one after another
+	let stripCtx = "", PICSEEN = new Set();
+	const place = (off) => ({ x: off * 186 - 88, sc: off === 0 ? 1.08 : 0.94 - Math.abs(off) * 0.04, op: Math.abs(off) > 2 ? 0 : off === 0 ? 1 : 0.82 - Math.abs(off) * 0.18 });
+	const setPlace = (el, off) => { const p = place(off); el.style.transform = "translateX(" + p.x + "px) scale(" + p.sc + ")"; el.style.opacity = String(p.op); };
 	function render() {
 		const bar = $("bar"), keys = $("keys");
+		document.body.classList.toggle("calm", !!(B && B.motion === false));
 		if (!B || !B.bar) { bar.className = ""; }
 		else {
 			bar.className = "on";
-			let h = '<div class="crumbs">' + (B.crumbs || []).map((c, i) => (i ? "<i></i>" : "") + (i ? "<span>" : "<b>") + esc(c) + (i ? "</span>" : "</b>")).join("") + (B.pos ? "<em>" + esc(B.pos) + "</em>" : "") + "</div>";
-			if (!B.cards || !B.cards.length) h += '<div class="empty">' + esc(B.empty || "") + "</div>";
+			if (!$("crumbs")) bar.innerHTML = '<div class="crumbs" id="crumbs"></div><div class="strip" id="strip"></div><div id="tgt"></div>';
+			const ch = (B.crumbs || []).map((c, i) => (i ? "<i></i>" : "") + (i ? "<span>" : "<b>") + esc(c) + (i ? "</span>" : "</b>")).join("") + (B.pos ? "<em>" + esc(B.pos) + "</em>" : "");
+			if ($("crumbs").innerHTML !== ch) $("crumbs").innerHTML = ch;
+			const strip = $("strip");
+			const ctx = (B.crumbs || []).join("/") + "|" + B.level + "|" + ((B.cards || []).length);
+			if (!B.cards || !B.cards.length) { strip.className = "strip"; strip.innerHTML = '<div class="empty">' + esc(B.empty || "") + "</div>"; stripCtx = ""; }
 			else {
 				const group = B.cards.every((c) => !c.pic && /^(piece|goods)/.test(c.mark || "") && B.level === 0);
-				h += '<div class="strip' + (group ? " groups" : "") + '">';
+				const fresh = ctx !== stripCtx;
+				if (fresh) { strip.innerHTML = ""; stripCtx = ctx; }
+				strip.className = "strip" + (group ? " groups" : "");
+				const keep = new Set();
 				B.cards.forEach((c, i) => {
 					const off = i - B.sel;
-					if (Math.abs(off) > 2) return;
-					const x = off * 186 - 88, sc = off === 0 ? 1.08 : 0.94 - Math.abs(off) * 0.04, op = off === 0 ? 1 : 0.82 - Math.abs(off) * 0.18;
-					h += '<div class="card' + (group ? " group" : "") + (off === 0 ? " on" : "") + '" style="transform:translateX(' + x + "px) scale(" + sc + ");opacity:" + op + ';transform-origin:50% 100%">' + (c.n > 1 ? '<span class="ct">×' + c.n + "</span>" : "") +
-						'<div class="pic">' + (c.pic ? '<img src="' + esc(c.pic) + '" alt="">' : markOf(c.mark)) + '</div><div class="nm">' + esc(c.name) + "</div></div>";
+					if (Math.abs(off) > 3) return;
+					keep.add(String(i));
+					let el = strip.querySelector('[data-i="' + i + '"]');
+					const isNew = !el;
+					if (isNew) { el = document.createElement("div"); el.dataset.i = i; strip.appendChild(el); }
+					const newPic = c.pic && !PICSEEN.has(c.pic);
+					if (c.pic) PICSEEN.add(c.pic);
+					const html = (c.n > 1 ? '<span class="ct">×' + c.n + "</span>" : "") + '<div class="pic">' + (c.pic ? '<img src="' + esc(c.pic) + '" alt=""' + (newPic ? ' class="fresh"' : "") + ">" : markOf(c.mark)) + '</div><div class="nm">' + esc(c.name) + "</div>";
+					if (el._h !== html) { el.innerHTML = html; el._h = html; }
+					el.className = "card" + (group ? " group" : "") + (off === 0 ? " on" : "");
+					if (isNew) {
+						// (from the side it comes in on; a new group's rise from below, one after another)
+						el.style.transition = "none";
+						if (fresh) { const p = place(off); el.style.transform = "translateX(" + p.x + "px) translateY(40px) scale(" + p.sc * 0.9 + ")"; el.style.opacity = "0"; }
+						else setPlace(el, off + (off < 0 ? -1 : 1));
+						void el.offsetWidth;
+						el.style.transition = "";
+						el.style.transitionDelay = fresh ? Math.abs(off) * 0.05 + "s" : "";
+					} else el.style.transitionDelay = "";
+					setPlace(el, off);
 				});
-				h += "</div>";
+				for (const el of Array.from(strip.children)) if (!keep.has(el.dataset.i)) el.remove();
 			}
-			if (B.target) h += '<div class="target"><b>' + esc(B.target.name) + "</b>" + B.target.keys.map(([k, w, warn]) => '<span class="' + (warn ? "warn" : "") + '">' + keyHtml(k) + esc(w) + "</span>").join("") + "</div>";
-			bar.innerHTML = h;
+			const tg = B.target ? '<div class="target"><b>' + esc(B.target.name) + "</b>" + B.target.keys.map(([k, w, warn]) => '<span class="' + (warn ? "warn" : "") + '">' + keyHtml(k) + esc(w) + "</span>").join("") + "</div>" : "";
+			if ($("tgt").innerHTML !== tg) $("tgt").innerHTML = tg;
 		}
 		const rows = (B && B.keys) || [];
 		const key = JSON.stringify(rows) + (B && B.keysTitle);

@@ -70,7 +70,7 @@
 			},
 		],
 		cfg: {
-			webLedger: true, pictures: true, uiScale: 1, arrivalScale: 1, browseSeconds: 8, chatter: true, searchRadius: 40000, allowEssential: false, stallWalkers: true,
+			webLedger: true, pictures: true, uiScale: 1, motion: true, arrivalScale: 1, browseSeconds: 8, chatter: true, searchRadius: 40000, allowEssential: false, stallWalkers: true,
 			customerSex: 0, sellScale: 1, upkeep: true, toasts: true, rotateStep: 15, placeDistance: 300, buildDistance: 1400, snap: true, yardSize: 900,
 			showYard: true, shapeGround: true, groundOk: true, settleNow: false, logCustomers: false,
 			keys: [

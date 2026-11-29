@@ -117,6 +117,7 @@ namespace Config
 		v.toasts = Bool("Interface", "SaleToasts", v.toasts);
 		v.webLedger = Bool("Interface", "WebLedger", v.webLedger);
 		v.pictures = Bool("Interface", "Pictures", v.pictures);
+		v.motion = Bool("Interface", "Animations", v.motion);
 		v.debugGrid = Bool("Debug", "WalkGrid", v.debugGrid);
 		v.logInput = Bool("Debug", "LogInput", v.logInput);
 		v.logCustomers = Bool("Debug", "LogCustomers", v.logCustomers);
@@ -175,6 +176,7 @@ namespace Config
 		PutB("Interface", "SaleToasts", v.toasts);
 		PutB("Interface", "WebLedger", v.webLedger);
 		PutB("Interface", "Pictures", v.pictures);
+		PutB("Interface", "Animations", v.motion);
 		PutB("Debug", "WalkGrid", v.debugGrid);
 		PutB("Debug", "LogInput", v.logInput);
 		PutB("Debug", "LogCustomers", v.logCustomers);

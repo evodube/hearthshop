@@ -61,7 +61,10 @@
 	};
 	const ico = (n) => '<svg viewBox="0 0 24 24">' + (ICON[n] || "") + "</svg>";
 	const MARK = window.HSMarks.MARK;  // goods by kind, as a silhouette (no picture from Phantasm): 64x64 (../marks.js)
-	const mark = (cat) => '<div class="mark"><svg viewBox="0 0 64 64">' + (MARK[cat] || MARK[13]) + "</svg></div>";
+	const mark = (cat, wait) => '<div class="mark' + (wait ? " await" : "") + '"><svg viewBox="0 0 64 64">' + (MARK[cat] || MARK[13]) + "</svg></div>";
+	// a picture seen for the first time fades in (not again each time the page is drawn)
+	const PICSEEN = new Set();
+	const picImg = (u, extra) => { const fresh = !PICSEEN.has(u); PICSEEN.add(u); return '<img src="' + esc(u) + '" alt=""' + (fresh ? ' class="fresh"' : "") + (extra || "") + ">"; };
 	const PIECE = window.HSMarks.PIECE;
 	const piece = (g) => '<svg viewBox="0 0 64 64">' + (PIECE[g] || PIECE[6]) + "</svg>";
 	const SIL = {
@@ -69,7 +72,7 @@
 		f: '<svg class="sil" viewBox="0 0 200 220" preserveAspectRatio="xMidYMax meet"><path d="M100 26c-28 0-46 22-46 50 0 22 4 42-6 60 10 4 22 2 30-2l-1 6c-32 7-54 24-62 50-3 10-3 22-3 30h176c0-8 0-20-3-30-8-26-30-43-62-50l-1-6c8 4 20 6 30 2-10-18-6-38-6-60 0-28-18-50-46-50z"/><path class="rim" d="M54 76c0-28 18-50 46-50s46 22 46 50"/></svg>',
 	};
 	const portrait = (p) => { const u = S.portraits && S.portraits[p.id]; return u ? '<img src="' + esc(u) + '" alt="">' : SIL[p.female ? "f" : "m"]; };
-	const still = (id, cat) => { SHOWN.push(id); const u = S.pics && S.pics[id]; return u ? '<img src="' + esc(u) + '" alt="">' : mark(cat); };
+	const still = (id, cat) => { SHOWN.push(id); const u = S.pics && S.pics[id]; return u ? picImg(u) : mark(cat, S.cfg.pictures); };
 	// the pictures on the page, top first: the game draws those ahead of the rest
 	let SHOWN = [], lastWant = "";
 	function wantShown() {
@@ -108,13 +111,13 @@
 	// ------------------------------------------------------------ the spine
 	function renderSpine() {
 		let h = '<div class="brand">' + BRAND + '<div><div class="w">Hearthshop</div><div class="s">' + esc(t("The merchant's ledger")) + "</div></div></div>";
-		h += '<div class="purse">' + PURSE + '<div><b class="num">' + num(S.gold) + "</b><span>" + esc(t("gold you carry")) + "</span></div></div>";
+		h += '<div class="purse">' + PURSE + '<div><b class="num" data-tw="purse" data-to="' + S.gold + '">' + num(S.gold) + "</b><span>" + esc(t("gold you carry")) + "</span></div></div>";
 		h += '<div class="tags"><div class="tagsec"><span>' + esc(t("Your shops")) + "</span><span>" + S.shops.length + "</span></div>";
 		for (const s of S.shops) {
 			const lampCls = s.packed ? "packed" : s.open ? "lit" : "";
 			const sub = s.packed ? t("Packed away") : s.here ? t("You're here") : s.kindName;
 			h += '<button class="tag' + (U.where === s.id ? " on" : "") + '" data-act="where" data-v="' + s.id + '" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + emblem(s.kind) + '</div><div class="tx"><div class="n">' + esc(s.name) + '</div><div class="k">' + esc(sub) + "</div></div>";
-			h += '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="lamp ' + lampCls + '"></span><span class="gold">' + num(s.till) + "</span></div></button>";
+			h += '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="lamp ' + lampCls + '"></span><span class="gold" data-tw="tag' + s.id + '" data-to="' + s.till + '">' + num(s.till) + "</span></div></button>";
 		}
 		h += '<button class="tag buy' + (U.where === "buy" ? " on" : "") + '" data-act="where" data-v="buy" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + ico("plus") + '</div><div class="tx"><div class="n">' + esc(t("Buy a shop")) + '</div><div class="k">' + esc(t("A shop, or a market stall")) + "</div></div></button></div>";
 		h += '<div class="backs"><button class="tab2' + (U.where === "controls" ? " on" : "") + '" data-act="where" data-v="controls" data-ml-sound="uijournaltabssd">' + ico("controls") + esc(t("Controls")) + '</button><button class="tab2' + (U.where === "settings" ? " on" : "") + '" data-act="where" data-v="settings" data-ml-sound="uijournaltabssd">' + ico("settings") + esc(t("Settings")) + "</button></div>";
@@ -131,19 +134,22 @@
 			const hours = tf("Open {from} to {to}", { from: clock(s.hours[0]), to: clock(s.hours[1]) });
 			h = '<div class="tt">' + name + '<div class="sub"><span>' + esc(s.kindName) + '</span><i class="dot"></i><span>' + esc(hours) + '</span><i class="dot"></i>' +
 				(s.packed ? '<span class="shut">' + esc(t("Packed away")) + "</span>" : s.inHours ? '<span class="now">' + esc(t("Within its hours now")) + "</span>" : '<span class="shut">' + esc(t("Outside its hours: nobody comes")) + "</span>") + "</div></div>";
-			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : t("Click to open up")) + "</div></div></button>";
+			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + swinging() + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : t("Click to open up")) + "</div></div></button>";
 		} else {
 			const ttl = { buy: [t("Buy a shop"), tf("You carry {gold} gold. A shop is built outdoors, where you look; a stall goes anywhere in the open.", { gold: num(S.gold) })], controls: [t("Controls"), t("Every key Hearthshop uses: click one, then press the new key")], settings: [t("Settings"), t("Saved to Hearthshop.ini as you change them")] }[U.where];
 			h = '<div class="tt"><h1>' + esc(ttl[0]) + '</h1><div class="sub"><span>' + esc(ttl[1]) + "</span></div></div>";
 		}
-		$("head").innerHTML = h;
+		const hd = $("head");
+		hd.classList.remove("swap");
+		if (U.headWhere !== U.where) { void hd.offsetWidth; hd.classList.add("swap"); U.headWhere = U.where; }
+		hd.innerHTML = h;
 		if (U.editName) { const i = $("nameIn"); i.focus(); i.select(); escCapture(true); }
 	}
 
 	const LEAVES = [["overview", N("The counting table"), "overview"], ["goods", N("On the shelves"), "goods"], ["hand", N("Hired hand"), "hand"], ["furnish", N("Furnish"), "furnish"], ["shop", N("The shop"), "shop"]];
 	function renderLeaves() {
 		const s = shop();
-		if (!s) { $("leaves").innerHTML = ""; $("leaves").style.display = "none"; return; }
+		if (!s) { $("leaves").innerHTML = ""; $("leaves").style.display = "none"; INK = null; return; }
 		$("leaves").style.display = "";
 		$("leaves").innerHTML = LEAVES.map(([id, label, ic], i) => {
 			let tail = "";
@@ -151,7 +157,8 @@
 			if (id === "hand" && s.hires.some((x) => x.unpaid)) tail = '<span class="badge">!</span>';
 			if (id === "overview" && s.log.some((x) => x.fresh)) tail = '<span class="badge">' + s.log.filter((x) => x.fresh).length + "</span>";
 			return '<button class="leaf' + (U.leaf === id ? " on" : "") + '" data-act="leaf" data-v="' + id + '" data-ml-sound="uijournaltabssd" title="' + (i + 1) + '">' + ico(ic) + esc(t(label)) + tail + "</button>";
-		}).join("");
+		}).join("") + '<span class="ink" id="ink"></span>';
+		moveInk();
 	}
 
 	// ------------------------------------------------------------ the pages
@@ -161,12 +168,12 @@
 		}
 		const a = appeal(s, s.markup);
 		let h = '<div class="tiles">';
-		h += '<div class="tile till"><div class="l">' + ico("coin") + esc(t("The till")) + '</div><div class="v num" data-count="' + s.till + '">' + num(s.till) + '<small>' + esc(t("gold")) + '</small></div>' + COINS;
+		h += '<div class="tile till"><div class="l">' + ico("coin") + esc(t("The till")) + '</div><div class="v num" data-count="' + s.till + '" data-tw="till' + s.id + '">' + num(s.till) + '<small>' + esc(t("gold")) + '</small></div>' + COINS;
 		h += '<div class="acts">' + (s.here && s.till > 0 ? '<button class="btn gold sm" data-act="collect" data-v="' + s.till + '">' + esc(t("Collect all")) + '</button><button class="btn sm" data-act="collectSome">' + esc(t("Collect")) + "</button>" : '<span class="note">' + esc(s.here ? t("Nothing to collect yet") : t("Go to the shop to empty the till.")) + "</span>") + "</div></div>";
-		h += '<div class="tile"><div class="l">' + ico("clock") + esc(t("Today")) + '</div><div class="v num" data-count="' + s.goldToday + '">' + num(s.goldToday) + "<small>" + esc(t("gold")) + '</small></div><div class="s">' + esc(tf("{count} sold", { count: s.soldToday })) + "</div></div>";
-		h += '<div class="tile"><div class="l">' + ico("people") + esc(t("Customers")) + '</div><div class="v num" data-count="' + s.visitors + '">' + num(s.visitors) + '</div><div class="s">' + esc(s.here ? tf("{count} in the shop now", { count: s.inNow }) : tf("{count} sold in all, {gold} gold", { count: num(s.soldTotal), gold: num(s.goldTotal) })) + "</div></div>";
+		h += '<div class="tile"><div class="l">' + ico("clock") + esc(t("Today")) + '</div><div class="v num" data-count="' + s.goldToday + '" data-tw="today' + s.id + '">' + num(s.goldToday) + "<small>" + esc(t("gold")) + '</small></div><div class="s">' + esc(tf("{count} sold", { count: s.soldToday })) + "</div></div>";
+		h += '<div class="tile"><div class="l">' + ico("people") + esc(t("Customers")) + '</div><div class="v num" data-count="' + s.visitors + '" data-tw="vis' + s.id + '">' + num(s.visitors) + '</div><div class="s">' + esc(s.here ? tf("{count} in the shop now", { count: s.inNow }) : tf("{count} sold in all, {gold} gold", { count: num(s.soldTotal), gold: num(s.goldTotal) })) + "</div></div>";
 		const pips = Math.round(s.reputation / 10);
-		h += '<div class="tile"><div class="l">' + ico("star") + esc(t("Reputation")) + '</div><div class="v" style="font-size:30px;line-height:1.15;white-space:normal">' + esc(repWord(s.reputation)) + '</div><div class="rep">' + Array.from({ length: 10 }, (_, i) => '<i class="' + (i < pips ? "on" : "") + '"></i>').join("") + "</div></div>";
+		h += '<div class="tile"><div class="l">' + ico("star") + esc(t("Reputation")) + '</div><div class="v" style="font-size:30px;line-height:1.15;white-space:normal">' + esc(repWord(s.reputation)) + '</div><div class="rep">' + Array.from({ length: 10 }, (_, i) => '<i style="--i:' + i + '" class="' + (i < pips ? "on" : "") + '"></i>').join("") + "</div></div>";
 		h += "</div>";
 		const warn = [];
 		if (!s.items.length) warn.push([s.off.length ? t("Nothing this shop sells!") : t("Nothing! Nobody stops at bare shelves."), true]);
@@ -185,7 +192,7 @@
 	function accountSlip(s) {
 		let h = '<div class="slipwrap"><div class="slip"><h2>' + esc(t("The account")) + '<span class="aside">' + esc(t("newest first")) + '</span></h2><ul class="acct">';
 		if (!s.log.length) h += '<li class="empty"><span>' + esc(t("Nothing written yet.")) + "</span></li>";
-		s.log.forEach((e, i) => { h += '<li class="' + (e.fresh ? "fresh" : "") + '" style="animation-delay:' + Math.min(i, 12) * 0.03 + 's"><span class="w">' + esc(when(e)) + '</span><span class="t">' + esc(e.text) + '</span><span class="g ' + (e.gold < 0 ? "out" : e.gold > 0 ? "in" : "") + '">' + (e.gold ? (e.gold < 0 ? "-" : "+") + num(Math.abs(e.gold)) : "") + "</span></li>"; });
+		s.log.forEach((e, i) => { h += '<li class="' + (e.fresh ? "fresh" : "") + (newLine(s, e) ? " new" : "") + '" style="--i:' + Math.min(i, 12) + '"><span class="w">' + esc(when(e)) + '</span><span class="t">' + esc(e.text) + '</span><span class="g ' + (e.gold < 0 ? "out" : e.gold > 0 ? "in" : "") + '">' + (e.gold ? (e.gold < 0 ? "-" : "+") + num(Math.abs(e.gold)) : "") + "</span></li>"; });
 		h += "</ul>";
 		const net = s.log.reduce((a, e) => a + e.gold, 0);
 		h += '<div class="sum"><span>' + esc(t("In sum")) + "</span><span>" + esc(tf("{count} lines", { count: s.log.length })) + '</span><span class="g" style="color:' + (net < 0 ? "var(--ink-red)" : "#3a2c1f") + '">' + (net < 0 ? "-" : "+") + num(Math.abs(net)) + "</span></div></div></div>";
@@ -201,7 +208,7 @@
 			h += '<div class="bench">' + piece(0).replace("<svg", '<svg class="big" style="fill:rgba(211,171,85,.15);stroke:#d3ab55;stroke-width:1.2"') + '<div class="grow"><div class="t">' + esc(t("Bare shelves")) + '</div><div class="s">' + esc(t("Put goods out from the workshop bar's Goods: on shelves, tables and in cases.")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="uimenuok">' + esc(t("Open the workshop bar")) + "</button></div>";
 			return h;
 		}
-		h += '<div class="items">' + list.map((x, i) => '<button class="item" data-act="inspect" data-id="' + x.id + '" data-name="' + esc(x.name) + '" data-cat="' + x.cat + '" data-hover="1" style="animation:rise .35s var(--ease) ' + Math.min(i, 20) * 0.025 + 's both"><span class="ct">×' + x.n + '</span><div class="pic">' + still(x.id, x.cat) + '</div><div class="nm">' + esc(x.name) + '</div><svg class="spin" viewBox="0 0 24 24">' + ICON.turn + "</svg></button>").join("") + "</div>";
+		h += '<div class="items">' + list.map((x, i) => '<button class="item" data-act="inspect" data-id="' + x.id + '" data-name="' + esc(x.name) + '" data-cat="' + x.cat + '" data-hover="1" style="--i:' + Math.min(i, 20) + '"><span class="ct">×' + x.n + '</span><div class="pic">' + still(x.id, x.cat) + '</div><div class="nm">' + esc(x.name) + '</div><svg class="spin" viewBox="0 0 24 24">' + ICON.turn + "</svg></button>").join("") + "</div>";
 		h += '<div class="note mt">' + esc(S.views ? t("Click a good to turn it in your hand.") : S.cfg.pictures ? t("Each good is drawn from its own model the first time it's shown. Click one for a closer look.") : t("Pictures are off (Settings): marks instead.")) + "</div>";
 		return h;
 	}
@@ -236,7 +243,7 @@
 		const nm = p.custom ? esc(p.custom) + "<em>" + esc(p.name) + "</em>" : esc(p.name);
 		const moveBtn = '<button class="btn sm' + (p.move ? "" : " off") + '" data-act="movePiece" data-id="' + p.id + '" title="' + esc(p.move ? t("Pick it up and put it somewhere else") : s.outside ? t("Go inside to move it") : t("Go outside, into the yard, to move it")) + '">' + ico("move") + esc(t("Move")) + "</button>";
 		if (p.base) SHOWN.push(p.base);
-		return '<div class="piece ' + (cls || "") + '"><div class="pi">' + (p.base && S.pics && S.pics[p.base] ? '<img src="' + esc(S.pics[p.base]) + '" alt="">' : piece(p.cat)) + '</div><div class="nm">' + nm + '</div><div class="m">' + (p.m != null ? esc(tf("{metres} m", { metres: p.m.toFixed(0) })) : "") + '</div><div class="bt"><button class="btn sm ghost" data-act="renamePiece" data-id="' + p.id + '">' + ico("pen") + "</button>" + moveBtn + '<button class="btn sm danger hold" data-hold="removePiece" data-id="' + p.id + '" title="' + esc(t("Hold to put it away")) + '"><i class="fill"></i><span>' + esc(t("Remove")) + "</span></button></div></div>";
+		return '<div class="piece ' + (cls || "") + '"><div class="pi">' + (p.base && S.pics && S.pics[p.base] ? picImg(S.pics[p.base]) : piece(p.cat)) + '</div><div class="nm">' + nm + '</div><div class="m">' + (p.m != null ? esc(tf("{metres} m", { metres: p.m.toFixed(0) })) : "") + '</div><div class="bt"><button class="btn sm ghost" data-act="renamePiece" data-id="' + p.id + '">' + ico("pen") + "</button>" + moveBtn + '<button class="btn sm danger hold" data-hold="removePiece" data-id="' + p.id + '" title="' + esc(t("Hold to put it away")) + '"><i class="fill"></i><span>' + esc(t("Remove")) + "</span></button></div></div>";
 	}
 	function pageFurnish(s) {
 		if (!s.canFurnish) return '<div class="alert soft">' + ico("warn") + "<div>" + esc(s.why || t("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.")) + "</div></div>";
@@ -327,6 +334,7 @@
 			sw("settleNow", N("Settle the ground right away"), N("After placing, moving or packing a shop: two short loading screens and it's done.")) + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("The ledger")) + "</h2>" + sw("webLedger", N("This ledger"), N("Off: the classic ledger, as before (it opens next time).")) +
 			sl("uiScale", N("Interface size"), N("The ledger and the workshop bar, bigger or smaller."), 0.7, 1.3, 0.05, "pct") +
+			sw("motion", N("Animations"), N("Pages slide in, figures roll, coins fly to your purse. Off: everything shows at once.")) +
 			sw("pictures", N("Pictures of things and people"), S.phantasm ? N("Your goods and furniture drawn from their own models, and portraits of your hands, by Phantasm.") : N("Your goods and furniture drawn from their own models. With Phantasm installed: finer pictures, portraits of your hands, and goods you can turn in your hand.")) +
 			sw("logCustomers", N("Log customers"), N("Every customer's comings and goings in Hearthshop.log, for reporting problems.")) + "</div></div></div>";
 		return h;
@@ -344,27 +352,127 @@
 		let h;
 		if (s) h = { overview: pageOverview, goods: pageGoods, hand: pageHand, furnish: pageFurnish, shop: pageShop }[U.leaf](s);
 		else h = U.where === "buy" ? pageBuy() : U.where === "controls" ? pageControls() : pageSettings();
+		// (drawn again as the game sends news: nothing comes in again then; a new page comes in from the side it's on)
+		pg.classList.remove("enter");
+		if (part !== "keep") {
+			pg.style.setProperty("--dx", (U.dir || 0) * 40 + "px");
+			pg.style.setProperty("--dy", U.dir ? "0px" : "12px");
+			void pg.offsetWidth;
+			pg.classList.add("enter");
+		}
+		U.dir = 0;
 		pg.innerHTML = "<div>" + h + "</div>";
-		if (part === "keep") { pg.scrollTop = top; pg.firstChild.style.animation = "none"; }
+		if (part === "keep") pg.scrollTop = top;
 		requestAnimationFrame(() => document.querySelectorAll(".meter i[data-w]").forEach((m) => (m.style.width = m.dataset.w + "%")));
-		if (s && U.leaf === "overview" && U.seenShop !== s.id) { U.seenShop = s.id; countUp(); }
+		if (s && U.leaf === "overview" && U.seenShop !== s.id) { U.seenShop = s.id; for (const k of ["till", "today", "vis"]) NUMS[k + s.id] = 0; }
+		tweenNums();
+		markLines();
 		renderModal();
 		renderInspect();
 		wantShown();
 	}
-	// the figures count up as a shop's counting table opens
-	function countUp() {
-		const els = Array.from(document.querySelectorAll("[data-count]"));
-		const t0 = performance.now();
-		const step = (now) => {
-			const k = Math.min(1, (now - t0) / 700), e = 1 - Math.pow(1 - k, 3);
-			els.forEach((el) => { const v = +el.dataset.count, f = el.firstChild; if (f && f.nodeType === 3) f.nodeValue = num(v * e); });
-			if (k < 1) requestAnimationFrame(step);
-		};
-		requestAnimationFrame(step);
+	// ------------------------------------------------------------ motion
+	const calm = () => !!(S && S.cfg && S.cfg.motion === false);
+	// figures that change roll to their new value (gold up glows, down dims); kept by name, so a redraw mid-roll
+	// carries on with the new element
+	const NUMS = {}, TWEENS = {};
+	let tweening = false;
+	function tweenNums() {
+		document.querySelectorAll("[data-tw]").forEach((el) => {
+			const k = el.dataset.tw, to = +(el.dataset.to !== undefined ? el.dataset.to : el.dataset.count) || 0;
+			const from = TWEENS[k] ? TWEENS[k].now : NUMS[k];
+			NUMS[k] = to;
+			if (from === undefined || from === to || calm()) { if (calm()) delete TWEENS[k]; return; }
+			if (!TWEENS[k] || TWEENS[k].to !== to) TWEENS[k] = { from, to, now: from, t0: performance.now(), dur: Math.min(1100, 450 + Math.abs(to - from) * 2) };
+		});
+		stepTweens(performance.now());
+		if (!tweening && Object.keys(TWEENS).length) { tweening = true; requestAnimationFrame(loop); }
+	}
+	function stepTweens(now) {
+		for (const k of Object.keys(TWEENS)) {
+			const w = TWEENS[k], u = Math.min(1, (now - w.t0) / w.dur), e = 1 - Math.pow(1 - u, 3);
+			w.now = Math.round(w.from + (w.to - w.from) * e);
+			const el = document.querySelector('[data-tw="' + k + '"]');
+			if (el) {
+				const f = el.firstChild;
+				if (f && f.nodeType === 3) f.nodeValue = num(w.now);
+				el.classList.toggle("up", u < 1 && w.to > w.from && w.from !== 0);
+				el.classList.toggle("down", u < 1 && w.to < w.from);
+			}
+			if (u >= 1) delete TWEENS[k];
+		}
+	}
+	function loop(now) {
+		stepTweens(now);
+		if (Object.keys(TWEENS).length) requestAnimationFrame(loop); else tweening = false;
+	}
+	// the account: lines not seen before are written in
+	const LOGSEEN = new Set(), LOGKNOWN = new Set();
+	const lineKey = (s, e) => s.id + "|" + e.ago + "|" + e.hour + "|" + e.gold + "|" + e.text;
+	const newLine = (s, e) => LOGKNOWN.has(s.id) && !LOGSEEN.has(lineKey(s, e));
+	function markLines() {
+		for (const s of S.shops) { for (const e of s.log) LOGSEEN.add(lineKey(s, e)); LOGKNOWN.add(s.id); }
+	}
+	// the Open sign: its lantern swings as it's turned (carried on across a redraw)
+	const swinging = () => { const d = performance.now() - (U.swingAt || -1e9); return d < 1200 ? ' swing" style="--sw:-' + Math.round(d) + 'ms' : ""; };
+	// the leaves' brass underline slides to the one you're on
+	let INK = null;
+	function moveInk() {
+		const ink = $("ink"), on = $("leaves").querySelector(".leaf.on");
+		if (!ink || !on) return;
+		const x = on.offsetLeft + 14, w = on.offsetWidth - 28;
+		if (INK && !calm()) {
+			ink.style.transition = "none";
+			ink.style.transform = "translateX(" + INK.x + "px)";
+			ink.style.width = INK.w + "px";
+			void ink.offsetWidth;
+			ink.style.transition = "";
+		}
+		ink.style.transform = "translateX(" + x + "px)";
+		ink.style.width = w + "px";
+		INK = { x, w };
+	}
+	// gold collected: coins fly from the till into your purse, and it bumps as they land
+	function flyCoins(a, b, n) {
+		if (!a || !b || calm()) return;
+		const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), k = scaleK(), sz = 20 * k;
+		let fx = $("fx");
+		if (!fx) { fx = document.createElement("div"); fx.id = "fx"; document.body.appendChild(fx); }
+		let landed = 0;
+		for (let i = 0; i < n; i++) {
+			const c = document.createElement("i");
+			c.className = "flycoin";
+			c.style.width = c.style.height = sz + "px";
+			fx.appendChild(c);
+			const sx = ra.left + ra.width * (0.25 + Math.random() * 0.5), sy = ra.top + ra.height * (0.2 + Math.random() * 0.5);
+			const ex = rb.left + rb.width / 2, ey = rb.top + rb.height / 2;
+			const cx = (sx + ex) / 2 + (Math.random() - 0.5) * 160 * k, cy = Math.min(sy, ey) - (90 + Math.random() * 110) * k;
+			const t0 = performance.now() + i * 55, dur = 620 + Math.random() * 220, spin = (Math.random() < 0.5 ? -1 : 1) * (360 + Math.random() * 360);
+			c.style.opacity = "0";
+			const step = (now) => {
+				const u = (now - t0) / dur;
+				if (u < 0) { requestAnimationFrame(step); return; }
+				if (u >= 1) { c.remove(); if (++landed % 3 === 1 || landed === n) bump(); return; }
+				const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, m = 1 - e;
+				const x = m * m * sx + 2 * m * e * cx + e * e * ex - sz / 2, y = m * m * sy + 2 * m * e * cy + e * e * ey - sz / 2;
+				c.style.transform = "translate(" + x + "px," + y + "px) rotate(" + spin * u + "deg) scale(" + (1.1 - 0.5 * e) + ")";
+				c.style.opacity = u < 0.08 ? String(u / 0.08) : "1";
+				requestAnimationFrame(step);
+			};
+			requestAnimationFrame(step);
+		}
+	}
+	function bump() {
+		const p = document.querySelector(".purse");
+		if (!p) return;
+		p.classList.remove("bump");
+		void p.offsetWidth;
+		p.classList.add("bump");
 	}
 	function goTo(where, leaf) {
 		if (where === U.where && (!leaf || leaf === U.leaf)) return;
+		const li = (l) => LEAVES.findIndex((x) => x[0] === l);
+		U.dir = where === U.where && leaf ? Math.sign(li(leaf) - li(U.leaf)) : 0;
 		U.where = where; if (leaf) U.leaf = leaf; U.cat = -1; U.editName = false; U.capture = null;
 		remember();
 		render();
@@ -426,8 +534,8 @@
 		where: (el) => { const v = el.dataset.v; goTo(isNaN(+v) ? v : +v); },
 		leaf: (el) => goTo(U.where, el.dataset.v),
 		cat: (el) => { U.cat = +el.dataset.v; sound("uimenufocus"); render("page"); },
-		toggleOpen: () => { const s = shop(); s.open = !s.open; act("SetOpen", { v: s.open ? 1 : 0 }); toast(s.open ? tf("{shop} is open", { shop: s.name }) : tf("{shop} is closed", { shop: s.name })); render("keep"); },
-		collect: (el) => { const s = shop(), g = +el.dataset.v; act("Collect", { v: g }); sound("itmgoldupsd"); toast(tf("{gold} gold collected", { gold: num(g) }), "gold"); S.gold += g; s.till -= g; render("keep"); },
+		toggleOpen: () => { const s = shop(); s.open = !s.open; U.swingAt = performance.now(); act("SetOpen", { v: s.open ? 1 : 0 }); toast(s.open ? tf("{shop} is open", { shop: s.name }) : tf("{shop} is closed", { shop: s.name })); render("keep"); },
+		collect: (el) => { const s = shop(), g = +el.dataset.v; flyCoins(document.querySelector(".tile.till .coins"), document.querySelector(".purse svg"), Math.min(14, 5 + Math.round(Math.log10(g + 1) * 3))); act("Collect", { v: g }); sound("itmgoldupsd"); toast(tf("{gold} gold collected", { gold: num(g) }), "gold"); S.gold += g; s.till -= g; render("keep"); },
 		collectSome: () => { const s = shop(); modal({ kind: "amount", title: t("Take from the till"), text: t("Leave some to pay the rent and your hand from."), max: s.till, value: s.till, ok: t("Collect"), run: (v) => { if (v > 0) H.collect({ dataset: { v } }); } }); },
 		editName: () => { U.editName = true; renderHead(); },
 		inspect: (el) => openInspect(+el.dataset.id, el.dataset.name, +el.dataset.cat),
@@ -604,6 +712,7 @@
 		try { n = typeof json === "string" ? JSON.parse(json) : json; } catch (e) { console.error("hsState: " + e); return; }
 		const first = !S;
 		S = n;
+		document.body.classList.toggle("calm", calm());
 		if (uiSize() !== fitted) fit();
 		if (S.focus && S.focus.shop) { U.where = S.focus.shop; if (S.focus.leaf) U.leaf = S.focus.leaf; S.focus = null; }
 		if (typeof U.where === "number" && !shop()) U.where = S.shops.length ? S.shops[0].id : "buy";

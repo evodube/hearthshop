@@ -156,13 +156,27 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 .leaf svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .leaf:hover { color: var(--text); }
 .leaf.on { color: var(--brass-hi); }
-.leaf::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 2px; background: var(--brass); transform: scaleX(0); transition: transform 0.28s var(--ease); }
-.leaf.on::after { transform: scaleX(1); }
+.leaves { position: relative; }
+.ink { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: var(--brass); box-shadow: 0 0 10px rgba(243, 215, 146, 0.55); transition: transform 0.38s var(--ease), width 0.38s var(--ease); pointer-events: none; }
+.leaf svg { transition: transform 0.25s var(--ease); }
+.leaf:hover svg { transform: translateY(-2px); }
+.leaf.on svg { transform: scale(1.08); }
+.leaf .badge { animation: badge 2.2s ease-in-out infinite; }
+@keyframes badge { 0%, 100% { box-shadow: 0 0 0 0 rgba(226, 113, 93, 0.6); } 50% { box-shadow: 0 0 0 5px rgba(226, 113, 93, 0); } }
 .leaf .badge { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--bad); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
 .leaf .cnt { font-size: 13px; color: var(--faint); font-weight: 400; }
 .page { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 26px 48px 40px; }
-.page > * { animation: rise 0.36s var(--ease) both; }
+.page.enter > div > * { animation: pagein 0.42s var(--ease) both; }
+.page.enter > div > *:nth-child(2) { animation-delay: 0.05s; }
+.page.enter > div > *:nth-child(3) { animation-delay: 0.1s; }
+.page.enter > div > *:nth-child(4) { animation-delay: 0.14s; }
+.page.enter > div > *:nth-child(n + 5) { animation-delay: 0.18s; }
+@keyframes pagein { from { opacity: 0; transform: translate(var(--dx, 0px), var(--dy, 12px)); } }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.page.enter .item { animation: rise 0.38s var(--ease) both; animation-delay: calc(0.08s + var(--i, 0) * 25ms); }
+.page.enter .rep i.on { animation: pip 0.35s var(--ease) both; animation-delay: calc(0.2s + var(--i, 0) * 45ms); transform-origin: 0 50%; }
+@keyframes pip { from { transform: scaleX(0); opacity: 0.2; } }
+.head.swap .tt { animation: pagein 0.45s var(--ease) both; --dx: 0px; --dy: 8px; }
 
 /* ---------------- shared pieces */
 .grid { display: grid; gap: 20px; }
@@ -187,7 +201,9 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 6px; border: 1px solid var(--line2); color: var(--text); font-weight: 600; font-size: 15px; white-space: nowrap; background: rgba(255, 240, 210, 0.04); transition: background 0.18s, border-color 0.18s, transform 0.12s, box-shadow 0.2s; position: relative; overflow: hidden; }
 .btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .btn:hover { background: rgba(255, 240, 210, 0.09); border-color: var(--brass); }
-.btn:active { transform: translateY(1px); }
+.btn:active { transform: translateY(1px) scale(0.98); }
+.btn.gold::before { content: ""; position: absolute; top: -2px; bottom: -2px; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent); transform: skewX(-20deg); transition: left 0.7s var(--ease); pointer-events: none; }
+.btn.gold:hover::before { left: 130%; }
 .btn:focus-visible, .tag:focus-visible, .leaf:focus-visible, .item:focus-visible { outline: 2px solid var(--brass-hi); outline-offset: 2px; }
 .btn.gold { color: #20160b; border-color: #e9c977; background: linear-gradient(180deg, #f3d792, #cfa34c 60%, #b88a36); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.3); }
 .btn.gold:hover { background: linear-gradient(180deg, #f8e2a9, #d9ae57 60%, #c2933b); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 18px rgba(243, 215, 146, 0.3); }
@@ -221,7 +237,14 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin-right: 5p
 
 /* ---------------- the counting table: figures */
 .tiles { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px; }
-.tile { position: relative; padding: 18px 20px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.16); overflow: hidden; }
+.tile { position: relative; padding: 18px 20px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.16); overflow: hidden; transition: transform 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s; }
+.tile:hover { transform: translateY(-2px); border-color: var(--line2); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3); }
+/* a figure rolling to its new value: up glows gold, down dims */
+.num, [data-tw] { transition: color 0.4s, text-shadow 0.4s; }
+.up { color: var(--brass-hi) !important; text-shadow: 0 0 18px rgba(255, 200, 100, 0.55); }
+.down { color: #d9a48f !important; }
+.tile.till .btn.gold { animation: beckon 2.8s ease-in-out infinite; }
+@keyframes beckon { 0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.3); } 50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px rgba(0, 0, 0, 0.3), 0 0 0 4px rgba(243, 215, 146, 0.18), 0 0 22px rgba(243, 215, 146, 0.35); } }
 .tile .l { font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .tile .l svg { width: 17px; height: 17px; stroke: var(--brass); fill: none; stroke-width: 1.7; }
 .tile .v { margin-top: 6px; font: 600 44px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
@@ -252,7 +275,12 @@ body.big .tile.till .coins { display: none; }
 .slip h2 .aside { margin-left: auto; font: italic 500 16px/1 var(--display); color: #7a5c3c; }
 .acct { list-style: none; margin: 0; padding: 0; max-height: 446px; overflow-y: auto; }
 .acct::-webkit-scrollbar-thumb { background: rgba(90, 58, 25, 0.3); }
-.acct li { display: grid; grid-template-columns: 118px minmax(0, 1fr) 96px; gap: 18px; align-items: baseline; padding: 4px 0; border-bottom: 1px dotted rgba(90, 58, 25, 0.22); animation: ink 0.5s var(--ease) both; }
+.acct li { display: grid; grid-template-columns: 118px minmax(0, 1fr) 96px; gap: 18px; align-items: baseline; padding: 4px 0; border-bottom: 1px dotted rgba(90, 58, 25, 0.22); }
+.page.enter .acct li { animation: ink 0.5s var(--ease) both; animation-delay: calc(0.12s + var(--i, 0) * 30ms); }
+/* a line just written: slides in, a wash of fresh ink behind it fading */
+.acct li.new { animation: write 0.7s var(--ease) both, wash 2.4s ease-out both; }
+@keyframes write { from { opacity: 0; transform: translateX(-14px); clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wash { from { background: rgba(196, 140, 40, 0.28); } to { background: transparent; } }
 .acct .w { font: italic 500 16px/1.6 var(--display); color: #7a5c3c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acct .t { font: italic 500 20px/1.6 var(--display); color: #3a2817; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acct .g { font: 600 21px/1.6 var(--display); text-align: right; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; color: #3a2817; }
@@ -411,7 +439,7 @@ body.big .tile.till .coins { display: none; }
 #inspect.on { display: grid; animation: fade 0.25s; }
 @keyframes fade { from { opacity: 0; } }
 .turn { width: 760px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line2); background: linear-gradient(180deg, var(--felt3), var(--felt)); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8); animation: pop 0.32s var(--ease); }
-@keyframes pop { from { transform: scale(0.94); opacity: 0; } }
+@keyframes pop { from { transform: scale(0.92) translateY(10px); opacity: 0; } }
 .turn .view { position: relative; height: 460px; cursor: grab; background: radial-gradient(ellipse at 50% 85%, rgba(0, 0, 0, 0.45), transparent 50%), radial-gradient(ellipse at 50% 25%, rgba(255, 196, 107, 0.16), transparent 60%); }
 .turn .view:active { cursor: grabbing; }
 .turn .view img { position: absolute; left: 50%; top: 50%; width: 560px; height: 420px; transform: translate(-50%, -50%); }
@@ -426,15 +454,45 @@ body.big .tile.till .coins { display: none; }
 .toast { display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 14px; border-radius: 6px; background: linear-gradient(180deg, #3f2e1d, #2f2113); border: 1px solid var(--line2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 15px; animation: tin 0.4s var(--ease) both, tout 0.4s ease 2.7s both; }
 .toast svg { width: 22px; height: 22px; flex: none; }
 .toast.gold { border-color: rgba(243, 215, 146, 0.6); }
-@keyframes tin { from { opacity: 0; transform: translateX(30px); } }
+@keyframes tin { 0% { opacity: 0; transform: translateX(40px) scale(0.96); } 60% { opacity: 1; transform: translateX(-6px) scale(1.01); } 100% { transform: none; } }
+.toast { position: relative; overflow: hidden; }
+.toast.gold::after { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; background: linear-gradient(100deg, transparent, rgba(255, 230, 160, 0.35), transparent); transform: skewX(-20deg); animation: sheen 1.1s 0.35s var(--ease) both; }
+@keyframes sheen { to { left: 130%; } }
 @keyframes tout { to { opacity: 0; transform: translateY(-8px); } }
 #modal { position: absolute; inset: 0; display: none; place-items: center; background: rgba(6, 4, 2, 0.6); z-index: 45; }
 #modal.on { display: grid; animation: fade 0.2s; }
-.dlg { width: 560px; padding: 26px 28px; border-radius: 10px; background: linear-gradient(180deg, var(--felt3), var(--felt2)); border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7); animation: pop 0.28s var(--ease); }
+.dlg { --pop: cubic-bezier(0.2, 1.35, 0.4, 1); width: 560px; padding: 26px 28px; border-radius: 10px; background: linear-gradient(180deg, var(--felt3), var(--felt2)); border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7); animation: pop 0.36s var(--pop); }
 .dlg h3 { margin: 0 0 8px; font: 600 30px/1.1 var(--display); }
 .dlg p { margin: 0 0 18px; color: var(--muted); }
 .dlg .acts { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .preview-only { position: fixed; left: 12px; bottom: 12px; z-index: 99; display: flex; gap: 6px; padding: 6px; border-radius: 8px; background: rgba(0, 0, 0, 0.7); border: 1px solid var(--line2); font: 13px var(--sans); }
 .preview-only button { padding: 6px 10px; border-radius: 5px; color: var(--muted); }
 .preview-only button.on { background: var(--felt4); color: var(--brass-hi); }
+/* ---------------- motion: the ledger opening, coins, pictures, the sign */
+body.open .spine { animation: spinein 0.55s var(--ease) both; }
+body.open .book { animation: bookin 0.6s var(--ease) 0.06s both; }
+@keyframes spinein { from { opacity: 0; transform: translateX(-36px); } }
+@keyframes bookin { from { opacity: 0; transform: translateX(28px); } }
+#fx { position: fixed; inset: 0; pointer-events: none; z-index: 100; }
+.flycoin { position: absolute; left: 0; top: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff6cf, #f2cb63 42%, #b5832a 78%, #6f4c16); box-shadow: 0 0 10px rgba(255, 200, 90, 0.65), inset 0 -2px 3px rgba(80, 50, 10, 0.5); will-change: transform; }
+.purse.bump svg { animation: purse 0.45s var(--ease); }
+.purse.bump { animation: purseglow 0.8s ease-out; }
+@keyframes purse { 30% { transform: scale(1.18) rotate(-6deg); } 60% { transform: scale(0.96) rotate(3deg); } }
+@keyframes purseglow { from { box-shadow: 0 0 0 0 rgba(243, 215, 146, 0.55), 0 0 26px rgba(243, 215, 146, 0.45); } }
+img.fresh { animation: picin 0.55s var(--ease) both; }
+@keyframes picin { from { opacity: 0; transform: scale(0.82) translateY(6px); filter: blur(3px); } }
+.mark.await { position: relative; overflow: hidden; }
+.mark.await::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 230, 170, 0.16) 50%, transparent 70%); background-size: 250% 100%; animation: shimmer 1.6s linear infinite; }
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+.sign.swing .lantern { transform-origin: 50% 0; animation: swing 1.2s var(--ease) both; animation-delay: var(--sw, 0ms); }
+@keyframes swing { 0% { transform: rotate(0); } 18% { transform: rotate(16deg); } 42% { transform: rotate(-10deg); } 66% { transform: rotate(5deg); } 85% { transform: rotate(-2deg); } 100% { transform: rotate(0); } }
+.sign.open.swing { animation: bloom 1.2s ease-out both; animation-delay: var(--sw, 0ms); }
+@keyframes bloom { from { box-shadow: 0 0 0 0 rgba(255, 180, 80, 0.6), 0 0 60px rgba(255, 170, 70, 0.55); } }
+.item .pic img, .item .pic .mark { transition: transform 0.35s var(--ease), filter 0.3s; }
+.item:hover .pic img { filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.55)) brightness(1.08); }
+.item:active { transform: translateY(-1px) scale(0.98); }
+
+/* Settings > Animations off: everything shows at once (the hold-to-confirm fill still fills) */
+body.calm *, body.calm *::before, body.calm *::after { animation: none !important; transition: none !important; }
+body.calm .btn.hold.holding .fill { transition: width 1.1s linear !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
