@@ -448,7 +448,7 @@ body.big .tile.till .coins { display: none; }
 .turn .s { color: var(--muted); font-size: 14px; }
 
 /* ---------------- toasts and the modal */
-#toasts { position: absolute; top: 70px; right: 96px; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; z-index: 50; pointer-events: none; }
+#toasts { position: absolute; bottom: 48px; right: 96px; display: flex; flex-direction: column-reverse; gap: 10px; align-items: flex-end; z-index: 50; pointer-events: none; }  /* (down by the foot of the page: at the top they covered the Open sign) */
 .toast { display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px 14px; border-radius: 6px; background: linear-gradient(180deg, #3f2e1d, #2f2113); border: 1px solid var(--line2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); font-size: 15px; animation: tin 0.4s var(--ease) both, tout 0.4s ease 2.7s both; }
 .toast svg { width: 22px; height: 22px; flex: none; }
 .toast.gold { border-color: rgba(243, 215, 146, 0.6); }

@@ -113,6 +113,7 @@ namespace Customers
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 			int               slides = 0;         // (side steps along whatever they walked into, this leg)
+			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
 			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
 			bool              hasGood = false;
 			bool              greeted = false;    // (a word as they came in: theirs to you, or the hand's to them)
@@ -1190,6 +1191,7 @@ namespace Customers
                     return false;
                 }
                 a_v.leg = 0;
+                a_v.reroutes = 0;
                 a_v.looking = a_ref;
                 a_v.phase = Phase::Walking;
                 a_v.after = a_after;
@@ -1895,6 +1897,37 @@ namespace Customers
 							a_v.flag.reset();
 						}
 						break;
+					}
+					// Stopped against something (a table, a corner, someone standing there): a way round it. What's just ahead
+					// of them, toward where they're going, is taken off the map for this one walk, and the way found again
+					// from where they stand to where they were going: round the table's end, not through it
+					if (a_v.still > 1.2f && a_v.reroutes < 3 && a_v.yieldFor <= 0.0f && !a_v.path.empty()) {
+						const auto& to = a_v.path[a_v.leg];
+						float       hx = to.x - pos.x, hy = to.y - pos.y;
+						const float hl = std::sqrt(hx * hx + hy * hy);
+						if (hl > 1.0f) {
+							hx /= hl, hy /= hl;
+							const sim::Vec2 here = V2(pos), dest = a_v.path.back();
+							sim::WalkGrid   round = g_grid;
+							round.BlockAround(sim::Vec2{ pos.x + hx * 48.0f, pos.y + hy * 48.0f, here.z }, 1);
+							auto np = round.FindPath(here, dest);
+							if (np.size() >= 2) {
+								++a_v.reroutes;
+								a_v.path = std::move(np);
+								a_v.leg = 0;
+								a_v.still = 0.0f;
+								a_v.slides = 0;
+								a_v.retries = 0;
+								a_v.legAge = 0.0f;
+								a_v.lastPos = pos;
+								Log(fmt::format("{}: stopped at {:.0f},{:.0f} on the way: a way round ({} legs)",
+									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, a_v.path.size()));
+								if (!WalkTo(a_v, a_v.path[a_v.leg])) {
+									a_v.flag.reset();
+								}
+								break;
+							}
+						}
 					}
 					// Walked into something (a table's edge, a corner the game's own walking cut): a side step along it, to the
 					// open side that's nearer where they're going, then on. Left or right of the way they face, straight
