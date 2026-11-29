@@ -743,6 +743,27 @@ namespace Placement
 				const float margin = (std::max)(3.0f, (b.y1 - b.y0) * 0.1f);
 				const float lyMin = b.y0 + margin - lo[1], lyMax = b.y1 - margin - hi[1];
 				ly = lyMin <= lyMax ? std::clamp(ly, lyMin, lyMax) : (b.y0 + b.y1) * 0.5f - cyo;
+			} else if (!glassCase) {
+				// A table (a board deeper than a shelf's): rows along it, as many as fit at its depth apart, spread evenly
+				// from back to front (the nearest to where it's aimed); along each, places a little over its width apart
+				// from the left end (the nearest), so goods put out one after another line up in a grid. Where it was a
+				// free spot wherever it was aimed
+				const float cyo = (lo[1] + hi[1]) * 0.5f;
+				const float margin = 4.0f, gap = 6.0f;
+				const float deep = (b.y1 - b.y0) - 2.0f * margin;
+				const int   rows = (std::max)(1, static_cast<int>(std::floor((deep + gap) / (d + gap))));
+				const float pitch = deep / static_cast<float>(rows);
+				int         row = static_cast<int>(std::floor((b.ly - b.y0 - margin) / pitch));
+				row = std::clamp(row, 0, rows - 1);
+				ly = b.y0 + margin + pitch * (static_cast<float>(row) + 0.5f) - cyo;
+				const float wide = (b.x1 - b.x0) - 2.0f * margin;
+				const int   cols = (std::max)(1, static_cast<int>(std::floor((wide + gap) / (w + gap))));
+				const float step = wide / static_cast<float>(cols);
+				int         col = static_cast<int>(std::floor((b.lx - b.x0 - margin) / step));
+				col = std::clamp(col, 0, cols - 1);
+				lx = keepOn(b.x0 + margin + step * (static_cast<float>(col) + 0.5f) - cxo);
+				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
+				ly = a <= e ? std::clamp(ly, a, e) : (b.y0 + b.y1) * 0.5f - cyo;
 			} else {
 				const float a = b.y0 - lo[1] + 1.0f, e = b.y1 - hi[1] - 1.0f;
 				ly = a <= e ? std::clamp(b.ly, a, e) : (b.y0 + b.y1) * 0.5f - (lo[1] + hi[1]) * 0.5f;
