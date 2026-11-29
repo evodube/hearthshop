@@ -561,7 +561,14 @@
 		el.className = "toast" + (kind === "gold" ? " gold" : "");
 		const ic = kind === "gold" ? COINS.replace('class="coins"', 'style="width:26px;height:22px"') : '<svg viewBox="0 0 24 24" style="stroke:' + (kind === "warn" ? "var(--warn)" : "var(--good)") + ';fill:none;stroke-width:2">' + (kind === "warn" ? ICON.warn : ICON.check) + "</svg>";
 		el.innerHTML = ic + "<span>" + esc(msg) + "</span>";
-		$("toasts").appendChild(el);
+		// just under the Open sign, right-aligned with it (the stage is scaled: its own units)
+		const box = $("toasts"), sign = document.querySelector(".head .sign"), stage = $("stage");
+		if (sign && stage) {
+			const sr = sign.getBoundingClientRect(), st = stage.getBoundingClientRect(), k = st.width / (stage.offsetWidth || st.width) || 1;
+			box.style.top = Math.round((sr.bottom - st.top) / k + 14) + "px";
+			box.style.right = Math.round((st.right - sr.right) / k) + "px";
+		} else { box.style.top = ""; box.style.right = ""; }
+		box.appendChild(el);
 		setTimeout(() => el.remove(), 3200);
 	}
 
