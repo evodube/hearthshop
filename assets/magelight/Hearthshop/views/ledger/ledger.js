@@ -362,7 +362,8 @@
 			(C.groundOk ? sw("shapeGround", N("Shape the ground to shops"), N("Under a shop the ground is level with its door, and blends into the land around it.")) : '<div class="setting"><div class="main"><div class="t">' + esc(t("Shape the ground to shops")) + '</div><div class="s warn">' + esc(t("Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) + "</div></div></div>") +
 			sw("settleNow", N("Settle the ground right away"), N("After placing, moving or packing a shop: two short loading screens and it's done.")) + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("The ledger")) + "</h2>" + sw("webLedger", N("This ledger"), N("Off: the classic ledger, as before (it opens next time).")) +
-			sl("uiScale", N("Interface size"), N("The ledger and the workshop bar, bigger or smaller."), 0.7, 1.3, 0.05, "pct") +
+			sl("uiScale", N("Ledger size"), N("This ledger, bigger or smaller."), 0.7, 1.3, 0.05, "pct") +
+			sl("barScale", N("Workshop bar size"), N("The bar along the bottom while you build, bigger or smaller."), 0.7, 1.3, 0.05, "pct") +
 			sw("motion", N("Animations"), N("Pages slide in, figures roll, coins fly to your purse. Off: everything shows at once.")) +
 			sw("pictures", N("Pictures of things and people"), S.phantasm ? N("Your goods and furniture drawn from their own models, and portraits of your hands, by Phantasm.") : N("Your goods and furniture drawn from their own models. With Phantasm installed: finer pictures, portraits of your hands, and goods you can turn in your hand.")) +
 			sw("logCustomers", N("Log customers"), N("Every customer's comings and goings in Hearthshop.log, for reporting problems.")) + "</div></div></div>";

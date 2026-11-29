@@ -187,19 +187,31 @@ def matches(model, spec):
     return any(k in m for k in spec.get("model_has_any", [])) and not any(k in m for k in spec.get("model_not", []))
 
 
+def snowy(r):
+    """A record with a directional material (DNAM's second word: snow, laid on whatever faces up): Rug03SnowLight and
+    Rug07SnowLight were picked for their models, and came out grey-blue indoors."""
+    d = r.get("DNAM") if r.tag == "STAT" else None
+    return bool(d and len(d) >= 8 and struct.unpack_from("<I", d, 4)[0])
+
+
 def candidates(p, spec):
-    seen, out = set(), []
+    seen, out = {}, []
     for t in spec["types"]:
         for r in p.by_type.get(t, []):
             if r.formid >> 24:
                 continue  # Skyrim.esm's own only
             m = r.model
-            if not m or not matches(m, spec) or m.lower() in seen:
+            if not m or not matches(m, spec):
                 continue
             x0, y0, z0, x1, y1, z1 = r.obnd()
             if (x1 - x0) < 10 or (z1 - z0) < spec.get("min_height", 4):
                 continue
-            seen.add(m.lower())
+            k = m.lower()
+            if k in seen:
+                if snowy(out[seen[k]]) and not snowy(r):
+                    out[seen[k]] = r  # (the same model without its snow)
+                continue
+            seen[k] = len(out)
             out.append(r)
     out.sort(key=lambda r: r.model.lower())
     return out

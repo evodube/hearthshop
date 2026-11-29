@@ -592,7 +592,7 @@ namespace WebUi
 
 			// settings and keys
 			j.K("cfg").Obj();
-			j.KB("webLedger", c.webLedger).KB("pictures", c.pictures).KF("uiScale", c.uiScale).KB("motion", c.motion).KF("arrivalScale", c.arrivalScale).KF("browseSeconds", c.browseSeconds);
+			j.KB("webLedger", c.webLedger).KB("pictures", c.pictures).KF("uiScale", c.uiScale).KF("barScale", c.barScale).KB("motion", c.motion).KF("arrivalScale", c.arrivalScale).KF("browseSeconds", c.browseSeconds);
 			j.KB("chatter", c.customerChatter).KB("serveYourself", c.serveYourself).KB("orders", c.orders).KB("flyers", c.flyers).KI("flyerPrice", c.flyerPrice).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential).KB("stallWalkers", c.stallWalkers);
 			j.KI("customerSex", c.customerSex).KF("sellScale", c.sellScale).KB("upkeep", c.upkeep).KB("toasts", c.toasts).KF("rotateStep", c.rotateStep);
 			j.KF("placeDistance", c.placeDistance).KF("buildDistance", c.buildDistance).KB("snap", c.snap).KF("yardSize", c.yardSize).KB("showYard", c.showYard);
@@ -627,7 +627,7 @@ namespace WebUi
 		{
 			const bool pics = Config::Get().pictures;
 			Json       j;
-			j.Obj().KB("bar", m.bar).KF("ui", Config::Get().uiScale).KB("motion", Config::Get().motion).KI("level", m.level).KS("pos", m.pos).KI("sel", m.sel).KS("empty", m.empty).KS("keysTitle", m.keysTitle);
+			j.Obj().KB("bar", m.bar).KF("ui", Config::Get().barScale).KB("motion", Config::Get().motion).KI("level", m.level).KS("pos", m.pos).KI("sel", m.sel).KS("empty", m.empty).KS("keysTitle", m.keysTitle);
 			j.K("crumbs").Arr();
 			for (const auto& c : m.crumbs) {
 				j.S(c);
@@ -870,6 +870,7 @@ namespace WebUi
 			else if (a_key == "settleNow") c.settleNow = on;
 			else if (a_key == "logCustomers") c.logCustomers = on;
 			else if (a_key == "uiScale") c.uiScale = std::clamp(f, 0.6f, 1.6f);
+			else if (a_key == "barScale") c.barScale = std::clamp(f, 0.6f, 1.6f);
 			else if (a_key == "motion") c.motion = on;
 			else {
 				spdlog::warn("Ledger page: unknown setting {}", a_key);
