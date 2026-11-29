@@ -1956,7 +1956,39 @@ namespace Customers
 					// Stopped against something (a table, a corner, someone standing there): a way round it. What's just ahead
 					// of them, toward where they're going, is taken off the map for this one walk, and the way found again
 					// from where they stand to where they were going: round the table's end, not through it
-					if (a_v.still > 1.2f && a_v.reroutes < 3 && a_v.yieldFor <= 0.0f && !a_v.path.empty()) {
+					// Stopped a second time on one walk, or stopped close to where they were going: they give up on it (no
+					// trying the same way again and again) and carry on from where they are. On their way out they find
+					// another way round each time, never the same one (each spot they're stopped at is off the plan)
+					bool quit = false;
+					const bool leaving = a_v.after == Phase::Leaving;
+					if (a_v.still > 1.2f && a_v.yieldFor <= 0.0f && !a_v.path.empty() && !leaving) {
+						const auto& end = a_v.path.back();
+						quit = a_v.reroutes >= 1 || std::hypot(end.x - pos.x, end.y - pos.y) < 100.0f;
+						const auto& to = a_v.path[a_v.leg];
+						const float hl = std::hypot(to.x - pos.x, to.y - pos.y);
+						if (quit && hl > 1.0f) {
+							// what stopped them, nobody standing there: off the floor plan for everyone (unless that shuts
+							// anyone in), so nobody's sent into it again
+							const sim::Vec2 ahead{ pos.x + (to.x - pos.x) / hl * 48.0f, pos.y + (to.y - pos.y) / hl * 48.0f, pos.z };
+							auto closeBy = [&](RE::Actor* a) { return a && a != actor && World::Dist2D(a->GetPosition(), RE::NiPoint3(ahead.x, ahead.y, ahead.z)) < 70.0f; };
+							bool someone = closeBy(RE::PlayerCharacter::GetSingleton()) || closeBy(Staff::HandAtCounter(a_s.id));
+							for (const auto& o : g_visitors) {
+								someone = someone || closeBy(ActorOf(o));
+							}
+							if (!someone) {
+								const sim::WalkGrid before = g_grid;
+								g_grid.BlockAround(ahead, 1);
+								if (g_grid.FindPath(V2(pos), V2(EntryPoint(a_s))).size() >= 2) {
+									g_learned.push_back(ahead);
+									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
+								} else {
+									g_grid = before;
+								}
+							}
+							Log(fmt::format("{}: stopped again at {:.0f},{:.0f}: they give up on that stop", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y));
+						}
+					}
+					if (a_v.still > 1.2f && a_v.reroutes < (leaving ? 4 : 1) && !quit && a_v.yieldFor <= 0.0f && !a_v.path.empty()) {
 						const auto& to = a_v.path[a_v.leg];
 						float       hx = to.x - pos.x, hy = to.y - pos.y;
 						const float hl = std::sqrt(hx * hx + hy * hy);
@@ -1968,11 +2000,11 @@ namespace Customers
 							// all go round it from now on, not into it one after another); someone there: round them,
 							// this once
 							bool someone = false;
-							auto near = [&](RE::Actor* a) { return a && a != actor && World::Dist2D(a->GetPosition(), RE::NiPoint3(ahead.x, ahead.y, ahead.z)) < 70.0f; };
+							auto closeBy = [&](RE::Actor* a) { return a && a != actor && World::Dist2D(a->GetPosition(), RE::NiPoint3(ahead.x, ahead.y, ahead.z)) < 70.0f; };
 							for (const auto& o : g_visitors) {
-								someone = someone || near(ActorOf(o));
+								someone = someone || closeBy(ActorOf(o));
 							}
-							someone = someone || near(RE::PlayerCharacter::GetSingleton()) || near(Staff::HandAtCounter(a_s.id));
+							someone = someone || closeBy(RE::PlayerCharacter::GetSingleton()) || closeBy(Staff::HandAtCounter(a_s.id));
 							std::vector<sim::Vec2> np;
 							if (!someone) {
 								const sim::WalkGrid before = g_grid;
@@ -2011,7 +2043,7 @@ namespace Customers
 					// Walked into something (a table's edge, a corner the game's own walking cut): a side step along it, to the
 					// open side that's nearer where they're going, then on. Left or right of the way they face, straight
 					// across and a little on, a short step and a longer one; on free floor, and nothing between
-					if (a_v.still > 1.2f && a_v.slides < 4 && a_v.yieldFor <= 0.0f) {
+					if (a_v.still > 1.2f && a_v.slides < 1 && !quit && a_v.yieldFor <= 0.0f) {
 						const auto& to = a_v.path[a_v.leg];
 						float       hx = to.x - pos.x, hy = to.y - pos.y;
 						const float hl = std::sqrt(hx * hx + hy * hy);
@@ -2062,12 +2094,12 @@ namespace Customers
 						Log(fmt::format("{}: the game couldn't walk them to {:.0f},{:.0f}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y));
 					}
-					if (a_v.still > 8.0f || (st == 2 && a_v.legAge > 2.0f)) {
+					if (quit || a_v.still > 8.0f || (st == 2 && a_v.legAge > 2.0f)) {
 						// (on their way out, in your sight: they keep trying, never vanishing in front of you)
 						Log(fmt::format("{}: stuck at {:.0f},{:.0f},{:.0f} ({:.0f} above the ground floor) on the way to {:.0f},{:.0f},{:.0f}, try {}",
 							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, pos.z, pos.z - g_floorZ,
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z, a_v.retries + 1));
-						if (++a_v.retries <= 3 || (a_v.after == Phase::Leaving && World::InView(pos))) {
+						if (!quit && leaving && World::InView(pos)) {
 							a_v.still = 0.0f;
 							a_v.legAge = 0.0f;
 							WalkTo(a_v, a_v.path[a_v.leg]);  // try again
