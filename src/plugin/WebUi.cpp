@@ -485,6 +485,18 @@ namespace WebUi
 				}
 				j.EndArr();
 
+				// flyers: in hand, being handed out, where the word's gone, how many have one
+				j.KI("flyers", s.flyers).KB("handing", Customers::HandingFlyers() == s.id).KI("knownBy", static_cast<long long>(s.known.size()));
+				j.KI("word", static_cast<int>(std::round((Shops::WordOfMouth(s) - 1.0f) * 100.0f)));
+				j.K("reach").Arr();
+				for (const auto& r : s.reach) {
+					if (Shops::Reached(r)) {
+						const double left = Shops::kReachDays * 24.0 - (now - r.last);
+						j.Obj().KS("name", Shops::PlaceName(r.loc)).KI("given", r.given).KI("days", static_cast<int>(std::ceil((std::max)(0.0, left) / 24.0))).EndObj();
+					}
+				}
+				j.EndArr();
+
 				// the hand, and who'd take the work
 				j.K("hires").Arr();
 				for (const auto& h : s.hires) {
@@ -545,7 +557,7 @@ namespace WebUi
 			// settings and keys
 			j.K("cfg").Obj();
 			j.KB("webLedger", c.webLedger).KB("pictures", c.pictures).KF("uiScale", c.uiScale).KB("motion", c.motion).KF("arrivalScale", c.arrivalScale).KF("browseSeconds", c.browseSeconds);
-			j.KB("chatter", c.customerChatter).KB("serveYourself", c.serveYourself).KB("orders", c.orders).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential).KB("stallWalkers", c.stallWalkers);
+			j.KB("chatter", c.customerChatter).KB("serveYourself", c.serveYourself).KB("orders", c.orders).KB("flyers", c.flyers).KI("flyerPrice", c.flyerPrice).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential).KB("stallWalkers", c.stallWalkers);
 			j.KI("customerSex", c.customerSex).KF("sellScale", c.sellScale).KB("upkeep", c.upkeep).KB("toasts", c.toasts).KF("rotateStep", c.rotateStep);
 			j.KF("placeDistance", c.placeDistance).KF("buildDistance", c.buildDistance).KB("snap", c.snap).KF("yardSize", c.yardSize).KB("showYard", c.showYard);
 			j.KB("shapeGround", c.shapeGround).KB("groundOk", Terrain::Active()).KB("settleNow", c.settleNow).KB("logCustomers", c.logCustomers);
@@ -750,6 +762,16 @@ namespace WebUi
 				if (!Shops::FillOrder(*s, static_cast<int>(v), why)) {
 					Toast(why, "warn");  // (done: the page's own sound and toast)
 				}
+			} else if (k == "PrintFlyers") {
+				if (!Shops::PrintFlyers(*s, v, why)) {
+					Toast(why, "warn");
+				}
+			} else if (k == "HandOutFlyers") {
+				Customers::StartFlyers(s->id);
+				Done(true);  // (out you go, to hand them out)
+				return;
+			} else if (k == "StopFlyers") {
+				Customers::StopFlyers();
 			} else if (k == "DropOrder") {
 				Shops::DropOrder(*s, static_cast<int>(v));
 			} else if (k == "LetGo") {
@@ -793,6 +815,7 @@ namespace WebUi
 			else if (a_key == "chatter") c.customerChatter = on;
 			else if (a_key == "serveYourself") c.serveYourself = on;
 			else if (a_key == "orders") c.orders = on;
+			else if (a_key == "flyers") c.flyers = on;
 			else if (a_key == "searchRadius") c.searchRadius = std::clamp(f, 1000.0f, 200000.0f);
 			else if (a_key == "allowEssential") c.allowEssential = on;
 			else if (a_key == "stallWalkers") c.stallWalkers = on;

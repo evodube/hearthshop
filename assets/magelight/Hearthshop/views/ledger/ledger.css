@@ -509,3 +509,10 @@ body.calm .btn.hold.holding .fill { transition: width 1.1s linear !important; }
 .order .pay { font: 600 22px/1 var(--display); color: var(--brass-hi); }
 .order .acts { display: flex; gap: 6px; }
 .page.enter .order { animation: rise 0.45s var(--ease) both; animation-delay: calc(var(--i) * 60ms + 0.15s); }
+
+/* flyers: where the word has gone */
+.flyers .good { color: var(--good); }
+.reach { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.reach .place { display: inline-flex; gap: 8px; align-items: baseline; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(255, 240, 210, 0.04); font: 400 14px/1.2 var(--sans); color: var(--muted); }
+.reach .place b { font: 600 16px/1.2 var(--display); color: var(--brass-hi); }
+.page.enter .reach .place { animation: rise 0.4s var(--ease) both; animation-delay: calc(var(--i) * 50ms + 0.2s); }

@@ -201,7 +201,7 @@ namespace sim
 		const float fullness = (std::min)(1.0f, 0.5f + total / 60.0f);
 		const float price = std::sqrt(PriceAppeal(a_shop));  // the price is half word of mouth, half what's in the window
 		const float staff = 1.0f + 0.35f * std::clamp(a_shop.staff, 0, 2);
-		return p.trafficPerHour * time * rep * variety * fullness * price * std::clamp(a_shop.wealth, 0.4f, 1.6f) * staff;
+		return p.trafficPerHour * time * rep * variety * fullness * price * std::clamp(a_shop.wealth, 0.4f, 1.6f) * staff * std::clamp(a_shop.word, 1.0f, 1.6f);
 	}
 
 	CustomerKind RollKind(const ShopState& a_shop, std::mt19937& a_rng)

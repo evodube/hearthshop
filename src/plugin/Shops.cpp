@@ -1175,6 +1175,45 @@ namespace Shops
 		}
 	}
 
+	bool PrintFlyers(Shop& a_shop, int a_count, std::string& a_why)
+	{
+		auto*     player = RE::PlayerCharacter::GetSingleton();
+		const int n = (std::min)(a_count, kMaxFlyers - a_shop.flyers);
+		if (!player || n <= 0) {
+			a_why = Lang::F("You have {count} already: hand some out first", fmt::arg("count", a_shop.flyers));
+			return false;
+		}
+		const int cost = n * Config::Get().flyerPrice;
+		if (player->GetGoldAmount() < cost) {
+			a_why = Lang::F("Printing {count} costs {gold} gold", fmt::arg("count", n), fmt::arg("gold", cost));
+			return false;
+		}
+		if (cost > 0) {
+			player->RemoveItem(World::Gold(), cost, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		}
+		a_shop.flyers += n;
+		AddLog(a_shop, Lang::F("Had {count} flyers printed", fmt::arg("count", n)), 0);
+		return true;
+	}
+
+	bool Reached(const Shop::Reach& a_r) { return World::Hours() - a_r.last < kReachDays * 24.0; }
+
+	float WordOfMouth(const Shop& a_shop)
+	{
+		int places = 0;
+		for (const auto& r : a_shop.reach) {
+			places += Reached(r) ? 1 : 0;
+		}
+		return std::clamp(1.0f + 0.07f * static_cast<float>(places) + 0.0015f * static_cast<float>(a_shop.known.size()), 1.0f, 1.6f);
+	}
+
+	std::string PlaceName(RE::FormID a_loc)
+	{
+		auto*       l = RE::TESForm::LookupByID<RE::BGSLocation>(a_loc);
+		const char* n = l ? l->GetName() : nullptr;
+		return n && *n ? n : Lang::T("the wilds");
+	}
+
 	bool AddOrder(Shop& a_shop, const RE::TESBoundObject* a_item, int a_count, int a_pay, const char* a_who, RE::FormID a_actor)
 	{
 		if (!a_item || a_count <= 0 || static_cast<int>(a_shop.orders.size()) >= kMaxOrders ||
@@ -1917,6 +1956,8 @@ namespace Shops
 		for (auto& s : g_shops) {
 			RollDay(s, now);
 			LapseOrders(s, now);
+			std::erase_if(s.reach, [](const Shop::Reach& r) { return !Reached(r); });  // (talked of no more: forgotten)
+			s.state.word = WordOfMouth(s);
 			// nothing out to sell (the last sold, or all put away): it shuts
 			if (s.state.open && !s.packed && !SomethingToSell(s)) {
 				CatchUp(s, false);
@@ -1955,10 +1996,11 @@ namespace Shops
 
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
 	// 7: goods put out by hand, and where some sold; ... 11: pieces' parts; 12: each shop's customers at once;
-	// 13: where each good was put, and turned; 14: how far round each the ground is blended; 15: customers' orders)
+	// 13: where each good was put, and turned; 14: how far round each the ground is blended; 15: customers' orders;
+	// 16: flyers)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 15)) {
+		if (!a_i->OpenRecord('SHPS', 16)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -2086,6 +2128,19 @@ namespace Shops
 				WS(a_i, o.who);
 				W(a_i, o.actor);
 			}
+			// version 16: flyers, where they went, who has one
+			W(a_i, s.flyers);
+			W(a_i, static_cast<std::uint32_t>(s.reach.size()));
+			for (const auto& r : s.reach) {
+				W(a_i, r.loc);
+				W(a_i, r.world);
+				W(a_i, r.given);
+				W(a_i, r.last);
+			}
+			W(a_i, static_cast<std::uint32_t>(s.known.size()));
+			for (const auto id : s.known) {
+				W(a_i, id);
+			}
 		}
 	}
 
@@ -2095,7 +2150,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 15) {
+			if (a_version < 1 || a_version > 16) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -2288,6 +2343,29 @@ namespace Shops
 							s.orders.push_back(std::move(o));
 						}
 					}
+				}
+				if (std::uint32_t nr = 0; ok && a_version >= 16 && (ok = R(a_i, s.flyers) && R(a_i, nr) && nr <= 4096)) {
+					for (std::uint32_t j = 0; ok && j < nr; ++j) {
+						Shop::Reach r;
+						RE::FormID  loc = 0, world = 0;
+						ok = R(a_i, loc) && R(a_i, world) && R(a_i, r.given) && R(a_i, r.last);
+						if (ok && loc && a_i->ResolveFormID(loc, r.loc)) {
+							if (!world || !a_i->ResolveFormID(world, r.world)) {
+								r.world = 0;
+							}
+							s.reach.push_back(r);
+						}
+					}
+					std::uint32_t nk = 0;
+					if (ok && (ok = R(a_i, nk) && nk <= 100000)) {
+						for (std::uint32_t j = 0; ok && j < nk; ++j) {
+							RE::FormID id = 0, now = 0;
+							if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
+								s.known.push_back(now);
+							}
+						}
+					}
+					s.flyers = std::clamp(s.flyers, 0, kMaxFlyers);
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

@@ -288,9 +288,25 @@
 		}
 		h += '</div><div class="col"><div class="sheet"><h2>' + esc(t("Name")) + '</h2><input class="namein" id="shopName" maxlength="40" value="' + esc(s.name) + '"><div class="note mt">' + esc(t("Shown in the ledger, on its doors and in the notes in the corner.")) + "</div></div>";
 		h += '<div class="sheet"><h2>' + esc(t("Rent and trade")) + '</h2><div class="field"><div class="main"><div class="t">' + esc(t("Rent and taxes")) + '</div><div class="s">' + esc(t("Taken from the till each day; short, and the shop's good name suffers.")) + '</div></div><div class="v">' + esc(tf("{gold} a day", { gold: s.upkeep })) + '</div></div><div class="field"><div class="main"><div class="t">' + esc(t("Deals in")) + '</div><div class="s">' + esc(s.trade) + "</div></div></div></div>";
+		if (S.cfg.flyers !== false) h += flyersSheet(s);
 		h += '<div class="sheet"><h2>' + esc(s.stall ? t("The stall") : t("The building")) + '</h2><div class="note">' + esc(s.stall ? t("Move it now, or pick it up to set up somewhere else later: its goods go with it.") : t("Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it.")) + '</div><div class="row mt"><button class="btn" data-act="moveShop">' + ico("move") + esc(t("Move it")) + '</button><button class="btn danger hold" data-hold="pack" title="' + esc(t("Hold to pick it up")) + '"><i class="fill"></i><span>' + esc(t("Pick it up")) + "</span></button></div></div>";
 		h += "</div></div>";
 		return h;
+	}
+	// flyers: printed here, handed to people out in the land; where the word has gone, and what it brings
+	function flyersSheet(s) {
+		const price = S.cfg.flyerPrice || 0;
+		s.flyers = s.flyers || 0; s.reach = s.reach || []; s.knownBy = s.knownBy || 0; s.word = s.word || 0;
+		let h = '<div class="sheet flyers"><h2>' + esc(t("Flyers")) + '<span class="aside">' + esc(tf("{count} in hand", { count: s.flyers })) + "</span></h2>";
+		h += '<div class="note">' + esc(s.stall ? t("Hand them to people round the land: the word brings more trade. (A stall's customers still come from nearby.)") : t("Hand them to people round the land: anyone given one, and the people of the towns you hand them out in, may come in, however far. The word fades ten days after the last one there.")) + "</div>";
+		h += '<div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="printFlyers" data-v="10">' + esc(tf("Print 10 ({gold} gold)", { gold: 10 * price })) + "</button>";
+		if (s.handing) h += '<button class="btn sm ghost" data-act="stopFlyers">' + esc(t("Stop handing them out")) + "</button>";
+		else if (s.flyers > 0) h += '<button class="btn sm gold" data-act="handFlyers" data-ml-sound="uimenuok">' + esc(t("Hand them out")) + "</button>";
+		h += "</div>";
+		if (s.handing) h += '<div class="note mt good">' + esc(t("Handing them out: talk to people to give them one.")) + "</div>";
+		if (s.word > 0 || s.knownBy > 0) h += '<div class="field mt"><div class="main"><div class="t">' + esc(tf("Trade +{percent}% from word of mouth", { percent: s.word })) + '</div><div class="s">' + esc(tf("{count} people have one", { count: s.knownBy })) + "</div></div></div>";
+		if (s.reach.length) h += '<div class="reach">' + s.reach.map((r, i) => '<span class="place" style="--i:' + i + '"><b>' + esc(r.name) + "</b>" + esc(tf("{count} handed out", { count: r.given })) + " · " + esc(r.days === 1 ? t("1 day left") : tf("{count} days left", { count: r.days })) + "</span>").join("") + "</div>";
+		return h + "</div>";
 	}
 	// the price on a scale: bargain to gouging, where fair is and where you are (in step with the slider under it)
 	const scaleAt = (pct) => ((Math.max(50, Math.min(300, pct)) - 50) / 250) * 100;
@@ -331,6 +347,7 @@
 			sl("browseSeconds", N("Time at each shelf"), N("How long a customer looks before deciding."), 1, 30, 1, "s") +
 			sw("chatter", N("Chatter"), N("Customers and your hand talk, in their own voices and the game's own lines.")) +
 			sw("serveYourself", N("Serve them yourself"), N("With no hand at work, customers wait at the counter for you: talk to them to ring it up. Quick service earns a tip.")) +
+			sw("flyers", N("Flyers"), N("Print flyers on a shop's page and hand them to people round the land: customers come from where they went.")) +
 			sw("orders", N("Orders"), N("Now and then someone asks for something you don't have out. Bring it from your pack within three days for a good price.")) +
 			sl("searchRadius", N("Town radius"), N("How far from the shop's door people are taken from."), 1000, 200000, 1000, "n") +
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
@@ -555,6 +572,15 @@
 		editName: () => { U.editName = true; renderHead(); },
 		inspect: (el) => openInspect(+el.dataset.id, el.dataset.name, +el.dataset.cat),
 		inspectClose: () => { sound("itmpotiondownsd"); closeInspect(); },
+		printFlyers: (el) => {
+			const s = shop(), n = Math.min(+el.dataset.v, 50 - s.flyers), cost = n * (S.cfg.flyerPrice || 0);
+			if (n <= 0) { toast(tf("You have {count} already: hand some out first", { count: s.flyers }), "warn"); sound("uimenucancel"); return; }
+			if (cost > S.gold) { toast(tf("Printing {count} costs {gold} gold", { count: n, gold: cost }), "warn"); sound("uimenucancel"); return; }
+			act("PrintFlyers", { v: n }); sound("itmbookpageturnforwardsd"); S.gold -= cost; s.flyers += n;
+			toast(tf("{count} flyers printed", { count: n })); render("keep");
+		},
+		handFlyers: () => act("HandOutFlyers"),
+		stopFlyers: () => { const s = shop(); act("StopFlyers"); s.handing = false; sound("uiselectoff"); render("keep"); },
 		fillOrder: (el) => {
 			const s = shop(), o = s.orders.find((x) => x.id === +el.dataset.v);
 			if (!o || o.have < o.n) { sound("uimenucancel"); return; }

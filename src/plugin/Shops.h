@@ -107,6 +107,19 @@ namespace Shops
 			RE::FormID  actor = 0;
 		};
 		std::vector<Order> orders;
+		// flyers (Config flyers): printed at the ledger, handed to people round the land. Each town or place they're
+		// handed out in knows of the shop for a while (its people come from there, however far), and each person
+		// handed one knows of it; more trade for the word going round
+		int flyers = 0;  // printed, not yet handed out
+		struct Reach
+		{
+			RE::FormID loc = 0;    // the town or place (a BGSLocation)
+			RE::FormID world = 0;  // its worldspace, if outdoors (its people are looked for there)
+			int        given = 0;
+			double     last = 0.0;  // game hours, the last handed out there
+		};
+		std::vector<Reach>      reach;
+		std::vector<RE::FormID> known;  // people handed one (the latest kMaxKnown)
 	};
 
 	inline constexpr float kMaxGroundReach = 350.0f;  // 5 m
@@ -179,6 +192,15 @@ namespace Shops
 	bool AddOrder(Shop& a_shop, const RE::TESBoundObject* a_item, int a_count, int a_pay, const char* a_who, RE::FormID a_actor);
 	bool FillOrder(Shop& a_shop, int a_id, std::string& a_why);
 	void DropOrder(Shop& a_shop, int a_id);
+	// Flyers: printed (from your purse, Config flyerPrice each; false and why if you can't); the word of mouth they
+	// make (x trade); a town or place's name, as the reach shows it
+	bool        PrintFlyers(Shop& a_shop, int a_count, std::string& a_why);
+	float       WordOfMouth(const Shop& a_shop);
+	std::string PlaceName(RE::FormID a_loc);
+	bool        Reached(const Shop::Reach& a_r);  // still talked of (handed out there within kReachDays)
+	inline constexpr int    kMaxFlyers = 50;
+	inline constexpr int    kMaxKnown = 300;
+	inline constexpr double kReachDays = 10.0;
 	inline constexpr int kMaxOrders = 3;  // a shop's at once
 	inline constexpr double kOrderHours = 72.0;  // three days to bring it
 

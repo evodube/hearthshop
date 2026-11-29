@@ -578,6 +578,34 @@ namespace Ledger
 				}
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
+			if (Config::Get().flyers) {
+				// flyers: printed here, handed to people round the land (talk to them)
+				Theme::SectionLabel(Lang::T("Flyers"));
+				Soft(Lang::F("{count} in hand; {people} people have one. Trade +{percent}% from word of mouth.", fmt::arg("count", s.flyers),
+					fmt::arg("people", s.known.size()), fmt::arg("percent", static_cast<int>(std::round((Shops::WordOfMouth(s) - 1.0f) * 100.0f)))));
+				for (const auto& r : s.reach) {
+					if (Shops::Reached(r)) {
+						Soft(Lang::F("{place}: {count} handed out", fmt::arg("place", Shops::PlaceName(r.loc)), fmt::arg("count", r.given)));
+					}
+				}
+				if (Theme::Button(Lang::F("Print 10 ({gold} gold)", fmt::arg("gold", 10 * Config::Get().flyerPrice)).c_str())) {
+					if (std::string why; !Shops::PrintFlyers(s, 10, why)) {
+						World::Notify(why);
+					} else {
+						RE::PlaySound("ITMBookPageTurnForwardSD");
+					}
+				}
+				ImGui::SameLine();
+				if (Customers::HandingFlyers() == s.id) {
+					if (Theme::Button(Lang::T("Stop handing them out"))) {
+						Customers::StopFlyers();
+					}
+				} else if (s.flyers > 0 && Theme::Button(Lang::T("Hand them out"))) {
+					Customers::StartFlyers(s.id);
+					Close();
+				}
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
+			}
 			if (!s.bestSellers.empty()) {
 				Theme::SectionLabel(Lang::T("Best Sellers"));
 				std::vector<std::pair<std::string, int>> best(s.bestSellers.begin(), s.bestSellers.end());

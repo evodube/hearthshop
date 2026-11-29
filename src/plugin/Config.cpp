@@ -102,6 +102,8 @@ namespace Config
 		v.serveYourself = Bool("Customers", "ServeYourself", v.serveYourself);
 		v.servePatience = std::clamp(Float("Customers", "ServePatience", v.servePatience), 10.0f, 300.0f);
 		v.orders = Bool("Customers", "Orders", v.orders);
+		v.flyers = Bool("Customers", "Flyers", v.flyers);
+		v.flyerPrice = std::clamp(Int("Customers", "FlyerPrice", v.flyerPrice), 0, 100);
 		v.customerSex = std::clamp(Int("Customers", "Who", v.customerSex), 0, 2);
 		v.sellScale = std::clamp(Float("Economy", "SellScale", v.sellScale), 0.1f, 10.0f);
 		v.upkeep = Bool("Economy", "Upkeep", v.upkeep);
@@ -166,6 +168,8 @@ namespace Config
 		PutB("Customers", "ServeYourself", v.serveYourself);
 		PutF("Customers", "ServePatience", v.servePatience);
 		PutB("Customers", "Orders", v.orders);
+		PutB("Customers", "Flyers", v.flyers);
+		PutI("Customers", "FlyerPrice", v.flyerPrice);
 		PutI("Customers", "Who", v.customerSex);
 		PutF("Economy", "SellScale", v.sellScale);
 		PutB("Economy", "Upkeep", v.upkeep);

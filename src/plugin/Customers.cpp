@@ -782,6 +782,34 @@ namespace Customers
 			return true;
 		}
 
+		// the town or place someone is in, as flyers reach it: the first town, city or settlement up from where they
+		// stand (an inn's room is its town); out in the wilds, the place itself; none if nowhere
+		RE::BGSLocation* TownOf(RE::BGSLocation* a_loc)
+		{
+			for (auto* l = a_loc; l; l = l->parentLoc) {
+				if (l->HasKeywordString("LocTypeCity") || l->HasKeywordString("LocTypeTown") || l->HasKeywordString("LocTypeSettlement")) {
+					return l;
+				}
+				if (l->HasKeywordString("LocTypeHold")) {
+					break;  // (a hold's too wide: the place below it, or nothing)
+				}
+			}
+			return a_loc && !a_loc->HasKeywordString("LocTypeHold") ? a_loc : nullptr;
+		}
+
+		// someone the word of the shop has reached: handed a flyer, or in a town or place they were handed out in
+		bool HeardOf(const Shops::Shop& a_s, RE::Actor* a_a)
+		{
+			if (!Config::Get().flyers || !a_a || (a_s.known.empty() && a_s.reach.empty())) {
+				return false;
+			}
+			if (std::find(a_s.known.begin(), a_s.known.end(), a_a->GetFormID()) != a_s.known.end()) {
+				return true;
+			}
+			auto* town = TownOf(a_a->GetCurrentLocation());
+			return town && std::any_of(a_s.reach.begin(), a_s.reach.end(), [&](const Shops::Shop::Reach& r) { return r.loc == town->GetFormID() && Shops::Reached(r); });
+		}
+
 		RE::Actor* PickSomeone(const Shops::Shop& a_s)
 		{
 			auto* pl = RE::ProcessLists::GetSingleton();
@@ -799,12 +827,11 @@ namespace Customers
 					}
 					auto* ws = a->GetWorldspace();
 					const bool isNear = ws && ws->GetFormID() == a_s.worldspace && World::Dist2D(a->GetPosition(), a_s.pos) < r;
-					if ((a_mustBeNear || sim::IsStall(a_s.kind)) && !isNear) {
+					// (from further off: the word reached them, flyers in hand; walking in, not up to a stall from the street)
+					if (!isNear && (sim::IsStall(a_s.kind) || !HeardOf(a_s, a))) {
 						continue;
 					}
-					if (!isNear) {
-						continue;
-					}
+					(void)a_mustBeNear;
 					if (sim::IsStall(a_s.kind) && (a->Get3D() == nullptr || World::InView(a->GetPosition(), 400.0f))) {
 						continue;  // walking up from the street: someone loaded, not right in your face
 					}
@@ -824,11 +851,40 @@ namespace Customers
 				if (auto* pc = ws ? ws->persistentCell : nullptr) {
 					pc->ForEachReference([&](RE::TESObjectREFR* a_ref) {
 						auto* a = a_ref ? a_ref->As<RE::Actor>() : nullptr;
-						if (a && World::Dist2D(a->GetPosition(), a_s.pos) < r && std::find(pool.begin(), pool.end(), a) == pool.end() && Eligible(a)) {
+						if (a && (World::Dist2D(a->GetPosition(), a_s.pos) < r || HeardOf(a_s, a)) && std::find(pool.begin(), pool.end(), a) == pool.end() && Eligible(a)) {
 							pool.push_back(a);
 						}
 						return RE::BSContainer::ForEachResult::kContinue;
 					});
+				}
+			}
+			// and the word of it, gone round: those handed a flyer, and the people of the places they went (in those
+			// places' worldspaces, kept there wherever they are)
+			if (!sim::IsStall(a_s.kind) && Config::Get().flyers) {
+				auto add = [&](RE::Actor* a) {
+					if (a && std::find(pool.begin(), pool.end(), a) == pool.end() && Eligible(a)) {
+						pool.push_back(a);
+					}
+				};
+				for (const auto id : a_s.known) {
+					add(RE::TESForm::LookupByID<RE::Actor>(id));
+				}
+				std::set<RE::FormID> worlds;
+				for (const auto& r : a_s.reach) {
+					if (r.world && r.world != a_s.worldspace && Shops::Reached(r)) {
+						worlds.insert(r.world);
+					}
+				}
+				for (const auto w : worlds) {
+					auto* ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(w);
+					if (auto* pc = ws ? ws->persistentCell : nullptr) {
+						pc->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+							if (auto* a = a_ref ? a_ref->As<RE::Actor>() : nullptr; a && HeardOf(a_s, a)) {
+								add(a);
+							}
+							return RE::BSContainer::ForEachResult::kContinue;
+						});
+					}
 				}
 			}
 			if (pool.empty()) {
@@ -2054,6 +2110,107 @@ namespace Customers
 		return true;
 	}
 
+	// ---- handing out flyers: while you are (started from the ledger), talking to someone hands them one instead
+	namespace
+	{
+		int g_flyersFor = 0;  // the shop whose flyers you're handing out (0: you aren't)
+
+		Shops::Shop* FlyerShop()
+		{
+			auto* s = g_flyersFor && Config::Get().flyers ? Shops::ById(g_flyersFor) : nullptr;
+			return s && s->flyers > 0 ? s : nullptr;
+		}
+
+		// someone who'd take one: a person, about their day (not fighting, not yours, not a customer now), not one
+		// who has one already
+		RE::Actor* TakesFlyer(const Shops::Shop& a_s, RE::TESObjectREFR* a_ref)
+		{
+			auto* a = a_ref ? a_ref->As<RE::Actor>() : nullptr;
+			if (!a || a->IsPlayerRef() || a->IsDead() || a->IsInCombat() || a->IsPlayerTeammate() || a->IsCommandedActor() || Staff::IsHired(a) ||
+				IsCustomer(a) || Workshop::IsMannequin(a)) {
+				return nullptr;
+			}
+			auto* race = a->GetRace();
+			if (!race || !race->HasKeywordString("ActorTypeNPC")) {
+				return nullptr;
+			}
+			if (auto* player = RE::PlayerCharacter::GetSingleton(); player && a->IsHostileToActor(player)) {
+				return nullptr;
+			}
+			if (std::find(a_s.known.begin(), a_s.known.end(), a->GetFormID()) != a_s.known.end()) {
+				return nullptr;
+			}
+			return a;
+		}
+
+		bool GiveFlyer(RE::TESObjectREFR* a_ref)
+		{
+			auto* s = FlyerShop();
+			auto* a = s ? TakesFlyer(*s, a_ref) : nullptr;
+			if (!a) {
+				return false;
+			}
+			const char* nm = a->GetDisplayFullName();
+			const std::string who = nm && *nm ? nm : Lang::T("Someone");
+			s->known.push_back(a->GetFormID());
+			if (static_cast<int>(s->known.size()) > Shops::kMaxKnown) {
+				s->known.erase(s->known.begin());
+			}
+			--s->flyers;
+			RE::PlaySound("ITMBookPageTurnForwardSD");
+			a->SetHeading(World::Yaw(a->GetPosition(), RE::PlayerCharacter::GetSingleton()->GetPosition()));
+			// the place it reaches: theirs (a town, a city, a settlement; or where they are, out of one)
+			if (auto* town = TownOf(a->GetCurrentLocation())) {
+				auto  it = std::find_if(s->reach.begin(), s->reach.end(), [&](const Shops::Shop::Reach& r) { return r.loc == town->GetFormID(); });
+				const bool fresh = it == s->reach.end();
+				if (fresh) {
+					s->reach.push_back({ town->GetFormID(), 0, 0, 0.0 });
+					it = s->reach.end() - 1;
+				}
+				auto* ws = a->GetWorldspace();
+				it->world = ws ? ws->GetFormID() : it->world;
+				++it->given;
+				it->last = World::Hours();
+				if (fresh) {
+					World::Notify(Lang::F("Word of {shop} reaches {place}", fmt::arg("shop", s->name), fmt::arg("place", Shops::PlaceName(town->GetFormID()))), "UIQuestNew");
+					Shops::AddLog(*s, Lang::F("Flyers handed out in {place}", fmt::arg("place", Shops::PlaceName(town->GetFormID()))), 0);
+				}
+			}
+			s->state.word = Shops::WordOfMouth(*s);
+			World::Notify(s->flyers > 0 ? Lang::F("Gave {name} a flyer ({count} left)", fmt::arg("name", who), fmt::arg("count", s->flyers)) :
+			                              Lang::F("Gave {name} your last flyer", fmt::arg("name", who)));
+			Log(fmt::format("flyer for {} to {} ({} left)", s->name, who, s->flyers));
+			if (s->flyers <= 0) {
+				g_flyersFor = 0;
+			}
+			return true;
+		}
+
+		bool FlyerText(RE::TESObjectREFR* a_ref, std::string& a_text)
+		{
+			auto* s = FlyerShop();
+			auto* a = s ? TakesFlyer(*s, a_ref) : nullptr;
+			if (!a) {
+				return false;
+			}
+			const char* nm = a->GetDisplayFullName();
+			a_text = std::string(Lang::T("Give a flyer")) + "\n" + (nm ? nm : "");
+			return true;
+		}
+	}
+
+	void StartFlyers(int a_shopId)
+	{
+		auto* s = Shops::ById(a_shopId);
+		if (!s || s->flyers <= 0) {
+			return;
+		}
+		g_flyersFor = a_shopId;
+		World::Notify(Lang::F("Handing out flyers for {shop}: talk to people to give them one ({count} in hand)", fmt::arg("shop", s->name), fmt::arg("count", s->flyers)));
+	}
+	void StopFlyers() { g_flyersFor = 0; }
+	int  HandingFlyers() { return FlyerShop() ? g_flyersFor : 0; }
+
 	namespace
 	{
 		// a person's activation (TESNPC's, as the game's player activates anyone): a customer to serve, served, and
@@ -2062,7 +2219,7 @@ namespace Customers
 		{
 			static bool thunk(RE::TESNPC* a_this, RE::TESObjectREFR* a_target, RE::TESObjectREFR* a_by, std::uint8_t a_arg3, RE::TESBoundObject* a_obj, std::int32_t a_count)
 			{
-				if (a_by && a_by->IsPlayerRef() && Serve(a_target)) {
+				if (a_by && a_by->IsPlayerRef() && (Serve(a_target) || GiveFlyer(a_target))) {
 					return true;
 				}
 				return func(a_this, a_target, a_by, a_arg3, a_obj, a_count);
@@ -2077,7 +2234,7 @@ namespace Customers
 				const bool r = func(a_this, a_by, a_dst);
 				auto*      ch = RE::CrosshairPickData::GetSingleton();
 				RE::NiPointer<RE::TESObjectREFR> target = ch ? ch->GetActiveTarget().get() : RE::NiPointer<RE::TESObjectREFR>();
-				if (std::string t; target && target->GetBaseObject() == a_this && ServeText(target.get(), t)) {
+				if (std::string t; target && target->GetBaseObject() == a_this && (ServeText(target.get(), t) || FlyerText(target.get(), t))) {
 					a_dst = t.c_str();
 					return true;
 				}

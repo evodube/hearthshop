@@ -122,6 +122,7 @@ namespace sim
 		float    wealth = 1.0f;       // the town: 0.6 poor (Winterhold) .. 1.4 rich (Solitude)
 		bool     open = false;
 		int      staff = 0;           // hired hands (0..2): more trade (they serve while you're away, keep it stocked)
+		float    word = 1.0f;         // word of mouth (flyers handed out round the land): 1 .. 1.6, x the trade
 	};
 	// Within its hours (the profile's open to close, at this hour of the day)
 	bool InHours(ShopKind a_k, float a_hour);

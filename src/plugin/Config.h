@@ -45,6 +45,8 @@ namespace Config
 		bool  serveYourself = true;      // with you in the shop and no hand at work, customers wait at the counter for you to serve them
 		float servePatience = 45.0f;     // seconds they wait there for you (then they leave the money on the counter, put out)
 		bool  orders = true;             // now and then a customer asks for something you don't have out: an order, to bring them in a few days
+		bool  flyers = true;             // flyers, printed at the ledger and handed to people round the land: customers from further off
+		int   flyerPrice = 2;            // gold a flyer
 		bool  customerChatter = true;    // the game's own lines: the hand's greeting at the counter, a goodbye
 
 		// Economy
