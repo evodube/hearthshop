@@ -21,12 +21,13 @@
 		'<path d="M14 18l14-8 8 8-14 10zM28 24l20 26-6 4-20-26M40 14l10 4-6 6"/>',
 		'<path d="M12 16q10 4 20 0t20 0q-4 10 0 20t0 20q-10-4-20 0T12 56q4-10 0-20t0-20z"/>',
 	];
-	// the catalog's groups (EspIds::Cat: shelves, display, counters, tables, seats, storage, decor, lights)
+	// the catalog's groups (EspIds::Cat: shelves, display, counters, tables, seats, storage, decor, lights, beds)
 	const PIECE = [
 		'<path d="M10 8h44v50H10zM10 22h44M10 36h44M10 50h44"/>', '<path d="M8 30h48v26H8zM12 30l6-18h28l6 18M8 42h48"/>',
 		'<path d="M6 24h52v8H6zM10 32v24h44V32M24 32v24M40 32v24"/>', '<path d="M8 26h48v8H8zM14 34v22M50 34v22"/>',
 		'<path d="M18 8v48M18 32h28v24M18 32V8h20v24M46 32v24"/>', '<path d="M8 26h48v28H8zM8 26q0-14 24-14t24 14M28 36h8v8h-8z"/>',
 		'<path d="M22 56h20l4-20q-2-14-14-22-12 8-14 22zM32 14V6"/>', '<path d="M26 56h12V30H26zM32 30q-6-8 0-18 6 10 0 18zM20 56h24"/>',
+		'<path d="M8 22v30M56 36v16M8 40h48M8 36h48v4M12 36v-8h14v8M8 52h48"/>',
 	];
 	// Goods (what's in storage), the workshop bar's first card
 	const GOODS = '<path d="M10 24h44l-5 30H15zM20 24l6-12M44 24l-6-12M18 34h28M20 44h24"/>';
