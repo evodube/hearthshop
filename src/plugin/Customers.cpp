@@ -112,7 +112,7 @@ namespace Customers
 			bool              servedByYou = false;  // (you talked to them at the counter: the sale's yours)
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
-			int               slides = 0;         // (side steps along whatever they walked into, this leg)
+			int               slides = 0;         // (side steps along whatever they walked into, this walk)
 			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
 			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
 			bool              hasGood = false;
@@ -125,6 +125,9 @@ namespace Customers
 		sim::WalkGrid        g_grid;
 		int                  g_gridShop = 0;
 		bool                 g_gridDirty = true;
+		// spots people were stopped at, with nobody there to stop them (a table's corner the floor plan missed, a gap the
+		// game's own walking won't take): off the floor plan for everyone, till the shop's laid out again
+		std::vector<sim::Vec2> g_learned;
 		bool                 g_blocked = false;
 		float                g_floorZ = 0.0f;
 		double               g_lastHours = 0.0;
@@ -488,6 +491,9 @@ namespace Customers
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
 		void BuildGrid(Shops::Shop& a_s)
 		{
+			if (g_gridShop != a_s.id) {
+				g_learned.clear();
+			}
 			g_gridShop = a_s.id;
 			g_gridDirty = false;
 			const float cell = 24.0f;
@@ -584,6 +590,9 @@ namespace Customers
 				}
 			}
 			g_grid.Inflate(1);
+			for (const auto& p : g_learned) {
+				g_grid.BlockAround(p, 1);
+			}
 			const auto from = V2(EntryPoint(a_s));
 			// Staff Doors: off the floor plan for customers (the doorway and a little either side: a body won't fit by it).
 			// What could be reached from the shop's door before, and can't now, is past one: the hands' own (their
@@ -1236,6 +1245,7 @@ namespace Customers
                 }
                 a_v.leg = 0;
                 a_v.reroutes = 0;
+                a_v.slides = 0;
                 a_v.looking = a_ref;
                 a_v.phase = Phase::Walking;
                 a_v.after = a_after;
@@ -1920,7 +1930,8 @@ namespace Customers
 						if (started && (st == 1 || close)) {
 							++a_v.leg;
 							a_v.retries = 0;
-							a_v.slides = 0;
+							// (not the side steps: a step the game takes as done at once, never moving, had them step
+							// again and again, for ever, at the same spot)
 						}
 						if (a_v.leg >= a_v.path.size()) {
 							a_v.flag.reset();
@@ -1952,9 +1963,33 @@ namespace Customers
 						if (hl > 1.0f) {
 							hx /= hl, hy /= hl;
 							const sim::Vec2 here = V2(pos), dest = a_v.path.back();
-							sim::WalkGrid   round = g_grid;
-							round.BlockAround(sim::Vec2{ pos.x + hx * 48.0f, pos.y + hy * 48.0f, here.z }, 1);
-							auto np = round.FindPath(here, dest);
+							const sim::Vec2 ahead{ pos.x + hx * 48.0f, pos.y + hy * 48.0f, here.z };
+							// Nobody standing there: something is, that the floor plan missed. Off it for everyone (they
+							// all go round it from now on, not into it one after another); someone there: round them,
+							// this once
+							bool someone = false;
+							auto near = [&](RE::Actor* a) { return a && a != actor && World::Dist2D(a->GetPosition(), RE::NiPoint3(ahead.x, ahead.y, ahead.z)) < 70.0f; };
+							for (const auto& o : g_visitors) {
+								someone = someone || near(ActorOf(o));
+							}
+							someone = someone || near(RE::PlayerCharacter::GetSingleton()) || near(Staff::HandAtCounter(a_s.id));
+							std::vector<sim::Vec2> np;
+							if (!someone) {
+								const sim::WalkGrid before = g_grid;
+								g_grid.BlockAround(ahead, 1);
+								np = g_grid.FindPath(here, dest);
+								if (np.size() >= 2) {
+									g_learned.push_back(ahead);
+									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
+								} else {
+									g_grid = before;  // (that would shut them in: as it was)
+								}
+							}
+							if (np.size() < 2) {
+								sim::WalkGrid round = g_grid;
+								round.BlockAround(ahead, 1);
+								np = round.FindPath(here, dest);
+							}
 							if (np.size() >= 2) {
 								++a_v.reroutes;
 								a_v.path = std::move(np);
@@ -2392,7 +2427,11 @@ namespace Customers
 	bool LayoutBlocked() { return g_blocked; }
 	const sim::WalkGrid* Grid() { return g_gridShop ? &g_grid : nullptr; }
 
-	void LayoutChanged() { g_gridDirty = true; }
+	void LayoutChanged()
+	{
+		g_gridDirty = true;
+		g_learned.clear();  // (moved about: what stopped them may be gone)
+	}
 
 	namespace
 	{
