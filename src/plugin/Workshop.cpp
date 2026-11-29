@@ -519,6 +519,11 @@ namespace Workshop
 	// Living Mannequins' pose patch: its pose faction (local 0x808 in LivingMannequins.esp, a light plugin) is
 	// loaded. Found by its file and local ID rather than CommonLib's lookup, which doesn't follow Backported ESL
 	// Support's numbering on 1.5.97 (as with our own forms, World::Ours).
+	namespace
+	{
+		RE::TESFaction* g_poseFaction = nullptr;
+	}
+
 	bool CanPose()
 	{
 		static std::optional<bool> s_can;
@@ -533,12 +538,68 @@ namespace Workshop
 				if (file && (f->GetFormID() & 0xFFF) == 0x808 &&
 					_stricmp(std::string(file->GetFilename()).c_str(), "LivingMannequins.esp") == 0) {
 					s_can = true;
+					g_poseFaction = f;
 					break;
 				}
 			}
 			spdlog::info("Living Mannequins' pose patch: {}", *s_can ? "found (the bar can pose mannequins)" : "not installed");
 		}
 		return *s_can;
+	}
+
+	void PoseTick(float a_dt)
+	{
+		static float                   s_look = 0.0f;
+		static std::vector<RE::FormID> s_loaded;  // (the mannequins about, looked for every second)
+		static RE::TESFaction*         s_mirror = nullptr;
+		if (!CanPose() || !g_poseFaction) {
+			return;
+		}
+		if (!s_mirror) {
+			s_mirror = RE::TESForm::LookupByID<RE::TESFaction>(kPoseMirror);
+			if (!s_mirror) {
+				return;
+			}
+		}
+		if ((s_look -= a_dt) <= 0.0f) {
+			s_look = 1.0f;
+			s_loaded.clear();
+			if (auto* pl = RE::ProcessLists::GetSingleton()) {
+				for (auto* list : { &pl->highActorHandles, &pl->middleHighActorHandles, &pl->middleLowActorHandles, &pl->lowActorHandles }) {
+					for (auto& h : *list) {
+						auto a = h.get();
+						if (a && a->IsInFaction(g_poseFaction)) {
+							s_loaded.push_back(a->GetFormID());
+						}
+					}
+				}
+			}
+			for (const auto& s : Shops::All()) {
+				for (const auto id : s.furniture) {
+					if (auto* r = World::ByID(id); IsMannequin(r) && std::find(s_loaded.begin(), s_loaded.end(), id) == s_loaded.end()) {
+						s_loaded.push_back(id);  // (yours: AI off, frozen, maybe in no process list)
+					}
+				}
+			}
+		}
+		// (every frame: a pose chosen is played a moment after its rank is set; the copy has to be there by then)
+		for (const auto id : s_loaded) {
+			auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
+			if (!a || !a->Is3DLoaded()) {
+				continue;
+			}
+			const int want = a->IsInFaction(g_poseFaction) ? a->GetFactionRank(g_poseFaction, false) : -1;
+			const int have = a->IsInFaction(s_mirror) ? a->GetFactionRank(s_mirror, false) : -1;
+			if (want == have) {
+				continue;
+			}
+			if (have >= 0) {
+				a->RemoveFromFaction(s_mirror);
+			}
+			if (want >= 0) {
+				a->AddToFaction(s_mirror, static_cast<std::int8_t>(want));
+			}
+		}
 	}
 
 	void Anchor(RE::TESObjectREFR* a_m)

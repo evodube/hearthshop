@@ -49,6 +49,11 @@ namespace Workshop
 	// as soon as its package was looked at again (posed, dressed)
 	void Anchor(RE::TESObjectREFR* a_mannequin);
 	bool CanPose();                                     // Living Mannequins' pose patch is installed
+	// Each loaded mannequin's pose (its rank in the patch's pose faction) copied to Skyrim.esm's DummyFaction, which
+	// the patch's animation folders read: the patch's own faction is in a light plugin, and Open Animation Replacer
+	// can't find a light plugin's forms on 1.5.97 (Backported ESL Support), so every pose fell back to the game's two
+	void PoseTick(float a_dt);
+	inline constexpr RE::FormID kPoseMirror = 0x0010E4FE;  // Skyrim.esm: DummyFaction (nothing uses it)
 	void Pose(RE::TESObjectREFR* a_mannequin);          // its pose picker (Living Mannequins' OpenPoseMenu)
 	void Dressed(RE::FormID a_mannequin);               // (its inventory closed: it wears what's in it)
 	void Placed(RE::TESObjectREFR* a_ref);              // (a piece put down: a mannequin stays where it's put)
