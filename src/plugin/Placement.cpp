@@ -115,13 +115,18 @@ namespace Placement
 		bool GridSnap() { return Config::Get().snap && !Config::IsHeld(Config::Get().freeKey); }
 
 		// A shop is turned so its front door faces you (the way out of it, relative to the building)
+		// Which way its front is turned from +Y in its model (about the vertical, clockwise from above as the game
+		// turns things): taken off its facing as it's put in your hand, so its front comes to you. A shop's door; a
+		// piece's front as its picture is drawn (PicturePose: shelves, cupboards, chests and clutter face -Y,
+		// furniture you sit or work at +Y, a wall piece away from its wall); a good, as it is
 		float DoorOut(const Preview& a_p)
 		{
-			if (a_p.purpose != Purpose::Building && a_p.purpose != Purpose::MoveShop) {
-				return 0.0f;
+			if (a_p.purpose == Purpose::Building || a_p.purpose == Purpose::MoveShop) {
+				const auto* f = Shops::Forms(a_p.kind);
+				return f ? f->outYaw : 0.0f;
 			}
-			const auto* f = Shops::Forms(a_p.kind);
-			return f ? f->outYaw : 0.0f;
+			float tilt, roll, turn;
+			return !a_p.good && PicturePose(a_p.base, tilt, roll, turn) ? turn : 0.0f;
 		}
 
 		// a preview put somewhere this frame: turned about the vertical, and (a good) tipped over as flipped

@@ -372,6 +372,9 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			if (!light) {
 				return;  // (glows, water: the solid parts only)
 			}
+			if (light->flags.any(RE::BSShaderProperty::EShaderPropertyFlag::kRefraction)) {
+				return;  // (a fire's heat shimmer: a card that bends what's behind it, its "colour" a normal map, drawn purple)
+			}
 			const auto& tr = tri->GetTrishapeRuntimeData();
 			const int   nv = skin ? static_cast<int>(skin->vertexCount) : tr.vertexCount;
 			const int   nt = skin ? static_cast<int>(skinTris.size() / 3) : tr.triangleCount;

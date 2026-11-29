@@ -77,7 +77,6 @@
 			keys.className = rows.length ? "on" : "";
 			keys.innerHTML = rows.length ? (B.keysTitle ? "<h4>" + esc(B.keysTitle) + "</h4>" : "") + rows.map(([k, w]) => '<div class="r"><span class="k">' + keyHtml(k) + '</span><span class="w">' + esc(w) + "</span></div>").join("") : "";
 		}
-		if (B && B.bar && B.sel !== lastSel && lastSel >= 0 && ML && ML.sound) ML.sound("uimenufocus");
 		lastSel = B && B.bar ? B.sel : -1;
 	}
 

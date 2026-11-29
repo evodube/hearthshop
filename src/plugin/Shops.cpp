@@ -1260,7 +1260,7 @@ namespace Shops
 		}
 	}
 
-	void Collect(Shop& a_shop, int a_amount)
+	void Collect(Shop& a_shop, int a_amount, bool a_notify)
 	{
 		auto*     player = RE::PlayerCharacter::GetSingleton();
 		const int take = a_amount < 0 ? a_shop.till : (std::min)(a_amount, a_shop.till);
@@ -1271,7 +1271,9 @@ namespace Shops
 		a_shop.till -= take;
 		AddLog(a_shop, a_shop.till > 0 ? Lang::F("You took {gold} gold from the till ({left} left in it)", fmt::arg("gold", take), fmt::arg("left", a_shop.till)) :
 		                                 Lang::F("You took {gold} gold from the till", fmt::arg("gold", take)), 0);
-		World::Notify(Lang::F("{gold} gold collected", fmt::arg("gold", take)), "ITMGoldUp");
+		if (a_notify) {
+			World::Notify(Lang::F("{gold} gold collected", fmt::arg("gold", take)), "ITMGoldUp");
+		}
 	}
 
 	bool NothingOut(const Shop& a_shop) { return a_shop.goods.empty(); }

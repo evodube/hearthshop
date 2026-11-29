@@ -705,7 +705,7 @@ namespace WebUi
 				s->heldShut = !s->state.open;  // (shut by you: your hand leaves it shut)
 			} else if (k == "Collect") {
 				if (Shops::Current() == s && s->till > 0) {
-					Shops::Collect(*s, std::clamp(v, 0, s->till));
+					Shops::Collect(*s, std::clamp(v, 0, s->till), false);  // (the page has its own toast and coins, and their sound: the corner's note was a second)
 				}
 			} else if (k == "Rename") {
 				const std::string n = Trim(Txt(m, "t")).substr(0, 40);

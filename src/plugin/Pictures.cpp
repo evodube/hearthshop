@@ -316,7 +316,7 @@ namespace Pictures
 		}
 	}
 
-	// Hearthshop's own drawing of a thing's model (Icons: the workshop bar's pictures), kept as "<key>.icon2.png": the
+	// Hearthshop's own drawing of a thing's model (Icons: the workshop bar's pictures), kept as "<key>.icon3.png": the
 	// goods' and pieces' pictures without Phantasm
 	void SaveIcon(RE::FormID a_base, std::vector<std::uint8_t>&& a_bgra, unsigned a_w, unsigned a_h)
 	{
@@ -343,7 +343,7 @@ namespace Pictures
 		for (unsigned y = 0; y < h; ++y) {
 			std::memcpy(out.data() + static_cast<std::size_t>(y) * w * 4, a_bgra.data() + ((static_cast<std::size_t>(y0 + y) * a_w) + x0) * 4, static_cast<std::size_t>(w) * 4);
 		}
-		Save("pics", Key(f) + ".icon2", std::move(out), w, h, false);  // (".icon2": pieces turned to face you; the old ".icon" ones are left)
+		Save("pics", Key(f) + ".icon3", std::move(out), w, h, false);  // (".icon3": without a fire's heat shimmer; ".icon2" turned pieces to face you. Old ones are left)
 	}
 
 	void Startup()
@@ -393,7 +393,7 @@ namespace Pictures
 			if (const auto it = g_items.find(key); it != g_items.end() && !own) {
 				return "../../pics/" + it->second;  // (Phantasm's)
 			}
-			if (const auto it = g_items.find(key + ".icon2"); it != g_items.end()) {
+			if (const auto it = g_items.find(key + ".icon3"); it != g_items.end()) {
 				icon = "../../pics/" + it->second;  // (Hearthshop's own)
 			}
 		}
