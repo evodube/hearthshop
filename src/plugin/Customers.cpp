@@ -2107,6 +2107,10 @@ namespace Customers
 				if (a_by && a_by->IsPlayerRef() && Serve(a_target)) {
 					return true;
 				}
+				if (a_by && a_by->IsPlayerRef() && Workshop::IsMannequin(a_target)) {
+					Workshop::Dress(a_target);  // (a mannequin: its inventory, to dress it; it has nothing to say)
+					return true;
+				}
 				return func(a_this, a_target, a_by, a_arg3, a_obj, a_count);
 			}
 			static inline REL::Relocation<decltype(thunk)> func;
@@ -2121,6 +2125,11 @@ namespace Customers
 				RE::NiPointer<RE::TESObjectREFR> target = ch ? ch->GetActiveTarget().get() : RE::NiPointer<RE::TESObjectREFR>();
 				if (std::string t; target && target->GetBaseObject() == a_this && ServeText(target.get(), t)) {
 					a_dst = t.c_str();
+					return true;
+				}
+				if (target && Workshop::IsMannequin(target.get())) {
+					const char* nm = target->GetDisplayFullName();
+					a_dst = (std::string(Lang::T("Dress")) + "\n" + (nm && *nm ? nm : Lang::T("Mannequin"))).c_str();
 					return true;
 				}
 				return r;

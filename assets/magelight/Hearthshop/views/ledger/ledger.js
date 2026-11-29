@@ -218,10 +218,10 @@
 		if (s.off.length) h += '<div class="alert" style="margin-bottom:16px">' + ico("warn") + "<div>" + esc(tf("{things} on the shelves won't sell here. A {kind} only sells {goods}.", { things: s.off.map((o) => t(CATS[o.cat]) + " (" + o.n + ")").join(", "), kind: s.kindName, goods: s.trade })) + "</div></div>";
 		const list = s.items.filter((x) => U.cat < 0 || x.cat === U.cat);
 		if (!list.length) {
-			h += '<div class="bench">' + piece(0).replace("<svg", '<svg class="big" style="fill:rgba(211,171,85,.15);stroke:#d3ab55;stroke-width:1.2"') + '<div class="grow"><div class="t">' + esc(t("Bare shelves")) + '</div><div class="s">' + esc(t("Put goods out from the workshop bar's Goods: on shelves, tables and in cases.")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="uimenuok">' + esc(t("Open the workshop bar")) + "</button></div>";
+			h += '<div class="bench">' + piece(0).replace("<svg", '<svg class="big" style="fill:rgba(211,171,85,.15);stroke:#d3ab55;stroke-width:1.2"') + '<div class="grow"><div class="t">' + esc(t("Bare shelves")) + '</div><div class="s">' + esc(t("Put goods out from the workshop bar's Goods: on shelves, tables and in cases.")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="ok">' + esc(t("Open the workshop bar")) + "</button></div>";
 			return h;
 		}
-		h += '<div class="items">' + list.map((x, i) => '<button class="item" data-act="inspect" data-id="' + x.id + '" data-name="' + esc(x.name) + '" data-cat="' + x.cat + '" data-hover="1" style="--i:' + Math.min(i, 20) + '"><span class="ct">×' + x.n + '</span><div class="pic">' + still(x.id, x.cat) + '</div><div class="nm">' + esc(x.name) + '</div><svg class="spin" viewBox="0 0 24 24">' + ICON.turn + "</svg></button>").join("") + "</div>";
+		h += '<div class="items">' + list.map((x, i) => '<button class="item" data-act="inspect" data-id="' + x.id + '" data-name="' + esc(x.name) + '" data-cat="' + x.cat + '" data-hover="1" style="--i:' + Math.min(i, 20) + '"><span class="ct">×' + x.n + '</span><div class="pic">' + still(x.id, x.cat) + '</div><div class="nm">' + esc(x.name) + "</div></button>").join("") + "</div>";
 		h += '<div class="note mt">' + esc(S.views ? t("Click a good to turn it in your hand.") : S.cfg.pictures ? t("Each good is drawn from its own model the first time it's shown. Click one for a closer look.") : t("Pictures are off (Settings): marks instead.")) + "</div>";
 		return h;
 	}
@@ -261,7 +261,7 @@
 	function pageFurnish(s) {
 		if (!s.canFurnish) return '<div class="alert soft">' + ico("warn") + "<div>" + esc(s.why || t("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.")) + "</div></div>";
 		const key = (S.cfg.keys.find((k) => k.id === "workshopKey") || {}).name;
-		let h = '<div class="bench" style="margin-bottom:20px"><svg class="big" viewBox="0 0 96 96"><rect x="10" y="58" width="76" height="26" rx="4" fill="#2b1c12" stroke="#8c6a2b"/>' + [0, 1, 2, 3].map((i) => '<rect x="' + (14 + i * 18) + '" y="' + (30 + (i === 1 ? -8 : 0)) + '" width="14" height="24" rx="2" fill="' + (i === 1 ? "rgba(211,171,85,.35)" : "rgba(211,171,85,.12)") + '" stroke="#d3ab55"/>').join("") + '</svg><div class="grow"><div class="t">' + esc(t("The workshop bar")) + '</div><div class="s">' + esc(key ? tf("Press {key} in your shop for cards along the bottom of the screen while you walk about: pick a piece, put it down where you look.", { key }) : t("The workshop bar: cards along the bottom of the screen while you walk about (give it a key in Controls).")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="uimenuok">' + ico("hammer") + esc(t("Open the workshop bar")) + "</button></div>";
+		let h = '<div class="bench" style="margin-bottom:20px"><svg class="big" viewBox="0 0 96 96"><rect x="10" y="58" width="76" height="26" rx="4" fill="#2b1c12" stroke="#8c6a2b"/>' + [0, 1, 2, 3].map((i) => '<rect x="' + (14 + i * 18) + '" y="' + (30 + (i === 1 ? -8 : 0)) + '" width="14" height="24" rx="2" fill="' + (i === 1 ? "rgba(211,171,85,.35)" : "rgba(211,171,85,.12)") + '" stroke="#d3ab55"/>').join("") + '</svg><div class="grow"><div class="t">' + esc(t("The workshop bar")) + '</div><div class="s">' + esc(key ? tf("Press {key} in your shop for cards along the bottom of the screen while you walk about: pick a piece, put it down where you look.", { key }) : t("The workshop bar: cards along the bottom of the screen while you walk about (give it a key in Controls).")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="ok">' + ico("hammer") + esc(t("Open the workshop bar")) + "</button></div>";
 		if (s.blocked && !s.outside) h += '<div class="alert soft" style="margin-bottom:16px">' + ico("warn") + "<div>" + esc(t("Customers may not reach the counter or every shelf from the door: they'll look from where they can.")) + "</div></div>";
 		h += '<div class="grid g2"><div class="col">';
 		if (s.look) h += '<div class="sheet"><h2>' + esc(t("You were looking at")) + '</h2><div class="pieces">' + pieceRow(Object.assign({ m: null, move: true, custom: s.look.custom || "" }, s.look), s, "look") + "</div></div>";
@@ -328,7 +328,7 @@
 	}
 
 	function pageControls() {
-		const row = (k) => '<div class="keyrow"><div><div class="t">' + esc(k.label) + '</div><div class="s">' + esc(k.help) + '</div></div><button class="keycap' + (U.capture === k.id ? " wait" : k.code ? "" : " none") + '" data-act="bind" data-v="' + k.id + '" data-ml-sound="uimenuok">' + esc(U.capture === k.id ? t("Press a key...") : k.code ? k.name : t("Unbound")) + '</button><button class="btn sm ghost' + (k.code ? "" : " off") + '" data-act="unbind" data-v="' + k.id + '" title="' + esc(t("Unbind")) + '">' + ico("x") + "</button></div>";
+		const row = (k) => '<div class="keyrow"><div><div class="t">' + esc(k.label) + '</div><div class="s">' + esc(k.help) + '</div></div><button class="keycap' + (U.capture === k.id ? " wait" : k.code ? "" : " none") + '" data-act="bind" data-v="' + k.id + '" data-ml-sound="ok">' + esc(U.capture === k.id ? t("Press a key...") : k.code ? k.name : t("Unbound")) + '</button><button class="btn sm ghost' + (k.code ? "" : " off") + '" data-act="unbind" data-v="' + k.id + '" title="' + esc(t("Unbind")) + '">' + ico("x") + "</button></div>";
 		const g = (n) => S.cfg.keys.filter((k) => k.group === n).map(row).join("");
 		return '<div class="setcols"><div class="sheet"><h2>' + esc(t("The ledger and placing things")) + "</h2>" + g(0) + '</div><div class="sheet"><h2>' + esc(t("The workshop bar")) + "</h2>" + g(1) + "</div></div>";
 	}
@@ -514,7 +514,14 @@
 		if (!I) { el.className = ""; el.innerHTML = ""; return; }
 		el.className = "on";
 		const live = I.url ? '<img src="' + esc(I.url) + '" alt="" draggable="false">' : S.pics && S.pics[I.id] ? '<img src="' + esc(S.pics[I.id]) + '" alt="" style="object-fit:contain">' : mark(I.cat);
-		el.innerHTML = '<div class="turn"><div class="view" id="turnView">' + live + '<div class="hint">' + esc(I.url ? t("Drag to turn it; the wheel brings it closer") : S.views ? t("Bringing it out...") : t("Turning goods in your hand needs Phantasm")) + '</div></div><div class="bd"><div class="grow"><div class="nm">' + esc(I.name) + '</div><div class="s">' + esc(t(CATS[I.cat] || "")) + '</div></div><button class="btn" data-act="inspectClose">' + esc(t("Put it back")) + "</button></div></div>";
+		el.innerHTML = '<div class="turn"><div class="view" id="turnView">' + live + '<div class="hint">' + esc(I.url ? t("Drag to turn it; the wheel brings it closer") : S.views ? t("Bringing it out...") : t("Turning goods in your hand needs Phantasm")) + '</div></div><div class="bd"><div class="grow"><div class="nm">' + esc(I.name) + '</div><div class="s">' + esc(t(CATS[I.cat] || "")) + '</div></div>' + pickButtons(I) + "</div></div>";
+	}
+	// off the shelves into your pack: one, or all of them (on the shelves page, while you're in the shop)
+	function pickButtons(I) {
+		const s = shop(), x = s && I.pick ? s.items.find((y) => y.id === I.id) : null;
+		if (!x) return '<button class="btn" data-act="inspectClose">' + esc(t("Close")) + "</button>";
+		if (!s.here) return '<span class="note">' + esc(t("Go to the shop to take things off its shelves.")) + '</span><button class="btn ghost" data-act="inspectClose">' + esc(t("Close")) + "</button>";
+		return (x.n > 1 ? '<button class="btn" data-act="pickUp" data-v="' + x.n + '">' + esc(tf("Pick up all {count}", { count: x.n })) + "</button>" : "") + '<button class="btn gold" data-act="pickUp" data-v="1">' + esc(t("Pick up")) + "</button>";
 	}
 	function openInspect(id, name, cat) {
 		U.inspect = { id, name, cat, url: "" };
@@ -566,18 +573,27 @@
 		collect: (el) => { const s = shop(), g = +el.dataset.v; flyCoins(document.querySelector(".tile.till .coins"), document.querySelector(".purse svg"), Math.min(14, 5 + Math.round(Math.log10(g + 1) * 3))); act("Collect", { v: g }); sound("itmgoldupsd"); toast(tf("{gold} gold collected", { gold: num(g) }), "gold"); S.gold += g; s.till -= g; render("keep"); },
 		collectSome: () => { const s = shop(); modal({ kind: "amount", title: t("Take from the till"), text: t("Leave some to pay the rent and your hand from."), max: s.till, value: s.till, ok: t("Collect"), run: (v) => { if (v > 0) H.collect({ dataset: { v } }); } }); },
 		editName: () => { U.editName = true; renderHead(); },
-		inspect: (el) => openInspect(+el.dataset.id, el.dataset.name, +el.dataset.cat),
+		inspect: (el) => { openInspect(+el.dataset.id, el.dataset.name, +el.dataset.cat); U.inspect.pick = el.classList.contains("item"); renderInspect(); },
+		pickUp: (el) => {
+			const s = shop(), I = U.inspect, x = s && I ? s.items.find((y) => y.id === I.id) : null;
+			if (!x) return;
+			const n = Math.min(+el.dataset.v, x.n);
+			act("PickUp", { id: x.id, v: n }); sound("itmpotionupsd");
+			toast(n > 1 ? tf("Picked up {count} {name}", { count: n, name: x.name }) : tf("Picked up {name}", { name: x.name }));
+			x.n -= n; if (x.n <= 0) s.items = s.items.filter((y) => y !== x);
+			closeInspect(); render("keep");
+		},
 		inspectClose: () => { sound("itmpotiondownsd"); closeInspect(); },
 		printFlyers: (el) => {
 			const s = shop(), n = Math.min(+el.dataset.v, 50 - s.flyers), cost = n * (S.cfg.flyerPrice || 0);
-			if (n <= 0) { toast(tf("You have {count} already: hand some out first", { count: s.flyers }), "warn"); sound("uimenucancel"); return; }
-			if (cost > S.gold) { toast(tf("Printing {count} costs {gold} gold", { count: n, gold: cost }), "warn"); sound("uimenucancel"); return; }
+			if (n <= 0) { toast(tf("You have {count} already: hand some out first", { count: s.flyers }), "warn"); sound("cancel"); return; }
+			if (cost > S.gold) { toast(tf("Printing {count} costs {gold} gold", { count: n, gold: cost }), "warn"); sound("cancel"); return; }
 			act("PrintFlyers", { v: n }); sound("itmbookpageturnforwardsd"); S.gold -= cost; s.flyers += n;
 			toast(tf("{count} flyers printed", { count: n })); render("keep");
 		},
 		fillOrder: (el) => {
 			const s = shop(), o = s.orders.find((x) => x.id === +el.dataset.v);
-			if (!o || o.have < o.n) { sound("uimenucancel"); return; }
+			if (!o || o.have < o.n) { sound("cancel"); return; }
 			act("FillOrder", { v: o.id }); sound("itmgoldupsd");
 			toast(tf("{name}'s order: {gold} gold in the till", { name: o.who, gold: num(o.gold) }), "gold");
 			s.orders = s.orders.filter((x) => x !== o); s.till += o.gold; s.goldToday += o.gold; render("keep");
@@ -628,7 +644,7 @@
 		const el = e.target.closest("[data-hold]");
 		if (!el) return;
 		holdEl = el; el.classList.add("holding"); sound("uimenufocus");
-		holdT = setTimeout(() => { el.classList.remove("holding"); sound(HOLD_SOUND[el.dataset.hold] || "uimenuok"); HOLD[el.dataset.hold](el); holdEl = null; render("keep"); }, 1100);
+		holdT = setTimeout(() => { el.classList.remove("holding"); sound(HOLD_SOUND[el.dataset.hold] || "ok"); HOLD[el.dataset.hold](el); holdEl = null; render("keep"); }, 1100);
 	});
 	document.addEventListener("mouseup", () => { if (holdEl) { holdEl.classList.remove("holding"); clearTimeout(holdT); holdEl = null; } });
 
@@ -678,7 +694,7 @@
 			e.preventDefault();
 			const k = S.cfg.keys.find((x) => x.id === U.capture);
 			U.capture = null; escCapture(!!(U.modal || U.inspect));
-			if (e.code !== "Escape" && DIK[e.code] && k) { k.code = DIK[e.code]; k.name = keyName(e); send("ui", { key: k.id, v: k.code, name: k.name }); sound("uimenuok"); toast(tf("{action}: {key}", { action: k.label, key: k.name })); }
+			if (e.code !== "Escape" && DIK[e.code] && k) { k.code = DIK[e.code]; k.name = keyName(e); send("ui", { key: k.id, v: k.code, name: k.name }); sound("ok"); toast(tf("{action}: {key}", { action: k.label, key: k.name })); }
 			render("keep");
 			return;
 		}

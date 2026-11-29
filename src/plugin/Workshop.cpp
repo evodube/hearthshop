@@ -223,12 +223,16 @@ namespace Workshop
 			return vm->DispatchMethodCall2(handle, "Actor", a_fn, args, none);
 		}
 
-		void TakeOut()
+		// a_quiet: put in your hand on its own (moving along the cards, or after one's put down), with no sound of its
+		// own: the move's focus sound was a second one a moment later, each time
+		void TakeOut(bool a_quiet = false)
 		{
 			if (InGoods()) {
 				if (g_v.piece < static_cast<int>(g_v.goods.size()) && Placement::PlaceGood(g_v.goods[g_v.piece].first)) {
 					g_fromBar = true;
-					Sound("UIMenuOK");
+					if (!a_quiet) {
+						Sound("UIMenuOK");
+					}
 				}
 				return;
 			}
@@ -237,7 +241,9 @@ namespace Workshop
 			}
 			if (Placement::PlaceNew(g_v.pieces[g_v.piece])) {
 				g_fromBar = true;
-				Sound("UIMenuOK");
+				if (!a_quiet) {
+					Sound("UIMenuOK");
+				}
 			}
 		}
 	}
@@ -470,7 +476,7 @@ namespace Workshop
 		// the picked card's thing in your hand (again, once one's put down), as Fallout 4's workshop
 		if (!placing && Holding() && g_clock >= g_handAt) {
 			g_handAt = g_clock + 1.0f;  // (if it can't be had: not every frame)
-			TakeOut();
+			TakeOut(true);
 		}
 		Icons::Prepare();      // (the cards' pictures: their models, one a frame)
 		Controls(true);        // (placing gives them back when it's done)

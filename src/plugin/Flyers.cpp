@@ -29,6 +29,8 @@ namespace Flyers
 			return t && t->displayName.c_str() ? std::string(t->displayName.c_str()) : std::string();
 		}
 
+		// the shop a flyer's for: by its name; one with none (printed by 0.21.0, which named only the first of each
+		// ten) is your only shop's, if you have just the one
 		Shops::Shop* ShopNamed(std::string_view a_name)
 		{
 			for (auto& s : Shops::All()) {
@@ -36,7 +38,7 @@ namespace Flyers
 					return &s;
 				}
 			}
-			return nullptr;
+			return a_name.empty() && Shops::All().size() == 1 ? &Shops::All().front() : nullptr;
 		}
 
 		// your flyers, each stack: its extra data (its name), how many
@@ -50,13 +52,18 @@ namespace Flyers
 			}
 			for (auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return &a_o == book; })) {
 				auto& entry = data.second;
-				if (!entry || !entry->extraLists) {
-					continue;
-				}
-				for (auto* x : *entry->extraLists) {
-					if (x) {
-						a_f(x, (std::max)(1, x->GetCount()));
+				int   listed = 0;
+				if (entry && entry->extraLists) {
+					for (auto* x : *entry->extraLists) {
+						if (x) {
+							const int n = (std::max)(1, x->GetCount());
+							listed += n;
+							a_f(x, n);
+						}
 					}
+				}
+				if (data.first > listed) {
+					a_f(nullptr, data.first - listed);  // (ones with no name)
 				}
 			}
 		}
@@ -122,14 +129,16 @@ namespace Flyers
 			}
 			RE::ExtraDataList* pick = nullptr;
 			Shops::Shop*       shop = nullptr;
+			bool               any = false;
 			ForEachStack([&](RE::ExtraDataList* a_x, int) {
 				auto* s = ShopNamed(NameOn(a_x));
-				if (!pick || (s && !shop)) {
+				if (!any || (s && !shop)) {
+					any = true;
 					pick = a_x;
 					shop = s;
 				}
 			});
-			if (!pick) {
+			if (!any) {
 				return;
 			}
 			if (!shop && !Shops::All().empty()) {
@@ -200,10 +209,9 @@ namespace Flyers
 
 	int InPack(const Shops::Shop& a_shop)
 	{
-		const std::string want = NameFor(a_shop);
-		int               n = 0;
+		int n = 0;
 		ForEachStack([&](RE::ExtraDataList* a_x, int a_n) {
-			if (NameOn(a_x) == want) {
+			if (ShopNamed(NameOn(a_x)) == &a_shop) {
 				n += a_n;
 			}
 		});
@@ -232,8 +240,12 @@ namespace Flyers
 			player->RemoveItem(World::Gold(), cost, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
 		}
 		// named for the shop (a stack of their own: "Flyer: The Gilded Ladle")
+		// (the count on the list too: with none, the name went on one of them and the rest came nameless)
 		auto* x = new RE::ExtraDataList();
 		x->Add(new RE::ExtraTextDisplayData(NameFor(a_shop).c_str()));
+		if (n > 1) {
+			x->SetCount(static_cast<std::uint16_t>(n));
+		}
 		player->AddObjectToContainer(book, x, n, nullptr);
 		Shops::AddLog(a_shop, Lang::F("Had {count} flyers printed", fmt::arg("count", n)), 0);
 		return true;

@@ -763,6 +763,13 @@ namespace WebUi
 				if (!Shops::FillOrder(*s, static_cast<int>(v), why)) {
 					Toast(why, "warn");  // (done: the page's own sound and toast)
 				}
+			} else if (k == "PickUp") {
+				// a good off the shelves, into your pack (one, or all of them)
+				if (Shops::Current() != s) {
+					Toast(Lang::T("Go to the shop to take things off its shelves."), "warn");
+				} else if (auto* item = RE::TESForm::LookupByID<RE::TESBoundObject>(id); !item || Goods::PickUp(*s, item, (std::max)(1, v)) <= 0) {
+					Toast(Lang::T("It isn't on the shelves now"), "warn");
+				}
 			} else if (k == "PrintFlyers") {
 				if (!Flyers::Print(*s, v, why)) {
 					Toast(why, "warn");

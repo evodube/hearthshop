@@ -306,8 +306,6 @@ body.big .tile.till .coins { display: none; }
 .item .ct { position: absolute; top: 8px; right: 8px; padding: 0 8px; border-radius: 10px; font: 600 14px/22px var(--sans); background: rgba(0, 0, 0, 0.45); color: var(--brass-hi); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .item .rk { position: absolute; top: 8px; left: 8px; font: 600 18px/1 var(--display); color: var(--brass); }
 .item.off { opacity: 0.6; border-style: dashed; }
-.item .spin { position: absolute; left: 8px; bottom: 50px; width: 22px; height: 22px; opacity: 0; transition: opacity 0.2s; stroke: var(--brass-hi); fill: none; stroke-width: 1.6; }
-.item:hover .spin { opacity: 0.9; }
 .cats { display: flex; flex-wrap: wrap; gap: 8px; }
 .cat { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border-radius: 18px; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 .cat b { color: var(--text); font-variant-numeric: tabular-nums; }

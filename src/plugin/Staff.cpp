@@ -210,6 +210,35 @@ namespace Staff
 			Call(a_a, "EnableAI", true);
 		}
 
+		// A lean marker done with: off at once, deleted a while later. Deleted straight away it was still in her
+		// package's hands that frame (the lean package seats her on it, the off-work one goes about round it), and
+		// the game read it after it was gone: a crash in her AI's procedures (Wait, the sandbox's location)
+		struct Retired
+		{
+			RE::FormID id = 0;
+			float      in = 0.0f;
+		};
+		std::vector<Retired> g_retired;
+		void Retire(RE::TESObjectREFR* a_ref)
+		{
+			if (!a_ref) {
+				return;
+			}
+			a_ref->Disable();
+			g_retired.push_back({ a_ref->GetFormID(), 10.0f });
+		}
+		void RetireTick(float a_dt)
+		{
+			for (auto it = g_retired.begin(); it != g_retired.end();) {
+				if ((it->in -= a_dt) > 0.0f) {
+					++it;
+					continue;
+				}
+				World::Remove(World::ByID(it->id));
+				it = g_retired.erase(it);
+			}
+		}
+
 		// off work: out of the faction, unlinked from a lean marker (and it gone), out of the alias
 		void OffWork(RE::Actor* a_a, const char* a_why)
 		{
@@ -228,7 +257,7 @@ namespace Staff
 						a_a->StopInteractingQuick(true);
 					}
 					a_a->extraList.SetLinkedRef(nullptr, nullptr);
-					World::Remove(linked);
+					Retire(linked);
 				}
 			}
 			// (left in the alias: its packages run only for someone in the faction at rank 0 or 1, so out of it, it's
@@ -292,7 +321,7 @@ namespace Staff
 			a_w.home = 0;
 			World::Remove(World::ByID(a_w.behind));
 			a_w.behind = 0;
-			World::Remove(World::ByID(a_w.lean));
+			Retire(World::ByID(a_w.lean));
 			a_w.lean = 0;
 		}
 
@@ -587,7 +616,7 @@ namespace Staff
 						a_a->StopInteractingQuick(true);  // (up off it first)
 					}
 					a_a->extraList.SetLinkedRef(nullptr, nullptr);  // (one from 0.16.6 or 0.16.7, temporary: a new one)
-					World::Remove(linked);
+					Retire(linked);
 				}
 			}
 			auto* spot = PostFor(w, a_s);
@@ -642,7 +671,7 @@ namespace Staff
 						a_a->StopInteractingQuick(true);
 					}
 					a_a->extraList.SetLinkedRef(nullptr, nullptr);
-					World::Remove(old);
+					Retire(old);
 				}
 				a_w.lean = 0;
 			}
@@ -1163,6 +1192,7 @@ namespace Staff
 	void Tick(float a_dt)
 	{
 		Perf::Timed t("hired hands (each frame)");
+		RetireTick(a_dt);
 		g_clock += a_dt;
 		if (g_clock >= 5.0f) {
 			g_clock = 0.0f;

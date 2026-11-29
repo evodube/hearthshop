@@ -3,6 +3,7 @@
 #include "Goods.h"
 #include "Placement.h"
 
+#include "Display.h"
 #include "EspIds.h"
 #include "World.h"
 #include "Workshop.h"
@@ -337,11 +338,11 @@ namespace Goods
 		return ref;
 	}
 
-	bool PutAway(Shops::Shop& a_s, RE::FormID a_id)
+	bool PutAway(Shops::Shop& a_s, RE::FormID a_id, bool a_toYou)
 	{
 		auto* ref = World::ByID(a_id);
 		auto  st = Storage(a_s);
-		auto* to = st.empty() ? static_cast<RE::TESObjectREFR*>(RE::PlayerCharacter::GetSingleton()) : st.front();
+		auto* to = st.empty() || a_toYou ? static_cast<RE::TESObjectREFR*>(RE::PlayerCharacter::GetSingleton()) : st.front();
 		a_s.goods.erase(std::remove_if(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_id; }),
 			a_s.goods.end());
 		g_held.erase(a_id);
@@ -357,6 +358,47 @@ namespace Goods
 			World::Remove(ref);
 		}
 		return true;
+	}
+
+	int PickUp(Shops::Shop& a_s, RE::TESBoundObject* a_item, int a_count)
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player || !a_item || a_count <= 0) {
+			return 0;
+		}
+		int                       got = 0;
+		std::vector<Shops::Stack> stacks;
+		Shops::Stock(a_s, stacks);
+		for (const auto& st : stacks) {
+			if (got >= a_count || st.item != a_item) {
+				continue;
+			}
+			if (st.good) {
+				// put out by hand: the very things, from the top of each pile down
+				std::vector<RE::TESObjectREFR*> refs;
+				for (const auto id : st.goods) {
+					if (auto* r = World::ByID(id)) {
+						refs.push_back(r);
+					}
+				}
+				std::sort(refs.begin(), refs.end(), [](auto* a, auto* b) { return a->GetPosition().z > b->GetPosition().z; });
+				for (auto* r : refs) {
+					if (got >= a_count) {
+						break;
+					}
+					if (PutAway(a_s, r->GetFormID(), true)) {
+						++got;
+					}
+				}
+			} else if (auto* shelf = World::ByID(st.shelf)) {
+				// laid out from a shelf's own inventory
+				const int n = (std::min)(st.count, a_count - got);
+				shelf->RemoveItem(a_item, n, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
+				Display::Refresh(shelf);
+				got += n;
+			}
+		}
+		return got;
 	}
 
 	void Sold(Shops::Shop& a_s, RE::FormID a_id)
