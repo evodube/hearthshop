@@ -112,6 +112,7 @@ namespace Customers
 			bool              servedByYou = false;  // (you talked to them at the counter: the sale's yours)
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
+			int               slides = 0;         // (side steps along whatever they walked into, this leg)
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -1825,6 +1826,7 @@ namespace Customers
 						if (started && (st == 1 || close)) {
 							++a_v.leg;
 							a_v.retries = 0;
+							a_v.slides = 0;
 						}
 						if (a_v.leg >= a_v.path.size()) {
 							a_v.flag.reset();
@@ -1845,6 +1847,51 @@ namespace Customers
 							a_v.flag.reset();
 						}
 						break;
+					}
+					// Walked into something (a table's edge, a corner the game's own walking cut): a side step along it, to the
+					// open side that's nearer where they're going, then on. Left or right of the way they face, straight
+					// across and a little on, a short step and a longer one; on free floor, and nothing between
+					if (a_v.still > 1.2f && a_v.slides < 4 && a_v.yieldFor <= 0.0f) {
+						const auto& to = a_v.path[a_v.leg];
+						float       hx = to.x - pos.x, hy = to.y - pos.y;
+						const float hl = std::sqrt(hx * hx + hy * hy);
+						if (hl > 1.0f) {
+							hx /= hl, hy /= hl;
+							const sim::Vec2 here = V2(pos);
+							sim::Vec2       best{};
+							float           bestD = 1e9f;
+							for (const float side : { 1.0f, -1.0f }) {
+								for (const float d : { 45.0f, 75.0f }) {
+									for (const float on : { 0.4f, 0.0f }) {
+										const float     sx = -hy * side + hx * on, sy = hx * side + hy * on;
+										const sim::Vec2 want{ pos.x + sx * d, pos.y + sy * d, here.z };
+										bool            ok = false;
+										const auto      nf = g_grid.NearestFree(want, ok, 1);
+										if (!ok || std::hypot(nf.x - want.x, nf.y - want.y) > 20.0f || !g_grid.LineFree(here, nf)) {
+											continue;
+										}
+										const float dd = std::hypot(to.x - nf.x, to.y - nf.y);
+										if (dd < bestD) {
+											bestD = dd;
+											best = nf;
+										}
+									}
+								}
+							}
+							if (bestD < 1e8f) {
+								++a_v.slides;
+								a_v.still = 0.0f;
+								a_v.lastPos = pos;
+								a_v.path.insert(a_v.path.begin() + static_cast<std::ptrdiff_t>(a_v.leg), best);
+								a_v.legAge = 0.0f;
+								Log(fmt::format("{}: walked into something at {:.0f},{:.0f}: a step along it, to {:.0f},{:.0f}",
+									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, best.x, best.y));
+								if (!WalkTo(a_v, best)) {
+									a_v.flag.reset();
+								}
+								break;
+							}
+						}
 					}
 					// couldn't get there, or stuck: asked again; still stuck, they give up on that stop and carry on from where
 					// they are (never moved there: no teleporting)

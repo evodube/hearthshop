@@ -393,7 +393,7 @@ namespace sim
 		if (len < 1.0f) {
 			return true;
 		}
-		const float w = 20.0f;  // (about half a body's width)
+		const float w = 28.0f;  // (half a body's width, and a little: 20 had them brush a table's corner, and stop against it)
 		const float ox = -dy / len * w, oy = dx / len * w;
 		for (const float k : { 1.0f, -1.0f }) {
 			const Vec2 a{ a_a.x + ox * k, a_a.y + oy * k, a_a.z }, b{ a_b.x + ox * k, a_b.y + oy * k, a_b.z };
