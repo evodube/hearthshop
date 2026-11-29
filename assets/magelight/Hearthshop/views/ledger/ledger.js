@@ -72,7 +72,8 @@
 		f: '<svg class="sil" viewBox="0 0 200 220" preserveAspectRatio="xMidYMax meet"><path d="M100 26c-28 0-46 22-46 50 0 22 4 42-6 60 10 4 22 2 30-2l-1 6c-32 7-54 24-62 50-3 10-3 22-3 30h176c0-8 0-20-3-30-8-26-30-43-62-50l-1-6c8 4 20 6 30 2-10-18-6-38-6-60 0-28-18-50-46-50z"/><path class="rim" d="M54 76c0-28 18-50 46-50s46 22 46 50"/></svg>',
 	};
 	const portrait = (p) => { const u = S.portraits && S.portraits[p.id]; return u ? '<img src="' + esc(u) + '" alt="">' : SIL[p.female ? "f" : "m"]; };
-	const still = (id, cat) => { SHOWN.push(id); const u = S.pics && S.pics[id]; return u ? picImg(u) : mark(cat, S.cfg.pictures); };
+	// (a picture coming: the mark shimmers while it's drawn; none to come, no id, a still mark)
+	const still = (id, cat) => { SHOWN.push(id); const u = S.pics && S.pics[id]; return u ? picImg(u) : mark(cat, S.cfg.pictures && !!id); };
 	// the pictures on the page, top first: the game draws those ahead of the rest
 	let SHOWN = [], lastWant = "";
 	function wantShown() {

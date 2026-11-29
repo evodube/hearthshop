@@ -341,6 +341,38 @@ namespace WebUi
 		std::vector<Staff::Candidate> g_cands;
 		std::chrono::steady_clock::time_point g_candsAt{};
 
+		// a thing to sell, by its name (best sellers are kept by name): the first of the game's goods called so, looked
+		// for once a name and remembered
+		RE::FormID ItemNamed(const std::string& a_name)
+		{
+			static std::unordered_map<std::string, RE::FormID> s_found;
+			if (const auto it = s_found.find(a_name); it != s_found.end()) {
+				return it->second;
+			}
+			RE::FormID id = 0;
+			if (auto* dh = RE::TESDataHandler::GetSingleton(); dh && !a_name.empty()) {
+				auto look = [&](auto& a_arr) {
+					for (auto* f : a_arr) {
+						if (!id && f && f->GetPlayable()) {
+							if (const char* n = f->GetName(); n && a_name == n) {
+								id = f->GetFormID();
+							}
+						}
+					}
+				};
+				look(dh->GetFormArray<RE::AlchemyItem>());
+				look(dh->GetFormArray<RE::IngredientItem>());
+				look(dh->GetFormArray<RE::TESObjectMISC>());
+				look(dh->GetFormArray<RE::TESObjectWEAP>());
+				look(dh->GetFormArray<RE::TESObjectARMO>());
+				look(dh->GetFormArray<RE::TESObjectBOOK>());
+				look(dh->GetFormArray<RE::TESSoulGem>());
+				look(dh->GetFormArray<RE::TESAmmo>());
+			}
+			s_found[a_name] = id;
+			return id;
+		}
+
 		std::string Serialize()
 		{
 			auto*       player = RE::PlayerCharacter::GetSingleton();
@@ -449,6 +481,9 @@ namespace WebUi
 						if (const char* nm = e.first->GetName(); nm && best[i].first == nm) {
 							id = fid;
 						}
+					}
+					if (!id) {
+						id = ItemNamed(best[i].first);  // (none of it out now: the game's own of that name)
 					}
 					j.Obj().KS("name", best[i].first).KI("n", best[i].second).KI("id", id).EndObj();
 					if (id) {
