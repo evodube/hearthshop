@@ -113,6 +113,9 @@ namespace Customers
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 			int               slides = 0;         // (side steps along whatever they walked into, this leg)
+			bool              greeted = false;    // (a word as they came in: theirs to you, or the hand's to them)
+			bool              passedYou = false;  // (a word as they passed you)
+			float             nagAt = 0.0f;       // (waiting for you at the counter: when they next speak up)
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -1659,6 +1662,25 @@ namespace Customers
 				}
 			}
 			const auto pos = actor->GetPosition();
+			// a word: as they come in (the hand greets them from the counter; or they greet you, near), and as they pass
+			// you about the shop
+			if (a_v.interior && Config::Get().customerChatter) {
+				auto*       player = RE::PlayerCharacter::GetSingleton();
+				const float toYou = player ? World::Dist2D(pos, player->GetPosition()) : 1e9f;
+				if (!a_v.greeted && a_v.age > 1.5f) {
+					a_v.greeted = true;
+					if (auto* hand = HandIn(a_s) ? Staff::HandAtCounter(a_s.id) : nullptr; hand && ChatSlot()) {
+						Staff::Speak(hand, Staff::kTopicHello);  // ("Welcome", "What can I do for you?")
+					} else if (toYou < 700.0f) {
+						Chat(a_v, Staff::kTopicHello, 0.7f, true);
+						a_v.passedYou = true;
+					}
+				}
+				if (!a_v.passedYou && toYou < 160.0f && a_v.age > 4.0f) {
+					a_v.passedYou = true;
+					Chat(a_v, Staff::kTopicHello, 0.6f);
+				}
+			}
 			// standing still a long time while meant to be walking: stuck on something. Measured from where they last
 			// were 30 units off (frame to frame, someone walking moves under 4 units, and was counted as standing still:
 			// a long walk, up a stair, ended in a nudge). Only while walking.
@@ -1948,6 +1970,10 @@ namespace Customers
 					// how long at this one: half again either way of the setting (rolled once; rolled each frame it was
 					// always about the shortest)
 					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
+					Chat(a_v, Staff::kTopicIdle, 0.45f);  // (a hum over what's there, now and then)
+					if (g_rng() % 3 == 0) {
+						actor->NotifyAnimationGraph("IdleExamine");  // (a closer look)
+					}
 				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= a_v.browseFor) {
@@ -1987,6 +2013,7 @@ namespace Customers
 					a_v.examine = g_rng() % 2 == 0;
 					if (a_v.examine) {
 						actor->NotifyAnimationGraph("IdleExamine");
+						Chat(a_v, Staff::kTopicIdle, 0.6f);
 					}
 				}
 				if (a_v.tookIt && a_v.timer >= (a_v.examine ? 4.0f : 1.4f)) {
@@ -2004,10 +2031,16 @@ namespace Customers
 						if (!a_v.forYou) {
 							a_v.forYou = true;
 							a_v.waitPay = 0.0f;
+							a_v.nagAt = 1.0f;
 							const char* nm = actor->GetDisplayFullName();
 							World::Notify(Lang::F("{who} is waiting at the counter", fmt::arg("who", nm && *nm ? nm : Lang::T("Someone"))));
 						}
 						a_v.waitPay += a_dt;
+						// (speaking up: a hello to get your eye, every so often; a sigh as it drags on)
+						if (a_v.waitPay >= a_v.nagAt) {
+							a_v.nagAt = a_v.waitPay + 10.0f;
+							Chat(a_v, a_v.waitPay > Config::Get().servePatience * 0.5f ? Staff::kTopicIdle : Staff::kTopicHello, 0.85f, true);
+						}
 						if (auto* player = RE::PlayerCharacter::GetSingleton(); player && World::Dist2D(actor->GetPosition(), player->GetPosition()) < 600.0f) {
 							actor->SetHeading(World::Yaw(actor->GetPosition(), player->GetPosition()));  // (looking to you)
 						}
@@ -2090,6 +2123,9 @@ namespace Customers
 					}
 				}
 				PayUp(a_v, a_s);  // (never got to the counter: paid all the same)
+				if (a_v.bought == 0) {
+					Chat(a_v, Staff::kTopicGoodbye, 0.5f);  // (nothing for them today: a word on the way out)
+				}
 				if (a_v.interior) {
 					MaybeAsk(a_v, a_s);  // (found nothing they wanted, most likely: asked on the way out)
 				}
