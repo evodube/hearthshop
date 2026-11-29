@@ -1673,7 +1673,7 @@ namespace Customers
 				} else if (a_v.hasGood && pos.z < g_floorZ - 300.0f) {
 					Log(fmt::format("{}: fell through the floor (at {:.0f},{:.0f},{:.0f}): back on it at {:.0f},{:.0f}",
 						actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, pos.z, a_v.lastGood.x, a_v.lastGood.y));
-					actor->SetPosition(a_v.lastGood + RE::NiPoint3(0.0f, 0.0f, 8.0f));
+					actor->SetPosition(a_v.lastGood + RE::NiPoint3(0.0f, 0.0f, 8.0f), true);
 					a_v.flag.reset();
 					a_v.path.clear();
 					a_v.still = 0.0f;
