@@ -90,6 +90,12 @@ namespace sim
 
 		// (for the log's map) a column's floors, and which free floors are reached from a point
 		bool                      FloorAt(int a_x, int a_y, int a_level, float& a_z, bool& a_free) const;
+		// whether a point's floor (the nearest within so many cells) is one a ReachMask of this grid marks
+		bool InMask(const std::vector<std::uint8_t>& a_mask, Vec2 a_p, int a_maxCells) const
+		{
+			int n = -1;
+			return NearestNode(a_p, a_maxCells, n) && n >= 0 && static_cast<std::size_t>(n) < a_mask.size() && a_mask[static_cast<std::size_t>(n)];
+		}
 		std::vector<std::uint8_t> ReachMask(Vec2 a_from) const;  // (per column * kLevels + level)
 		// somewhere the game couldn't walk anyone: off the grid (and round it), on that floor
 		void BlockAround(Vec2 a_p, int a_cells);

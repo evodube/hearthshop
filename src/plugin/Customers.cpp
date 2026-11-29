@@ -603,9 +603,7 @@ namespace Customers
 				if (doors > 0) {
 					const auto was = open.ReachMask(from), now = g_grid.ReachMask(from);
 					auto past = [&](sim::Vec2 a_p) {
-						int n1 = -1, n2 = -1;
-						const bool inOpen = open.NearestNode(a_p, 4, n1) && n1 >= 0 && was[static_cast<std::size_t>(n1)];
-						return inOpen && !(g_grid.NearestNode(a_p, 4, n2) && n2 >= 0 && now[static_cast<std::size_t>(n2)]);
+						return open.InMask(was, a_p, 4) && !g_grid.InMask(now, a_p, 4);
 					};
 					for (const auto id : a_s.furniture) {
 						sim::Vec2 c;
