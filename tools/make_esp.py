@@ -1030,6 +1030,20 @@ def build(p, picks, out_esp, out_h):
         if not r or not r.model:
             print(f"!! late catalog: {e['edid']} not found")
             continue
+        if e.get("as_door"):
+            # a door of Hearthshop's own wearing the game's (a Staff Door: customers never go through it, nor shop from
+            # what's past it): the game's record, renamed
+            rid = OWN | int(e["id"], 16)
+            n = r.copy(rid)
+            for sb in n.subs:
+                if sb.tag == "EDID":
+                    sb.data = zstr(f"HS_Late{k:02}")
+                elif sb.tag == "FULL":
+                    sb.data = zstr(e["name"])
+            tops["DOOR"].append(n)
+            catalog_h.append((rid, False, e["cat"], e["name"], e.get("sub") or ""))
+            print(f"catalog: {e['name']} ({r.model}, a door)")
+            continue
         if e.get("as_static"):
             # a plain static wearing the game's model (a shrine without its blessing): no name, nothing to use
             rid = OWN | int(e["id"], 16)

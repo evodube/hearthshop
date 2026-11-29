@@ -486,7 +486,7 @@ namespace Customers
 		}
 
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
-		void BuildGrid(const Shops::Shop& a_s)
+		void BuildGrid(Shops::Shop& a_s)
 		{
 			g_gridShop = a_s.id;
 			g_gridDirty = false;
@@ -584,15 +584,58 @@ namespace Customers
 				}
 			}
 			g_grid.Inflate(1);
-			// can people get round? From the door to the counter, and to at least one shelf
 			const auto from = V2(EntryPoint(a_s));
+			// Staff Doors: off the floor plan for customers (the doorway and a little either side: a body won't fit by it).
+			// What could be reached from the shop's door before, and can't now, is past one: the hands' own (their
+			// room, its furniture, goods put out in it as decoration), never shopped
+			{
+				const sim::WalkGrid open = g_grid;
+				int                 doors = 0;
+				for (const auto id : a_s.furniture) {
+					sim::Vec2 c;
+					float     hx, hy, yaw;
+					if (auto* r = World::ByID(id); r && Shops::StaffDoor(r) && Footprint(r, c, hx, hy, yaw)) {
+						g_grid.BlockBox(c, hx + 12.0f, hy + 36.0f, yaw);
+						++doors;
+					}
+				}
+				a_s.closedOff.clear();
+				if (doors > 0) {
+					const auto was = open.ReachMask(from), now = g_grid.ReachMask(from);
+					auto past = [&](sim::Vec2 a_p) {
+						int n1 = -1, n2 = -1;
+						const bool inOpen = open.NearestNode(a_p, 4, n1) && n1 >= 0 && was[static_cast<std::size_t>(n1)];
+						return inOpen && !(g_grid.NearestNode(a_p, 4, n2) && n2 >= 0 && now[static_cast<std::size_t>(n2)]);
+					};
+					for (const auto id : a_s.furniture) {
+						sim::Vec2 c;
+						float     hx, hy, yaw;
+						if (auto* r = World::ByID(id); r && !Shops::StaffDoor(r) && Footprint(r, c, hx, hy, yaw)) {
+							// (the floor in front of it: the nearest free spot on each side, past the door if any is)
+							bool ok = false;
+							const auto spot = open.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+							if (ok && past(spot)) {
+								a_s.closedOff.push_back(id);
+							}
+						}
+					}
+					for (const auto& g : a_s.goods) {
+						auto* r = World::ByID(g.ref);
+						if (r && (std::find(a_s.closedOff.begin(), a_s.closedOff.end(), g.on) != a_s.closedOff.end() || (!g.on && past(V2(r->GetPosition()))))) {
+							a_s.closedOff.push_back(g.ref);
+						}
+					}
+					Log(fmt::format("{} Staff Door(s) in {}: {} things past them, the hands' own", doors, a_s.name, a_s.closedOff.size()));
+				}
+			}
+			// can people get round? From the door to the counter, and to at least one shelf
 			g_blocked = false;
 			int shelves = 0, reachable = 0;
 			for (const auto id : a_s.furniture) {
 				auto* r = World::ByID(id);
 				auto* base = r ? r->GetBaseObject() : nullptr;
-				if (!base || !(base->Is(RE::FormType::Container) || base->Is(RE::FormType::Activator))) {
-					continue;  // (a glass case is an activator)
+				if (!base || !(base->Is(RE::FormType::Container) || base->Is(RE::FormType::Activator)) || Shops::Private(a_s, id)) {
+					continue;  // (a glass case is an activator; the hands' own aren't for customers to reach)
 				}
 				sim::Vec2 c;
 				float     hx, hy, yaw;
@@ -1010,6 +1053,9 @@ namespace Customers
 				const bool       chest = onBase && onBase->Is(RE::FormType::Container) && onBase->GetName() && *onBase->GetName() &&
 				                   !Display::HasLid(on);
 				const RE::FormID at = g.on && !chest ? g.on : g.ref;
+				if (Shops::Private(a_s, g.ref) || Shops::Private(a_s, g.on)) {
+					continue;  // (the hands' own, past a Staff Door or on their furniture)
+				}
 				if (World::ByID(at) && std::find(shelves.begin(), shelves.end(), at) == shelves.end()) {
 					shelves.push_back(at);
 				}
@@ -1018,7 +1064,7 @@ namespace Customers
 				for (const auto id : a_s.furniture) {
 					auto* r = World::ByID(id);
 					auto* base = r ? r->GetBaseObject() : nullptr;
-					if (base && base->Is(RE::FormType::Container) && !IsCounter(r) && Shops::ForSale(r) && !r->GetInventory().empty() &&
+					if (base && base->Is(RE::FormType::Container) && !IsCounter(r) && Shops::ForSale(r) && !Shops::Private(a_s, id) && !r->GetInventory().empty() &&
 						std::find(shelves.begin(), shelves.end(), id) == shelves.end()) {
 						shelves.push_back(id);
 					}

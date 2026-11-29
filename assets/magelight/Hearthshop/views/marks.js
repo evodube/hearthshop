@@ -21,7 +21,7 @@
 		'<path d="M14 18l14-8 8 8-14 10zM28 24l20 26-6 4-20-26M40 14l10 4-6 6"/>',
 		'<path d="M12 16q10 4 20 0t20 0q-4 10 0 20t0 20q-10-4-20 0T12 56q4-10 0-20t0-20z"/>',
 	];
-	// the catalog's groups (EspIds::Cat: shelves, display, counters, tables, seats, storage, decor, lights, beds)
+	// the catalog's groups (EspIds::Cat: shelves, display, counters, tables, seats, storage, decor, lights, staff only)
 	const PIECE = [
 		'<path d="M10 8h44v50H10zM10 22h44M10 36h44M10 50h44"/>', '<path d="M8 30h48v26H8zM12 30l6-18h28l6 18M8 42h48"/>',
 		'<path d="M6 24h52v8H6zM10 32v24h44V32M24 32v24M40 32v24"/>', '<path d="M8 26h48v8H8zM14 34v22M50 34v22"/>',

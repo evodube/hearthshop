@@ -941,6 +941,37 @@ namespace Shops
 		return true;  // (a stall's goods chest)
 	}
 
+	bool StaffPiece(const RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		if (!base) {
+			return false;
+		}
+		for (const auto& e : EspIds::kCatalog) {
+			if (e.id && e.cat == EspIds::Cat::Staff && (e.vanilla ? e.id : World::Ours(e.id)) == base->GetFormID()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool StaffDoor(const RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		return base && base->Is(RE::FormType::Door) && StaffPiece(a_ref);
+	}
+
+	bool Private(const Shop& a_shop, RE::FormID a_ref)
+	{
+		if (!a_ref) {
+			return false;
+		}
+		if (std::find(a_shop.closedOff.begin(), a_shop.closedOff.end(), a_ref) != a_shop.closedOff.end()) {
+			return true;
+		}
+		return StaffPiece(World::ByID(a_ref));
+	}
+
 	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks)
 	{
 		a_stacks.clear();
@@ -949,6 +980,9 @@ namespace Shops
 		for (const auto& g : a_shop.goods) {
 			if (g.soldAway) {
 				continue;  // (sold while you were away: off the shelf when the room loads)
+			}
+			if (Private(a_shop, g.ref) || Private(a_shop, g.on)) {
+				continue;  // (the hands' own: in their room, on their dresser)
 			}
 			auto* ref = World::ByID(g.ref);
 			auto* item = ref ? (!ref->IsDisabled() ? ref->GetBaseObject() : nullptr) :
@@ -989,7 +1023,7 @@ namespace Shops
 		for (const auto id : shelves) {
 			auto* ref = World::ByID(id);
 			auto* base = ref ? ref->GetBaseObject() : nullptr;
-			if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled() || !ForSale(ref)) {
+			if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled() || !ForSale(ref) || Private(a_shop, id)) {
 				continue;
 			}
 			for (auto& [item, data] : ref->GetInventory()) {
@@ -1981,10 +2015,10 @@ namespace Shops
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
 	// 7: goods put out by hand, and where some sold; ... 11: pieces' parts; 12: each shop's customers at once;
 	// 13: where each good was put, and turned; 14: how far round each the ground is blended; 15: customers' orders;
-	// 16: flyers)
+	// 16: flyers; 17: what's past a Staff Door)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 16)) {
+		if (!a_i->OpenRecord('SHPS', 17)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -2124,6 +2158,11 @@ namespace Shops
 			for (const auto id : s.known) {
 				W(a_i, id);
 			}
+			// version 17: what's past a Staff Door
+			W(a_i, static_cast<std::uint32_t>(s.closedOff.size()));
+			for (const auto id : s.closedOff) {
+				W(a_i, id);
+			}
 		}
 	}
 
@@ -2133,7 +2172,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 16) {
+			if (a_version < 1 || a_version > 17) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -2346,6 +2385,14 @@ namespace Shops
 							if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
 								s.known.push_back(now);
 							}
+						}
+					}
+				}
+				if (std::uint32_t nc = 0; ok && a_version >= 17 && (ok = R(a_i, nc) && nc <= 100000)) {
+					for (std::uint32_t j = 0; ok && j < nc; ++j) {
+						RE::FormID id = 0, now = 0;
+						if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
+							s.closedOff.push_back(now);
 						}
 					}
 				}

@@ -119,6 +119,9 @@ namespace Shops
 		};
 		std::vector<Reach>      reach;
 		std::vector<RE::FormID> known;  // people handed one (the latest kMaxKnown)
+		// what's past a Staff Door (furniture and goods put out there): no customer goes there, nothing's sold from
+		// it. Worked out from the shop's floor plan each time it's laid out (Customers), kept for while you're away
+		std::vector<RE::FormID> closedOff;
 	};
 
 	inline constexpr float kMaxGroundReach = 350.0f;  // 5 m
@@ -198,6 +201,11 @@ namespace Shops
 	inline constexpr int    kMaxKnown = 300;
 	inline constexpr double kReachDays = 10.0;
 	inline constexpr int kMaxOrders = 3;  // a shop's at once
+	// a piece of the Staff only group (a Staff Door, a bed, bedroom furniture): never shopped from
+	bool StaffPiece(const RE::TESObjectREFR* a_ref);
+	bool StaffDoor(const RE::TESObjectREFR* a_ref);
+	// not for customers: a staff piece, or past a Staff Door (a good: on such a piece, or standing past one)
+	bool Private(const Shop& a_shop, RE::FormID a_ref);
 	inline constexpr double kOrderHours = 168.0;  // a week to bring it
 
 	// The away-simulation, from when it last ran up to now (on coming back, opening the ledger, every few game hours)

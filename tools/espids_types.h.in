@@ -54,7 +54,7 @@
 		Storage,
 		Decor,
 		Light,     // light fixtures: candles, lanterns, chandeliers (each a light with the fixture's model)
-		Bed,       // beds and bedrolls (the hired hands sleep in them while you're away)
+		Staff,     // for the hired hands only: Staff Doors (customers never go through, nor shop past), beds, bedroom furniture
 		Count
 	};
 	// a part placed with a catalog piece: a Skyrim.esm form or one of ours, at an offset in the piece's own frame (scaled with it)
