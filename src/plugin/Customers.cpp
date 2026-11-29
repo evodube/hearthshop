@@ -1528,7 +1528,7 @@ namespace Customers
 			}
 			const char*       in = item->GetName();
 			const std::string what = count > 1 ? fmt::format("{} {}", count, in) : std::string(in);
-			World::Notify(Lang::F("{who} asks if you could get {what}: {gold} gold, within 3 days (the ledger's counting table)", fmt::arg("who", name && *name ? name : Lang::T("Someone")),
+			World::Notify(Lang::F("{who} asks if you could get {what}: {gold} gold, within a week (the ledger's counting table)", fmt::arg("who", name && *name ? name : Lang::T("Someone")),
 							  fmt::arg("what", what), fmt::arg("gold", pay)),
 				"UIQuestNew");
 			Log(fmt::format("  orders {} ({} gold)", what, pay));

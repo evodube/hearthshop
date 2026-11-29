@@ -198,7 +198,7 @@ namespace Shops
 	inline constexpr int    kMaxKnown = 300;
 	inline constexpr double kReachDays = 10.0;
 	inline constexpr int kMaxOrders = 3;  // a shop's at once
-	inline constexpr double kOrderHours = 72.0;  // three days to bring it
+	inline constexpr double kOrderHours = 168.0;  // a week to bring it
 
 	// The away-simulation, from when it last ran up to now (on coming back, opening the ledger, every few game hours)
 	void CatchUp(Shop& a_shop, bool a_report);

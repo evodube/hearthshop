@@ -345,7 +345,7 @@
 			sw("chatter", N("Chatter"), N("Customers and your hand talk, in their own voices and the game's own lines.")) +
 			sw("serveYourself", N("Serve them yourself"), N("With no hand at work, customers wait at the counter for you: talk to them to ring it up. Quick service earns a tip.")) +
 			sw("flyers", N("Flyers"), N("Print flyers on a shop's page and give them to people round the land (talk to them): customers come from where they went.")) +
-			sw("orders", N("Orders"), N("Now and then someone asks for something you don't have out. Bring it from your pack within three days for a good price.")) +
+			sw("orders", N("Orders"), N("Now and then someone asks for something you don't have out. Bring it from your pack within a week for a good price.")) +
 			sl("searchRadius", N("Town radius"), N("How far from the shop's door people are taken from."), 1000, 200000, 1000, "n") +
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
 			sw("stallWalkers", N("People walk up to stalls"), N("Off: stalls only trade while you're away.")) + who + "</div>";
