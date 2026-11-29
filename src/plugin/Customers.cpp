@@ -1470,9 +1470,9 @@ namespace Customers
 			const auto* item = fits[std::uniform_int_distribution<std::size_t>(0, fits.size() - 1)(g_rng)];
 			using C = sim::ItemCat;
 			const auto c = static_cast<C>(cat);
-			const bool small = c == C::Food || c == C::Drink || c == C::Ingredient || c == C::Potion || c == C::Poison || c == C::OreIngot || c == C::Hide;
+			const bool fewOf = c == C::Food || c == C::Drink || c == C::Ingredient || c == C::Potion || c == C::Poison || c == C::OreIngot || c == C::Hide;
 			const int  v = item->GetGoldValue();
-			const int  count = small ? (std::min)(std::uniform_int_distribution<int>(1, 4)(g_rng), (std::max)(1, cap / (std::max)(v, 1))) : 1;
+			const int  count = fewOf ? (std::min)(std::uniform_int_distribution<int>(1, 4)(g_rng), (std::max)(1, cap / (std::max)(v, 1))) : 1;
 			const float price = (std::max)(a_s.state.markup, sim::Profile(a_s.kind).suggestedMarkup);
 			const int  pay = (std::max)(count, static_cast<int>(std::round(v * count * price * 1.35f)));
 			auto*       actor = ActorOf(a_v);
