@@ -451,7 +451,15 @@ namespace sim
 				if (k >= 4 && (Near(cx + kDx[k], cy, cz, kStep * 1.5f, true) < 0 || Near(cx, cy + kDy[k], cz, kStep * 1.5f, true) < 0)) {
 					continue;  // no squeezing past a corner
 				}
-				const float ng = g[cur] + kCost[k] + std::fabs(At(ni).z - cz) / cell_;
+				// (a cell beside something in the way costs a little more: of two ways round a table, the open one, not
+				// squeezed along its edge or between it and a shelf)
+				float tight = 0.0f;
+				for (int q = 0; q < 8 && tight == 0.0f; ++q) {
+					if (Near(nx + kDx[q], ny + kDy[q], At(ni).z, kStep * 1.5f, true) < 0) {
+						tight = 1.5f;
+					}
+				}
+				const float ng = g[cur] + kCost[k] * (1.0f + tight) + std::fabs(At(ni).z - cz) / cell_;
 				if (ng < g[ni]) {
 					g[ni] = ng;
 					from[ni] = cur;
@@ -470,12 +478,20 @@ namespace sim
 		// pull it tight: from each kept point, skip ahead to the furthest one in a clear straight line. (0.16.2 kept
 		// each leg a body's width clear and at most 2.5 m: walking got worse all round, many short legs that stopped
 		// and started, and spots the game wouldn't walk them to. Back as it was)
+		// A short cut a body's width clear first (a cut along just the middle line had them brush a table's corner and
+		// stop against it); if that gets no further than the next point, the middle line alone, as before
 		out.push_back(raw.front());
 		std::size_t i = 0;
 		while (i + 1 < raw.size()) {
 			std::size_t j = raw.size() - 1;
-			while (j > i + 1 && !LineFree(raw[i], raw[j])) {
+			while (j > i + 1 && !LineClear(raw[i], raw[j])) {
 				--j;
+			}
+			if (j == i + 1) {
+				j = raw.size() - 1;
+				while (j > i + 1 && !LineFree(raw[i], raw[j])) {
+					--j;
+				}
 			}
 			out.push_back(raw[j]);
 			i = j;

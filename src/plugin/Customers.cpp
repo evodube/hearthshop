@@ -113,6 +113,8 @@ namespace Customers
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 			int               slides = 0;         // (side steps along whatever they walked into, this leg)
+			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
+			bool              hasGood = false;
 			bool              greeted = false;    // (a word as they came in: theirs to you, or the hand's to them)
 			bool              passedYou = false;  // (a word as they passed you)
 			float             nagAt = 0.0f;       // (waiting for you at the counter: when they next speak up)
@@ -1662,6 +1664,30 @@ namespace Customers
 				}
 			}
 			const auto pos = actor->GetPosition();
+			// Fallen through the floor (pressed hard into a table or a shelf, the game's physics can drop someone through
+			// it, and they fall for ever): back where they last stood on it, and on with their visit from there
+			if (a_v.interior) {
+				if (pos.z > g_floorZ - 60.0f && (pos.x != 0.0f || pos.y != 0.0f) && actor->Is3DLoaded()) {
+					a_v.lastGood = pos;
+					a_v.hasGood = true;
+				} else if (a_v.hasGood && pos.z < g_floorZ - 300.0f) {
+					Log(fmt::format("{}: fell through the floor (at {:.0f},{:.0f},{:.0f}): back on it at {:.0f},{:.0f}",
+						actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, pos.z, a_v.lastGood.x, a_v.lastGood.y));
+					actor->SetPosition(a_v.lastGood + RE::NiPoint3(0.0f, 0.0f, 8.0f));
+					a_v.flag.reset();
+					a_v.path.clear();
+					a_v.still = 0.0f;
+					a_v.retries = 0;
+					a_v.slides = 0;
+					a_v.lastPos = a_v.lastGood;
+					Hold(actor, true);
+					if (a_v.phase == Phase::Walking) {
+						a_v.phase = a_v.after == Phase::Leaving ? Phase::Leaving : Phase::Wandering;
+						a_v.timer = 0.0f;
+					}
+					return;
+				}
+			}
 			// a word: as they come in (they greet you, near), and as they pass
 			// you about the shop
 			if (a_v.interior && Config::Get().customerChatter) {
