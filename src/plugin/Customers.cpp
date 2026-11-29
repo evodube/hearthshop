@@ -1662,16 +1662,16 @@ namespace Customers
 				}
 			}
 			const auto pos = actor->GetPosition();
-			// a word: as they come in (the hand greets them from the counter; or they greet you, near), and as they pass
+			// a word: as they come in (they greet you, near), and as they pass
 			// you about the shop
 			if (a_v.interior && Config::Get().customerChatter) {
 				auto*       player = RE::PlayerCharacter::GetSingleton();
 				const float toYou = player ? World::Dist2D(pos, player->GetPosition()) : 1e9f;
 				if (!a_v.greeted && a_v.age > 1.5f) {
 					a_v.greeted = true;
-					if (auto* hand = HandIn(a_s) ? Staff::HandAtCounter(a_s.id) : nullptr; hand && ChatSlot()) {
-						Staff::Speak(hand, Staff::kTopicHello);  // ("Welcome", "What can I do for you?")
-					} else if (toYou < 700.0f) {
+					// (not the hand: her hellos are the game's to the player, "Hmm?" and "What?" among them, odd said to
+					// someone coming in)
+					if (toYou < 700.0f) {
 						Chat(a_v, Staff::kTopicHello, 0.7f, true);
 						a_v.passedYou = true;
 					}
