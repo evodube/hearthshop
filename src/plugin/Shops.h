@@ -94,6 +94,19 @@ namespace Shops
 		int            maxAtOnce = 4;        // customers in it at the same time (its Business page; 0: nobody comes in)
 		float          groundReach = 350.0f;  // how far past its walls the ground is eased back into the land (350: 5 m, the most)
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
+		// what customers asked for that wasn't out (Config orders): brought from your pack (the ledger) by the day it's
+		// due, paid for well; let go by, the shop's name suffers a little
+		struct Order
+		{
+			int         id = 0;
+			RE::FormID  item = 0;
+			int         count = 1;
+			int         pay = 0;      // all of them together
+			double      due = 0.0;    // game hours
+			std::string who;
+			RE::FormID  actor = 0;
+		};
+		std::vector<Order> orders;
 	};
 
 	inline constexpr float kMaxGroundReach = 350.0f;  // 5 m
@@ -159,6 +172,15 @@ namespace Shops
 	int  TakeOff(Shop& a_shop, const Stack& a_stack, int a_count);
 	void Paid(Shop& a_shop, const RE::TESBoundObject* a_item, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast);
 	void AddLog(Shop& a_shop, std::string a_text, int a_gold);
+	// a little over the price, for being served quickly (served by you at the counter)
+	void Tip(Shop& a_shop, int a_gold, const char* a_who);
+	// Orders: asked for (false: the shop has as many as it takes, or that one's asked for already); brought from your
+	// pack (false, and why, if you haven't them); turned down
+	bool AddOrder(Shop& a_shop, const RE::TESBoundObject* a_item, int a_count, int a_pay, const char* a_who, RE::FormID a_actor);
+	bool FillOrder(Shop& a_shop, int a_id, std::string& a_why);
+	void DropOrder(Shop& a_shop, int a_id);
+	inline constexpr int kMaxOrders = 3;  // a shop's at once
+	inline constexpr double kOrderHours = 72.0;  // three days to bring it
 
 	// The away-simulation, from when it last ran up to now (on coming back, opening the ledger, every few game hours)
 	void CatchUp(Shop& a_shop, bool a_report);

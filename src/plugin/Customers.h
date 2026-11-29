@@ -32,6 +32,11 @@ namespace Customers
 	// the game's own do-nothing package, given them in place of their own plans (which walk them back out)
 	void                 HoldStill(RE::Actor* a_actor);
 	bool                 BusyWithQuest(RE::Actor* a_actor);  // in a quest that's under way (one in the journal)
+	// Serving them yourself (Config serveYourself): someone at the counter with things to pay for, talked to, is served
+	// by you (true: the game's talk is left out); and the prompt for it, in place of "Talk"
+	bool                 Serve(RE::TESObjectREFR* a_ref);
+	bool                 ServeText(const RE::TESObjectREFR* a_ref, std::string& a_text);
+	void                 InstallServeHooks();
 
 	void Save(SKSE::SerializationInterface* a_intfc);
 	void LoadRecord(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version);  // the 'CUST' record  // anyone who was mid-visit is sent home

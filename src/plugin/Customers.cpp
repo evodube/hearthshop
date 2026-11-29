@@ -10,6 +10,7 @@
 #include "World.h"
 #include "Workshop.h"
 #include "Display.h"
+#include "Lang.h"
 
 namespace Customers
 {
@@ -106,6 +107,10 @@ namespace Customers
 			float             doorD = 1e9f;       // (how far from the door at that look)
 			int               turnedBack = 0;     // (times turned back from the door mid-visit)
 			bool              examine = false;    // (taking: a look at it after)
+			bool              forYou = false;     // (at the counter, waiting for you to serve them: no hand at work)
+			bool              servedByYou = false;  // (you talked to them at the counter: the sale's yours)
+			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
+			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -1372,6 +1377,135 @@ namespace Customers
 		// what they chose, paid for into the till (taken from where it stood)
 		// a hand at work in the shop: someone at the counter to pay
 		bool HandIn(const Shops::Shop& a_s) { return !a_s.hires.empty(); }
+		// you're in the shop's room to serve them yourself (the setting on): they take what they chose to the counter
+		bool YouServe(const Shops::Shop& a_s) { return Config::Get().serveYourself && Shops::Current() == &a_s; }
+
+		// ---- orders: now and then someone asks for something they came for that isn't out. Something the shop deals
+		// in, that merchants sell (a VendorItem keyword), within their means; a few of the small things
+		std::vector<const RE::TESBoundObject*> g_pool[sim::kItemCats];
+		bool                                   g_pooled = false;
+		void Pool()
+		{
+			if (g_pooled) {
+				return;
+			}
+			g_pooled = true;
+			auto* dh = RE::TESDataHandler::GetSingleton();
+			if (!dh) {
+				return;
+			}
+			auto add = [&](RE::TESBoundObject* a_o) {
+				const char* n = a_o ? a_o->GetName() : nullptr;
+				const auto* kw = a_o ? a_o->As<RE::BGSKeywordForm>() : nullptr;
+				if (!n || !*n || !a_o->GetPlayable() || a_o->GetGoldValue() <= 0 || !kw) {
+					return;
+				}
+				bool vendor = false;
+				for (std::uint32_t i = 0; kw->keywords && i < kw->numKeywords && !vendor; ++i) {
+					const char* e = kw->keywords[i] ? kw->keywords[i]->GetFormEditorID() : nullptr;
+					vendor = e && std::string_view(e).starts_with("VendorItem") && std::string_view(e) != "VendorNoSale";
+				}
+				if (!vendor) {
+					return;
+				}
+				if (const auto* en = a_o->As<RE::TESEnchantableForm>(); en && en->formEnchanting) {
+					return;  // (an enchanted one: not to be ordered like a loaf)
+				}
+				g_pool[static_cast<int>(Shops::CatOf(a_o))].push_back(a_o);
+			};
+			for (auto* f : dh->GetFormArray<RE::AlchemyItem>()) add(f);
+			for (auto* f : dh->GetFormArray<RE::IngredientItem>()) add(f);
+			for (auto* f : dh->GetFormArray<RE::TESObjectWEAP>()) add(f);
+			for (auto* f : dh->GetFormArray<RE::TESObjectARMO>()) add(f);
+			for (auto* f : dh->GetFormArray<RE::TESObjectBOOK>()) add(f);
+			for (auto* f : dh->GetFormArray<RE::TESSoulGem>()) add(f);
+			for (auto* f : dh->GetFormArray<RE::TESObjectMISC>()) add(f);
+			std::size_t n = 0;
+			for (const auto& p : g_pool) {
+				n += p.size();
+			}
+			Log(fmt::format("orders: {} things people may ask for", n));
+		}
+
+		void MaybeAsk(Visitor& a_v, Shops::Shop& a_s)
+		{
+			if (a_v.asked || !Config::Get().orders || Shops::Current() != &a_s || static_cast<int>(a_s.orders.size()) >= Shops::kMaxOrders) {
+				return;
+			}
+			a_v.asked = true;
+			if (std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) > (a_v.bought == 0 ? 0.4f : 0.2f)) {
+				return;
+			}
+			Pool();
+			// what of theirs the shop deals in, as much as they want it
+			float w[sim::kItemCats]{}, sum = 0.0f;
+			for (int c = 0; c < sim::kItemCats; ++c) {
+				if (sim::Sells(a_s.kind, static_cast<sim::ItemCat>(c)) && !g_pool[c].empty()) {
+					w[c] = (std::max)(a_v.wants.want[c], 0.0f) * (std::max)(sim::Profile(a_s.kind).affinity[c], 0.0f);
+					sum += w[c];
+				}
+			}
+			if (sum <= 0.0f) {
+				return;
+			}
+			float r = std::uniform_real_distribution<float>(0.0f, sum)(g_rng);
+			int   cat = 0;
+			for (; cat < sim::kItemCats - 1 && r > w[cat]; ++cat) {
+				r -= w[cat];
+			}
+			// within their means (a little over: they'd save for it), and not out on the shelves now
+			std::vector<Shops::Stack> stacks;
+			Shops::Stock(a_s, stacks);
+			const int                              cap = (std::max)(25, a_v.wants.purse * 3 / 2);
+			std::vector<const RE::TESBoundObject*> fits;
+			for (const auto* o : g_pool[cat]) {
+				const int v = o->GetGoldValue();
+				if (v >= 2 && v <= cap && std::none_of(stacks.begin(), stacks.end(), [&](const Shops::Stack& st) { return st.item == o; })) {
+					fits.push_back(o);
+				}
+			}
+			if (fits.empty()) {
+				return;
+			}
+			const auto* item = fits[std::uniform_int_distribution<std::size_t>(0, fits.size() - 1)(g_rng)];
+			using C = sim::ItemCat;
+			const auto c = static_cast<C>(cat);
+			const bool small = c == C::Food || c == C::Drink || c == C::Ingredient || c == C::Potion || c == C::Poison || c == C::OreIngot || c == C::Hide;
+			const int  v = item->GetGoldValue();
+			const int  count = small ? (std::min)(std::uniform_int_distribution<int>(1, 4)(g_rng), (std::max)(1, cap / (std::max)(v, 1))) : 1;
+			const float price = (std::max)(a_s.state.markup, sim::Profile(a_s.kind).suggestedMarkup);
+			const int  pay = (std::max)(count, static_cast<int>(std::round(v * count * price * 1.35f)));
+			auto*       actor = ActorOf(a_v);
+			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
+			if (!Shops::AddOrder(a_s, item, count, pay, name, a_v.actor)) {
+				return;
+			}
+			const char*       in = item->GetName();
+			const std::string what = count > 1 ? fmt::format("{} {}", count, in) : std::string(in);
+			World::Notify(Lang::F("{who} asks if you could get {what}: {gold} gold, within 3 days (the ledger's counting table)", fmt::arg("who", name && *name ? name : Lang::T("Someone")),
+							  fmt::arg("what", what), fmt::arg("gold", pay)),
+				"UIQuestNew");
+			Log(fmt::format("  orders {} ({} gold)", what, pay));
+		}
+
+		// served by you at the counter: a tip (the sooner, the more), and your Speech for the haggling
+		void ServedByYou(Visitor& a_v, Shops::Shop& a_s)
+		{
+			int total = 0;
+			for (const auto& o : a_v.owed) {
+				total += o.gold;
+			}
+			auto*       actor = ActorOf(a_v);
+			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
+			const int   tip = total > 0 && a_v.tipShare > 0.0f ? (std::max)(1, static_cast<int>(std::round(total * a_v.tipShare))) : 0;
+			if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+				player->AddSkillExperience(RE::ActorValue::kSpeech, 1.0f + total * 0.05f);
+			}
+			if (tip > 0) {
+				Shops::Tip(a_s, tip, name);
+				World::Notify(Lang::F("{who} left you a {gold} gold tip", fmt::arg("who", name && *name ? name : Lang::T("Someone")), fmt::arg("gold", tip)), "ITMCoinPouchUp");
+			}
+		}
 
 		// what they took, paid for (at the counter; or as they go, if they never got there: no gold lost)
 		void PayUp(Visitor& a_v, Shops::Shop& a_s)
@@ -1388,7 +1522,7 @@ namespace Customers
 		{
 			auto*       actor = ActorOf(a_v);
 			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
-			const bool  atCounter = a_v.interior && HandIn(a_s);
+			const bool  atCounter = a_v.interior && (HandIn(a_s) || YouServe(a_s));
 			for (const auto& p : a_v.picks) {
 				if (atCounter) {
 					// off the shelf now, paid for at the counter
@@ -1774,15 +1908,45 @@ namespace Customers
 				}
 				break;
 			case Phase::Paying:
+				// no hand: you serve them (talk to them across the counter). Waited on too long, they leave the money on
+				// the counter and go, put out; you gone from the shop (or the setting off), they pay as they go, as ever
+				if (!a_v.owed.empty() && !a_v.servedByYou && !HandIn(a_s)) {
+					if (YouServe(a_s)) {
+						if (!a_v.forYou) {
+							a_v.forYou = true;
+							a_v.waitPay = 0.0f;
+							const char* nm = actor->GetDisplayFullName();
+							World::Notify(Lang::F("{who} is waiting at the counter", fmt::arg("who", nm && *nm ? nm : Lang::T("Someone"))));
+						}
+						a_v.waitPay += a_dt;
+						if (auto* player = RE::PlayerCharacter::GetSingleton(); player && World::Dist2D(actor->GetPosition(), player->GetPosition()) < 600.0f) {
+							actor->SetHeading(World::Yaw(actor->GetPosition(), player->GetPosition()));  // (looking to you)
+						}
+						if (a_v.waitPay < Config::Get().servePatience) {
+							a_v.timer = 0.0f;
+							break;
+						}
+						const char* nm = actor->GetDisplayFullName();
+						World::Notify(Lang::F("{who} left the money on the counter: tired of waiting", fmt::arg("who", nm && *nm ? nm : Lang::T("Someone"))));
+						a_s.state.reputation = sim::ClampRep(a_s.state.reputation - 0.5f);
+					}
+					PayUp(a_v, a_s);
+					MaybeAsk(a_v, a_s);
+					a_v.planAt = a_v.plan.size();
+					a_v.paid = true;
+					a_v.after = Phase::Leaving;
+					PlanNext(a_v, a_s);
+					break;
+				}
 				// things to pay for: the hand behind the counter first. Called back if they're about the shop; kept waiting
 				// long (sat down, stuck, the long way round), the hand's put there. Nobody pays to an empty counter
-				if (!a_v.owed.empty() && !Staff::AtCounter(a_s.id)) {
+				if (!a_v.owed.empty() && !a_v.servedByYou && !Staff::AtCounter(a_s.id)) {
 					a_v.waitPay += a_dt;
 					Staff::ToCounter(a_s.id, a_v.waitPay > 12.0f);
 					a_v.timer = 0.0f;
 					break;
 				}
-				if (a_v.timer == 0.0f && !a_v.owed.empty()) {
+				if (a_v.timer == 0.0f && !a_v.owed.empty() && !a_v.servedByYou) {
 					// the hand turns to them across the counter, and greets them ("What can I do for you?")
 					// (once a customer: a wait for her put the sale back to its start, and she'd greeted them again and again)
 					if (auto* hand = Staff::Serve(a_s.id, ActorOf(a_v)); hand && Config::Get().customerChatter && !a_v.servedHello) {
@@ -1792,13 +1956,13 @@ namespace Customers
 					}
 				}
 				// the sale, seen: they hand over their coin (a purse's clink), she hands over the goods
-				if (!a_v.owed.empty() && Staff::HandAtCounter(a_s.id)) {
+				if (!a_v.owed.empty() && (a_v.servedByYou || Staff::HandAtCounter(a_s.id))) {
 					const float t0 = a_v.timer, t1 = a_v.timer + a_dt;
 					if (t0 < 0.8f && t1 >= 0.8f) {
 						actor->NotifyAnimationGraph("IdleGive");
 						World::SoundAt(0x000899AE, actor);  // Skyrim.esm: ITMCoinPouchDown
 					}
-					if (t0 < 2.2f && t1 >= 2.2f) {
+					if (t0 < 2.2f && t1 >= 2.2f && !a_v.servedByYou) {
 						Staff::HandOver(a_s.id);
 					}
 				}
@@ -1810,7 +1974,11 @@ namespace Customers
 					if (!a_v.owed.empty()) {
 						Chat(a_v, Staff::kTopicGoodbye, 0.75f, true);  // (paid: "Safe travels.", "Farewell.")
 					}
-					PayUp(a_v, a_s);  // (to the hand, at the counter)
+					if (a_v.servedByYou) {
+						ServedByYou(a_v, a_s);
+					}
+					PayUp(a_v, a_s);  // (to the hand, or you, at the counter)
+					MaybeAsk(a_v, a_s);
 					a_v.planAt = a_v.plan.size();
 					a_v.paid = true;  // (paid: the counter isn't picked again; they had gone back to it, over and over)
 					a_v.after = Phase::Leaving;
@@ -1833,6 +2001,9 @@ namespace Customers
 					}
 				}
 				PayUp(a_v, a_s);  // (never got to the counter: paid all the same)
+				if (a_v.interior) {
+					MaybeAsk(a_v, a_s);  // (found nothing they wanted, most likely: asked on the way out)
+				}
 				a_done = true;
 				break;
 			}
@@ -1840,6 +2011,106 @@ namespace Customers
 	}
 
 	bool BusyWithQuest(RE::Actor* a_actor) { return a_actor && OnQuest(a_actor); }
+
+	namespace
+	{
+		// a customer at the counter with things to pay for, whom you could serve now (not the hand already at it)
+		Visitor* ToServe(const RE::TESObjectREFR* a_ref)
+		{
+			if (!a_ref || !Config::Get().serveYourself) {
+				return nullptr;
+			}
+			for (auto& v : g_visitors) {
+				if (v.actor != a_ref->GetFormID() || v.phase != Phase::Paying || v.owed.empty() || v.servedByYou) {
+					continue;
+				}
+				auto* s = Shops::ById(v.shop);
+				if (!s || Shops::Current() != s || (HandIn(*s) && v.timer > 0.0f)) {
+					return nullptr;
+				}
+				return &v;
+			}
+			return nullptr;
+		}
+	}
+
+	bool Serve(RE::TESObjectREFR* a_ref)
+	{
+		auto* v = ToServe(a_ref);
+		if (!v) {
+			return false;
+		}
+		// the sooner, the more they leave over (waiting on you; with a hand about, as she'd have been)
+		const float w = v->forYou ? v->waitPay : 0.0f;
+		v->tipShare = w < 10.0f ? 0.15f : w < 25.0f ? 0.08f : 0.03f;
+		v->servedByYou = true;
+		v->timer = 0.0f;
+		if (auto* actor = ActorOf(*v); actor) {
+			if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+				actor->SetHeading(World::Yaw(actor->GetPosition(), player->GetPosition()));
+			}
+		}
+		Log(fmt::format("  served by you at the counter (waited {:.0f}s)", w));
+		return true;
+	}
+
+	namespace
+	{
+		// a person's activation (TESNPC's, as the game's player activates anyone): a customer to serve, served, and
+		// no talk; anyone else as ever
+		struct NpcActivate
+		{
+			static bool thunk(RE::TESNPC* a_this, RE::TESObjectREFR* a_target, RE::TESObjectREFR* a_by, std::uint8_t a_arg3, RE::TESBoundObject* a_obj, std::int32_t a_count)
+			{
+				if (a_by && a_by->IsPlayerRef() && Serve(a_target)) {
+					return true;
+				}
+				return func(a_this, a_target, a_by, a_arg3, a_obj, a_count);
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+		// its prompt: "Serve" and who, what and how much, in place of "Talk"
+		struct NpcActivateText
+		{
+			static bool thunk(RE::TESNPC* a_this, RE::TESObjectREFR* a_by, RE::BSString& a_dst)
+			{
+				const bool r = func(a_this, a_by, a_dst);
+				auto*      ch = RE::CrosshairPickData::GetSingleton();
+				RE::NiPointer<RE::TESObjectREFR> target = ch ? ch->GetActiveTarget().get() : RE::NiPointer<RE::TESObjectREFR>();
+				if (std::string t; target && target->GetBaseObject() == a_this && ServeText(target.get(), t)) {
+					a_dst = t.c_str();
+					return true;
+				}
+				return r;
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+	}
+
+	void InstallServeHooks()
+	{
+		REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_TESNPC[0] };
+		NpcActivate::func = vtbl.write_vfunc(0x37, NpcActivate::thunk);
+		NpcActivateText::func = vtbl.write_vfunc(0x4C, NpcActivateText::thunk);
+		spdlog::info("Serving at the counter: the talk prompt hooked");
+	}
+
+	bool ServeText(const RE::TESObjectREFR* a_ref, std::string& a_text)
+	{
+		const auto* v = ToServe(a_ref);
+		if (!v) {
+			return false;
+		}
+		int gold = 0, things = 0;
+		for (const auto& o : v->owed) {
+			gold += o.gold;
+			things += o.count;
+		}
+		auto*       actor = ActorOf(*v);
+		const char* nm = actor ? actor->GetDisplayFullName() : "";
+		a_text = std::string(Lang::T("Serve")) + "\n" + Lang::F("{who} ({count} for {gold} gold)", fmt::arg("who", nm ? nm : ""), fmt::arg("count", things), fmt::arg("gold", gold));
+		return true;
+	}
 
 	void HoldStill(RE::Actor* a_a)
 	{

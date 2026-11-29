@@ -91,6 +91,8 @@ namespace Menu
 			c |= UI::SliderFloat(Lang::T("How often they come"), &v.arrivalScale, 0.0f, 5.0f, "x%.2f");
 			c |= UI::SliderFloat(Lang::T("Time at each shelf"), &v.browseSeconds, 1.0f, 30.0f, "%.0f s");
 			c |= UI::Checkbox(Lang::T("Chatter"), &v.customerChatter);
+			c |= UI::Checkbox(Lang::T("Serve them yourself"), &v.serveYourself);
+			c |= UI::Checkbox(Lang::T("Orders"), &v.orders);
 			c |= UI::SliderFloat(Lang::T("Town radius"), &v.searchRadius, 1000.0f, 200000.0f, Lang::T("%.0f units"));
 			c |= UI::Checkbox(Lang::T("Essential people shop too"), &v.allowEssential);
 			Hint(Lang::T("Anyone on a quest never does."));

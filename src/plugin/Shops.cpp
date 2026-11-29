@@ -1138,6 +1138,105 @@ namespace Shops
 		}
 	}
 
+	void Tip(Shop& a_shop, int a_gold, const char* a_who)
+	{
+		if (a_gold <= 0) {
+			return;
+		}
+		a_shop.till += a_gold;
+		a_shop.goldToday += a_gold;
+		a_shop.goldTotal += a_gold;
+		AddLog(a_shop, Lang::F("{who} left a tip for quick service", fmt::arg("who", a_who && *a_who ? a_who : Lang::T("Someone"))), a_gold);
+	}
+
+	namespace
+	{
+		std::string OrderWhat(const Shop::Order& a_o)
+		{
+			auto*       item = RE::TESForm::LookupByID<RE::TESBoundObject>(a_o.item);
+			const char* n = item ? item->GetName() : nullptr;
+			const std::string name = n && *n ? n : Lang::T("something");
+			return a_o.count > 1 ? fmt::format("{} {}", a_o.count, name) : name;
+		}
+
+		// orders let go past their day: the one who asked goes elsewhere, and says so
+		void LapseOrders(Shop& a_s, double a_now)
+		{
+			for (auto it = a_s.orders.begin(); it != a_s.orders.end();) {
+				if (a_now < it->due) {
+					++it;
+					continue;
+				}
+				AddLog(a_s, Lang::F("{who} gave up waiting for {what}", fmt::arg("who", it->who), fmt::arg("what", OrderWhat(*it))), 0);
+				World::Notify(Lang::F("{shop}: {who} gave up waiting for {what}", fmt::arg("shop", a_s.name), fmt::arg("who", it->who), fmt::arg("what", OrderWhat(*it))));
+				a_s.state.reputation = sim::ClampRep(a_s.state.reputation - 1.0f);
+				it = a_s.orders.erase(it);
+			}
+		}
+	}
+
+	bool AddOrder(Shop& a_shop, const RE::TESBoundObject* a_item, int a_count, int a_pay, const char* a_who, RE::FormID a_actor)
+	{
+		if (!a_item || a_count <= 0 || static_cast<int>(a_shop.orders.size()) >= kMaxOrders ||
+			std::any_of(a_shop.orders.begin(), a_shop.orders.end(), [&](const Shop::Order& o) { return o.item == a_item->GetFormID() || (a_actor && o.actor == a_actor); })) {
+			return false;
+		}
+		Shop::Order o;
+		o.id = 1;
+		for (const auto& x : a_shop.orders) {
+			o.id = (std::max)(o.id, x.id + 1);
+		}
+		o.item = a_item->GetFormID();
+		o.count = a_count;
+		o.pay = (std::max)(1, a_pay);
+		o.due = World::Hours() + kOrderHours;
+		o.who = a_who && *a_who ? a_who : Lang::T("Someone");
+		o.actor = a_actor;
+		a_shop.orders.push_back(o);
+		AddLog(a_shop, Lang::F("{who} ordered {what}, for {gold} gold", fmt::arg("who", o.who), fmt::arg("what", OrderWhat(o)), fmt::arg("gold", o.pay)), 0);
+		return true;
+	}
+
+	bool FillOrder(Shop& a_shop, int a_id, std::string& a_why)
+	{
+		auto it = std::find_if(a_shop.orders.begin(), a_shop.orders.end(), [&](const Shop::Order& o) { return o.id == a_id; });
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		auto* item = it != a_shop.orders.end() ? RE::TESForm::LookupByID<RE::TESBoundObject>(it->item) : nullptr;
+		if (!player || !item) {
+			a_why = Lang::T("That order isn't there any more");
+			return false;
+		}
+		int have = 0;
+		for (const auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return &a_o == item; })) {
+			have += data.first;
+		}
+		if (have < it->count) {
+			a_why = Lang::F("You need {count} of them in your pack ({have} now)", fmt::arg("count", it->count), fmt::arg("have", have));
+			return false;
+		}
+		player->RemoveItem(item, it->count, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		a_shop.till += it->pay;
+		a_shop.goldToday += it->pay;
+		a_shop.goldTotal += it->pay;
+		a_shop.soldToday += it->count;
+		a_shop.soldTotal += it->count;
+		a_shop.state.reputation = sim::ClampRep(a_shop.state.reputation + 2.0f);
+		AddLog(a_shop, Lang::F("{who}'s order: {what}, brought", fmt::arg("who", it->who), fmt::arg("what", OrderWhat(*it))), it->pay);
+		a_shop.orders.erase(it);
+		return true;
+	}
+
+	void DropOrder(Shop& a_shop, int a_id)
+	{
+		auto it = std::find_if(a_shop.orders.begin(), a_shop.orders.end(), [&](const Shop::Order& o) { return o.id == a_id; });
+		if (it == a_shop.orders.end()) {
+			return;
+		}
+		AddLog(a_shop, Lang::F("Turned down {who}'s order for {what}", fmt::arg("who", it->who), fmt::arg("what", OrderWhat(*it))), 0);
+		a_shop.state.reputation = sim::ClampRep(a_shop.state.reputation - 0.5f);
+		a_shop.orders.erase(it);
+	}
+
 	void Sold(Shop& a_shop, const Stack& a_stack, int a_count, int a_gold, sim::CustomerKind a_who, const char* a_buyer, bool a_toast)
 	{
 		const int n = TakeOff(a_shop, a_stack, a_count);
@@ -1817,6 +1916,7 @@ namespace Shops
 		Shop*        cur = nullptr;
 		for (auto& s : g_shops) {
 			RollDay(s, now);
+			LapseOrders(s, now);
 			// nothing out to sell (the last sold, or all put away): it shuts
 			if (s.state.open && !s.packed && !SomethingToSell(s)) {
 				CatchUp(s, false);
@@ -1855,10 +1955,10 @@ namespace Shops
 
 	// ---- the co-save: 'SHPS' version 7 (2: packed; 3: the other doors; 4: their markers outside; 5: hires; 6: the forge &c.;
 	// 7: goods put out by hand, and where some sold; ... 11: pieces' parts; 12: each shop's customers at once;
-	// 13: where each good was put, and turned; 14: how far round each the ground is blended)
+	// 13: where each good was put, and turned; 14: how far round each the ground is blended; 15: customers' orders)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 14)) {
+		if (!a_i->OpenRecord('SHPS', 15)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -1975,6 +2075,17 @@ namespace Shops
 			W(a_i, static_cast<std::uint8_t>(std::clamp(s.maxAtOnce, 0, 12)));
 			// version 14: how far round it the ground is blended
 			W(a_i, static_cast<std::uint16_t>(std::clamp(s.groundReach, 0.0f, kMaxGroundReach)));
+			// version 15: customers' orders
+			W(a_i, static_cast<std::uint32_t>(s.orders.size()));
+			for (const auto& o : s.orders) {
+				W(a_i, o.id);
+				W(a_i, o.item);
+				W(a_i, o.count);
+				W(a_i, o.pay);
+				W(a_i, o.due);
+				WS(a_i, o.who);
+				W(a_i, o.actor);
+			}
 		}
 	}
 
@@ -1984,7 +2095,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 14) {
+			if (a_version < 1 || a_version > 15) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
@@ -2164,6 +2275,19 @@ namespace Shops
 				s.groundReach = kMaxGroundReach;  // (saved before version 14: the ground went further, and alike for all)
 				if (std::uint16_t gr = 0; ok && a_version >= 14 && (ok = R(a_i, gr))) {
 					s.groundReach = (std::min)(static_cast<float>(gr), kMaxGroundReach);
+				}
+				if (std::uint32_t no = 0; ok && a_version >= 15 && (ok = R(a_i, no) && no <= 64)) {
+					for (std::uint32_t j = 0; ok && j < no; ++j) {
+						Shop::Order o;
+						RE::FormID  item = 0, actor = 0;
+						ok = R(a_i, o.id) && R(a_i, item) && R(a_i, o.count) && R(a_i, o.pay) && R(a_i, o.due) && RS(a_i, o.who) && R(a_i, actor);
+						if (ok && item && a_i->ResolveFormID(item, o.item)) {
+							if (!actor || !a_i->ResolveFormID(actor, o.actor)) {
+								o.actor = 0;
+							}
+							s.orders.push_back(std::move(o));
+						}
+					}
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

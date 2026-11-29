@@ -496,3 +496,16 @@ img.fresh { animation: picin 0.55s var(--ease) both; }
 body.calm *, body.calm *::before, body.calm *::after { animation: none !important; transition: none !important; }
 body.calm .btn.hold.holding .fill { transition: width 1.1s linear !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* orders: what customers asked for */
+.orders { margin-bottom: 20px; }
+.order { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px; border-radius: 6px; transition: background 0.2s; }
+.order + .order { border-top: 1px solid var(--line); }
+.order:hover { background: rgba(255, 240, 210, 0.05); }
+.order .p { width: 52px; height: 52px; display: grid; place-items: center; }
+.order .nm { font: 600 17px/1.2 var(--sans); color: var(--text); }
+.order .who { font: 400 14px/1.4 var(--sans); color: var(--faint); margin-top: 2px; }
+.order .who .soon { color: var(--warn); }
+.order .pay { font: 600 22px/1 var(--display); color: var(--brass-hi); }
+.order .acts { display: flex; gap: 6px; }
+.page.enter .order { animation: rise 0.45s var(--ease) both; animation-delay: calc(var(--i) * 60ms + 0.15s); }

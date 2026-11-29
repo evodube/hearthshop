@@ -182,12 +182,25 @@
 		if (a <= 0.5) warn.push([t("Gouging: hardly anyone will buy"), true]);
 		h += warn.map(([w, bad]) => '<div class="alert' + (bad ? "" : " soft") + '" style="margin-bottom:12px">' + ico("warn") + "<div>" + esc(w) + "</div></div>").join("");
 		h += '<div class="grid g3"><div class="col">' + accountSlip(s) + '</div><div class="col">';
+		h += ordersSheet(s);
 		h += '<div class="sheet"><h2>' + esc(t("Best sellers")) + '<span class="aside">' + esc(tf("{gold} gold in all", { gold: num(s.goldTotal) })) + "</span></h2>";
 		if (!s.best.length) h += '<div class="note">' + esc(t("Nothing sold yet.")) + "</div>";
 		else { const top = s.best[0].n; h += '<div class="best">' + s.best.slice(0, 5).map((b, i) => '<div class="bestrow" data-act="inspect" data-id="' + b.id + '" data-name="' + esc(b.name) + '" data-cat="7"><div class="r">' + (i + 1) + '</div><div class="p">' + still(b.id, 7) + '</div><div><div class="nm">' + esc(b.name) + '</div><div class="bar" style="width:' + Math.round((b.n / top) * 100) + '%"></div></div><div class="x">×' + b.n + "</div></div>").join("") + "</div>"; }
 		h += '</div><div class="sheet"><h2>' + esc(t("Prices")) + '<span class="aside">' + esc(tf("fair is {percent}%", { percent: Math.round(s.fair * 100) })) + '</span></h2><div class="row"><div class="grow"><div class="pctbig" style="text-align:left">' + Math.round(s.markup * 100) + '<small>%</small></div></div><div class="verdict ' + verdict(a)[1] + '">' + esc(verdict(a)[0]) + '</div></div><button class="btn sm mt" data-act="leaf" data-v="shop">' + esc(t("Change prices")) + "</button></div>";
 		h += "</div></div>";
 		return h;
+	}
+	// what customers asked for: brought from your pack, by the day it's due
+	function ordersSheet(s) {
+		if (!s.orders || !s.orders.length) return "";
+		const left = (o) => (o.hours >= 36 ? tf("{count} days left", { count: Math.round(o.hours / 24) }) : o.hours > 1 ? tf("{count} hours left", { count: o.hours }) : t("Due now"));
+		let h = '<div class="sheet orders"><h2>' + esc(t("Orders")) + '<span class="aside">' + esc(t("from your pack")) + "</span></h2>";
+		h += s.orders.map((o, i) => {
+			const ok = o.have >= o.n, soon = o.hours <= 12;
+			return '<div class="order" style="--i:' + i + '"><div class="p">' + still(o.item, 7) + '</div><div class="bd"><div class="nm">' + esc(o.n > 1 ? o.n + " × " + o.name : o.name) + '</div><div class="who">' + esc(tf("for {name}", { name: o.who })) + ' · <span class="' + (soon ? "soon" : "") + '">' + esc(left(o)) + '</span></div></div><div class="pay num">+' + num(o.gold) + "</div>" +
+				'<div class="acts"><button class="btn sm ' + (ok ? "gold" : "off") + '" data-act="fillOrder" data-v="' + o.id + '" title="' + esc(ok ? "" : tf("You have {count}", { count: o.have })) + '">' + esc(ok ? t("Hand it over") : tf("{have} of {count}", { have: o.have, count: o.n })) + '</button><button class="btn sm ghost" data-act="dropOrder" data-v="' + o.id + '" title="' + esc(t("Turn it down")) + '">' + ico("x") + "</button></div></div>";
+		}).join("");
+		return h + "</div>";
 	}
 	function accountSlip(s) {
 		let h = '<div class="slipwrap"><div class="slip"><h2>' + esc(t("The account")) + '<span class="aside">' + esc(t("newest first")) + '</span></h2><ul class="acct">';
@@ -317,6 +330,8 @@
 			sl("arrivalScale", N("How often they come"), N("On top of the shop's own trade: its kind, reputation, prices and stock."), 0, 5, 0.05, "x") +
 			sl("browseSeconds", N("Time at each shelf"), N("How long a customer looks before deciding."), 1, 30, 1, "s") +
 			sw("chatter", N("Chatter"), N("Customers and your hand talk, in their own voices and the game's own lines.")) +
+			sw("serveYourself", N("Serve them yourself"), N("With no hand at work, customers wait at the counter for you: talk to them to ring it up. Quick service earns a tip.")) +
+			sw("orders", N("Orders"), N("Now and then someone asks for something you don't have out. Bring it from your pack within three days for a good price.")) +
 			sl("searchRadius", N("Town radius"), N("How far from the shop's door people are taken from."), 1000, 200000, 1000, "n") +
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
 			sw("stallWalkers", N("People walk up to stalls"), N("Off: stalls only trade while you're away.")) + who + "</div>";
@@ -540,6 +555,14 @@
 		editName: () => { U.editName = true; renderHead(); },
 		inspect: (el) => openInspect(+el.dataset.id, el.dataset.name, +el.dataset.cat),
 		inspectClose: () => { sound("itmpotiondownsd"); closeInspect(); },
+		fillOrder: (el) => {
+			const s = shop(), o = s.orders.find((x) => x.id === +el.dataset.v);
+			if (!o || o.have < o.n) { sound("uimenucancel"); return; }
+			act("FillOrder", { v: o.id }); sound("itmgoldupsd");
+			toast(tf("{name}'s order: {gold} gold in the till", { name: o.who, gold: num(o.gold) }), "gold");
+			s.orders = s.orders.filter((x) => x !== o); s.till += o.gold; s.goldToday += o.gold; render("keep");
+		},
+		dropOrder: (el) => { const s = shop(); act("DropOrder", { v: +el.dataset.v }); sound("uiselectoff"); s.orders = s.orders.filter((x) => x.id !== +el.dataset.v); render("keep"); },
 		hire: (el) => { act("Hire", { id: +el.dataset.id }); const s = shop(); const c = s.candidates.find((x) => x.id === +el.dataset.id); if (c) toast(tf("{name} works for {shop} now ({gold} gold a day)", { name: c.name, shop: s.name, gold: c.wage }), "gold"); },
 		retake: (el) => { send("ui", { retake: +el.dataset.id }); toast(t("A new portrait when they're near you")); },
 		workshop: () => act("OpenWorkshop"),

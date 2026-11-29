@@ -466,6 +466,25 @@ namespace WebUi
 				}
 				j.EndArr();
 
+				// customers' orders: what, for whom, how long left, how many of them you have on you
+				j.K("orders").Arr();
+				for (const auto& o : s.orders) {
+					auto*       item = RE::TESForm::LookupByID<RE::TESBoundObject>(o.item);
+					const char* nm = item ? item->GetName() : nullptr;
+					int         have = 0;
+					if (auto* player = RE::PlayerCharacter::GetSingleton(); player && item) {
+						for (const auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return &a_o == item; })) {
+							have += data.first;
+						}
+					}
+					j.Obj().KI("id", o.id).KI("item", o.item).KS("name", nm ? nm : "").KI("n", o.count).KI("gold", o.pay).KS("who", o.who);
+					j.KI("hours", static_cast<int>(std::ceil((std::max)(0.0, o.due - now)))).KI("have", have).EndObj();
+					if (item) {
+						pics[o.item] = true;
+					}
+				}
+				j.EndArr();
+
 				// the hand, and who'd take the work
 				j.K("hires").Arr();
 				for (const auto& h : s.hires) {
@@ -526,7 +545,7 @@ namespace WebUi
 			// settings and keys
 			j.K("cfg").Obj();
 			j.KB("webLedger", c.webLedger).KB("pictures", c.pictures).KF("uiScale", c.uiScale).KB("motion", c.motion).KF("arrivalScale", c.arrivalScale).KF("browseSeconds", c.browseSeconds);
-			j.KB("chatter", c.customerChatter).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential).KB("stallWalkers", c.stallWalkers);
+			j.KB("chatter", c.customerChatter).KB("serveYourself", c.serveYourself).KB("orders", c.orders).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential).KB("stallWalkers", c.stallWalkers);
 			j.KI("customerSex", c.customerSex).KF("sellScale", c.sellScale).KB("upkeep", c.upkeep).KB("toasts", c.toasts).KF("rotateStep", c.rotateStep);
 			j.KF("placeDistance", c.placeDistance).KF("buildDistance", c.buildDistance).KB("snap", c.snap).KF("yardSize", c.yardSize).KB("showYard", c.showYard);
 			j.KB("shapeGround", c.shapeGround).KB("groundOk", Terrain::Active()).KB("settleNow", c.settleNow).KB("logCustomers", c.logCustomers);
@@ -727,6 +746,12 @@ namespace WebUi
 					Toast(why, "warn");
 				}
 				g_candsAt = {};
+			} else if (k == "FillOrder") {
+				if (!Shops::FillOrder(*s, static_cast<int>(v), why)) {
+					Toast(why, "warn");  // (done: the page's own sound and toast)
+				}
+			} else if (k == "DropOrder") {
+				Shops::DropOrder(*s, static_cast<int>(v));
 			} else if (k == "LetGo") {
 				Staff::LetGo(*s, id);
 				g_candsAt = {};
@@ -766,6 +791,8 @@ namespace WebUi
 			else if (a_key == "arrivalScale") c.arrivalScale = std::clamp(f, 0.0f, 5.0f);
 			else if (a_key == "browseSeconds") c.browseSeconds = std::clamp(f, 1.0f, 30.0f);
 			else if (a_key == "chatter") c.customerChatter = on;
+			else if (a_key == "serveYourself") c.serveYourself = on;
+			else if (a_key == "orders") c.orders = on;
 			else if (a_key == "searchRadius") c.searchRadius = std::clamp(f, 1000.0f, 200000.0f);
 			else if (a_key == "allowEssential") c.allowEssential = on;
 			else if (a_key == "stallWalkers") c.stallWalkers = on;

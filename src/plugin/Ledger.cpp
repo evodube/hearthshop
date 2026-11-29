@@ -544,6 +544,40 @@ namespace Ledger
 				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			if (!s.orders.empty()) {
+				// what customers asked for: brought from your pack
+				Theme::SectionLabel(Lang::T("Orders"));
+				const double now = World::Hours();
+				for (const auto& o : s.orders) {
+					auto*       item = RE::TESForm::LookupByID<RE::TESBoundObject>(o.item);
+					const char* nm = item ? item->GetName() : "";
+					const int   left = static_cast<int>(std::ceil((std::max)(0.0, o.due - now)));
+					ImGui::PushID(o.id);
+					ImGui::TextUnformatted(Lang::F("{what} for {name}: {gold} gold", fmt::arg("what", o.count > 1 ? fmt::format("{} x {}", o.count, nm) : std::string(nm)),
+						fmt::arg("name", o.who), fmt::arg("gold", o.pay)).c_str());
+					Soft(left >= 36 ? Lang::F("{count} days left", fmt::arg("count", (left + 12) / 24)) : Lang::F("{count} hours left", fmt::arg("count", left)));
+					bool gone = false;
+					if (Theme::Button(Lang::T("Hand it over"))) {
+						std::string why;
+						if (!Shops::FillOrder(s, o.id, why)) {
+							World::Notify(why);
+						} else {
+							RE::PlaySound("ITMGoldUp");
+						}
+						gone = true;
+					}
+					ImGui::SameLine();
+					if (!gone && Theme::Button(Lang::T("Turn it down"))) {
+						Shops::DropOrder(s, o.id);
+						gone = true;
+					}
+					ImGui::PopID();
+					if (gone) {
+						break;  // (the list changed)
+					}
+				}
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
+			}
 			if (!s.bestSellers.empty()) {
 				Theme::SectionLabel(Lang::T("Best Sellers"));
 				std::vector<std::pair<std::string, int>> best(s.bestSellers.begin(), s.bestSellers.end());

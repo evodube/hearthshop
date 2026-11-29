@@ -334,6 +334,7 @@ namespace
 			Terrain::Install();
 			Overlay::WatchSteamOverlay();
 			InstallUpdateHook();
+			Customers::InstallServeHooks();  // (talking to a customer waiting at the counter serves them)
 			if (auto* ui = RE::UI::GetSingleton()) {
 				static MenuSink s_menus;
 				ui->AddEventSink<RE::MenuOpenCloseEvent>(&s_menus);

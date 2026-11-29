@@ -39,6 +39,7 @@
 					[1, 11, "Took on Lucia at 18 gold a day", 0, false], [2, 15, "Renamed from Dan's General Goods", 0, false], [3, 10, "Bought for 2,500 gold", -2500, false],
 				].map(([ago, hour, text, gold, fresh]) => ({ ago, hour, text, gold, fresh })),
 				hires: [{ id: 0x1a6a4, name: "Lucia", wage: 18, unpaid: 0, female: true }],
+				orders: [{ id: 1, item: 0x64b3f, name: "Sweetroll", n: 3, gold: 32, who: "Ysolda", hours: 52, have: 4 }, { id: 2, item: 0x3133b, name: "Nord Mead", n: 2, gold: 24, who: "Brenuin", hours: 9, have: 0 }],
 				candidates: [], handWhy: "",
 				furniture: [
 					[0x8001, "Shelf 1", "", 0, 3.1, true], [0x8002, "Fine Shelf 1", "Bread shelf", 0, 4.6, true], [0x8003, "Hired Counter", "", 2, 2.2, true],
@@ -70,7 +71,7 @@
 			},
 		],
 		cfg: {
-			webLedger: true, pictures: true, uiScale: 1, motion: true, arrivalScale: 1, browseSeconds: 8, chatter: true, searchRadius: 40000, allowEssential: false, stallWalkers: true,
+			webLedger: true, pictures: true, uiScale: 1, motion: true, arrivalScale: 1, browseSeconds: 8, chatter: true, serveYourself: true, orders: true, searchRadius: 40000, allowEssential: false, stallWalkers: true,
 			customerSex: 0, sellScale: 1, upkeep: true, toasts: true, rotateStep: 15, placeDistance: 300, buildDistance: 1400, snap: true, yardSize: 900,
 			showYard: true, shapeGround: true, groundOk: true, settleNow: false, logCustomers: false,
 			keys: [
