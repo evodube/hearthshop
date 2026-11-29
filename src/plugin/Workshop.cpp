@@ -558,6 +558,18 @@ namespace Workshop
 		}
 		x->startPosition.pos = a->GetPosition();
 		x->startPosition.rot = a->GetAngle();
+		// and linked to a heading marker on its spot, as the game's own are (their script puts them back on it)
+		auto* heading = RE::TESForm::LookupByID<RE::TESBoundObject>(0x00000034);  // Skyrim.esm: XMarkerHeading
+		auto* linked = a->extraList.GetLinkedRef(nullptr);
+		if (heading && (!linked || linked->GetBaseObject() != heading)) {
+			linked = World::Place(a, heading, true);
+			if (linked) {
+				a->extraList.SetLinkedRef(linked, nullptr);
+			}
+		}
+		if (linked) {
+			World::MoveRef(linked, a->GetPosition(), a->GetAngleZ());
+		}
 		a->EvaluatePackage(true, false);
 	}
 
