@@ -1277,7 +1277,8 @@ namespace Placement
 				ref->SetAngle(World::GameAngles(ref->GetAngle()));
 			}
 			if (ref->As<RE::Actor>()) {
-				World::Settle(ref);  // (a mannequin: its collision moves with it)
+				World::Settle(ref);       // (a mannequin: its collision moves with it)
+				Workshop::Anchor(ref);    // (and its package keeps it here, not where it was made)
 			}
 			switch (p.purpose) {
 			case Purpose::Building:

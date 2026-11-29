@@ -512,6 +512,7 @@ namespace Workshop
 		if (g_v.open) {
 			Close();  // (the bar's controls back while you're in its inventory)
 		}
+		Anchor(a);
 		Call(a, "Actor", "OpenInventory", true);
 	}
 
@@ -540,12 +541,33 @@ namespace Workshop
 		return *s_can;
 	}
 
+	void Anchor(RE::TESObjectREFR* a_m)
+	{
+		auto* a = a_m ? a_m->As<RE::Actor>() : nullptr;
+		if (!a || !IsMannequin(a)) {
+			return;
+		}
+		auto* x = a->extraList.GetByType<RE::ExtraStartingPosition>();
+		if (!x) {
+			x = RE::BSExtraData::Create<RE::ExtraStartingPosition>();
+			if (!x) {
+				return;
+			}
+			x->location = nullptr;
+			a->extraList.Add(x);
+		}
+		x->startPosition.pos = a->GetPosition();
+		x->startPosition.rot = a->GetAngle();
+		a->EvaluatePackage(true, false);
+	}
+
 	void Pose(RE::TESObjectREFR* a_m)
 	{
 		auto* a = a_m ? a_m->As<RE::Actor>() : nullptr;
 		if (!a || !IsMannequin(a) || !CanPose()) {
 			return;
 		}
+		Anchor(a);  // (posed, its package looks again: here, not back where it was made)
 		if (g_v.open) {
 			Close();  // (its menu, then the bar's controls back)
 		}

@@ -829,6 +829,11 @@ namespace Shops
 			World::MoveRef(b, b->GetPosition(), b->GetAngleZ());  // flat
 			World::Settle(b);
 			Moved(s);
+			for (const auto id : s.furniture) {
+				if (auto* r = World::ByID(id); Workshop::IsMannequin(r)) {
+					Workshop::Anchor(r);  // (one put down before 0.24: its place where it stands)
+				}
+			}
 		}
 		Terrain::Refresh();  // the ground under them (it was read before the shops were)
 	}

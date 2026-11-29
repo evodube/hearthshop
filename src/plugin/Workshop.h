@@ -44,6 +44,10 @@ namespace Workshop
 	// mannequins: the game's own (Skyrim.esm), dressed in what's put in them
 	bool IsMannequin(const RE::TESObjectREFR* a_ref);
 	void Dress(RE::TESObjectREFR* a_mannequin);         // its inventory, to put clothes in
+	// A mannequin's place, where its own package keeps it: where it stands now. The game's mannequin stays near its
+	// editor location; one put down (or moved) by you had its first one, wherever it was made, and walked back there
+	// as soon as its package was looked at again (posed, dressed)
+	void Anchor(RE::TESObjectREFR* a_mannequin);
 	bool CanPose();                                     // Living Mannequins' pose patch is installed
 	void Pose(RE::TESObjectREFR* a_mannequin);          // its pose picker (Living Mannequins' OpenPoseMenu)
 	void Dressed(RE::FormID a_mannequin);               // (its inventory closed: it wears what's in it)
