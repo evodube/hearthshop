@@ -14,6 +14,7 @@
 
 #include "Config.h"
 #include "Customers.h"
+#include "Flyers.h"
 #include "Display.h"
 #include "Ledger.h"
 #include "Menu.h"
@@ -335,6 +336,7 @@ namespace
 			Overlay::WatchSteamOverlay();
 			InstallUpdateHook();
 			Customers::InstallServeHooks();  // (talking to a customer waiting at the counter serves them)
+			Flyers::Install();               // (a flyer's text, and the line to give one)
 			if (auto* ui = RE::UI::GetSingleton()) {
 				static MenuSink s_menus;
 				ui->AddEventSink<RE::MenuOpenCloseEvent>(&s_menus);
@@ -350,6 +352,7 @@ namespace
 			SKSE::GetTaskInterface()->AddTask([]() { Shops::Repair(); });
 			[[fallthrough]];
 		case SKSE::MessagingInterface::kNewGame:
+			Flyers::GameLoaded();
 			{
 				static bool s_input = false;
 				if (!s_input) {

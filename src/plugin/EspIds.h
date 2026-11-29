@@ -100,6 +100,9 @@ namespace EspIds
 	inline constexpr std::uint32_t kHandLeanPackage = 0xD32;  // PACK: leaning on her linked ref (a CounterLeanMarker)
 	inline constexpr std::uint32_t kHandServePackage = 0xD34;  // PACK: stood where she is
 	inline constexpr std::uint32_t kHandOffPackage = 0xD36;  // PACK: about the shop while you're away (wander, sit, sleep)
+	inline constexpr std::uint32_t kFlyer = 0xF00;  // BOOK: a shop's flyer (its text the DLL's)
+	inline constexpr std::uint32_t kFlyerQuest = 0xF01;  // QUST: the line to give one (started if not running)
+	inline constexpr std::uint32_t kFlyerInfo = 0xF04;  // INFO: said, the flyer's handed over
 	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
 	inline constexpr MoreDoor kMoreDoors[] = {
 		{ 1, 192.0f, -224.0f, -69.5f, -1.5708f, -3.1416f },  // Alchemy

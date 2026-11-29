@@ -504,7 +504,11 @@ def build(p, picks, out_esp, out_h):
     for key, v in picks.get("hired_hand", {}).items():
         if not key.startswith("_"):
             ids.pinned.add(int(v["id"], 16))
-    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": []}
+    for key, v in picks.get("flyers", {}).items():
+        if not key.startswith("_"):
+            ids.pinned.add(int(v["id"], 16))
+    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
+    dials = []  # (DIAL record, its INFOs)
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
     more_doors_h, more_exits_h = [], []
@@ -1155,13 +1159,80 @@ def build(p, picks, out_esp, out_h):
         hand_h["slots"] = slots
         print(f"the hand's quest: {q['edid']} {quest_id & 0xFFFFFF:03X}, {slots} aliases, {len(packs)} packages each")
 
+    # ---- flyers: the note (a copy of one of the game's, named; its text the DLL's, for the shop each was printed
+    # for), and the line to hand one over: a quest of Hearthshop's own, its top-level branch, the topic "Give a flyer"
+    # (shown with a flyer on you, to someone who hasn't one) and its one info (goodbye: the DLL hands it over then)
+    flyer_h = {}
+    fl = picks.get("flyers")
+    if fl:
+        src = find_raw(p, "BOOK", int(fl["book"]["from"], 16))
+        if src is None:
+            print("!! flyers: Skyrim.esm's note", fl["book"]["from"], "not found")
+        else:
+            book_id = OWN | int(fl["book"]["id"], 16)
+            b = src.copy(book_id)
+            subs = []
+            for sb in b.subs:
+                if sb.tag == "EDID":
+                    sb.data = zstr(fl["book"]["edid"])
+                elif sb.tag == "FULL":
+                    sb.data = zstr(fl["book"]["name"])
+                elif sb.tag == "DESC":
+                    sb.data = zstr("Come and see what's on the shelves!")
+                elif sb.tag == "CNAM":
+                    sb.data = zstr("")
+                elif sb.tag == "DATA":
+                    sb.data = struct.pack("<BBHiIf", 0, 0xFF, 0, -1, 0, 0.0)  # (a note; no skill; no value, no weight)
+                elif sb.tag in ("KSIZ", "KWDA"):
+                    continue  # (not a book to sell: no vendor keyword)
+                subs.append(sb)
+            b.subs = subs
+            tops["BOOK"].append(b)
+            flyer_h["book"] = book_id
+            quest_id = OWN | int(fl["quest"]["id"], 16)
+            branch_id = OWN | int(fl["branch"]["id"], 16)
+            topic_id = OWN | int(fl["topic"]["id"], 16)
+            info_id = OWN | int(fl["info"]["id"], 16)
+            tops["QUST"].append(Record("QUST", 0, quest_id, [
+                Sub("EDID", zstr(fl["quest"]["edid"])),
+                Sub("DNAM", struct.pack("<HBB4sI", 0x0011, int(fl["quest"]["priority"]), 0, b"\0\0\0\0", 0)),  # (start game enabled)
+                Sub("NEXT", b""), Sub("ANAM", struct.pack("<I", 0))]))
+            tops["DLBR"].append(Record("DLBR", 0, branch_id, [
+                Sub("EDID", zstr(fl["branch"]["edid"])), Sub("QNAM", struct.pack("<I", quest_id)),
+                Sub("TNAM", struct.pack("<I", 0)),  # (the player's)
+                Sub("DNAM", struct.pack("<I", 0x1)),  # (top-level)
+                Sub("SNAM", struct.pack("<I", topic_id))]))
+            dial = Record("DIAL", 0, topic_id, [
+                Sub("EDID", zstr(fl["topic"]["edid"])), Sub("FULL", zstr(fl["topic"]["prompt"])),
+                Sub("PNAM", struct.pack("<f", 50.0)), Sub("BNAM", struct.pack("<I", branch_id)), Sub("QNAM", struct.pack("<I", quest_id)),
+                Sub("DATA", struct.pack("<BBH", 0, 0, 0)),  # (a topic; custom)
+                Sub("SNAM", b"CUST"), Sub("TIFC", struct.pack("<I", 1))])
+            # GetItemCount (47) of the flyer: the player's 1 or more (run on a reference: the player), the one spoken
+            # to's none
+            ctda = lambda op, val, run, ref: Sub("CTDA", struct.pack("<B3sfHHIIIIi", op << 5, b"\0\0\0", float(val), 47, 0, book_id, 0, run, ref, -1))
+            info = Record("INFO", 0, info_id, [
+                Sub("ENAM", struct.pack("<HH", 0x0001, 0)),  # (goodbye)
+                Sub("PNAM", struct.pack("<I", 0)), Sub("CNAM", struct.pack("<B", 0)),
+                Sub("TRDT", struct.pack("<II4sB3sIB3s", 0, 50, b"\0" * 4, 1, b"\0" * 3, 0, 0, b"\0" * 3)),
+                Sub("NAM1", zstr(fl["info"]["response"])), Sub("NAM2", zstr("")), Sub("NAM3", zstr("")),
+                ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)])
+            dials.append((dial, [info]))
+            flyer_h.update(quest=quest_id, topic=topic_id, info=info_id)
+            print(f"flyers: note {book_id & 0xFFFFFF:03X}, quest {quest_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, info {info_id & 0xFFFFFF:03X}")
+
     # ---- write
     recs = []
     payload = b""
-    for tag in ("STAT", "DOOR", "CONT", "ACTI", "LIGH", "FACT", "PACK", "QUST"):
+    for tag in ("STAT", "DOOR", "CONT", "ACTI", "BOOK", "LIGH", "FACT", "PACK", "QUST", "DLBR"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]
+    if dials:
+        # each topic, then its infos in a group of their own (type 7, labelled with the topic)
+        payload += esm.group("DIAL", b"".join(esm.record_bytes(d) + esm.group(struct.pack("<I", d.formid), b"".join(esm.record_bytes(i) for i in infos), 7)
+                                              for d, infos in dials))
+        for d, infos in dials:
+            recs += [d] + infos
     if navi_entries:
         game_navi = (p.by_type.get("NAVI") or [None])[0]
         navi = Record("NAVI", 0, game_navi.formid if game_navi else NAVI_ID, [Sub("NVER", struct.pack("<I", 12))] + [Sub("NVMI", e) for e in navi_entries],
@@ -1224,6 +1295,9 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kHandLeanPackage = 0x{hand_h.get('lean_package', 0) & 0xFFFFFF:03X};  // PACK: leaning on her linked ref (a CounterLeanMarker)")
     L.append(f"\tinline constexpr std::uint32_t kHandServePackage = 0x{hand_h.get('serve_package', 0) & 0xFFFFFF:03X};  // PACK: stood where she is")
     L.append(f"\tinline constexpr std::uint32_t kHandOffPackage = 0x{hand_h.get('off_package', 0) & 0xFFFFFF:03X};  // PACK: about the shop while you're away (wander, sit, sleep)")
+    L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
+    L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
+    L.append(f"\tinline constexpr std::uint32_t kFlyerInfo = 0x{flyer_h.get('info', 0) & 0xFFFFFF:03X};  // INFO: said, the flyer's handed over")
     L.append(f"\tinline constexpr std::uint32_t kSettleMarker = 0x{settle_marker & 0xFFFFFF:03X};  // REFR: the waiting room's spot")
     L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")
     for k, x, y, z, yaw, oy in more_doors_h:

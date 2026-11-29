@@ -9,6 +9,7 @@
 
 #include "Config.h"
 #include "Customers.h"
+#include "Flyers.h"
 #include "EspIds.h"
 #include "Overlay.h"
 #include "Placement.h"
@@ -579,9 +580,9 @@ namespace Ledger
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
 			if (Config::Get().flyers) {
-				// flyers: printed here, handed to people round the land (talk to them)
+				// flyers: printed here, handed to people round the land (talk to them: "Give a flyer")
 				Theme::SectionLabel(Lang::T("Flyers"));
-				Soft(Lang::F("{count} in hand; {people} people have one. Trade +{percent}% from word of mouth.", fmt::arg("count", s.flyers),
+				Soft(Lang::F("{count} on you; {people} people have one. Trade +{percent}% from word of mouth.", fmt::arg("count", Flyers::InPack(s)),
 					fmt::arg("people", s.known.size()), fmt::arg("percent", static_cast<int>(std::round((Shops::WordOfMouth(s) - 1.0f) * 100.0f)))));
 				for (const auto& r : s.reach) {
 					if (Shops::Reached(r)) {
@@ -589,21 +590,13 @@ namespace Ledger
 					}
 				}
 				if (Theme::Button(Lang::F("Print 10 ({gold} gold)", fmt::arg("gold", 10 * Config::Get().flyerPrice)).c_str())) {
-					if (std::string why; !Shops::PrintFlyers(s, 10, why)) {
+					if (std::string why; !Flyers::Print(s, 10, why)) {
 						World::Notify(why);
 					} else {
 						RE::PlaySound("ITMBookPageTurnForwardSD");
 					}
 				}
-				ImGui::SameLine();
-				if (Customers::HandingFlyers() == s.id) {
-					if (Theme::Button(Lang::T("Stop handing them out"))) {
-						Customers::StopFlyers();
-					}
-				} else if (s.flyers > 0 && Theme::Button(Lang::T("Hand them out"))) {
-					Customers::StartFlyers(s.id);
-					Close();
-				}
+				Soft(Lang::T("Talk to people and choose \"Give a flyer\": they take one, and the word goes round where they are."));
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 			}
 			if (!s.bestSellers.empty()) {

@@ -37,11 +37,6 @@ namespace Customers
 	bool                 Serve(RE::TESObjectREFR* a_ref);
 	bool                 ServeText(const RE::TESObjectREFR* a_ref, std::string& a_text);
 	void                 InstallServeHooks();
-	// Handing out a shop's flyers (Config flyers): from now, talking to someone gives them one (the prompt says so),
-	// till they're all gone or you stop; the shop whose you're handing out (0: none)
-	void                 StartFlyers(int a_shopId);
-	void                 StopFlyers();
-	int                  HandingFlyers();
 
 	void Save(SKSE::SerializationInterface* a_intfc);
 	void LoadRecord(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version);  // the 'CUST' record  // anyone who was mid-visit is sent home

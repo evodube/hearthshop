@@ -1175,27 +1175,6 @@ namespace Shops
 		}
 	}
 
-	bool PrintFlyers(Shop& a_shop, int a_count, std::string& a_why)
-	{
-		auto*     player = RE::PlayerCharacter::GetSingleton();
-		const int n = (std::min)(a_count, kMaxFlyers - a_shop.flyers);
-		if (!player || n <= 0) {
-			a_why = Lang::F("You have {count} already: hand some out first", fmt::arg("count", a_shop.flyers));
-			return false;
-		}
-		const int cost = n * Config::Get().flyerPrice;
-		if (player->GetGoldAmount() < cost) {
-			a_why = Lang::F("Printing {count} costs {gold} gold", fmt::arg("count", n), fmt::arg("gold", cost));
-			return false;
-		}
-		if (cost > 0) {
-			player->RemoveItem(World::Gold(), cost, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-		}
-		a_shop.flyers += n;
-		AddLog(a_shop, Lang::F("Had {count} flyers printed", fmt::arg("count", n)), 0);
-		return true;
-	}
-
 	bool Reached(const Shop::Reach& a_r) { return World::Hours() - a_r.last < kReachDays * 24.0; }
 
 	float WordOfMouth(const Shop& a_shop)
@@ -2128,8 +2107,7 @@ namespace Shops
 				WS(a_i, o.who);
 				W(a_i, o.actor);
 			}
-			// version 16: flyers, where they went, who has one
-			W(a_i, s.flyers);
+			// version 16: where flyers went, who has one
 			W(a_i, static_cast<std::uint32_t>(s.reach.size()));
 			for (const auto& r : s.reach) {
 				W(a_i, r.loc);
@@ -2344,7 +2322,7 @@ namespace Shops
 						}
 					}
 				}
-				if (std::uint32_t nr = 0; ok && a_version >= 16 && (ok = R(a_i, s.flyers) && R(a_i, nr) && nr <= 4096)) {
+				if (std::uint32_t nr = 0; ok && a_version >= 16 && (ok = R(a_i, nr) && nr <= 4096)) {
 					for (std::uint32_t j = 0; ok && j < nr; ++j) {
 						Shop::Reach r;
 						RE::FormID  loc = 0, world = 0;
@@ -2365,7 +2343,6 @@ namespace Shops
 							}
 						}
 					}
-					s.flyers = std::clamp(s.flyers, 0, kMaxFlyers);
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

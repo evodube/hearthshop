@@ -4,6 +4,7 @@
 
 #include "Config.h"
 #include "Customers.h"
+#include "Flyers.h"
 #include "EspIds.h"
 #include "Goods.h"
 #include "Icons.h"
@@ -485,8 +486,8 @@ namespace WebUi
 				}
 				j.EndArr();
 
-				// flyers: in hand, being handed out, where the word's gone, how many have one
-				j.KI("flyers", s.flyers).KB("handing", Customers::HandingFlyers() == s.id).KI("knownBy", static_cast<long long>(s.known.size()));
+				// flyers: on you, where the word's gone, how many have one
+				j.KI("flyers", Flyers::InPack(s)).KI("knownBy", static_cast<long long>(s.known.size()));
 				j.KI("word", static_cast<int>(std::round((Shops::WordOfMouth(s) - 1.0f) * 100.0f)));
 				j.K("reach").Arr();
 				for (const auto& r : s.reach) {
@@ -763,15 +764,9 @@ namespace WebUi
 					Toast(why, "warn");  // (done: the page's own sound and toast)
 				}
 			} else if (k == "PrintFlyers") {
-				if (!Shops::PrintFlyers(*s, v, why)) {
+				if (!Flyers::Print(*s, v, why)) {
 					Toast(why, "warn");
 				}
-			} else if (k == "HandOutFlyers") {
-				Customers::StartFlyers(s->id);
-				Done(true);  // (out you go, to hand them out)
-				return;
-			} else if (k == "StopFlyers") {
-				Customers::StopFlyers();
 			} else if (k == "DropOrder") {
 				Shops::DropOrder(*s, static_cast<int>(v));
 			} else if (k == "LetGo") {

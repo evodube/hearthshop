@@ -1,0 +1,275 @@
+// Hearthshop - run your own shop in Skyrim Special Edition.
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "Flyers.h"
+
+#include "Config.h"
+#include "EspIds.h"
+#include "Lang.h"
+#include "Shops.h"
+#include "Staff.h"
+#include "World.h"
+
+namespace Flyers
+{
+	namespace
+	{
+		void Log(const std::string& a_s)
+		{
+			if (Config::Get().logCustomers) {
+				spdlog::info("[flyers] {}", a_s);
+			}
+		}
+
+		RE::TESObjectBOOK* Book() { return RE::TESForm::LookupByID<RE::TESObjectBOOK>(World::Ours(EspIds::kFlyer)); }
+
+		// the name a flyer was given (the shop's, as printed), from its extra data
+		std::string NameOn(const RE::ExtraDataList* a_x)
+		{
+			const auto* t = a_x ? a_x->GetByType<RE::ExtraTextDisplayData>() : nullptr;
+			return t && t->displayName.c_str() ? std::string(t->displayName.c_str()) : std::string();
+		}
+
+		Shops::Shop* ShopNamed(std::string_view a_name)
+		{
+			for (auto& s : Shops::All()) {
+				if (NameFor(s) == a_name) {
+					return &s;
+				}
+			}
+			return nullptr;
+		}
+
+		// your flyers, each stack: its extra data (its name), how many
+		template <class F>
+		void ForEachStack(F a_f)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto* book = Book();
+			if (!player || !book) {
+				return;
+			}
+			for (auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return &a_o == book; })) {
+				auto& entry = data.second;
+				if (!entry || !entry->extraLists) {
+					continue;
+				}
+				for (auto* x : *entry->extraLists) {
+					if (x) {
+						a_f(x, (std::max)(1, x->GetCount()));
+					}
+				}
+			}
+		}
+
+		std::string Clock(int a_h)
+		{
+			a_h %= 24;
+			return a_h == 0 ? std::string(Lang::T("midnight")) : a_h == 12 ? std::string(Lang::T("noon")) :
+			       a_h < 12  ? Lang::F("{hour} am", fmt::arg("hour", a_h % 12 == 0 ? 12 : a_h % 12)) :
+			                   Lang::F("{hour} pm", fmt::arg("hour", a_h % 12 == 0 ? 12 : a_h % 12));
+		}
+
+		// what a flyer says: the shop's name, what it is and deals in, its hours, and where to find it
+		std::string Text(const Shops::Shop* a_s, const std::string& a_name)
+		{
+			std::string h = "<p align='center'><font size='14'>&nbsp;</font></p>";
+			if (!a_s) {
+				const std::string n = a_name.starts_with(Lang::T("Flyer: ")) ? a_name.substr(std::string(Lang::T("Flyer: ")).size()) : a_name;
+				return h + "<p align='center'><font size='40'>" + n + "</font></p><p align='center'>" + Lang::T("Come and see what's on the shelves!") + "</p>";
+			}
+			const auto& pf = sim::Profile(a_s->kind);
+			h += "<p align='center'><font size='42'>" + a_s->name + "</font></p>";
+			h += "<p align='center'><font size='24'>" + std::string(Lang::T(sim::KindName(a_s->kind))) + "</font></p><p align='center'>&nbsp;</p>";
+			h += "<p align='center'>" + Lang::F("Fine {goods}, at a fair price.", fmt::arg("goods", Lang::T(sim::TradeName(a_s->kind)))) + "</p>";
+			h += "<p align='center'>" + Lang::F("Open {open} to {close}", fmt::arg("open", Clock(pf.openHour)), fmt::arg("close", Clock(pf.closeHour))) + "</p>";
+			auto* b = World::ByID(a_s->building);
+			if (auto* town = b ? TownOf(b->GetCurrentLocation()) : nullptr; town && town->GetName() && *town->GetName()) {
+				h += "<p align='center'>" + Lang::F("Find us in {place}.", fmt::arg("place", town->GetName())) + "</p>";
+			}
+			h += "<p align='center'>&nbsp;</p><p align='center'>" + std::string(Lang::T("Come and see what's on the shelves!")) + "</p>";
+			return h;
+		}
+
+		// ---- a flyer opened to read: its text the shop's, put in before the page is made from it
+		struct BookMessage
+		{
+			static RE::UI_MESSAGE_RESULTS thunk(RE::BookMenu* a_this, RE::UIMessage& a_msg)
+			{
+				if (a_msg.type.get() == RE::UI_MESSAGE_TYPE::kShow) {
+					auto* book = RE::BookMenu::GetTargetForm();
+					if (book && book == Book()) {
+						std::string name;
+						if (auto* d = RE::BookMenu::GetDisplayData(); d && d->displayName.c_str()) {
+							name = d->displayName.c_str();
+						} else if (auto ref = RE::BookMenu::GetTargetReference()) {
+							name = NameOn(&ref->extraList);
+						}
+						RE::BookMenu::GetDescription() = Text(ShopNamed(name), name).c_str();
+					}
+				}
+				return func(a_this, a_msg);
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+
+		// ---- "Give a flyer", said: one of yours to them (theirs now), and the word of the shop with them
+		void Give(RE::Actor* a_a)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto* book = Book();
+			if (!a_a || !player || !book) {
+				return;
+			}
+			RE::ExtraDataList* pick = nullptr;
+			Shops::Shop*       shop = nullptr;
+			ForEachStack([&](RE::ExtraDataList* a_x, int) {
+				auto* s = ShopNamed(NameOn(a_x));
+				if (!pick || (s && !shop)) {
+					pick = a_x;
+					shop = s;
+				}
+			});
+			if (!pick) {
+				return;
+			}
+			if (!shop && !Shops::All().empty()) {
+				shop = &Shops::All().front();  // (a shop since renamed: the word goes to your first)
+			}
+			player->RemoveItem(book, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, pick, a_a);
+			if (!shop) {
+				return;
+			}
+			const char*       nm = a_a->GetDisplayFullName();
+			const std::string who = nm && *nm ? nm : Lang::T("Someone");
+			if (std::find(shop->known.begin(), shop->known.end(), a_a->GetFormID()) == shop->known.end()) {
+				shop->known.push_back(a_a->GetFormID());
+				if (static_cast<int>(shop->known.size()) > Shops::kMaxKnown) {
+					shop->known.erase(shop->known.begin());
+				}
+			}
+			if (auto* town = TownOf(a_a->GetCurrentLocation())) {
+				auto       it = std::find_if(shop->reach.begin(), shop->reach.end(), [&](const Shops::Shop::Reach& r) { return r.loc == town->GetFormID(); });
+				const bool fresh = it == shop->reach.end();
+				if (fresh) {
+					shop->reach.push_back({ town->GetFormID(), 0, 0, 0.0 });
+					it = shop->reach.end() - 1;
+				}
+				if (auto* ws = a_a->GetWorldspace()) {
+					it->world = ws->GetFormID();
+				}
+				++it->given;
+				it->last = World::Hours();
+				if (fresh) {
+					World::Notify(Lang::F("Word of {shop} reaches {place}", fmt::arg("shop", shop->name), fmt::arg("place", Shops::PlaceName(town->GetFormID()))), "UIQuestNew");
+					Shops::AddLog(*shop, Lang::F("Flyers handed out in {place}", fmt::arg("place", Shops::PlaceName(town->GetFormID()))), 0);
+				}
+			}
+			shop->state.word = Shops::WordOfMouth(*shop);
+			Log(fmt::format("{} took a flyer for {} ({} left)", who, shop->name, InPack(*shop)));
+		}
+
+		class TopicSink final : public RE::BSTEventSink<RE::TESTopicInfoEvent>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(const RE::TESTopicInfoEvent* a_e, RE::BSTEventSource<RE::TESTopicInfoEvent>*) override
+			{
+				if (!a_e || a_e->topicInfoFormID != World::Ours(EspIds::kFlyerInfo)) {
+					return RE::BSEventNotifyControl::kContinue;
+				}
+				auto* a = a_e->speakerRef ? a_e->speakerRef->As<RE::Actor>() : nullptr;
+				if (!a) {
+					return RE::BSEventNotifyControl::kContinue;
+				}
+				const RE::FormID id = a->GetFormID();
+				if (a_e->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin) {
+					SKSE::GetTaskInterface()->AddTask([id]() { Give(RE::TESForm::LookupByID<RE::Actor>(id)); });
+				} else {
+					// the line done: a hum over it, in their own voice (the game's own idle lines)
+					SKSE::GetTaskInterface()->AddTask([id]() {
+						if (auto* who = RE::TESForm::LookupByID<RE::Actor>(id)) {
+							Staff::Speak(who, Staff::kTopicIdle);
+						}
+					});
+				}
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+	}
+
+	std::string NameFor(const Shops::Shop& a_shop) { return Lang::F("Flyer: {shop}", fmt::arg("shop", a_shop.name)); }
+
+	int InPack(const Shops::Shop& a_shop)
+	{
+		const std::string want = NameFor(a_shop);
+		int               n = 0;
+		ForEachStack([&](RE::ExtraDataList* a_x, int a_n) {
+			if (NameOn(a_x) == want) {
+				n += a_n;
+			}
+		});
+		return n;
+	}
+
+	bool Print(Shops::Shop& a_shop, int a_count, std::string& a_why)
+	{
+		auto*     player = RE::PlayerCharacter::GetSingleton();
+		auto*     book = Book();
+		const int n = (std::min)(a_count, kMaxInPack - InPack(a_shop));
+		if (!player || !book) {
+			a_why = Lang::T("Hearthshop.esp is missing or out of date");
+			return false;
+		}
+		if (n <= 0) {
+			a_why = Lang::F("You have {count} already: hand some out first", fmt::arg("count", InPack(a_shop)));
+			return false;
+		}
+		const int cost = n * Config::Get().flyerPrice;
+		if (player->GetGoldAmount() < cost) {
+			a_why = Lang::F("Printing {count} costs {gold} gold", fmt::arg("count", n), fmt::arg("gold", cost));
+			return false;
+		}
+		if (cost > 0) {
+			player->RemoveItem(World::Gold(), cost, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		}
+		// named for the shop (a stack of their own: "Flyer: The Gilded Ladle")
+		auto* x = new RE::ExtraDataList();
+		x->Add(new RE::ExtraTextDisplayData(NameFor(a_shop).c_str()));
+		player->AddObjectToContainer(book, x, n, nullptr);
+		Shops::AddLog(a_shop, Lang::F("Had {count} flyers printed", fmt::arg("count", n)), 0);
+		return true;
+	}
+
+	RE::BGSLocation* TownOf(RE::BGSLocation* a_loc)
+	{
+		for (auto* l = a_loc; l; l = l->parentLoc) {
+			if (l->HasKeywordString("LocTypeCity") || l->HasKeywordString("LocTypeTown") || l->HasKeywordString("LocTypeSettlement")) {
+				return l;
+			}
+			if (l->HasKeywordString("LocTypeHold")) {
+				break;  // (a hold's too wide: the place below it, or nothing)
+			}
+		}
+		return a_loc && !a_loc->HasKeywordString("LocTypeHold") ? a_loc : nullptr;
+	}
+
+	void Install()
+	{
+		REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_BookMenu[0] };
+		BookMessage::func = vtbl.write_vfunc(0x4, BookMessage::thunk);
+		if (auto* src = RE::ScriptEventSourceHolder::GetSingleton()) {
+			static TopicSink s_topics;
+			src->AddEventSink<RE::TESTopicInfoEvent>(&s_topics);
+		}
+		spdlog::info("Flyers: the note's text and the line to give one hooked ({})", Book() ? "the note's there" : "no note: Hearthshop.esp out of date");
+	}
+
+	void GameLoaded()
+	{
+		// (a quest new to a save that already has the plugin doesn't start on its own: started here)
+		auto* q = RE::TESForm::LookupByID<RE::TESQuest>(World::Ours(EspIds::kFlyerQuest));
+		if (q && !q->IsRunning()) {
+			const bool ok = q->Start();
+			spdlog::info("Flyers: the line's quest {}", ok ? "started" : "couldn't be started");
+		}
+	}
+}

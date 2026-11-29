@@ -297,13 +297,9 @@
 	function flyersSheet(s) {
 		const price = S.cfg.flyerPrice || 0;
 		s.flyers = s.flyers || 0; s.reach = s.reach || []; s.knownBy = s.knownBy || 0; s.word = s.word || 0;
-		let h = '<div class="sheet flyers"><h2>' + esc(t("Flyers")) + '<span class="aside">' + esc(tf("{count} in hand", { count: s.flyers })) + "</span></h2>";
-		h += '<div class="note">' + esc(s.stall ? t("Hand them to people round the land: the word brings more trade. (A stall's customers still come from nearby.)") : t("Hand them to people round the land: anyone given one, and the people of the towns you hand them out in, may come in, however far. The word fades ten days after the last one there.")) + "</div>";
-		h += '<div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="printFlyers" data-v="10">' + esc(tf("Print 10 ({gold} gold)", { gold: 10 * price })) + "</button>";
-		if (s.handing) h += '<button class="btn sm ghost" data-act="stopFlyers">' + esc(t("Stop handing them out")) + "</button>";
-		else if (s.flyers > 0) h += '<button class="btn sm gold" data-act="handFlyers" data-ml-sound="uimenuok">' + esc(t("Hand them out")) + "</button>";
-		h += "</div>";
-		if (s.handing) h += '<div class="note mt good">' + esc(t("Handing them out: talk to people to give them one.")) + "</div>";
+		let h = '<div class="sheet flyers"><h2>' + esc(t("Flyers")) + '<span class="aside">' + esc(tf("{count} on you", { count: s.flyers })) + "</span></h2>";
+		h += '<div class="note">' + esc(s.stall ? t("Talk to people round the land and give them one: the word brings more trade. (A stall's customers still come from nearby.)") : t("Talk to people round the land and choose \"Give a flyer\": anyone given one, and the people of the towns you hand them out in, may come in, however far. The word fades ten days after the last one there.")) + "</div>";
+		h += '<div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" data-act="printFlyers" data-v="10">' + esc(tf("Print 10 ({gold} gold)", { gold: 10 * price })) + "</button></div>";
 		if (s.word > 0 || s.knownBy > 0) h += '<div class="field mt"><div class="main"><div class="t">' + esc(tf("Trade +{percent}% from word of mouth", { percent: s.word })) + '</div><div class="s">' + esc(tf("{count} people have one", { count: s.knownBy })) + "</div></div></div>";
 		if (s.reach.length) h += '<div class="reach">' + s.reach.map((r, i) => '<span class="place" style="--i:' + i + '"><b>' + esc(r.name) + "</b>" + esc(tf("{count} handed out", { count: r.given })) + " · " + esc(r.days === 1 ? t("1 day left") : tf("{count} days left", { count: r.days })) + "</span>").join("") + "</div>";
 		return h + "</div>";
@@ -347,7 +343,7 @@
 			sl("browseSeconds", N("Time at each shelf"), N("How long a customer looks before deciding."), 1, 30, 1, "s") +
 			sw("chatter", N("Chatter"), N("Customers and your hand talk, in their own voices and the game's own lines.")) +
 			sw("serveYourself", N("Serve them yourself"), N("With no hand at work, customers wait at the counter for you: talk to them to ring it up. Quick service earns a tip.")) +
-			sw("flyers", N("Flyers"), N("Print flyers on a shop's page and hand them to people round the land: customers come from where they went.")) +
+			sw("flyers", N("Flyers"), N("Print flyers on a shop's page and give them to people round the land (talk to them): customers come from where they went.")) +
 			sw("orders", N("Orders"), N("Now and then someone asks for something you don't have out. Bring it from your pack within three days for a good price.")) +
 			sl("searchRadius", N("Town radius"), N("How far from the shop's door people are taken from."), 1000, 200000, 1000, "n") +
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
@@ -579,8 +575,6 @@
 			act("PrintFlyers", { v: n }); sound("itmbookpageturnforwardsd"); S.gold -= cost; s.flyers += n;
 			toast(tf("{count} flyers printed", { count: n })); render("keep");
 		},
-		handFlyers: () => act("HandOutFlyers"),
-		stopFlyers: () => { const s = shop(); act("StopFlyers"); s.handing = false; sound("uiselectoff"); render("keep"); },
 		fillOrder: (el) => {
 			const s = shop(), o = s.orders.find((x) => x.id === +el.dataset.v);
 			if (!o || o.have < o.n) { sound("uimenucancel"); return; }
