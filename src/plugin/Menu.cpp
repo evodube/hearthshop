@@ -85,6 +85,7 @@ namespace Menu
 			c |= KeyRow(Lang::T("Bar: pick up (unbound: activate)"), v.barPickUpKey);
 			c |= KeyRow(Lang::T("Bar: put away (twice)"), v.barRemoveKey);
 			c |= KeyRow(Lang::T("Bar: dress a mannequin"), v.barDressKey);
+			c |= KeyRow(Lang::T("Bar: pose a mannequin"), v.barPoseKey);
 			Hint(Lang::T("While placing, the mouse wheel turns things (hold Ctrl: a degree at a time); Shift + wheel moves them further or nearer."));
 			UI::SeparatorText(Lang::T("Customers"));
 			Hint(Lang::T("How many people in a shop at once: each shop's own, on its Business page in the ledger."));

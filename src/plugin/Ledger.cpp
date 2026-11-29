@@ -1435,6 +1435,7 @@ namespace Ledger
 			{ "barPickUpKey", Lang::N("Bar: pick up"), Lang::N("The workshop bar: pick up the piece you're looking at, to put it somewhere else. Unbound: your activate key."), &V::barPickUpKey, 1 },
 			{ "barRemoveKey", Lang::N("Bar: put away"), Lang::N("The workshop bar: put the piece you're looking at away (press twice). What's in it goes to your pack."), &V::barRemoveKey, 1 },
 			{ "barDressKey", Lang::N("Bar: dress"), Lang::N("The workshop bar: open the inventory of the mannequin you're looking at, to dress it."), &V::barDressKey, 1 },
+			{ "barPoseKey", Lang::N("Bar: pose"), Lang::N("The workshop bar: pick a pose for the mannequin you're looking at (with Living Mannequins' pose patch installed)."), &V::barPoseKey, 1 },
 		};
 		return k;
 	}
@@ -1507,6 +1508,9 @@ namespace Ledger
 					v.confirmRemove && !Goods::IsGood(r) });
 				if (v.mannequin) {
 					m.targetKeys.push_back({ Config::KeyName(k.barDressKey), Lang::T("dress"), false });
+					if (k.barPoseKey > 0 && Workshop::CanPose()) {
+						m.targetKeys.push_back({ Config::KeyName(k.barPoseKey), Lang::T("pose"), false });
+					}
 				}
 			}
 			if (Placement::Active()) {

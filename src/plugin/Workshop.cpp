@@ -206,8 +206,9 @@ namespace Workshop
 			return Owned(r) ? r->GetFormID() : 0;  // (a piece of furniture, or a good put out)
 		}
 
+		// a Papyrus function on the actor: one of the game's ("Actor"), or one of a script on it (by its name)
 		template <class... Args>
-		bool Call(RE::Actor* a_actor, const char* a_fn, Args... a_args)
+		bool Call(RE::Actor* a_actor, const char* a_class, const char* a_fn, Args... a_args)
 		{
 			auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
 			auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
@@ -220,7 +221,7 @@ namespace Workshop
 			}
 			auto*                                                    args = RE::MakeFunctionArguments(std::move(a_args)...);
 			RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
-			return vm->DispatchMethodCall2(handle, "Actor", a_fn, args, none);
+			return vm->DispatchMethodCall2(handle, a_class, a_fn, args, none);
 		}
 
 		// a_quiet: put in your hand on its own (moving along the cards, or after one's put down), with no sound of its
@@ -380,6 +381,10 @@ namespace Workshop
 			Dress(World::ByID(g_v.target));
 			return true;
 		}
+		if (is(c.barPoseKey) && g_v.target && g_v.mannequin && CanPose()) {
+			Pose(World::ByID(g_v.target));
+			return true;
+		}
 		if (is(c.barOpenKey) || is(c.barDressKey) || a_scan == 0x9C) {  // (Enter, away from a mannequin: as open)
 			OpenOrTakeOut();
 			return true;
@@ -507,7 +512,46 @@ namespace Workshop
 		if (g_v.open) {
 			Close();  // (the bar's controls back while you're in its inventory)
 		}
-		Call(a, "OpenInventory", true);
+		Call(a, "Actor", "OpenInventory", true);
+	}
+
+	// Living Mannequins' pose patch: its pose faction (local 0x808 in LivingMannequins.esp, a light plugin) is
+	// loaded. Found by its file and local ID rather than CommonLib's lookup, which doesn't follow Backported ESL
+	// Support's numbering on 1.5.97 (as with our own forms, World::Ours).
+	bool CanPose()
+	{
+		static std::optional<bool> s_can;
+		if (!s_can) {
+			auto* dh = RE::TESDataHandler::GetSingleton();
+			if (!dh) {
+				return false;
+			}
+			s_can = false;
+			for (auto* f : dh->GetFormArray<RE::TESFaction>()) {
+				auto* file = f ? f->GetFile(0) : nullptr;
+				if (file && (f->GetFormID() & 0xFFF) == 0x808 &&
+					_stricmp(std::string(file->GetFilename()).c_str(), "LivingMannequins.esp") == 0) {
+					s_can = true;
+					break;
+				}
+			}
+			spdlog::info("Living Mannequins' pose patch: {}", *s_can ? "found (the bar can pose mannequins)" : "not installed");
+		}
+		return *s_can;
+	}
+
+	void Pose(RE::TESObjectREFR* a_m)
+	{
+		auto* a = a_m ? a_m->As<RE::Actor>() : nullptr;
+		if (!a || !IsMannequin(a) || !CanPose()) {
+			return;
+		}
+		if (g_v.open) {
+			Close();  // (its menu, then the bar's controls back)
+		}
+		if (!Call(a, "MannequinActivatorSCRIPT", "OpenPoseMenu")) {
+			spdlog::warn("Mannequin {:08X}: couldn't open its pose menu (no Living Mannequins script on it?)", a->GetFormID());
+		}
 	}
 
 	void Dressed(RE::FormID a_id)

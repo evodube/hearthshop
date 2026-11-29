@@ -100,6 +100,7 @@
 				["barPickUpKey", "Bar: pick up", "Pick up the piece you're looking at. Unbound: your activate key.", 0, "", 1],
 				["barRemoveKey", "Bar: put away", "Put the piece you're looking at away (press twice).", 211, "Delete", 1],
 				["barDressKey", "Bar: dress", "Open the mannequin you're looking at, to dress it.", 19, "R", 1],
+				["barPoseKey", "Bar: pose", "Pick a pose for the mannequin you're looking at.", 210, "Insert", 1],
 			].map(([id, label, help, code, name, group]) => ({ id, label, help, code, name, group })),
 		},
 		focus: { shop: 1, leaf: "overview" },

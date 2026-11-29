@@ -33,6 +33,7 @@ namespace Config
 		int barPickUpKey = 0;      //          pick up the piece you look at (0: your activate key)
 		int barRemoveKey = 0xD3;   //          put it away, pressed twice (Delete)
 		int barDressKey = 0x1C;    //          dress the mannequin you look at (Enter)
+		int barPoseKey = 0xD2;     //          pose the mannequin you look at (Insert; with Living Mannequins' pose patch)
 
 		// Customers
 		int   maxCustomers = 4;          // in the shop at once: a new shop's (and an older save's) to start with; each shop has its own
