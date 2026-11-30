@@ -25,6 +25,8 @@ namespace Pictures
 
 		std::mutex                                   g_mtx;
 		std::unordered_map<std::string, std::string> g_items;      // key -> file (pics)
+		// (a folder of their own since the head's been put in the middle: the ones from before are drawn again)
+		constexpr const char* kPeople = "people";
 		std::unordered_map<std::string, std::string> g_portraits;  // key -> file (portraits)
 		std::atomic<std::uint32_t>                   g_stamp{ 1 };
 
@@ -140,7 +142,7 @@ namespace Pictures
 		float LinearToSrgb(float a_c) { return a_c <= 0.0031308f ? a_c * 12.92f : 1.055f * std::pow(a_c, 1.0f / 2.4f) - 0.055f; }
 
 		// Phantasm's still: sRGB, premultiplied by alpha in linear light. Out: straight-alpha BGRA, cut to what's drawn
-		bool CutOut(const PA::Still& a_s, std::vector<std::uint8_t>& a_out, unsigned& a_w, unsigned& a_h)
+		bool CutOut(const PA::Still& a_s, std::vector<std::uint8_t>& a_out, unsigned& a_w, unsigned& a_h, bool a_person)
 		{
 			const unsigned w = a_s.width, h = a_s.height;
 			unsigned       x0 = w, y0 = h, x1 = 0, y1 = 0;
@@ -153,6 +155,24 @@ namespace Pictures
 			}
 			if (x1 < x0 || y1 < y0) {
 				return false;
+			}
+			if (a_person) {
+				// someone: the head in the middle, however their arms and skirts fall (the frame centres the picture, and
+				// a hand out to one side had her standing off to the other). The head: the top tenth of them
+				double         sum = 0.0, wsum = 0.0;
+				const unsigned hy = y0 + (y1 - y0) / 10;
+				for (unsigned y = y0; y <= hy; ++y) {
+					for (unsigned x = x0; x <= x1; ++x) {
+						const double al = a_s.rgba[(static_cast<std::size_t>(y) * w + x) * 4 + 3];
+						sum += al * x, wsum += al;
+					}
+				}
+				if (wsum > 0.0) {
+					const int c = static_cast<int>(sum / wsum + 0.5);
+					const int half = (std::max)(c - static_cast<int>(x0), static_cast<int>(x1) - c);
+					x0 = static_cast<unsigned>((std::max)(0, c - half));
+					x1 = static_cast<unsigned>((std::min)(static_cast<int>(w) - 1, c + half));
+				}
 			}
 			const unsigned m = 6;
 			x0 = x0 > m ? x0 - m : 0, y0 = y0 > m ? y0 - m : 0, x1 = (std::min)(w - 1, x1 + m), y1 = (std::min)(h - 1, y1 + m);
@@ -215,7 +235,7 @@ namespace Pictures
 			}
 			std::vector<std::uint8_t> px;
 			unsigned                  w = 0, h = 0;
-			if (!CutOut(*a_s, px, w, h)) {
+			if (!CutOut(*a_s, px, w, h, job->person)) {
 				return;
 			}
 			if (job->person) {
@@ -228,7 +248,7 @@ namespace Pictures
 				std::lock_guard lk(g_mtx);
 				g_retake.erase(job->id);
 			}
-			Save(job->person ? "portraits" : "pics", job->key, std::move(px), w, h, job->person);
+			Save(job->person ? kPeople : "pics", job->key, std::move(px), w, h, job->person);
 		}
 
 		void OnEvent(const PA::Event* a_e, void*)
@@ -350,7 +370,7 @@ namespace Pictures
 	{
 		Icons::SetSaver(&SaveIcon);
 		Scan("pics", g_items);
-		Scan("portraits", g_portraits);
+		Scan(kPeople, g_portraits);
 		auto*       mod = GetModuleHandleW(L"Phantasm.dll");
 		auto*       get = mod ? reinterpret_cast<PA::RequestPluginAPIFn>(GetProcAddress(mod, "RequestPluginAPI")) : nullptr;
 		const auto* api = get ? static_cast<const PA::Interface1*>(get(PA::kInterface1)) : nullptr;
@@ -419,7 +439,7 @@ namespace Pictures
 		}
 		std::lock_guard lk(g_mtx);
 		const auto      it = g_portraits.find(Key(f));
-		return it == g_portraits.end() ? std::string() : "../../portraits/" + it->second;
+		return it == g_portraits.end() ? std::string() : std::string("../../") + kPeople + "/" + it->second;
 	}
 
 	void Hurry(const std::vector<RE::FormID>& a_bases)

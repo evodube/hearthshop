@@ -231,7 +231,7 @@
 		let h = "";
 		const hand = s.hires[0];
 		if (hand) {
-			h += '<div class="sheet"><div class="hand"><div class="frame">' + portrait(hand) + '<div class="plate"><b>' + esc(hand.name) + "</b><span>" + esc(t("Hired hand")) + "</span></div></div><div>";
+			h += '<div class="sheet"><div class="hand"><div class="frame"><div class="win">' + portrait(hand) + '</div><div class="plate"><b>' + esc(hand.name) + "</b><span>" + esc(t("Hired hand")) + "</span></div></div><div>";
 			h += '<h2 style="font:600 34px/1.1 var(--display);margin:6px 0 14px">' + esc(tf("{name} keeps {shop}", { name: hand.name, shop: s.name })) + "</h2>";
 			h += '<div class="facts"><div class="fact"><div class="l">' + esc(t("Wage")) + '</div><div class="v">' + esc(tf("{gold} a day", { gold: hand.wage })) + '</div></div><div class="fact"><div class="l">' + esc(t("Paid from")) + '</div><div class="v">' + esc(t("The till")) + '</div></div><div class="fact"><div class="l">' + esc(t("Pay")) + '</div><div class="v ' + (hand.unpaid ? "badtx" : "") + '">' + esc(hand.unpaid ? t("Owed a day") : t("Up to date")) + "</div></div></div>";
 			h += '<ul class="duties">' + [t("Keeps the hours: opens up and shuts at night"), t("Serves while you're away: more trade"), t("Stands the Hired Counter while you're in"), t("Carries goods from storage to the shelves")].map((d) => "<li>" + ico("check") + esc(d) + "</li>").join("") + "</ul>";
@@ -525,10 +525,14 @@
 		if (!s.here) return '<span class="note">' + esc(t("Go to the shop to take things off its shelves.")) + '</span><button class="btn ghost" data-act="inspectClose">' + esc(t("Close")) + "</button>";
 		return (x.n > 1 ? '<button class="btn" data-act="pickUp" data-v="' + x.n + '">' + esc(tf("Pick up all {count}", { count: x.n })) + "</button>" : "") + '<button class="btn gold" data-act="pickUp" data-v="1">' + esc(t("Pick up")) + "</button>";
 	}
+	// the game's own sound for taking up that kind of thing (a potion's clink for potions only)
+	function upSound(cat) {
+		return ["itmgenericweaponupsd", "itmgenericarmorupsd", "itmgenericclothingupsd", "itmgenericupsd", "itmpotionupsd", "itmpotionupsd", "itmgenericingredientupsd", "itmgenericupsd", "itmgenericupsd", "itmgenericbookupsd", "itmgenericbookupsd", "itmgenericupsd", "itmgenericupsd", "itmgenericupsd", "itmgenericbookupsd", "itmgenericupsd", "itmgenericclothingupsd"][cat] || "itmgenericupsd";
+	}
 	function openInspect(id, name, cat) {
 		U.inspect = { id, name, cat, url: "" };
 		escCapture(true);
-		sound("itmpotionupsd");
+		sound("ok");
 		if (S.views) send("ui", { view: "open", id, w: 560, h: 420 });
 		renderInspect();
 	}
@@ -587,12 +591,12 @@
 			const s = shop(), I = U.inspect, x = s && I ? s.items.find((y) => y.id === I.id) : null;
 			if (!x) return;
 			const n = Math.min(+el.dataset.v, x.n);
-			act("PickUp", { id: x.id, v: n }); sound("itmpotionupsd");
+			act("PickUp", { id: x.id, v: n }); sound(upSound(U.inspect.cat));
 			toast(n > 1 ? tf("Picked up {count} {name}", { count: n, name: x.name }) : tf("Picked up {name}", { name: x.name }));
 			x.n -= n; if (x.n <= 0) s.items = s.items.filter((y) => y !== x);
 			closeInspect(); render("keep");
 		},
-		inspectClose: () => { sound("itmpotiondownsd"); closeInspect(); },
+		inspectClose: () => { sound("cancel"); closeInspect(); },
 		printFlyers: (el) => {
 			const s = shop(), n = Math.min(+el.dataset.v, 50 - s.flyers), cost = n * (S.cfg.flyerPrice || 0);
 			if (n <= 0) { toast(tf("You have {count} already: hand some out first", { count: s.flyers }), "warn"); sound("cancel"); return; }

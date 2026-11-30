@@ -352,7 +352,9 @@ body.big .tile.till .coins { display: none; }
 /* ---------------- the hired hand: a portrait in a frame */
 .hand { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 26px; align-items: stretch; }
 .frame { position: relative; height: 340px; border-radius: 130px 130px 8px 8px; overflow: hidden; border: 1px solid var(--line2); background: radial-gradient(ellipse at 50% 30%, rgba(255, 196, 107, 0.22), transparent 62%), linear-gradient(180deg, #3c2c1d, #21170d); box-shadow: inset 0 0 0 6px rgba(0, 0, 0, 0.25), inset 0 0 0 7px rgba(211, 171, 85, 0.25); }
-.frame img { position: absolute; left: 50%; top: 26px; height: 165%; max-width: none; transform: translateX(-50%); filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6)); animation: breathe 6s ease-in-out infinite; transform-origin: 50% 0; }
+/* (the picture within the frame's inner rim: she stands down to its bottom edge, never past it) */
+.frame .win { position: absolute; inset: 7px; border-radius: 123px 123px 2px 2px; overflow: hidden; }
+.frame img { position: absolute; left: 50%; top: 19px; height: 170%; max-width: none; transform: translateX(-50%); filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.6)); animation: breathe 6s ease-in-out infinite; transform-origin: 50% 0; }
 @keyframes breathe { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.008, 1.012); } }
 .sil { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 92%; fill: rgba(13, 10, 6, 0.75); }
 .sil .rim { fill: none; stroke: rgba(211, 171, 85, 0.35); stroke-width: 2; }

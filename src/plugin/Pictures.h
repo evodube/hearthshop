@@ -18,7 +18,7 @@ namespace Pictures
 	bool          Phantasm(); // installed (0.2.0 or newer) and Pictures on
 	bool          Views();    // goods can be turned in the hand (its live item views, and a Magelight to show them)
 	std::string   ItemUrl(RE::FormID a_base);      // "../../pics/<file>", or "" (one is drawn when it can be)
-	std::string   PortraitUrl(RE::FormID a_actor); // "../../portraits/<file>", or "" (drawn when they're near)
+	std::string   PortraitUrl(RE::FormID a_actor); // "../../people/<file>", or "" (drawn when they're near)
 	void          Retake(RE::FormID a_actor);      // a new portrait, the next time they're near
 	void          Hurry(const std::vector<RE::FormID>& a_bases);  // drawn first: on screen now, in this order
 	std::uint32_t Stamp();    // counts up with each new picture
