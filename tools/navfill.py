@@ -335,3 +335,109 @@ def fill_holes(d, blocked, log=print, name=""):
                 if tri_meets_square(ps, sx0, sy0, sx0 + n["gx"], sy0 + n["gy"]):
                     n["grid"][r * g + c].append(ti)
     return build(n)
+
+
+def refine(d, max_edge=64.0, min_area=600.0, log=print, name=""):
+    """d: NVNM bytes. The NVNM again with its triangles split until no side is longer than max_edge (each long side cut
+    in two, in both the triangles along it), over the same floor. Small triangles let the DLL take out just the ones
+    under a piece of furniture put down in the shop (Customers.cpp, CutNavmesh), so the game's own pathing goes round
+    it. Every triangle keeps its number (the ones split keep one half, the other half is added at the end), so the
+    door, edge links and cover lists still find theirs; a triangle with a door or a link to another navmesh is never
+    split, and a side linked to another navmesh never moves. A triangle smaller than min_area isn't cut for itself (a
+    sliver along a wall), only with the one beside it."""
+    n = parse(d)
+    if not n or not n["tris"]:
+        return d
+    verts, tris = n["verts"], n["tris"]
+    LINK = 7
+    door_tris = {struct.unpack_from("<H", b, 0)[0] for b in n["doors"]}
+    # every side with a neighbour in this mesh has it back, along the same two vertices: else left as it is
+    for ti, t in enumerate(tris):
+        for k in range(3):
+            o = t[3 + k]
+            if t[6] & (1 << k) or o < 0:
+                continue
+            a, b = t[k], t[(k + 1) % 3]
+            if o >= len(tris) or not any(tris[o][j] == b and tris[o][(j + 1) % 3] == a for j in range(3)):
+                log(f"   {name}: not refined (a neighbour that doesn't share its side)")
+                return d
+    def length(a, b):
+        return math.hypot(verts[a][0] - verts[b][0], verts[a][1] - verts[b][1])
+    def splittable(ti, k):
+        """this side, and the next one round, of triangle ti can be cut (not linked out, no door on it)"""
+        t = tris[ti]
+        return ti not in door_tris and not (t[6] & (1 << k)) and not (t[6] & (1 << ((k + 1) % 3)))
+    def split_half(ti, k, m):
+        """triangle ti's side k (its vertices k, k+1) cut at vertex m: ti keeps (k, m, k+2); the other half added"""
+        t = tris[ti]
+        a, b, c = t[k], t[(k + 1) % 3], t[(k + 2) % 3]
+        t[(k + 1) % 3] = m
+        t[7] = 0  # (its cover marks no longer fit its sides)
+        tris.append([m, b, c, -1, -1, -1, t[6] & ~LINK, 0])
+    import heapq
+    # each side (a -> b) to its triangle and place in it: the one across a side is the one with (b -> a)
+    edge_at = {}
+    for x, tt in enumerate(tris):
+        for q in range(3):
+            edge_at[(tt[q], tt[(q + 1) % 3])] = (x, q)
+    heap = []
+    def area(x):
+        p0, p1, p2 = (verts[tris[x][q]] for q in range(3))
+        return abs((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1])) / 2
+    def push(x):
+        tt = tris[x]
+        if area(x) < min_area:
+            return  # (a sliver along a wall: cut no smaller)
+        for q in range(3):
+            L = length(tt[q], tt[(q + 1) % 3])
+            if L > max_edge:
+                heapq.heappush(heap, (-L, x, q, tt[q], tt[(q + 1) % 3]))
+    for x in range(len(tris)):
+        push(x)
+    splits = 0
+    while heap:
+        _, ti, k, a, b = heapq.heappop(heap)
+        t = tris[ti]
+        if t[k] != a or t[(k + 1) % 3] != b or not splittable(ti, k):
+            continue  # (that side's been cut since, or can't be)
+        other = edge_at.get((b, a))
+        if other and not splittable(*other):
+            continue
+        if len(tris) + 2 > 32000 or len(verts) + 1 > 32000:
+            log(f"   {name}: refining stopped at {len(tris)} triangles (the most a navmesh takes)")
+            break
+        verts.append([(verts[a][0] + verts[b][0]) / 2, (verts[a][1] + verts[b][1]) / 2, (verts[a][2] + verts[b][2]) / 2])
+        m = len(verts) - 1
+        touched = [ti] + ([other[0]] if other else [])
+        for x in touched:
+            tt = tris[x]
+            for q in range(3):
+                edge_at.pop((tt[q], tt[(q + 1) % 3]), None)
+        split_half(ti, k, m)
+        touched.append(len(tris) - 1)
+        if other:
+            split_half(other[0], other[1], m)
+            touched.append(len(tris) - 1)
+        for x in touched:
+            tt = tris[x]
+            for q in range(3):
+                edge_at[(tt[q], tt[(q + 1) % 3])] = (x, q)
+            push(x)
+        splits += 1
+    # the neighbours outside the split ones still point at the triangle that had that side: set them all again by
+    # shared sides (links out kept), now nothing's moving
+    edge_at = {}
+    for x, tt in enumerate(tris):
+        for q in range(3):
+            edge_at[(tt[q], tt[(q + 1) % 3])] = (x, q)
+    for x, tt in enumerate(tris):
+        for q in range(3):
+            if tt[6] & (1 << q):
+                continue
+            other = edge_at.get((tt[(q + 1) % 3], tt[q]))
+            tt[3 + q] = other[0] if other else -1
+    if not splits:
+        return d
+    n["grid"] = make_grid(n, True)
+    log(f"   {name}: refined to {len(tris)} triangles ({splits} sides cut)")
+    return build(n)

@@ -488,6 +488,135 @@ namespace Customers
 			}
 		}
 
+		// ---- the room's navmesh, cut round the furniture: the game's own pathing (which walks customers, the hands,
+		// anyone) goes round a piece put down, not into it. The rooms' navmeshes are made of small triangles
+		// (tools/navfill.py, refine): the ones under a piece, and where people were found stopped with nobody in the
+		// way, are cut off from those round them (their sides to them undone, both ways). Nothing's added or moved: the
+		// links as the plugin made them are kept, and put back before each cut (and the cuts made again as the layout
+		// changes)
+		struct NavSaved
+		{
+			const void*                               tris = nullptr;  // (the triangles' storage: another is a navmesh loaded again, uncut)
+			std::uint32_t                             count = 0;
+			std::vector<std::array<std::uint16_t, 3>> links;
+		};
+		std::unordered_map<RE::FormID, NavSaved> g_navSaved;
+
+		void CutNavmesh(const Shops::Shop& a_s, const std::vector<RE::TESObjectREFR*>& a_pieces)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			auto*       cell = f ? RE::TESForm::LookupByID<RE::TESObjectCELL>(World::Ours(f->cell)) : nullptr;
+			auto*       arr = cell ? cell->GetRuntimeData().navMeshes : nullptr;
+			if (!arr) {
+				return;
+			}
+			// what's cut: each piece's box on the floor (a little wider: a body's half), and spots learned
+			struct Box
+			{
+				float cx, cy, hx, hy, s, c, z0, z1;
+			};
+			std::vector<Box> boxes;
+			for (auto* r : a_pieces) {
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (!r || WalkedUnder(r) || WalkedOn(r) || !Footprint(r, c, hx, hy, yaw)) {
+					continue;
+				}
+				const auto* base = r->GetBaseObject();
+				const float bottom = r->GetPosition().z + base->boundData.boundMin.z * r->GetScale();
+				boxes.push_back({ c.x, c.y, hx + 12.0f, hy + 12.0f, std::sin(yaw), std::cos(yaw), bottom - 40.0f, bottom + 60.0f });
+			}
+			for (const auto& p : g_learned) {
+				boxes.push_back({ p.x, p.y, 24.0f, 24.0f, 0.0f, 1.0f, p.z - 60.0f, p.z + 60.0f });
+			}
+			int cut = 0, total = 0;
+			for (auto& sp : arr->navMeshes) {
+				auto* nm = sp.get();
+				if (!nm) {
+					continue;
+				}
+				auto& tris = nm->triangles;
+				auto& vs = nm->vertices;
+				auto& saved = g_navSaved[nm->GetFormID()];
+				if (saved.tris != tris.data() || saved.count != tris.size()) {
+					// (first seen, or loaded again since: as the plugin has it, uncut)
+					saved.tris = tris.data();
+					saved.count = tris.size();
+					saved.links.resize(tris.size());
+					for (std::uint32_t i = 0; i < tris.size(); ++i) {
+						saved.links[i] = { tris[i].triangles[0], tris[i].triangles[1], tris[i].triangles[2] };
+					}
+				} else {
+					for (std::uint32_t i = 0; i < tris.size(); ++i) {
+						for (int k = 0; k < 3; ++k) {
+							tris[i].triangles[k] = saved.links[i][k];
+						}
+					}
+				}
+				total += static_cast<int>(tris.size());
+				std::vector<std::uint8_t> off(tris.size(), 0);
+				for (std::uint32_t i = 0; i < tris.size(); ++i) {
+					const auto& t = tris[i];
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size()) {
+						continue;
+					}
+					RE::NiPoint3 m;
+					for (int k = 0; k < 3; ++k) {
+						m += vs[t.vertices[k]].location;
+					}
+					m = m / 3.0f;
+					for (const auto& b : boxes) {
+						if (m.z < b.z0 || m.z > b.z1) {
+							continue;
+						}
+						const float dx = m.x - b.cx, dy = m.y - b.cy;
+						const float lx = dx * b.c - dy * b.s, ly = dx * b.s + dy * b.c;
+						if (std::fabs(lx) <= b.hx && std::fabs(ly) <= b.hy) {
+							off[i] = 1;
+							break;
+						}
+					}
+				}
+				using TF = RE::BSNavmeshTriangle::TriangleFlag;
+				for (std::uint32_t i = 0; i < tris.size(); ++i) {
+					if (!off[i]) {
+						continue;
+					}
+					++cut;
+					for (int k = 0; k < 3; ++k) {
+						auto&      t = tris[i];
+						const auto link = static_cast<TF>(1 << k);
+						const auto n = t.triangles[k];
+						if (t.triangleFlags.all(link) || n == 0xFFFF || n >= tris.size()) {
+							continue;  // (a link to another navmesh, or none)
+						}
+						t.triangles[k] = 0xFFFF;
+						auto& o = tris[n];
+						for (int j = 0; j < 3; ++j) {
+							if (o.triangles[j] == i && !o.triangleFlags.all(static_cast<TF>(1 << j))) {
+								o.triangles[j] = 0xFFFF;
+							}
+						}
+					}
+				}
+			}
+			Log(fmt::format("  navmesh: {} of {} triangles cut off under {} pieces and {} spots", cut, total, boxes.size() - g_learned.size(), g_learned.size()));
+		}
+
+		void RecutNavmesh(const Shops::Shop& a_s)
+		{
+			if (sim::IsStall(a_s.kind)) {
+				return;
+			}
+			std::vector<RE::TESObjectREFR*> pieces;
+			for (const auto id : a_s.furniture) {
+				if (auto* r = World::ByID(id)) {
+					pieces.push_back(r);
+				}
+			}
+			CutNavmesh(a_s, pieces);
+		}
+
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
 		void BuildGrid(Shops::Shop& a_s)
 		{
@@ -592,6 +721,9 @@ namespace Customers
 			g_grid.Inflate(1);
 			for (const auto& p : g_learned) {
 				g_grid.BlockAround(p, 1);
+			}
+			if (!outdoors) {
+				CutNavmesh(a_s, pieces);
 			}
 			const auto from = V2(EntryPoint(a_s));
 			// Staff Doors: off the floor plan for customers (the doorway and a little either side: a body won't fit by it).
@@ -1980,6 +2112,7 @@ namespace Customers
 								g_grid.BlockAround(ahead, 1);
 								if (g_grid.FindPath(V2(pos), V2(EntryPoint(a_s))).size() >= 2) {
 									g_learned.push_back(ahead);
+									RecutNavmesh(a_s);  // (and off the navmesh: the game walks them round it too)
 									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
 								} else {
 									g_grid = before;
@@ -2012,6 +2145,7 @@ namespace Customers
 								np = g_grid.FindPath(here, dest);
 								if (np.size() >= 2) {
 									g_learned.push_back(ahead);
+									RecutNavmesh(a_s);  // (and off the navmesh: the game walks them round it too)
 									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
 								} else {
 									g_grid = before;  // (that would shut them in: as it was)

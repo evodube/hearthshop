@@ -218,6 +218,22 @@ namespace World
 		return o;
 	}
 
+	RE::NiPoint3 OurAnglesOf(const RE::NiMatrix3& m)
+	{
+		// (as OurAngles, from the turn itself)
+		const float  sx = std::clamp(-m.entry[2][1], -1.0f, 1.0f);
+		RE::NiPoint3 o;
+		o.x = std::asin(sx);
+		if (std::fabs(sx) < 0.9999f) {
+			o.y = std::atan2(m.entry[2][0], m.entry[2][2]);
+			o.z = std::atan2(m.entry[0][1], m.entry[1][1]);
+		} else {
+			o.y = 0.0f;
+			o.z = std::atan2(-m.entry[1][0], m.entry[0][0]);
+		}
+		return o;
+	}
+
 	void Settle(RE::TESObjectREFR* a_ref)
 	{
 		if (!a_ref) {

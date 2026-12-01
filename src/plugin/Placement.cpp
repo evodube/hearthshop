@@ -639,6 +639,65 @@ namespace Placement
 			return false;
 		}
 
+		// A weapon rack (the plank one): a weapon hangs on one of its pegs, as the model has them: one in the middle, or
+		// two side by side (the middle one, or the two: not both). The weapon where the peg is, turned as it is
+		bool RackSlot(Preview& a_p, RE::TESObjectREFR* a_rack, const RE::NiPoint3& a_point, RE::TESObjectREFR* a_self, RE::NiPoint3& a_out, float& a_yaw)
+		{
+			auto* base = a_rack ? a_rack->GetBaseObject() : nullptr;
+			auto* model = base ? base->As<RE::TESModel>() : nullptr;
+			if (!model || !model->GetModel() || !a_p.base || !a_p.base->Is(RE::FormType::Weapon)) {
+				return false;
+			}
+			std::string m = model->GetModel();
+			std::transform(m.begin(), m.end(), m.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			auto* root = a_rack->Get3D();
+			auto* s = Shops::Current();
+			if (m.find("skybuildweaponrack") == std::string::npos || !root || !s) {
+				return false;
+			}
+			static constexpr const char* kPegs[] = { "RackPivotSingle", "RackPivotDual01", "RackPivotDual02" };
+			RE::NiAVObject* pegs[3]{};
+			for (int i = 0; i < 3; ++i) {
+				pegs[i] = root->GetObjectByName(kPegs[i]);
+				if (!pegs[i]) {
+					return false;
+				}
+			}
+			// which pegs are taken (a weapon of the shop's hanging there, other than this one)
+			bool taken[3]{};
+			for (const auto& g : s->goods) {
+				auto* r = World::ByID(g.ref);
+				if (!r || r == a_self || g.on != a_rack->GetFormID()) {
+					continue;
+				}
+				for (int i = 0; i < 3; ++i) {
+					if (r->GetPosition().GetDistance(pegs[i]->world.translate) < 4.0f) {
+						taken[i] = true;
+					}
+				}
+			}
+			int best = -1;
+			float bestD = 1e9f;
+			for (int i = 0; i < 3; ++i) {
+				const bool free = !taken[i] && (i == 0 ? !taken[1] && !taken[2] : !taken[0]);
+				const float d = pegs[i]->world.translate.GetDistance(a_point);
+				if (free && d < bestD) {
+					best = i, bestD = d;
+				}
+			}
+			if (best < 0) {
+				return false;  // (full: on the rack like anything else, if it'll stand there)
+			}
+			const auto ang = World::OurAnglesOf(pegs[best]->world.rotate);
+			a_out = pegs[best]->world.translate;
+			a_yaw = ang.z;
+			a_p.slopeX = ang.x - a_p.tilt;  // (its turn the peg's, whatever flips it had in hand)
+			a_p.slopeY = ang.y - a_p.roll;
+			a_p.onBoard = true;
+			a_p.why = fmt::format("on the weapon rack's {}", kPegs[best]);
+			return true;
+		}
+
 		bool SnapGood(Preview& a_p, RE::TESObjectREFR* a_hit, const RE::NiPoint3& a_point, RE::TESObjectREFR* a_self, RE::NiPoint3& a_out, float& a_yaw)
 		{
 			a_p.onBoard = false;
@@ -686,6 +745,9 @@ namespace Placement
 			}
 			if (!a_hit || std::find(s->furniture.begin(), s->furniture.end(), a_hit->GetFormID()) == s->furniture.end()) {
 				return false;
+			}
+			if (RackSlot(a_p, a_hit, a_point, a_self, a_out, a_yaw)) {
+				return true;
 			}
 			Display::Board b;
 			const bool     glassCase = Display::HasLid(a_hit);

@@ -724,6 +724,7 @@ def build(p, picks, out_esp, out_h):
                                 break
                             s.data = patch_nvnm(s.data, info, cell_id, remap)
                             s.data = navfill.fill_holes(s.data, blocked, name=f"{kind} navmesh {remap[r.formid]:08X}")
+                            s.data = navfill.refine(s.data, name=f"{kind} navmesh {remap[r.formid]:08X}")
                     if n:
                         dst.append(n)
                     continue

@@ -36,6 +36,7 @@ namespace World
 	// floor). These give the game's angles for Hearthshop's turn, and back.
 	RE::NiPoint3 GameAngles(const RE::NiPoint3& a_ours);
 	RE::NiPoint3 OurAngles(const RE::NiPoint3& a_game);
+	RE::NiPoint3 OurAnglesOf(const RE::NiMatrix3& a_m);  // ours (EulerAnglesToAxesZXY) that make that turn
 	// After moving something into its place: reloaded there, collision and all
 	void Settle(RE::TESObjectREFR* a_ref);
 	// Loaded again properly where it now stands: off now, on a moment later (switched off and on in one frame, the
