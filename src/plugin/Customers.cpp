@@ -2798,7 +2798,7 @@ namespace Customers
 					if (a_v.still > 1.2f && a_v.yieldFor <= 0.0f && !a_v.path.empty() && a_v.jams < 6 && a_v.after != Phase::Leaving) {
 						const auto& to = a_v.path[a_v.leg];
 						const float tx = to.x - pos.x, ty = to.y - pos.y, tl = std::hypot(tx, ty);
-						const char* near = nullptr;
+						const char* inWay = nullptr;
 						for (const auto& o : g_visitors) {
 							auto* oa = &o != &a_v ? ActorOf(o) : nullptr;
 							if (!oa || tl < 1.0f) {
@@ -2807,11 +2807,11 @@ namespace Customers
 							const auto  op = oa->GetPosition();
 							const float ox = op.x - pos.x, oy = op.y - pos.y, od = std::hypot(ox, oy);
 							if (od < 150.0f && std::fabs(op.z - pos.z) < 60.0f && (ox * tx + oy * ty) > 0.3f * od * tl) {
-								near = oa->GetDisplayFullName();
+								inWay = oa->GetDisplayFullName();
 								break;
 							}
 						}
-						if (near) {
+						if (inWay) {
 							++a_v.jams;
 							Hold(actor, true);
 							a_v.flag.reset();
@@ -2819,7 +2819,7 @@ namespace Customers
 							a_v.still = 0.0f;
 							a_v.lastPos = pos;
 							Log(fmt::format("{}: {} in the way ahead: waits for them to pass", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
-								*near ? near : "someone"));
+								*inWay ? inWay : "someone"));
 						}
 					}
 					bool quit = false;
