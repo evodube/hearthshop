@@ -130,6 +130,8 @@ namespace Customers
 		// game's own walking won't take): off the floor plan for everyone, till the shop's laid out again
 		std::vector<sim::Vec2> g_learned;
 		bool                 g_blocked = false;
+		std::string          g_blockedWhy;       // (for the log, the warning's reason)
+		int                  g_lookedThrough = 0;  // (rays that went through someone, as the floor plan was made)
 		float                g_floorZ = 0.0f;
 		double               g_lastHours = 0.0;
 		float                g_arrival = 0.0f;   // accumulated chance of the next arrival
@@ -418,7 +420,7 @@ namespace Customers
 		// ---- the walk grid, drawn into the log (north at the top): the ground floor, and what's above it (stairs, the
 		// upper floor). D the door, C a counter, S a shelf or other piece; o free and reached from the door, . free but
 		// not reached, # something in the way, = no room to stand (something low over it), + beside a wall or
-		// something in the way, blank no floor. Above: a letter for the height (a 20 units up, b 40...), capital if
+		// something in the way, ~ off the room's navmesh, blank no floor. Above: a letter for the height (a 20 units up, b 40...), capital if
 		// it's reached from the door, lower case if not
 		void LogMap(const Shops::Shop& a_s, float a_floorZ, const sim::Vec2& a_from)
 		{
@@ -448,13 +450,13 @@ namespace Customers
 							}
 						}
 						if (std::fabs(z - a_floorZ) <= 30.0f) {
-							ground[row][x] = !free ? (why == 2 ? '+' : why == 3 ? '=' : '#') : reached ? 'o' : '.';
+							ground[row][x] = !free ? (why == 2 ? '+' : why == 3 ? '=' : why == 4 ? '~' : '#') : reached ? 'o' : '.';
 						} else if (z > a_floorZ) {
 							const int band = std::clamp(static_cast<int>(std::lround((z - a_floorZ) / 20.0f)), 1, 26);
 							const char c = static_cast<char>((reached ? 'A' : 'a') + band - 1);
 							char&      at = above[row][x];
 							if (!free) {
-								at = at == ' ' ? (why == 2 ? '+' : why == 3 ? '=' : '#') : at;
+								at = at == ' ' ? (why == 2 ? '+' : why == 3 ? '=' : why == 4 ? '~' : '#') : at;
 							} else if (at == ' ' || at == '#' || (reached && std::islower(static_cast<unsigned char>(at)))) {
 								at = c;
 							}
@@ -823,7 +825,7 @@ namespace Customers
 			for (int y = 0; y < h; ++y) {
 				for (int x = 0; x < w; ++x) {
 					if (!on[static_cast<std::size_t>(y) * w + x] && !g_grid.Blocked(x, y)) {
-						g_grid.SetBlocked(x, y, true);
+						g_grid.SetBlocked(x, y, true, 4);
 						++off;
 					}
 				}
@@ -858,6 +860,7 @@ namespace Customers
 			const int w = (std::max)(1, static_cast<int>((x1 - x0) / cell));
 			const int h = (std::max)(1, static_cast<int>((y1 - y0) / cell));
 			g_grid.Reset(x0, y0, w, h, cell, false);
+			g_lookedThrough = 0;
 			const bool outdoors = sim::IsStall(a_s.kind);
 			int        freeCells = 0;
 			std::vector<RE::TESObjectREFR*> pieces;  // (the shop's furniture: its tops aren't floors)
@@ -908,6 +911,7 @@ namespace Customers
 						// wall: nobody else could get in)
 						const bool passing = hit.ref && ((hit.ref->As<RE::Actor>() && std::find(pieces.begin(), pieces.end(), hit.ref) == pieces.end()) ||
 															hit.ref->GetFormID() == Placement::HeldRef());
+						g_lookedThrough += passing ? 1 : 0;
 						if (hit.ref && (WalkedUnder(hit.ref) || passing)) {
 							if (from.z <= to.z) {
 								break;
@@ -997,6 +1001,7 @@ namespace Customers
 				}
 			}
 			// can people get round? From the door to the counter, and to at least one shelf
+			const bool wasBlocked = g_blocked;
 			g_blocked = false;
 			int shelves = 0, reachable = 0;
 			for (const auto id : a_s.furniture) {
@@ -1015,9 +1020,11 @@ namespace Customers
 				if (!ok) {
 					bool       floorNear = false;
 					const auto nf = g_grid.NearestFree(c, floorNear, 6);
-					Log(fmt::format("  can't reach {:08X} ({}) at {:.0f},{:.0f},{:.0f}: {}", r->GetFormID(), r->GetBaseObject()->GetName(), c.x, c.y, c.z,
+					Log(fmt::format("  can't reach {:08X} ({}{}) at {:.0f},{:.0f},{:.0f}, {:.0f} x {:.0f}, turned {:.0f} deg: {}. Its sides:{}", r->GetFormID(),
+						r->GetBaseObject()->GetName(), IsCounter(r) ? ", the counter" : "", c.x, c.y, c.z, hx * 2, hy * 2, yaw * 57.29578f,
 						floorNear ? fmt::format("nearest free floor {:.0f},{:.0f},{:.0f}, no way there from the door", nf.x, nf.y, nf.z) :
-							   std::string("no free floor near it")));
+							   std::string("no free floor near it"),
+						g_grid.ExplainBrowse(c, hx, hy, yaw, 30.0f, from)));
 				}
 				if (IsCounter(r) && !ok) {
 					g_blocked = true;
@@ -1028,6 +1035,26 @@ namespace Customers
 			if (shelves > 0 && reachable == 0) {
 				g_blocked = true;
 			}
+			g_blockedWhy = !g_blocked ? std::string() :
+			               std::any_of(a_s.furniture.begin(), a_s.furniture.end(), [&](RE::FormID id) {
+							   auto* r = World::ByID(id);
+							   sim::Vec2 c;
+							   float     hx, hy, yaw;
+							   bool      ok = false;
+							   if (!r || !IsCounter(r) || !Footprint(r, c, hx, hy, yaw)) {
+								   return false;
+							   }
+							   g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+							   return !ok;
+						   }) ?
+			                   "the counter can't be got to from the door" :
+			                   "no shelf can be got to from the door";
+			if (g_blocked && !wasBlocked && Shops::Furnishing() == &a_s) {
+				World::Notify(Lang::T("Customers may not get from the door to the counter now (they'll look from where they can)"));
+				Log(fmt::format("  told you: customers may not get round ({})", g_blockedWhy));
+			}
+			// (where people come in: its own spot, in case that's what's shut in)
+			Log(fmt::format("  the door's spot: {}; the rays looked through {} person(s) or the piece in hand", g_grid.Explain(from, from), g_lookedThrough));
 			Log(fmt::format("walk grid {}x{} for {}: {} free floor cells ({} after keeping off walls, {} reached from the door), {}/{} shelves reachable{}",
 				w, h, a_s.name, freeCells, g_grid.Floors(), g_grid.Reachable(from), reachable, shelves,
 				g_blocked ? " (BLOCKED)" : ""));
@@ -2797,7 +2824,8 @@ namespace Customers
 	{
 		return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& v) { return v.shop == a_shopId && !v.owed.empty(); });
 	}
-	bool LayoutBlocked() { return g_blocked; }
+	bool        LayoutBlocked() { return g_blocked; }
+	std::string LayoutBlockedWhy() { return g_blockedWhy; }
 	const sim::WalkGrid* Grid() { return g_gridShop ? &g_grid : nullptr; }
 
 	void LayoutChanged()

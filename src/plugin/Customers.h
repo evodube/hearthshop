@@ -37,6 +37,7 @@ namespace Customers
 	bool                 Serve(RE::TESObjectREFR* a_ref);
 	bool                 ServeText(const RE::TESObjectREFR* a_ref, std::string& a_text);
 	void                 InstallServeHooks();
+	std::string          LayoutBlockedWhy();   // (why LayoutBlocked, for the log)
 
 	void Save(SKSE::SerializationInterface* a_intfc);
 	void LoadRecord(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version);  // the 'CUST' record  // anyone who was mid-visit is sent home

@@ -11,6 +11,7 @@
 // floor within a step's height of this one (kStep): stairs join the floors, a table top or the floor above doesn't.
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace sim
@@ -38,7 +39,15 @@ namespace sim
 		int Why(int a_x, int a_y, int a_level) const;
 
 		// (a flat grid's way: every floor of the column)
-		void SetBlocked(int a_x, int a_y, bool a_blocked);
+		void SetBlocked(int a_x, int a_y, bool a_blocked, int a_why = 1);
+		// why a floor's blocked, in words (Why's numbers: 1 something in the way, 2 beside a wall or something, 3 no
+		// room to stand, 4 off the room's navmesh)
+		static const char* WhyWord(int a_why);
+		// For the log: what's at a point (its cell, every floor in it, free or why not, reached from a_from or not)
+		std::string Explain(Vec2 a_p, Vec2 a_from) const;
+		// For the log: a piece's four sides as BrowseSpot weighs them, each: where its spot is and why it can't be
+		// stood at or walked to
+		std::string ExplainBrowse(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from) const;
 		bool Blocked(int a_x, int a_y) const;  // no free floor in the column (outside the grid: blocked)
 		// a column's floors' states, to put back exactly as they were (a few cells blocked for a moment)
 		std::uint32_t ColumnState(int a_x, int a_y) const;

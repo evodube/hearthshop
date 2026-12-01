@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <queue>
 
 namespace sim
@@ -54,7 +55,7 @@ namespace sim
 		return f.state == 2 ? (f.why ? f.why : 1) : 0;
 	}
 
-	void WalkGrid::SetBlocked(int a_x, int a_y, bool a_blocked)
+	void WalkGrid::SetBlocked(int a_x, int a_y, bool a_blocked, int a_why)
 	{
 		if (!In(a_x, a_y)) {
 			return;
@@ -64,6 +65,7 @@ namespace sim
 		for (int k = 0; k < kLevels; ++k) {
 			if (f_[base + k].state != 0) {
 				f_[base + k].state = a_blocked ? 2 : 1;
+				f_[base + k].why = static_cast<std::uint8_t>(a_blocked ? a_why : 0);
 				any = true;
 			}
 		}
@@ -664,5 +666,87 @@ namespace sim
 			}
 		}
 		return count;
+	}
+
+	const char* WalkGrid::WhyWord(int a_why)
+	{
+		switch (a_why) {
+		case 0:
+			return "free";
+		case 2:
+			return "too near a wall or a piece (a body's width off)";
+		case 3:
+			return "no room to stand (something low over it)";
+		case 4:
+			return "off the room's navmesh";
+		default:
+			return "something standing there";
+		}
+	}
+
+	std::string WalkGrid::Explain(Vec2 a_p, Vec2 a_from) const
+	{
+		char buf[160];
+		int  x, y;
+		if (!ToCell(a_p, x, y)) {
+			std::snprintf(buf, sizeof(buf), "(%.0f,%.0f) off the grid", a_p.x, a_p.y);
+			return buf;
+		}
+		const auto  mask = ReachMask(a_from);
+		std::string out;
+		std::snprintf(buf, sizeof(buf), "(%.0f,%.0f) cell %d,%d:", a_p.x, a_p.y, x, y);
+		out = buf;
+		const std::size_t base = static_cast<std::size_t>(Col(x, y)) * kLevels;
+		bool              any = false;
+		for (int k = 0; k < kLevels; ++k) {
+			const auto& f = f_[base + k];
+			if (f.state == 0) {
+				continue;
+			}
+			any = true;
+			const bool reached = mask[base + k] != 0;
+			std::snprintf(buf, sizeof(buf), " floor at %.0f %s%s;", f.z, f.state == 1 ? "free" : WhyWord(f.why ? f.why : 1),
+				f.state == 1 ? (reached ? ", reached from the door" : ", NOT reached from the door") : "");
+			out += buf;
+		}
+		if (!any) {
+			out += " no floor (a wall, or nothing the rays found)";
+		}
+		return out;
+	}
+
+	std::string WalkGrid::ExplainBrowse(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from) const
+	{
+		static const char* kSide[4] = { "front (+Y)", "right (+X)", "left (-X)", "back (-Y)" };
+		const float        s = std::sin(a_yaw), c = std::cos(a_yaw);
+		const float        lx[4] = { 0.0f, 1.0f, -1.0f, 0.0f };
+		const float        ly[4] = { 1.0f, 0.0f, 0.0f, -1.0f };
+		std::string        out;
+		char               buf[200];
+		for (int k = 0; k < 4; ++k) {
+			const float off = (lx[k] != 0.0f ? a_hx : a_hy) + a_gap;
+			const float px = lx[k] * off, py = ly[k] * off;
+			const Vec2  p{ a_c.x + px * c + py * s, a_c.y - px * s + py * c, a_c.z };
+			int         x, y;
+			std::snprintf(buf, sizeof(buf), "\n      %s: ", kSide[k]);
+			out += buf;
+			if (!ToCell(p, x, y)) {
+				out += "off the grid";
+				continue;
+			}
+			const int nd = Near(x, y, a_c.z, kStep * 2.0f, true);
+			if (nd < 0) {
+				out += "can't stand there: " + Explain(p, a_from);
+				continue;
+			}
+			const Vec2 at = NodePoint(nd);
+			if (FindPath(a_from, at).empty()) {
+				out += "free, but no way there from the door: " + Explain(p, a_from);
+			} else {
+				std::snprintf(buf, sizeof(buf), "fine (%.0f,%.0f)", at.x, at.y);
+				out += buf;
+			}
+		}
+		return out;
 	}
 }

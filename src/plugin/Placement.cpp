@@ -1411,9 +1411,8 @@ namespace Placement
 				Terrain::AfterChange(Terrain::Refresh());  // the ground meets it where it stands now (and goes back where it was)
 				break;
 			}
-			if (p.purpose != Purpose::Building && p.purpose != Purpose::MoveShop && LayoutBlocked()) {
-				World::Notify(Lang::T("Customers may not get from the door to the counter now (they'll look from where they can)"));
-			}
+			// (whether people can still get round: told once the floor plan's made again with it in, Customers. Asked here,
+			// right as it went down, it was the floor plan from before it)
 			// Loaded again from its model where it stands: its collision back (the preview's had been put on the layer
 			// nothing touches, and a switch off and on in one frame kept that 3D: placed pieces had none). A chair is
 			// sat on once it's loaded properly too. The walk grid's read again when it's in.
