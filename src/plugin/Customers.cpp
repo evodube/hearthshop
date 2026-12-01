@@ -321,6 +321,11 @@ namespace Customers
 			const int now = g_grid.Reachable(door);
 			if (now < was - 12) {
 				g_grid = before;
+				static sim::Vec2 told{ 1e9f, 1e9f, 0.0f };  // (once for a spot, not every frame someone stands there)
+				if (std::hypot(a_p.x - told.x, a_p.y - told.y) < 24.0f) {
+					return false;
+				}
+				told = a_p;
 				Log(fmt::format("  (not taken off the floor plan at {:.0f},{:.0f}: {} of {} floor squares from the door would be cut off)", a_p.x, a_p.y,
 					was - now, was));
 				return false;
@@ -577,6 +582,30 @@ namespace Customers
 			return f;
 		}
 		void SetRawFlags(RE::BSNavmeshTriangle& a_t, std::uint16_t a_f) { std::memcpy(&a_t.triangleFlags, &a_f, sizeof(a_f)); }
+
+		// Something solid right in front of them (rays at shin, waist and chest height toward where they're going, a
+		// little past the spot they'd take off the plan), not a person: what a stop has to show before it's taken off the
+		// floor plan for everyone. Stopped with nothing there (the game's pathing balking in a narrow way, a jostle) is
+		// no wall: a narrow way between two pillars had been pinched shut a spot at a time, everyone sent round
+		bool SolidAhead(RE::Actor* a_a, const sim::Vec2& a_to)
+		{
+			const auto  pos = a_a->GetPosition();
+			float       dx = a_to.x - pos.x, dy = a_to.y - pos.y;
+			const float len = std::sqrt(dx * dx + dy * dy);
+			if (len < 1.0f) {
+				return false;
+			}
+			dx /= len, dy /= len;
+			for (const float h : { 25.0f, 60.0f, 100.0f }) {
+				World::Hit         hit;
+				const RE::NiPoint3 from(pos.x + dx * 15.0f, pos.y + dy * 15.0f, pos.z + h);
+				const RE::NiPoint3 to(pos.x + dx * 90.0f, pos.y + dy * 90.0f, pos.z + h);
+				if (World::Ray(from, to, hit, a_a) && !(hit.ref && hit.ref->As<RE::Actor>())) {
+					return true;
+				}
+			}
+			return false;
+		}
 
 		// For the log: the room's navmesh triangle a point is on (a live one)
 		// For the log, someone stuck: what's in front of them toward where they're going (rays at shin, waist and chest
@@ -2760,7 +2789,7 @@ namespace Customers
 							for (const auto& o : g_visitors) {
 								someone = someone || closeBy(ActorOf(o));
 							}
-							if (!someone) {
+							if (!someone && SolidAhead(actor, ahead)) {
 								const sim::WalkGrid before = g_grid;
 								if (LearnBlock(a_s, ahead)) {
 									if (g_grid.FindPath(V2(pos), V2(EntryPoint(a_s))).size() >= 2) {
@@ -2792,7 +2821,7 @@ namespace Customers
 							}
 							someone = someone || closeBy(RE::PlayerCharacter::GetSingleton()) || closeBy(Staff::HandAtCounter(a_s.id));
 							std::vector<sim::Vec2> np;
-							if (!someone) {
+							if (!someone && SolidAhead(actor, ahead)) {
 								const sim::WalkGrid before = g_grid;
 								if (LearnBlock(a_s, ahead)) {
 									np = g_grid.FindPath(here, dest);
