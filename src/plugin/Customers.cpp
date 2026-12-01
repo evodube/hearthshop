@@ -494,7 +494,6 @@ namespace Customers
 		// the navmesh is put back as the game loaded it (kept the first time it's seen), so cuts never pile up; the
 		// navmesh's arrays get room enough then that a cut never moves them under the game. All of it under the game's
 		// own locks on its navmeshes.
-		constexpr float kNavMargin = 16.0f;  // (round each piece: about a body's half, so they walk right up to it)
 
 		struct NavOriginal
 		{
@@ -678,7 +677,7 @@ namespace Customers
 				for (const auto& d : nm->closedDoors) {
 					doorTris.push_back(d.triangleIndex);
 				}
-				const auto r = sim::CutNavmesh(verts, tris, doorTris, boxes, kNavMargin);
+				const auto r = sim::CutNavmesh(verts, tris, doorTris, boxes, Config::Get().furnitureGap);  // (round each piece: how near they walk to it)
 				if (!r.ok) {
 					Log(fmt::format("  navmesh {:08X}: not cut ({})", id, r.why));
 					continue;
@@ -794,7 +793,13 @@ namespace Customers
 				}
 				Log(fmt::format("  navmesh {:08X}: {} triangles ({} first seen; {} of them taken out), {} vertices", nm->GetFormID(), nm->triangles.size(),
 					first, deleted, vs.size()));
-				for (const auto& t : nm->triangles) {
+				// (the navmesh as the game made it, not as cut round the furniture: the floor plan keeps off the
+				// furniture by itself, a body's width off. Kept to the cut one as well, it kept twice as far off, and
+				// customers looked at a shelf from two feet away, or couldn't get to it at all)
+				const auto  orig = g_navOrig.find(nm->GetFormID());
+				const bool  cut = orig != g_navOrig.end() && orig->second.tris == nm->triangles.data() && orig->second.nTris <= nm->triangles.size();
+				const auto& tris = cut ? orig->second.triangles : std::vector<RE::BSNavmeshTriangle>(nm->triangles.begin(), nm->triangles.end());
+				for (const auto& t : tris) {
 					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || t.triangleFlags.all(TF::kDeleted)) {
 						continue;
 					}

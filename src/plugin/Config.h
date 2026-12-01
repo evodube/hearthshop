@@ -45,6 +45,7 @@ namespace Config
 		float browseSeconds = 6.0f;      // at each shelf
 		bool  serveYourself = true;      // with you in the shop and no hand at work, customers wait at the counter for you to serve them
 		float servePatience = 45.0f;     // seconds they wait there for you (then they leave the money on the counter, put out)
+		float furnitureGap = 16.0f;      // the room's navmesh cut this far round each piece (game units): how near people walk to it
 		bool  orders = true;             // now and then a customer asks for something you don't have out: an order, to bring them in a few days
 		bool  flyers = true;             // flyers (notes), printed at the ledger and given to people round the land ("Give a flyer"): customers from further off
 		int   flyerPrice = 2;            // gold a flyer
