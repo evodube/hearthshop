@@ -785,6 +785,18 @@ namespace Customers
 						open[at(x, y)] = free || under;
 						break;
 					}
+					// under a piece and no floor seen there at all (a shelf solid to the ground: the rays stop on it): the
+					// floor's still there, the cut takes it out again. Left a hole, the squares beside it weren't filled
+					// either, and a shelf's front, a body's width of floor off the navmesh, couldn't be walked to
+					if (!floor[at(x, y)]) {
+						for (const auto& b : a_boxes) {
+							const float sn = std::sin(b.yaw), cn = std::cos(b.yaw), dx = p.x - b.cx, dy = p.y - b.cy;
+							if (std::fabs(dx * cn - dy * sn) < b.hx && std::fabs(dx * sn + dy * cn) < b.hy) {
+								open[at(x, y)] = 1;
+								break;
+							}
+						}
+					}
 				}
 			}
 			for (const auto& t : a_tris) {
