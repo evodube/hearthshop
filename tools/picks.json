@@ -2346,19 +2346,9 @@
     {"vanilla_id": "06E9C2", "name": "Grindstone", "cat": "Table", "sub": "Workstations"},
     {"vanilla_id": "0727A1", "name": "Tanning Rack", "cat": "Table", "sub": "Workstations"},
     {"vanilla_id": "068ADB", "name": "Cooking Spit", "cat": "Table", "sub": "Workstations"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwoodwall.nif", "bounds": [-128, -8, 0, 128, 8, 256], "name": "Wood Wall", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwoodwall_doorway.nif", "bounds": [-128, -8, 0, 128, 8, 256], "name": "Wood Wall (Doorway)", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwoodwall_triangle.nif", "bounds": [-128, -4, 0, 128, 4, 256], "name": "Wood Wall (Gable)", "cat": "Decor", "sub": "Building"},
     {"model": "Hearthshop\\SkyBuild\\skybuildrailing.nif", "bounds": [-128, -8, 0, 128, 9, 67], "name": "Wood Railing", "cat": "Decor", "sub": "Building"},
     {"model": "Hearthshop\\SkyBuild\\skybuildwoodbeam01.nif", "bounds": [-18, -18, -3, 18, 18, 259], "name": "Wood Beam", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwoodstairs.nif", "bounds": [-128, -128, 0, 128, 128, 256], "name": "Wood Stairs", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwoodfloor.nif", "bounds": [-128, -128, -8, 128, 128, 1], "name": "Wood Floor", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwoodfoundation.nif", "bounds": [-128, -128, 0, 128, 128, 257], "name": "Wood Platform", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildroof.nif", "bounds": [-135, -135, -1, 135, 129, 272], "name": "Roof (Side)", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildroof_innercorner.nif", "bounds": [-129, -135, -1, 135, 129, 272], "name": "Roof (Inner Corner)", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildroof_outercorner.nif", "bounds": [-135, -135, -1, 135, 136, 271], "name": "Roof (Outer Corner)", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildweaponrack.nif", "bounds": [-18, 0, 0, 18, 10, 129], "name": "Weapon Rack", "cat": "Decor", "sub": "Training"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwooddoor.nif", "bounds": [-10, -68, 0, 9, 68, 168], "door_like": "WRDoor02", "name": "Staff Door (Plank)", "cat": "Staff", "sub": "Doors", "id": "E83"}
+    {"model": "Hearthshop\\SkyBuild\\skybuildweaponrack.nif", "bounds": [-18, 0, 0, 18, 10, 129], "name": "Weapon Rack", "cat": "Decor", "sub": "Training"}
   ],
   "extras": {
     "Blacksmith": [
