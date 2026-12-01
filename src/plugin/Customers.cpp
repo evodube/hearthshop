@@ -1374,6 +1374,77 @@ namespace Customers
 			if (shelves > 0 && reachable == 0) {
 				g_blocked = true;
 			}
+			if (reachable < shelves) {
+				// For the log: the floor plan as a map (north up), to see what shuts a piece off. '.' free and reached from
+				// the door, ',' free, not reached; '~' kept a body's width off something; 'o' off the room's navmesh; '^'
+				// no room to stand; 'x' something there; ' ' no floor; 'D' the door; 'A'... each piece not reached
+				const int  w = g_grid.Width(), h = g_grid.Height();
+				const auto mask = g_grid.ReachMask(from);
+				std::vector<std::string> rows(static_cast<std::size_t>(h), std::string(static_cast<std::size_t>(w), ' '));
+				for (int y = 0; y < h; ++y) {
+					for (int x = 0; x < w; ++x) {
+						int   best = -1;
+						float bz = 1e9f, z = 0.0f;
+						bool  fr = false;
+						for (int k = 0; k < sim::WalkGrid::kLevels; ++k) {
+							if (g_grid.FloorAt(x, y, k, z, fr) && std::fabs(z - g_floorZ) < bz) {
+								bz = std::fabs(z - g_floorZ);
+								best = k;
+							}
+						}
+						if (best < 0 || bz > 40.0f) {
+							continue;
+						}
+						g_grid.FloorAt(x, y, best, z, fr);
+						char ch = 'x';
+						if (fr) {
+							const std::size_t mi = (static_cast<std::size_t>(y) * w + x) * sim::WalkGrid::kLevels + best;
+							ch = mi < mask.size() && mask[mi] ? '.' : ',';
+						} else {
+							switch (g_grid.Why(x, y, best)) {
+							case 2: ch = '~'; break;
+							case 3: ch = '^'; break;
+							case 4: ch = 'o'; break;
+							default: ch = 'x'; break;
+							}
+						}
+						rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] = ch;
+					}
+				}
+				auto mark = [&](sim::Vec2 a_p, char a_c) {
+					int x, y;
+					if (g_grid.ToCell(a_p, x, y)) {
+						rows[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] = a_c;
+					}
+				};
+				mark(from, 'D');
+				char        tag = 'A';
+				std::string key;
+				for (const auto id : a_s.furniture) {
+					auto*     r = World::ByID(id);
+					auto*     base = r ? r->GetBaseObject() : nullptr;
+					sim::Vec2 c;
+					float     hx, hy, yaw;
+					bool      ok = false;
+					if (!base || !(base->Is(RE::FormType::Container) || base->Is(RE::FormType::Activator)) || Shops::Private(a_s, id) ||
+						!Footprint(r, c, hx, hy, yaw) || tag > 'Z') {
+						continue;
+					}
+					g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok);
+					if (!ok) {
+						mark(c, tag);
+						key += fmt::format(" {} {:08X};", tag, id);
+						++tag;
+					}
+				}
+				const auto o = g_grid.ToWorld(0, 0);
+				std::string map = fmt::format("  the floor plan ({} units a square, the bottom-left square at {:.0f},{:.0f}; north up):{}\n", g_grid.Cell(),
+					o.x, o.y, key);
+				for (int y = h - 1; y >= 0; --y) {
+					map += "      |" + rows[static_cast<std::size_t>(y)] + "|\n";
+				}
+				Log(map);
+			}
 			g_blockedWhy = !g_blocked ? std::string() :
 			               std::any_of(a_s.furniture.begin(), a_s.furniture.end(), [&](RE::FormID id) {
 							   auto* r = World::ByID(id);
