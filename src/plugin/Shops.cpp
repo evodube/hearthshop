@@ -15,6 +15,10 @@
 
 namespace Shops
 {
+	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
+	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
+	constexpr std::uint32_t kShopsVersion = 18;
+
 	namespace
 	{
 		std::vector<Shop> g_shops;
@@ -2018,7 +2022,7 @@ namespace Shops
 	// 16: flyers; 17: what's past a Staff Door)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 18)) {
+		if (!a_i->OpenRecord('SHPS', kShopsVersion)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -2177,7 +2181,7 @@ namespace Shops
 		g_nextId = 1;
 		g_current = nullptr;
 		{
-			if (a_version < 1 || a_version > 17) {
+			if (a_version < 1 || a_version > kShopsVersion) {
 				spdlog::warn("Shops: record version {} isn't one this DLL reads; your shops are skipped", a_version);
 				return;
 			}
