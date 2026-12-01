@@ -1006,7 +1006,17 @@ namespace Customers
 							r.newTris.size(), r.areaCut / 4900.0f));
 					}
 				}
-				if (tris.size() == o.nTris && verts.size() == o.nVerts) {
+				// seams: sides side by side on the floor, unjoined (a wall nobody sees: people stutter at it, sent round)
+				const auto wr = sim::WeldNavmesh(verts, tris, doorTris);
+				if (wr.joined || wr.open) {
+					std::string at;
+					for (const auto& q : wr.openAt) {
+						at += fmt::format(" {:.0f},{:.0f} ({:.0f} long);", q.x, q.y, q.len);
+					}
+					Log(fmt::format("  navmesh {:08X}: {} seam(s) joined{}", id, wr.joined,
+						wr.open ? fmt::format("; {} left that don't meet corner to corner:{}", wr.open, at) : std::string()));
+				}
+				if (tris.size() == o.nTris && verts.size() == o.nVerts && !wr.joined) {
 					Log(fmt::format("  navmesh {:08X}: as the game made it ({} triangles)", id, o.nTris));
 					continue;
 				}

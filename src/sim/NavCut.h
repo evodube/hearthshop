@@ -62,4 +62,20 @@ namespace sim
 	// navmesh is never changed either. a_margin: added round each box (a body's half: right up to it, not into it)
 	NavCutResult CutNavmesh(const std::vector<NavVert>& a_verts, const std::vector<NavTri>& a_tris,
 		const std::vector<std::uint16_t>& a_protected, const std::vector<NavBox>& a_boxes, float a_margin);
+
+	// Seams: two triangles side by side on open floor, their shared side unjoined (the same two corners, or corners at
+	// the same spots), which the game walks nobody across: a wall nobody can see, people stuttering at it. Joined here,
+	// both ways (sides that are links to another navmesh, a door's triangles, deleted ones: left be). What's left that
+	// can't be (a side lying along another's, the corners not matching): counted, the first few's middles kept for the log
+	struct NavSeam
+	{
+		float x = 0.0f, y = 0.0f, len = 0.0f;
+	};
+	struct NavWeldResult
+	{
+		int                  joined = 0;  // sides joined (pairs)
+		int                  open = 0;    // unjoined sides lying along another unjoined side, not joinable as they are
+		std::vector<NavSeam> openAt;      // (the first 12)
+	};
+	NavWeldResult WeldNavmesh(const std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected);
 }

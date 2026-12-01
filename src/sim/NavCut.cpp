@@ -693,4 +693,82 @@ namespace sim
 		return r;
 	}
 	}
+
+	NavWeldResult WeldNavmesh(const std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected)
+	{
+		NavWeldResult r;
+		struct Side
+		{
+			std::uint16_t t;
+			int           k;
+		};
+		std::vector<Side> free;
+		auto              guarded = [&](std::size_t t) { return std::find(a_protected.begin(), a_protected.end(), static_cast<std::uint16_t>(t)) != a_protected.end(); };
+		for (std::size_t t = 0; t < a_tris.size(); ++t) {
+			const auto& T = a_tris[t];
+			if ((T.flags & kNavDeleted) || guarded(t) || T.v[0] >= a_verts.size() || T.v[1] >= a_verts.size() || T.v[2] >= a_verts.size()) {
+				continue;
+			}
+			for (int k = 0; k < 3; ++k) {
+				if (T.n[k] == kNavNone && !(T.flags & (1 << k))) {
+					free.push_back({ static_cast<std::uint16_t>(t), k });
+				}
+			}
+		}
+		auto P = [&](const Side& s, int e) -> const NavVert& { return a_verts[a_tris[s.t].v[(s.k + e) % 3]]; };
+		auto same = [](const NavVert& a, const NavVert& b) { return std::fabs(a.x - b.x) < 2.0f && std::fabs(a.y - b.y) < 2.0f && std::fabs(a.z - b.z) < 40.0f; };
+		std::vector<char> used(free.size(), 0);
+		for (std::size_t i = 0; i < free.size(); ++i) {
+			if (used[i]) {
+				continue;
+			}
+			const auto &a0 = P(free[i], 0), &a1 = P(free[i], 1);
+			for (std::size_t j = i + 1; j < free.size(); ++j) {
+				if (used[j] || free[j].t == free[i].t) {
+					continue;
+				}
+				const auto &b0 = P(free[j], 0), &b1 = P(free[j], 1);
+				if ((same(a0, b1) && same(a1, b0)) || (same(a0, b0) && same(a1, b1))) {
+					a_tris[free[i].t].n[free[i].k] = free[j].t;
+					a_tris[free[j].t].n[free[j].k] = free[i].t;
+					used[i] = used[j] = 1;
+					++r.joined;
+					break;
+				}
+			}
+		}
+		// what's left: a side lying along another (both on one line, overlapping, facing each other)
+		for (std::size_t i = 0; i < free.size(); ++i) {
+			if (used[i]) {
+				continue;
+			}
+			const auto &a0 = P(free[i], 0), &a1 = P(free[i], 1);
+			const float dx = a1.x - a0.x, dy = a1.y - a0.y, L = std::sqrt(dx * dx + dy * dy);
+			if (L < 4.0f) {
+				continue;
+			}
+			const float ux = dx / L, uy = dy / L;
+			for (std::size_t j = 0; j < free.size(); ++j) {
+				if (j == i || used[j] || free[j].t == free[i].t) {
+					continue;
+				}
+				const auto &b0 = P(free[j], 0), &b1 = P(free[j], 1);
+				auto off = [&](const NavVert& q) { return std::fabs((q.x - a0.x) * uy - (q.y - a0.y) * ux); };
+				if (off(b0) > 2.0f || off(b1) > 2.0f || std::fabs((b0.z + b1.z) - (a0.z + a1.z)) > 80.0f) {
+					continue;
+				}
+				const float s0 = (b0.x - a0.x) * ux + (b0.y - a0.y) * uy, s1 = (b1.x - a0.x) * ux + (b1.y - a0.y) * uy;
+				const float lo = (std::max)(0.0f, (std::min)(s0, s1)), hi = (std::min)(L, (std::max)(s0, s1));
+				if (hi - lo > 4.0f) {
+					++r.open;
+					if (r.openAt.size() < 12) {
+						r.openAt.push_back({ a0.x + ux * (lo + hi) * 0.5f, a0.y + uy * (lo + hi) * 0.5f, hi - lo });
+					}
+					break;
+				}
+			}
+		}
+		return r;
+	}
 }
+
