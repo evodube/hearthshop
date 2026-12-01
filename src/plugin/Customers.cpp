@@ -726,6 +726,20 @@ namespace Customers
 				}
 			}
 			g_navFill = keep;
+			// (the other way: navmesh where the rays found no floor, or something standing that isn't the furniture: a
+			// wall, a pillar the room keeps. The game's own navmesh for this very room: a few along its walls, no more)
+			int over = 0, total = 0;
+			for (std::size_t i = 0; i < n; ++i) {
+				total += on[i];
+				over += on[i] && (!floor[i] || !open[i]) ? 1 : 0;
+			}
+			int filled = 0;
+			for (const auto q : keep) {
+				filled += q;
+			}
+			Log(fmt::format("  the room's floor and its navmesh: {} square(s) on the navmesh, {} of them where the rays found a wall, no floor or no "
+							"room (its edges); {} square(s) of open floor off it, to fill",
+				total, over, filled));
 			// the squares filled, and those on the navmesh beside them (the part of each off its edge: up to it exactly)
 			for (int y = 0; y < h; ++y) {
 				for (int x = 0; x < w; ++x) {
