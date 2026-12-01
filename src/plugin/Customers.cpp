@@ -499,7 +499,7 @@ namespace Customers
 			std::vector<std::uint8_t>                 off;  // (cut, this time)
 		};
 		std::unordered_map<RE::FormID, NavSaved> g_navSaved;
-		constexpr bool kCutNavmesh = true;
+		constexpr bool kCutNavmesh = false;  // (needs the small triangles, which are off: see make_esp.py)
 		RE::FormID     g_navCell = 0;  // (the room whose navmesh is cut)
 
 		bool InTri(const RE::NiPoint3& a_p, const RE::NiPoint3& a, const RE::NiPoint3& b, const RE::NiPoint3& c)

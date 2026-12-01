@@ -724,7 +724,9 @@ def build(p, picks, out_esp, out_h):
                                 break
                             s.data = patch_nvnm(s.data, info, cell_id, remap)
                             s.data = navfill.fill_holes(s.data, blocked, name=f"{kind} navmesh {remap[r.formid]:08X}")
-                            s.data = navfill.refine(s.data, name=f"{kind} navmesh {remap[r.formid]:08X}")
+                            # (navfill.refine: off. With the rooms' navmeshes in small triangles (0.28.0-0.30.0) the
+                            # game's own walking stopped people on open, joined floor far more often than with the
+                            # game's own large ones)
                     if n:
                         dst.append(n)
                     continue
