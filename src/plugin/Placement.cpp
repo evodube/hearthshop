@@ -1508,6 +1508,12 @@ namespace Placement
 		return true;
 	}
 
+	bool IsTablePiece(const RE::TESBoundObject* a_base)
+	{
+		const auto* e = a_base ? CatalogOf(a_base) : nullptr;
+		return e && e->cat == EspIds::Cat::Table;
+	}
+
 	void GoodRest(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll)
 	{
 		if (!a_base) {

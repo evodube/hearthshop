@@ -45,6 +45,8 @@ namespace Placement
 	// about the vertical (a_turn, radians) so its front faces that way (a wall shield faces along X). False for
 	// anything else (goods: Phantasm's, as the inventory shows them)
 	bool                     PicturePose(const RE::TESBoundObject* a_base, float& a_tilt, float& a_roll, float& a_turn);
+	// a catalog piece in the Tables group (browsed from any long side, not one front)
+	bool                     IsTablePiece(const RE::TESBoundObject* a_base);
 
 	void Tick(float a_dt);
 	void OnKey(int a_scan);          // gameplay keys while placing

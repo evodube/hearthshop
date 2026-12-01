@@ -1863,7 +1863,26 @@ namespace Customers
                 // counter's: across from where one stands behind it). Else (a table) its long sides, the one opening
                 // onto more floor first: a table against a wall, the side away from the wall; a square one, any side
                 std::vector<int> sides;
-                if (a_back >= 0 && a_back <= 3) {
+                // A shelf, a cupboard, a case, a chest...: its front as its model has it (as the ledger's pictures
+                // turn it to you: Placement::PicturePose), and that side only. Not round its ends: from an end in an
+                // alcove they stood squeezed against the wall, and stuck
+                bool frontOnly = false;
+                if (auto* rb = r->GetBaseObject(); rb && !IsCounter(r) && !rb->Is(RE::FormType::Furniture)) {
+                    float tl = 0.0f, rl = 0.0f, turn = 0.0f;
+                    if (Placement::PicturePose(rb, tl, rl, turn) && std::fabs(tl) < 0.01f && std::fabs(rl) < 0.01f) {
+                        const float a = 1.57079633f - turn;  // (its front's direction in its own axes)
+                        const float fx = std::cos(a), fy = std::sin(a);
+                        const int   front = std::fabs(fy) >= std::fabs(fx) ? (fy > 0.0f ? 0 : 3) : (fx > 0.0f ? 1 : 2);
+                        // (a table, square, or open all round: any long side, as before)
+                        const bool  table = Placement::IsTablePiece(rb);
+                        if (!table) {
+                            sides.push_back(front);
+                            frontOnly = true;
+                        }
+                    }
+                }
+                if (frontOnly) {
+                } else if (a_back >= 0 && a_back <= 3) {
                     sides.push_back(Opposite(a_back));
                 } else {
                     std::vector<std::pair<float, int>> open;
@@ -1895,6 +1914,13 @@ namespace Customers
                         a_v.facing = FacingFrom(yaw, sd);
                         break;
                     }
+                }
+                if ((!ok || a_v.path.empty()) && frontOnly) {
+                    // its front out of reach: passed over (never round an end or behind it)
+                    Log(fmt::format("  {:08X}: no way to stand in front of it (side {}): passed over", a_ref, sides.front()));
+                    a_v.facing.reset();
+                    a_v.path.clear();
+                    return false;
                 }
                 if (!ok || a_v.path.empty()) {
                     // its front out of reach: the old way, the best side that can be reached (not its back)
