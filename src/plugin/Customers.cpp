@@ -304,6 +304,30 @@ namespace Customers
 		}
 
 		// a way round the others (none that way: the plain way, through them)
+		RE::NiPoint3 EntryPoint(const Shops::Shop& a_s);
+
+		// Something nobody can get past, found by someone stopped at it: off the floor plan for everyone. Never by the
+		// door (the way in for everyone after), and never if it shuts anything off from the door (a crowd's jostle
+		// taken for a wall, over and over, had sealed the door off: everyone after bought from the doorway and went)
+		bool LearnBlock(const Shops::Shop& a_s, sim::Vec2 a_p)
+		{
+			const auto door = V2(EntryPoint(a_s));
+			if (std::hypot(a_p.x - door.x, a_p.y - door.y) < 200.0f) {
+				return false;
+			}
+			const sim::WalkGrid before = g_grid;
+			const int           was = g_grid.Reachable(door);
+			g_grid.BlockAround(a_p, 1);
+			const int now = g_grid.Reachable(door);
+			if (now < was - 12) {
+				g_grid = before;
+				Log(fmt::format("  (not taken off the floor plan at {:.0f},{:.0f}: {} of {} floor squares from the door would be cut off)", a_p.x, a_p.y,
+					was - now, was));
+				return false;
+			}
+			return true;
+		}
+
 		std::vector<sim::Vec2> PathAround(const Visitor& a_v, sim::Vec2 a_from, sim::Vec2 a_to)
 		{
 			{
@@ -2712,12 +2736,13 @@ namespace Customers
 							}
 							if (!someone) {
 								const sim::WalkGrid before = g_grid;
-								g_grid.BlockAround(ahead, 1);
-								if (g_grid.FindPath(V2(pos), V2(EntryPoint(a_s))).size() >= 2) {
-									g_learned.push_back(ahead);
-									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
-								} else {
-									g_grid = before;
+								if (LearnBlock(a_s, ahead)) {
+									if (g_grid.FindPath(V2(pos), V2(EntryPoint(a_s))).size() >= 2) {
+										g_learned.push_back(ahead);
+										Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
+									} else {
+										g_grid = before;
+									}
 								}
 							}
 							Log(fmt::format("{}: stopped again at {:.0f},{:.0f}: they give up on that stop", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y));
@@ -2743,8 +2768,9 @@ namespace Customers
 							std::vector<sim::Vec2> np;
 							if (!someone) {
 								const sim::WalkGrid before = g_grid;
-								g_grid.BlockAround(ahead, 1);
-								np = g_grid.FindPath(here, dest);
+								if (LearnBlock(a_s, ahead)) {
+									np = g_grid.FindPath(here, dest);
+								}
 								if (np.size() >= 2) {
 									g_learned.push_back(ahead);
 									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
@@ -2840,8 +2866,10 @@ namespace Customers
 					}
 					if (st == 2 && !a_v.toldStuck) {
 						a_v.toldStuck = true;
-						// (somewhere the game itself can't walk anyone, under a stair, say: off our grid from now on)
-						g_grid.BlockAround(a_v.path[a_v.leg], 1);
+						// (somewhere the game itself can't walk anyone, under a stair, say: off our grid from now on. Not if
+						// that's by the door or shuts anything off: the door's own spot had been taken off, twice, by
+						// someone the game was slow to walk there in a crowd)
+						LearnBlock(a_s, a_v.path[a_v.leg]);
 						Log(fmt::format("{}: the game couldn't walk them to {:.0f},{:.0f}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y));
 					}
