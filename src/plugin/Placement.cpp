@@ -1880,6 +1880,8 @@ namespace Placement
 
 	RE::FormID LookedAtWhenOpened() { return g_lookedAt; }
 
+	RE::FormID HeldRef() { return g_preview ? g_preview->ref : 0; }
+
 	bool LayoutBlocked() { return Customers::LayoutBlocked(); }
 
 	std::vector<std::pair<std::string, std::string>> Keys()

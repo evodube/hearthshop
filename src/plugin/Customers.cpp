@@ -15,6 +15,7 @@
 #include "Display.h"
 #include "Lang.h"
 #include "Flyers.h"
+#include "Placement.h"
 
 namespace Customers
 {
@@ -875,9 +876,15 @@ namespace Customers
 					if (outdoors) {
 						bool free = false;
 						float gz = z;
-						if (World::Ray(RE::NiPoint3(p.x, p.y, z + 300.0f), RE::NiPoint3(p.x, p.y, z - 300.0f), hit)) {
+						RE::NiPoint3 top(p.x, p.y, z + 300.0f);
+						for (int k = 0; k < 4 && World::Ray(top, RE::NiPoint3(p.x, p.y, z - 300.0f), hit); ++k) {
+							if (hit.ref && (hit.ref->As<RE::Actor>() || hit.ref->GetFormID() == Placement::HeldRef())) {
+								top = hit.point - RE::NiPoint3(0, 0, 1.0f);  // (someone standing there, or the piece in hand: looked through)
+								continue;
+							}
 							free = hit.normal.z > 0.75f && std::fabs(hit.point.z - z) < 80.0f && hit.ref == nullptr;  // open ground
 							gz = hit.point.z;
+							break;
 						}
 						g_grid.AddFloor(gx, gy, gz, !free);
 						freeCells += free ? 1 : 0;
@@ -896,7 +903,12 @@ namespace Customers
 						}
 						const float hz = hit.point.z;
 						from = hit.point - RE::NiPoint3(0, 0, 1.0f);
-						if (hit.ref && WalkedUnder(hit.ref)) {
+						// (looked through too: anyone standing there, not a mannequin put down, and the piece in hand
+						// being placed. A customer coming in the door as a table went down had the way in taken for a
+						// wall: nobody else could get in)
+						const bool passing = hit.ref && ((hit.ref->As<RE::Actor>() && std::find(pieces.begin(), pieces.end(), hit.ref) == pieces.end()) ||
+															hit.ref->GetFormID() == Placement::HeldRef());
+						if (hit.ref && (WalkedUnder(hit.ref) || passing)) {
 							if (from.z <= to.z) {
 								break;
 							}

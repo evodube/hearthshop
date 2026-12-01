@@ -35,6 +35,7 @@ namespace Placement
 	void                     NoteLookedAt();                   // (called as the ledger opens)
 	std::vector<std::pair<std::string, std::string>> Keys();     // the keys while something is being placed (key, what it does)
 	bool                     LayoutBlocked();                  // the last check found no way from the door to the counter
+	RE::FormID               HeldRef();                        // the piece in hand being placed (0: none)
 	// a good's lowest point as it's drawn now (world z), and how it was found (a_exact: by its model's own points)
 	bool                     LowestNow(RE::TESObjectREFR* a_ref, float& a_z, std::string& a_how, bool* a_exact = nullptr);
 	// how a good comes to hand the first time: its flips (soul gems on their side, cooked venison on its side, ...)
