@@ -820,13 +820,25 @@ namespace Staff
 				if (sh.packed) {
 					continue;
 				}
-				for (const auto& h : sh.hires) {
+				for (auto& h : sh.hires) {
 					if (h.actor != a_a->GetFormID()) {
 						continue;
 					}
 					auto* lean = World::ByID(h.lean);
 					if (!lean || !(lean->formFlags & RE::TESForm::RecordFlags::kPersistent) || lean->IsDisabled()) {
-						return false;
+						// no lean marker of hers kept (a save from before they were, or it's gone): a new one, just inside
+						// the shop's door, the middle of where she goes about it till she's back at work
+						const auto* f = Shops::Forms(sh.kind);
+						auto*       entry = f ? RE::TESForm::LookupByID<RE::TESObjectREFR>(World::Ours(f->entry)) : nullptr;
+						auto*       base = RE::TESForm::LookupByID<RE::TESBoundObject>(kCounterLean);
+						spdlog::info("Staff: {}'s lean marker {:08X} {}: a new one by {}'s door", NameOf(a_a->GetFormID()), h.lean,
+							!lean ? "not found" : lean->IsDisabled() ? "disabled" : "not lasting", sh.name);
+						lean = entry && base ? World::Place(entry, base, true) : nullptr;
+						if (!lean) {
+							spdlog::info("Staff: no new lean marker ({})", !entry ? "the shop's entry marker isn't there" : "couldn't place one");
+							return false;
+						}
+						h.lean = lean->GetFormID();
 					}
 					a_a->extraList.SetLinkedRef(lean, nullptr);
 					if (auto* f = HandFaction()) {
@@ -843,6 +855,7 @@ namespace Staff
 					return true;
 				}
 			}
+			spdlog::info("Staff: {} isn't any open shop's hire", NameOf(a_a->GetFormID()));
 			return false;
 		}
 
