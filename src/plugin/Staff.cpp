@@ -835,7 +835,7 @@ namespace Staff
 							!lean ? "not found" : lean->IsDisabled() ? "disabled" : "not lasting", sh.name);
 						lean = entry && base ? World::Place(entry, base, true) : nullptr;
 						if (!lean) {
-							spdlog::info("Staff: no new lean marker ({})", !entry ? "the shop's entry marker isn't there" : "couldn't place one");
+							spdlog::info("Staff: {}: no new lean marker ({})", NameOf(a_a->GetFormID()), !entry ? "the shop's entry marker isn't there" : "couldn't place one");
 							return false;
 						}
 						h.lean = lean->GetFormID();
@@ -1337,7 +1337,7 @@ namespace Staff
 					Begin(*cur, i, a);
 				} else if (s_told <= 0.0f) {
 					s_told = 30.0f;
-					spdlog::info("Staff: {:08X} can't come in to work: {}", id, !a ? "not found" : a->IsDead() ? "dead" : "fighting");
+					spdlog::info("Staff: {} ({:08X}) can't come in to work: {}", NameOf(id), id, !a ? "not found" : a->IsDead() ? "dead" : "fighting");
 				}
 			}
 		}

@@ -142,11 +142,35 @@ namespace Customers
 		std::set<RE::FormID> g_recent;          // who came lately: not again for a while
 		std::deque<std::pair<double, RE::FormID>> g_recentAt;
 
+		// whose visit the lines being logged are about (every line about a customer names them: with several in the
+		// shop at once, the lines between one's and another's are mixed)
+		std::string g_who;
+		struct Who
+		{
+			std::string was;
+			explicit Who(const RE::Actor* a_a) :
+				was(g_who)
+			{
+				const char* n = a_a ? a_a->GetDisplayFullName() : nullptr;
+				g_who = n && *n ? std::string(n) : (a_a ? fmt::format("{:08X}", a_a->GetFormID()) : std::string());
+			}
+			~Who() { g_who = was; }
+			Who(const Who&) = delete;
+			Who& operator=(const Who&) = delete;
+		};
+
 		void Log(const std::string& a_s)
 		{
-			if (Config::Get().logCustomers) {
-				spdlog::info("[customers] {}", a_s);
+			if (!Config::Get().logCustomers) {
+				return;
 			}
+			if (g_who.empty() || a_s.find(g_who) != std::string::npos) {
+				spdlog::info("[customers] {}", a_s);
+				return;
+			}
+			const auto lead = a_s.find_first_not_of(' ');
+			const auto at = lead == std::string::npos ? a_s.size() : lead;
+			spdlog::info("[customers] {}{}: {}", a_s.substr(0, at), g_who, a_s.substr(at));
 		}
 
 		RE::Actor* ActorOf(const Visitor& a_v) { return RE::TESForm::LookupByID<RE::Actor>(a_v.actor); }
@@ -1575,6 +1599,7 @@ namespace Customers
 
 		void SendHome(Visitor& a_v)
 		{
+			const Who who(ActorOf(a_v));
 			if (!a_v.owed.empty()) {
 				if (auto* s = Shops::ById(a_v.shop)) {
 					PayUp(a_v, *s);  // (sent home with things not yet paid for: paid all the same)
@@ -1603,6 +1628,7 @@ namespace Customers
 
 		void Arrive(Shops::Shop& a_s, RE::Actor* a_a)
 		{
+			const Who who(a_a);
 			Visitor v;
 			v.actor = a_a->GetFormID();
 			v.shop = a_s.id;
@@ -3211,7 +3237,10 @@ namespace Customers
 		}
 		for (std::size_t i = 0; i < g_visitors.size();) {
 			bool done = false;
-			Update(g_visitors[i], *shop, a_dt, done);
+			{
+				const Who who(ActorOf(g_visitors[i]));
+				Update(g_visitors[i], *shop, a_dt, done);
+			}
 			if (done) {
 				SendHome(g_visitors[i]);
 				g_visitors.erase(g_visitors.begin() + static_cast<std::ptrdiff_t>(i));
