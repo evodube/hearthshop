@@ -2792,6 +2792,36 @@ namespace Customers
 					// Stopped a second time on one walk, or stopped close to where they were going: they give up on it (no
 					// trying the same way again and again) and carry on from where they are. On their way out they find
 					// another way round each time, never the same one (each spot they're stopped at is off the plan)
+					// Stopped with someone close ahead (beyond arm's length, so not "ran into" above, but in their way all
+					// the same): they wait a moment for them to pass, keeping where they were going. Giving up the stop
+					// here had them turn and walk back the way they came, their shelf forgotten
+					if (a_v.still > 1.2f && a_v.yieldFor <= 0.0f && !a_v.path.empty() && a_v.jams < 6 && a_v.after != Phase::Leaving) {
+						const auto& to = a_v.path[a_v.leg];
+						const float tx = to.x - pos.x, ty = to.y - pos.y, tl = std::hypot(tx, ty);
+						const char* near = nullptr;
+						for (const auto& o : g_visitors) {
+							auto* oa = &o != &a_v ? ActorOf(o) : nullptr;
+							if (!oa || tl < 1.0f) {
+								continue;
+							}
+							const auto  op = oa->GetPosition();
+							const float ox = op.x - pos.x, oy = op.y - pos.y, od = std::hypot(ox, oy);
+							if (od < 150.0f && std::fabs(op.z - pos.z) < 60.0f && (ox * tx + oy * ty) > 0.3f * od * tl) {
+								near = oa->GetDisplayFullName();
+								break;
+							}
+						}
+						if (near) {
+							++a_v.jams;
+							Hold(actor, true);
+							a_v.flag.reset();
+							a_v.yieldFor = 1.5f;
+							a_v.still = 0.0f;
+							a_v.lastPos = pos;
+							Log(fmt::format("{}: {} in the way ahead: waits for them to pass", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
+								*near ? near : "someone"));
+						}
+					}
 					bool quit = false;
 					const bool leaving = a_v.after == Phase::Leaving;
 					if (a_v.still > 1.2f && a_v.yieldFor <= 0.0f && !a_v.path.empty() && !leaving) {
