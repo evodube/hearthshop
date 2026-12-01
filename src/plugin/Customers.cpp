@@ -1020,12 +1020,12 @@ namespace Customers
 				}
 				// seams: sides side by side on the floor, unjoined (a wall nobody sees: people stutter at it, sent round)
 				const auto wr = sim::WeldNavmesh(verts, tris, doorTris);
-				if (wr.joined || wr.open) {
+				if (wr.joined || wr.open || wr.split) {
 					std::string at;
 					for (const auto& q : wr.openAt) {
 						at += fmt::format(" {:.0f},{:.0f} ({:.0f} long);", q.x, q.y, q.len);
 					}
-					Log(fmt::format("  navmesh {:08X}: {} seam(s) joined{}", id, wr.joined,
+					Log(fmt::format("  navmesh {:08X}: {} seam(s) joined ({} triangle(s) split where a corner met a side partway){}", id, wr.joined, wr.split,
 						wr.open ? fmt::format("; {} left that don't meet corner to corner:{}", wr.open, at) : std::string()));
 				}
 				if (tris.size() == o.nTris && verts.size() == o.nVerts && !wr.joined) {

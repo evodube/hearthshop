@@ -74,6 +74,7 @@ namespace sim
 	struct NavWeldResult
 	{
 		int                  joined = 0;  // sides joined (pairs)
+		int                  split = 0;   // triangles split at a corner partway along their side, so it could be
 		int                  open = 0;    // unjoined sides lying along another unjoined side, not joinable as they are
 		std::vector<NavSeam> openAt;      // (the first 12)
 	};

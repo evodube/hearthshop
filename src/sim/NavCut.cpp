@@ -704,6 +704,93 @@ namespace sim
 		};
 		std::vector<Side> free;
 		auto              guarded = [&](std::size_t t) { return std::find(a_protected.begin(), a_protected.end(), static_cast<std::uint16_t>(t)) != a_protected.end(); };
+		// First the sides lying along another whose corners don't meet (a T: one side's corner partway along the other's):
+		// the long side's triangle split at that corner, in two (the original deleted, two new at the end, its
+		// neighbours pointed at them), till the corners meet and they can be joined below
+		auto freeSides = [&]() {
+			std::vector<Side> out;
+			for (std::size_t t = 0; t < a_tris.size(); ++t) {
+				const auto& T = a_tris[t];
+				if ((T.flags & kNavDeleted) || guarded(t) || T.v[0] >= a_verts.size() || T.v[1] >= a_verts.size() || T.v[2] >= a_verts.size()) {
+					continue;
+				}
+				for (int k = 0; k < 3; ++k) {
+					if (T.n[k] == kNavNone && !(T.flags & (1 << k))) {
+						out.push_back({ static_cast<std::uint16_t>(t), k });
+					}
+				}
+			}
+			return out;
+		};
+		for (int pass = 0; pass < 400 && a_tris.size() < 0x7FF0; ++pass) {
+			const auto sides = freeSides();
+			bool       split = false;
+			for (std::size_t i = 0; i < sides.size() && !split; ++i) {
+				const auto& A = a_tris[sides[i].t];
+				if (A.flags & kNavLinkFlags) {
+					continue;  // (a triangle with a link to another navmesh: its link data goes by its number, left be)
+				}
+				const int   k = sides[i].k;
+				const auto &a0 = a_verts[A.v[k]], &a1 = a_verts[A.v[(k + 1) % 3]];
+				const float dx = a1.x - a0.x, dy = a1.y - a0.y, L = std::sqrt(dx * dx + dy * dy);
+				if (L < 8.0f) {
+					continue;
+				}
+				const float ux = dx / L, uy = dy / L;
+				for (std::size_t j = 0; j < sides.size() && !split; ++j) {
+					if (sides[j].t == sides[i].t) {
+						continue;
+					}
+					const auto& B = a_tris[sides[j].t];
+					const std::uint16_t bv[2] = { B.v[sides[j].k], B.v[(sides[j].k + 1) % 3] };
+					auto off = [&](const NavVert& q) { return std::fabs((q.x - a0.x) * uy - (q.y - a0.y) * ux); };
+					if (off(a_verts[bv[0]]) > 1.5f || off(a_verts[bv[1]]) > 1.5f) {
+						continue;
+					}
+					for (const auto m : bv) {
+						const auto& q = a_verts[m];
+						const float t = (q.x - a0.x) * ux + (q.y - a0.y) * uy;
+						if (t < 3.0f || t > L - 3.0f || std::fabs(q.z - (a0.z + (a1.z - a0.z) * t / L)) > 40.0f || m == A.v[0] || m == A.v[1] || m == A.v[2]) {
+							continue;
+						}
+						// split A at m: (v[k], m, v[k+2]) and (m, v[k+1], v[k+2])
+						const std::uint16_t ai = sides[i].t;
+						const NavTri        old = A;
+						const std::uint16_t v0 = old.v[k], v1 = old.v[(k + 1) % 3], v2 = old.v[(k + 2) % 3];
+						const std::uint16_t n1 = old.n[(k + 1) % 3], n2 = old.n[(k + 2) % 3];
+						const auto          t1 = static_cast<std::uint16_t>(a_tris.size()), t2 = static_cast<std::uint16_t>(a_tris.size() + 1);
+						NavTri              T1, T2;
+						T1.v[0] = v0, T1.v[1] = m, T1.v[2] = v2;
+						T1.n[0] = kNavNone, T1.n[1] = t2, T1.n[2] = n2;
+						T2.v[0] = m, T2.v[1] = v1, T2.v[2] = v2;
+						T2.n[0] = kNavNone, T2.n[1] = n1, T2.n[2] = t1;
+						T1.flags = T2.flags = static_cast<std::uint16_t>(old.flags & ~(kNavLinkFlags | kNavDeleted));
+						auto repoint = [&](std::uint16_t nb, std::uint16_t to) {
+							if (nb == kNavNone || nb >= a_tris.size()) {
+								return;
+							}
+							for (int e = 0; e < 3; ++e) {
+								if (a_tris[nb].n[e] == ai) {
+									a_tris[nb].n[e] = to;
+								}
+							}
+						};
+						repoint(n2, t1);
+						repoint(n1, t2);
+						a_tris[ai].flags |= kNavDeleted;
+						a_tris[ai].n[0] = a_tris[ai].n[1] = a_tris[ai].n[2] = kNavNone;
+						a_tris.push_back(T1);
+						a_tris.push_back(T2);
+						++r.split;
+						split = true;
+						break;
+					}
+				}
+			}
+			if (!split) {
+				break;
+			}
+		}
 		for (std::size_t t = 0; t < a_tris.size(); ++t) {
 			const auto& T = a_tris[t];
 			if ((T.flags & kNavDeleted) || guarded(t) || T.v[0] >= a_verts.size() || T.v[1] >= a_verts.size() || T.v[2] >= a_verts.size()) {
