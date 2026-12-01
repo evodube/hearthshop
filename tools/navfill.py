@@ -148,6 +148,59 @@ def ear_clip(loop, verts, sign):
     return out
 
 
+def overlaps_any(new, tris, verts, skip=()):
+    """Any of the new triangles (corner triples) over floor an existing triangle (on its level) has already: more than
+    a hair of it (the filling put down where triangles not joined to their neighbours lay already, the navmesh two
+    deep there; the game walks that badly and Hearthshop's cutting round furniture can't cut it)"""
+    def ar(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    def clip(poly, a, b, s):
+        out = []
+        for i in range(len(poly)):
+            p, q = poly[i], poly[(i + 1) % len(poly)]
+            sp, sq = ar(a, b, p) * s, ar(a, b, q) * s
+            if sp >= 0:
+                out.append(p)
+            if (sp > 0 and sq < 0) or (sp < 0 and sq > 0):
+                t = sp / (sp - sq)
+                out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+        return out
+    def inter(t1, t2):
+        s = 1 if ar(*t2) > 0 else -1
+        poly = list(t1)
+        for i in range(3):
+            poly = clip(poly, t2[i], t2[(i + 1) % 3], s)
+            if len(poly) < 3:
+                return 0.0
+        return abs(sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly)))) / 2
+    olds = []
+    for ti, t in enumerate(tris):
+        if ti in skip:
+            continue
+        P = [verts[t[k]] for k in range(3)]
+        if abs(ar(*P)) < 1e-6:
+            continue
+        olds.append((P, min(p[0] for p in P), max(p[0] for p in P), min(p[1] for p in P), max(p[1] for p in P), sum(p[2] for p in P) / 3))
+    for i, (i0, i1, i2) in enumerate(new):
+        P = [verts[i0], verts[i1], verts[i2]]
+        if abs(ar(*P)) < 1e-6:
+            continue
+        x0, x1 = min(p[0] for p in P), max(p[0] for p in P)
+        y0, y1 = min(p[1] for p in P), max(p[1] for p in P)
+        z = sum(p[2] for p in P) / 3
+        cands = [o for o in olds if o[1] < x1 and o[2] > x0 and o[3] < y1 and o[4] > y0 and abs(o[5] - z) < 60]
+        # (and the new ones over each other)
+        for j, (j0, j1, j2) in enumerate(new):
+            if j != i:
+                Q = [verts[j0], verts[j1], verts[j2]]
+                if abs(ar(*Q)) >= 1e-6:
+                    cands.append((Q,))
+        for o in cands:
+            if inter([(p[0], p[1]) for p in P], [(p[0], p[1]) for p in o[0]]) > 1.0:
+                return True
+    return False
+
+
 def fill_holes(d, blocked, log=print, name=""):
     """d: NVNM bytes. blocked(x, y, z): something kept stands there (a hole round it is right). The NVNM again, with
     its open holes filled."""
@@ -209,8 +262,27 @@ def fill_holes(d, blocked, log=print, name=""):
             continue
         if max(p[2] for p in pts) - min(p[2] for p in pts) > 60:
             continue  # (round a stair or a slope: left as it is)
+        # (a floor in it already: triangles there not joined to those round them, so their sides look like a hole's
+        # edge. Filled, the new triangles lay over them: the navmesh two deep there)
+        def covered(px, py):
+            for t in tris:
+                A, B, C = verts[t[0]], verts[t[1]], verts[t[2]]
+                if abs(sum(verts[t[k]][2] for k in range(3)) / 3 - cz) > 60:
+                    continue
+                d1 = (px - B[0]) * (A[1] - B[1]) - (A[0] - B[0]) * (py - B[1])
+                d2 = (px - C[0]) * (B[1] - C[1]) - (B[0] - C[0]) * (py - C[1])
+                d3 = (px - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (py - A[1])
+                if not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0)):
+                    return True
+            return False
+        if sum(1 for (x, y) in probes if covered(x, y)) * 2 > len(probes):
+            log(f"   {name}: a hole's edge round floor already there (triangles not joined): left as it is")
+            continue
         new = ear_clip(list(reversed(loop)), verts, sign)
         if not new:
+            continue
+        if overlaps_any(new, tris, verts):
+            log(f"   {name}: a hole left as it is (filled, it would lie over floor there already)")
             continue
         first = len(tris)
         for (i0, i1, i2) in new:
@@ -296,7 +368,7 @@ def fill_holes(d, blocked, log=print, name=""):
                 continue
             k, poly = best
             new = ear_clip(list(reversed(poly)), verts, sign)
-            if not new:
+            if not new or overlaps_any(new, tris, verts):
                 i += 1
                 continue
             first2 = len(tris)

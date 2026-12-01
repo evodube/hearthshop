@@ -1,9 +1,8 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Customers.h"
+#include "sim/NavCut.h"
 
-#include <atomic>
-#include <shared_mutex>
 #include <unordered_set>
 
 #include "Config.h"
@@ -489,22 +488,25 @@ namespace Customers
 			}
 		}
 
-		// ---- the room's navmesh, cut round the furniture: the game's own pathing (which walks customers, the hands,
-		// anyone) goes round a piece put down, not into it. The rooms' navmeshes are made of small triangles
-		// (tools/navfill.py, refine): the ones under a piece, and where people were found stopped with nobody in the
-		// way, are cut off from those round them (their sides to them undone, both ways). Nothing's added or moved: the
-		// links as the plugin made them are kept, and put back before each cut (and the cuts made again as the layout
-		// changes)
-		struct NavSaved
+		// ---- the room's navmesh, cut round the furniture (sim/NavCut): the game's own pathing (which walks customers,
+		// the hands, anyone) goes right up to a piece and round it, never into it. The floor under each piece's footprint,
+		// a body's half wider, comes out of the navmesh; the triangles round it are split at its edge. Before each cut
+		// the navmesh is put back as the game loaded it (kept the first time it's seen), so cuts never pile up; the
+		// navmesh's arrays get room enough then that a cut never moves them under the game. All of it under the game's
+		// own locks on its navmeshes.
+		constexpr float kNavMargin = 16.0f;  // (round each piece: about a body's half, so they walk right up to it)
+
+		struct NavOriginal
 		{
-			const void*                               tris = nullptr;  // (the triangles' storage: another is a navmesh loaded again, uncut)
-			std::uint32_t                             count = 0;
-			std::vector<std::array<std::uint16_t, 3>> links;
-			std::vector<std::uint8_t>                 off;  // (cut, this time)
+			const void*                             tris = nullptr;  // (the arrays' storage: another is the navmesh loaded fresh)
+			const void*                             verts = nullptr;
+			std::uint32_t                           nTris = 0, nVerts = 0;
+			std::uint32_t                           cutTris = 0, cutVerts = 0;  // (sizes with our cut in)
+			std::vector<RE::BSNavmeshTriangle>      triangles;
+			std::vector<std::vector<std::uint16_t>> grid;
 		};
-		std::unordered_map<RE::FormID, NavSaved> g_navSaved;
-		constexpr bool kCutNavmesh = false;  // (needs the small triangles, which are off: see make_esp.py)
-		RE::FormID     g_navCell = 0;  // (the room whose navmesh is cut)
+		std::unordered_map<RE::FormID, NavOriginal> g_navOrig;
+		RE::FormID                                  g_navCell = 0;  // (the room whose navmesh is cut)
 
 		bool InTri(const RE::NiPoint3& a_p, const RE::NiPoint3& a, const RE::NiPoint3& b, const RE::NiPoint3& c)
 		{
@@ -515,7 +517,16 @@ namespace Customers
 			return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
 		}
 
-		// For the log: the room's navmesh triangle a point is on, and whether it's cut off
+		using NavFlag = RE::BSNavmeshTriangle::TriangleFlag;
+		std::uint16_t RawFlags(const RE::BSNavmeshTriangle& a_t)
+		{
+			std::uint16_t f;
+			std::memcpy(&f, &a_t.triangleFlags, sizeof(f));
+			return f;
+		}
+		void SetRawFlags(RE::BSNavmeshTriangle& a_t, std::uint16_t a_f) { std::memcpy(&a_t.triangleFlags, &a_f, sizeof(a_f)); }
+
+		// For the log: the room's navmesh triangle a point is on (a live one)
 		std::string NavAt(const RE::NiPoint3& a_p)
 		{
 			auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(g_navCell);
@@ -529,10 +540,10 @@ namespace Customers
 					continue;
 				}
 				const auto& vs = nm->vertices;
-				const auto  it = g_navSaved.find(nm->GetFormID());
+				const auto  it = g_navOrig.find(nm->GetFormID());
 				for (std::uint32_t i = 0; i < nm->triangles.size(); ++i) {
 					const auto& t = nm->triangles[i];
-					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size()) {
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || (RawFlags(t) & sim::kNavDeleted)) {
 						continue;
 					}
 					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
@@ -543,11 +554,59 @@ namespace Customers
 					for (int k = 0; k < 3; ++k) {
 						links += t.triangles[k] != 0xFFFF ? 1 : 0;
 					}
-					const bool cut = it != g_navSaved.end() && i < it->second.off.size() && it->second.off[i];
-					return fmt::format("navmesh {:08X} triangle {} ({}, {} of 3 sides joined)", nm->GetFormID(), i, cut ? "CUT" : "open", links);
+					const bool added = it != g_navOrig.end() && i >= it->second.nTris;
+					return fmt::format("navmesh {:08X} triangle {} ({}, {} of 3 sides joined)", nm->GetFormID(), i, added ? "one of the cut's" : "the game's",
+						links);
 				}
 			}
 			return "off the navmesh";
+		}
+
+		// The navmesh as the game loaded it: kept the first time (and room made in its arrays), put back after
+		bool NavPutBack(RE::BSNavmesh* a_nm, NavOriginal& a_o)
+		{
+			auto&      tris = a_nm->triangles;
+			auto&      vs = a_nm->vertices;
+			auto&      grid = a_nm->meshGrid.gridData;
+			const bool ours = a_o.tris && tris.data() == a_o.tris && vs.data() == a_o.verts &&
+			                  (tris.size() == a_o.nTris || tris.size() == a_o.cutTris) && (vs.size() == a_o.nVerts || vs.size() == a_o.cutVerts) &&
+			                  a_o.grid.size() == grid.size();
+			if (!ours) {
+				// (first seen, or loaded fresh since: as the game has it, uncut. Room for a cut's worth more)
+				a_o = NavOriginal{};
+				tris.reserve(tris.size() + 6000);
+				vs.reserve(vs.size() + 4000);
+				a_o.grid.resize(grid.size());
+				for (std::uint32_t c = 0; c < grid.size(); ++c) {
+					auto& cellList = grid[c];
+					a_o.grid[c].assign(cellList.begin(), cellList.end());
+					cellList.reserve(cellList.size() * 4 + 48);
+				}
+				a_o.tris = tris.data();
+				a_o.verts = vs.data();
+				a_o.nTris = a_o.cutTris = tris.size();
+				a_o.nVerts = a_o.cutVerts = vs.size();
+				a_o.triangles.assign(tris.begin(), tris.end());
+				return true;
+			}
+			if (tris.size() == a_o.nTris && a_o.cutTris == a_o.nTris) {
+				return true;  // (not cut)
+			}
+			tris.resize(a_o.nTris);
+			for (std::uint32_t i = 0; i < a_o.nTris; ++i) {
+				tris[i] = a_o.triangles[i];
+			}
+			vs.resize(a_o.nVerts);
+			for (std::uint32_t c = 0; c < grid.size(); ++c) {
+				auto& cellList = grid[c];
+				cellList.clear();
+				for (const auto t : a_o.grid[c]) {
+					cellList.push_back(t);
+				}
+			}
+			a_o.cutTris = a_o.nTris;
+			a_o.cutVerts = a_o.nVerts;
+			return true;
 		}
 
 		void CutNavmesh(const Shops::Shop& a_s, const std::vector<RE::TESObjectREFR*>& a_pieces)
@@ -558,123 +617,150 @@ namespace Customers
 			if (!arr) {
 				return;
 			}
-			// what's cut: each piece's box on the floor (a little wider: a body's half), and spots learned
-			struct Box
-			{
-				float cx, cy, hx, hy, s, c, z0, z1;
-			};
-			std::vector<Box> boxes;
+			g_navCell = cell->GetFormID();
+			// each piece's footprint on its floor. Not rugs, hangings, lamps, stairs (walked on or under); not what people
+			// sit or sleep on or work at, nor the counter (stood at right up close, the hand behind it, customers before
+			// it: the floor there kept, or the game won't walk them to it); not a mannequin
+			std::vector<sim::NavBox> boxes;
 			for (auto* r : a_pieces) {
 				sim::Vec2 c;
 				float     hx, hy, yaw;
-				if (!r || WalkedUnder(r) || WalkedOn(r) || !Footprint(r, c, hx, hy, yaw)) {
+				if (!r || r->IsDisabled() || r->As<RE::Actor>() || WalkedUnder(r) || WalkedOn(r) || IsCounter(r) ||
+					(r->GetBaseObject() && r->GetBaseObject()->Is(RE::FormType::Furniture)) || !Footprint(r, c, hx, hy, yaw)) {
 					continue;
 				}
-				const auto* base = r->GetBaseObject();
-				const float bottom = r->GetPosition().z + base->boundData.boundMin.z * r->GetScale();
-				boxes.push_back({ c.x, c.y, hx, hy, std::sin(yaw), std::cos(yaw), bottom - 40.0f, bottom + 60.0f });
+				const float bottom = r->GetPosition().z + r->GetBaseObject()->boundData.boundMin.z * r->GetScale();
+				boxes.push_back({ c.x, c.y, hx, hy, yaw, bottom - 40.0f, bottom + 60.0f });
 			}
-			// (0.28.0 cut a body's half round each box, by the triangles' middles, and where people were found stopped:
-			// the spots they stood on and went to, by the furniture, were cut too, and nobody walked. Now only what's
-			// wholly under a piece, and never where anyone stands)
-			g_navCell = cell->GetFormID();
-			std::vector<RE::NiPoint3> standing;
-			if (auto* pl = RE::PlayerCharacter::GetSingleton()) {
-				standing.push_back(pl->GetPosition());
-			}
-			for (const auto& o : g_visitors) {
-				if (auto* a = ActorOf(o)) {
-					standing.push_back(a->GetPosition());
-				}
-			}
-			if (auto* h = Staff::HandAtCounter(a_s.id)) {
-				standing.push_back(h->GetPosition());
-			}
-			int cut = 0, total = 0;
+			// (the game's navmesh locks: its navmeshes' list, and their publishing, as anything that swaps them takes)
+			REL::Relocation<RE::BSReadWriteLock*> publication{ RELOCATION_ID(515948, 402045) };
+			REL::Relocation<RE::BSReadWriteLock*> listing{ RELOCATION_ID(515945, 402042) };
+			RE::BSWriteLockGuard                  pg(*publication.get());
+			RE::BSReadLockGuard                   lg(*listing.get());
 			for (auto& sp : arr->navMeshes) {
 				auto* nm = sp.get();
 				if (!nm) {
 					continue;
 				}
-				auto& tris = nm->triangles;
-				auto& vs = nm->vertices;
-				auto& saved = g_navSaved[nm->GetFormID()];
-				if (saved.tris != tris.data() || saved.count != tris.size()) {
-					// (first seen, or loaded again since: as the plugin has it, uncut)
-					saved.tris = tris.data();
-					saved.count = tris.size();
-					saved.links.resize(tris.size());
-					for (std::uint32_t i = 0; i < tris.size(); ++i) {
-						saved.links[i] = { tris[i].triangles[0], tris[i].triangles[1], tris[i].triangles[2] };
-					}
-				} else {
-					for (std::uint32_t i = 0; i < tris.size(); ++i) {
-						for (int k = 0; k < 3; ++k) {
-							tris[i].triangles[k] = saved.links[i][k];
-						}
-					}
+				const auto id = nm->GetFormID();
+				if (nm->obstacles.size() || (nm->triangleToObstacleMap && !nm->triangleToObstacleMap->empty())) {
+					Log(fmt::format("  navmesh {:08X}: the game's own cuts in it: left as it is", id));
+					continue;
 				}
-				total += static_cast<int>(tris.size());
-				std::vector<std::uint8_t> off(tris.size(), 0);
-				for (std::uint32_t i = 0; i < tris.size(); ++i) {
-					const auto& t = tris[i];
-					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size()) {
+				auto& o = g_navOrig[id];
+				if (!NavPutBack(nm, o)) {
+					continue;
+				}
+				if (boxes.empty()) {
+					Log(fmt::format("  navmesh {:08X}: as the game made it ({} triangles), nothing to cut round", id, o.nTris));
+					continue;
+				}
+				// the original, plainly
+				std::vector<sim::NavVert> verts;
+				verts.reserve(o.nVerts);
+				for (std::uint32_t i = 0; i < o.nVerts; ++i) {
+					const auto& p = nm->vertices[i].location;
+					verts.push_back({ p.x, p.y, p.z });
+				}
+				std::vector<sim::NavTri> tris(o.nTris);
+				for (std::uint32_t i = 0; i < o.nTris; ++i) {
+					const auto& t = o.triangles[i];
+					for (int k = 0; k < 3; ++k) {
+						tris[i].v[k] = t.vertices[k];
+						tris[i].n[k] = t.triangles[k];
+					}
+					tris[i].flags = RawFlags(t);
+				}
+				std::vector<std::uint16_t> doorTris;
+				for (const auto& d : nm->doorPortals) {
+					doorTris.push_back(d.owningTriangleIndex);
+				}
+				for (const auto& d : nm->closedDoors) {
+					doorTris.push_back(d.triangleIndex);
+				}
+				const auto r = sim::CutNavmesh(verts, tris, doorTris, boxes, kNavMargin);
+				if (!r.ok) {
+					Log(fmt::format("  navmesh {:08X}: not cut ({})", id, r.why));
+					continue;
+				}
+				if (r.newTris.empty() && r.deleted.empty()) {
+					Log(fmt::format("  navmesh {:08X}: no piece on its floor", id));
+					continue;
+				}
+				if (nm->vertices.size() + r.newVerts.size() > nm->vertices.capacity() || nm->triangles.size() + r.newTris.size() > nm->triangles.capacity()) {
+					Log(fmt::format("  navmesh {:08X}: not cut (more than the room made for it)", id));
+					continue;
+				}
+				// in: the new corners and triangles (joined to each other and the game's round them), the grid's squares
+				// the cut ones were in given the new ones in them, the game's beside joined to the new, the cut ones out
+				for (const auto& p : r.newVerts) {
+					RE::BSNavmeshVertex nv{};
+					nv.location = RE::NiPoint3(p.x, p.y, p.z);
+					nm->vertices.push_back(nv);
+				}
+				const auto                                         first = static_cast<std::uint16_t>(nm->triangles.size());
+				std::unordered_map<std::uint16_t, std::vector<std::uint16_t>> children;
+				for (std::size_t i = 0; i < r.newTris.size(); ++i) {
+					const auto&           t = r.newTris[i];
+					RE::BSNavmeshTriangle nt{};
+					for (int k = 0; k < 3; ++k) {
+						nt.vertices[k] = t.v[k];
+						nt.triangles[k] = t.n[k];
+					}
+					SetRawFlags(nt, t.flags);
+					std::memset(&nt.traversalFlags, 0, sizeof(nt.traversalFlags));
+					nm->triangles.push_back(nt);
+					children[r.newTriSource[i]].push_back(static_cast<std::uint16_t>(first + i));
+				}
+				std::unordered_set<std::uint16_t> gone(r.deleted.begin(), r.deleted.end());
+				auto&                             grid = nm->meshGrid.gridData;
+				for (std::uint32_t c = 0; c < grid.size(); ++c) {
+					auto& cellList = grid[c];
+					bool  touched = false;
+					for (const auto t : cellList) {
+						touched = touched || gone.contains(t);
+					}
+					if (!touched) {
 						continue;
 					}
-					const auto& p0 = vs[t.vertices[0]].location;
-					const auto& p1 = vs[t.vertices[1]].location;
-					const auto& p2 = vs[t.vertices[2]].location;
-					const float mz = (p0.z + p1.z + p2.z) / 3.0f;
-					for (const auto& b : boxes) {
-						if (mz < b.z0 || mz > b.z1) {
+					std::vector<std::uint16_t> now;
+					for (const auto t : cellList) {
+						if (!gone.contains(t)) {
+							now.push_back(t);
 							continue;
 						}
-						auto inside = [&](const RE::NiPoint3& q) {
-							const float dx = q.x - b.cx, dy = q.y - b.cy;
-							const float lx = dx * b.c - dy * b.s, ly = dx * b.s + dy * b.c;
-							return std::fabs(lx) <= b.hx && std::fabs(ly) <= b.hy;
-						};
-						if (inside(p0) && inside(p1) && inside(p2)) {  // (all of it under the piece)
-							off[i] = 1;
-							break;
-						}
-					}
-					for (const auto& q : standing) {
-						if (off[i] && std::fabs(q.z - mz) < 80.0f && InTri(q, p0, p1, p2)) {
-							off[i] = 0;  // (someone's on it: never cut from under them)
-						}
-					}
-				}
-				saved.off = off;
-				using TF = RE::BSNavmeshTriangle::TriangleFlag;
-				for (std::uint32_t i = 0; i < tris.size(); ++i) {
-					if (!off[i]) {
-						continue;
-					}
-					++cut;
-					for (int k = 0; k < 3; ++k) {
-						auto&      t = tris[i];
-						const auto link = static_cast<TF>(1 << k);
-						const auto n = t.triangles[k];
-						if (t.triangleFlags.all(link) || n == 0xFFFF || n >= tris.size()) {
-							continue;  // (a link to another navmesh, or none)
-						}
-						t.triangles[k] = 0xFFFF;
-						auto& o = tris[n];
-						for (int j = 0; j < 3; ++j) {
-							if (o.triangles[j] == i && !o.triangleFlags.all(static_cast<TF>(1 << j))) {
-								o.triangles[j] = 0xFFFF;
+						if (const auto ch = children.find(t); ch != children.end()) {
+							for (const auto n : ch->second) {
+								if (std::find(now.begin(), now.end(), n) == now.end()) {
+									now.push_back(n);
+								}
 							}
 						}
 					}
+					cellList.clear();
+					for (const auto t : now) {
+						cellList.push_back(t);
+					}
 				}
+				for (const auto& [u, n] : r.relinked) {
+					for (int k = 0; k < 3; ++k) {
+						nm->triangles[u].triangles[k] = n[k];
+					}
+				}
+				for (const auto d : r.deleted) {
+					auto& t = nm->triangles[d];
+					SetRawFlags(t, static_cast<std::uint16_t>(RawFlags(t) | sim::kNavDeleted));
+					t.triangles[0] = t.triangles[1] = t.triangles[2] = 0xFFFF;
+				}
+				o.cutTris = nm->triangles.size();
+				o.cutVerts = nm->vertices.size();
+				Log(fmt::format("  navmesh {:08X}: cut round {} of {} piece(s){}{}: {} triangle(s) taken out, {} put in, {:.1f} m2 of floor out", id,
+					r.boxesCut, boxes.size(), r.boxesSkipped ? fmt::format(", {} over a door's triangle left out", r.boxesSkipped) : std::string(),
+					r.boxesFailed ? fmt::format(", {} that wouldn't cut clean left out ({})", r.boxesFailed, r.firstWhy) : std::string(), r.deleted.size(),
+					r.newTris.size(), r.areaCut / 4900.0f));
 			}
-			Log(fmt::format("  navmesh: {} of {} triangles cut off under {} pieces", cut, total, boxes.size()));
 		}
 
-		// The floor plan only where the room's navmesh is: a spot off it (beside a wall, in a corner the navmesh leaves
-		// out) the game can't walk anyone to, and customers sent there by the floor plan stood stuck (0.29.0's log: half
-		// of those stuck were going somewhere off the navmesh)
 		std::unordered_map<RE::FormID, std::uint32_t> g_navFirst;  // (each navmesh's triangles when first seen this session)
 
 		void OnlyOnNavmesh(const Shops::Shop& a_s)
@@ -689,13 +775,6 @@ namespace Customers
 			const float               cs = g_grid.Cell();
 			std::vector<std::uint8_t> on(static_cast<std::size_t>(w) * h, 0);
 			const auto                o = g_grid.ToWorld(0, 0);  // (cell (0,0)'s centre)
-			int                       pieces = 0, obstacles = 0;
-			for (const auto id : a_s.furniture) {
-				if (auto* r = World::ByID(id)) {
-					++pieces;
-					obstacles += r->GetObstacle() ? 1 : 0;
-				}
-			}
 			using TF = RE::BSNavmeshTriangle::TriangleFlag;
 			for (auto& sp : arr->navMeshes) {
 				auto* nm = sp.get();
@@ -713,10 +792,8 @@ namespace Customers
 				if (!first) {
 					first = nm->triangles.size();
 				}
-				Log(fmt::format("  navmesh {:08X}: {} triangles ({} first seen; {} deleted), {} vertices, {} cut record(s), {} triangle(s) under "
-								"obstacles; {} of {} pieces obstacles to the game",
-					nm->GetFormID(), nm->triangles.size(), first, deleted, vs.size(), nm->obstacles.size(),
-					nm->triangleToObstacleMap ? nm->triangleToObstacleMap->size() : 0, obstacles, pieces));
+				Log(fmt::format("  navmesh {:08X}: {} triangles ({} first seen; {} of them taken out), {} vertices", nm->GetFormID(), nm->triangles.size(),
+					first, deleted, vs.size()));
 				for (const auto& t : nm->triangles) {
 					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || t.triangleFlags.all(TF::kDeleted)) {
 						continue;
@@ -782,6 +859,9 @@ namespace Customers
 				if (auto* r = World::ByID(id)) {
 					pieces.push_back(r);
 				}
+			}
+			if (!outdoors) {
+				CutNavmesh(a_s, pieces);  // (first: the floor plan then keeps to the navmesh as it's cut)
 			}
 			for (int gy = 0; gy < h; ++gy) {
 				for (int gx = 0; gx < w; ++gx) {
@@ -856,9 +936,7 @@ namespace Customers
 			for (const auto& p : g_learned) {
 				g_grid.BlockAround(p, 1);
 			}
-			if (!outdoors && kCutNavmesh) {
-				CutNavmesh(a_s, pieces);
-			}
+
 			const auto from = V2(EntryPoint(a_s));
 			// Staff Doors: off the floor plan for customers (the doorway and a little either side: a body won't fit by it).
 			// What could be reached from the shop's door before, and can't now, is past one: the hands' own (their
@@ -2709,75 +2787,8 @@ namespace Customers
 	{
 		g_gridDirty = true;
 		g_learned.clear();  // (moved about: what stopped them may be gone)
-		RefreshObstacles();
 	}
 
-	namespace
-	{
-		std::shared_mutex              g_obstMx;
-		std::unordered_set<RE::FormID> g_obstacles;
-		std::atomic<bool>              g_anyObstacles{ false };
-
-		// TESObjectREFR's GetObstacle (vtable 0x1D: its base form's Obstacle flag): true for a shop's piece
-		struct RefGetObstacle
-		{
-			static bool thunk(const RE::TESObjectREFR* a_this)
-			{
-				if (g_anyObstacles.load(std::memory_order_relaxed) && a_this) {
-					std::shared_lock l(g_obstMx);
-					if (g_obstacles.contains(a_this->GetFormID())) {
-						return true;
-					}
-				}
-				return func(a_this);
-			}
-			static inline REL::Relocation<decltype(thunk)> func;
-		};
-	}
-
-	void InstallObstacleHook()
-	{
-		REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_TESObjectREFR[0] };
-		RefGetObstacle::func = vtbl.write_vfunc(0x1D, RefGetObstacle::thunk);
-		spdlog::info("Shop furniture counts as an obstacle to the game's pathing (its own navmesh cutting)");
-	}
-
-	void RefreshObstacles(bool a_reload)
-	{
-		std::unordered_set<RE::FormID> now;
-		for (const auto& s : Shops::All()) {
-			if (s.packed || sim::IsStall(s.kind)) {
-				continue;
-			}
-			for (const auto id : s.furniture) {
-				auto* r = World::ByID(id);
-				if (r && !r->IsDisabled() && !WalkedUnder(r) && !WalkedOn(r) && !r->Is(RE::FormType::ActorCharacter)) {
-					now.insert(id);
-				}
-			}
-		}
-		std::vector<RE::FormID> added;
-		{
-			std::unique_lock l(g_obstMx);
-			for (const auto id : now) {
-				if (!g_obstacles.contains(id)) {
-					added.push_back(id);
-				}
-			}
-			g_obstacles = std::move(now);
-			g_anyObstacles = !g_obstacles.empty();
-		}
-		// (a piece already in, the game asked before it counted: its 3D again, for the game to take it as one)
-		int again = 0;
-		for (const auto id : a_reload ? added : std::vector<RE::FormID>{}) {
-			if (auto* r = World::ByID(id); r && r->Is3DLoaded()) {
-				World::Reload(r, nullptr);
-				++again;
-			}
-		}
-		spdlog::info("Obstacles to the game's pathing: {} shop piece(s){}", g_obstacles.size(),
-			again ? fmt::format(", {} loaded again to count", again) : std::string());
-	}
 
 	namespace
 	{

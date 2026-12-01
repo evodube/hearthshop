@@ -337,7 +337,6 @@ namespace
 			Overlay::WatchSteamOverlay();
 			InstallUpdateHook();
 			Customers::InstallServeHooks();  // (talking to a customer waiting at the counter serves them)
-			Customers::InstallObstacleHook();
 			Flyers::Install();               // (a flyer's text, and the line to give one)
 			if (auto* ui = RE::UI::GetSingleton()) {
 				static MenuSink s_menus;

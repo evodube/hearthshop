@@ -2425,7 +2425,6 @@ namespace Shops
 		}
 		spdlog::info("Loaded {} shop(s)", g_shops.size());
 		Terrain::SetPads();  // the ground loading from here on meets them
-		Customers::RefreshObstacles(true);  // (before the rooms' furniture loads: obstacles to the game from the start)
 	}
 
 	void Revert(SKSE::SerializationInterface*)

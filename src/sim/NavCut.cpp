@@ -1,0 +1,694 @@
+// Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
+#include "NavCut.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <unordered_map>
+
+namespace sim
+{
+	namespace
+	{
+		struct Pt
+		{
+			double x = 0.0, y = 0.0, z = 0.0;
+		};
+
+		using Poly = std::vector<int>;  // vertex ids, in the original triangle's winding
+
+		// (corners are worked out in doubles from the same two ends whichever triangle they're met from: the same
+		// corner comes out the same to far finer than these. Loose ones merged, or put on, corners that weren't)
+		constexpr double kSnap = 1e-4;    // two corners nearer than this (and on the same floor) are one (less than kOnLine)
+		constexpr double kOnLine = 1e-3;  // a corner this near a side is on it
+		constexpr double kFloorGap = 30.0;
+
+		// The vertices: the navmesh's, then the new corners (one id each, however many triangles share it)
+		struct Verts
+		{
+			std::vector<Pt>                                         p;
+			std::unordered_map<std::int64_t, std::vector<int>>      cells;
+
+			static std::int64_t Key(std::int64_t a_x, std::int64_t a_y) { return (a_x << 32) ^ (a_y & 0xFFFFFFFF); }
+
+			int Add(const Pt& a_p)
+			{
+				p.push_back(a_p);
+				const int id = static_cast<int>(p.size()) - 1;
+				cells[Key(static_cast<std::int64_t>(std::floor(a_p.x / kSnap)), static_cast<std::int64_t>(std::floor(a_p.y / kSnap)))].push_back(id);
+				return id;
+			}
+			// the corner at a point (one there already, or a new one)
+			int At(const Pt& a_p)
+			{
+				const auto cx = static_cast<std::int64_t>(std::floor(a_p.x / kSnap));
+				const auto cy = static_cast<std::int64_t>(std::floor(a_p.y / kSnap));
+				int        best = -1;
+				double     bestD = kSnap * kSnap;
+				for (std::int64_t dy = -1; dy <= 1; ++dy) {
+					for (std::int64_t dx = -1; dx <= 1; ++dx) {
+						const auto it = cells.find(Key(cx + dx, cy + dy));
+						if (it == cells.end()) {
+							continue;
+						}
+						for (const int id : it->second) {
+							const auto& q = p[id];
+							const double d = (q.x - a_p.x) * (q.x - a_p.x) + (q.y - a_p.y) * (q.y - a_p.y);
+							if (d <= bestD && std::fabs(q.z - a_p.z) < kFloorGap) {
+								best = id, bestD = d;
+							}
+						}
+					}
+				}
+				return best >= 0 ? best : Add(a_p);
+			}
+		};
+
+		double Cross(const Pt& a, const Pt& b, const Pt& c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }
+
+		double Area(const Verts& a_v, const Poly& a_p)  // (signed, twice: the original's winding positive or negative)
+		{
+			double s = 0.0;
+			for (std::size_t i = 0; i < a_p.size(); ++i) {
+				const auto& a = a_v.p[a_p[i]];
+				const auto& b = a_v.p[a_p[(i + 1) % a_p.size()]];
+				s += a.x * b.y - b.x * a.y;
+			}
+			return s;
+		}
+
+		// A box as four half-planes: outward normal (nx, ny) and d, a point p outside that side when n.p - d > 0
+		struct Side
+		{
+			double nx, ny, d;
+		};
+		struct Box
+		{
+			double cx, cy, hx, hy;
+			double ax, ay, bx, by;  // its own X and Y axes in the world
+			Side   sides[4];
+			Pt     corners[4];
+			double z0, z1;
+		};
+
+		Box MakeBox(const NavBox& a_b, double a_margin)
+		{
+			Box b{};
+			b.cx = a_b.cx, b.cy = a_b.cy;
+			b.hx = a_b.hx + a_margin, b.hy = a_b.hy + a_margin;
+			const double s = std::sin(a_b.yaw), c = std::cos(a_b.yaw);
+			b.ax = c, b.ay = -s;  // (its local x: lx = dx cos - dy sin, as the plugin's Footprint)
+			b.bx = s, b.by = c;   // (its local y: ly = dx sin + dy cos)
+			const double pa = b.ax * b.cx + b.ay * b.cy, pb = b.bx * b.cx + b.by * b.cy;
+			b.sides[0] = { b.ax, b.ay, pa + b.hx };
+			b.sides[1] = { b.bx, b.by, pb + b.hy };
+			b.sides[2] = { -b.ax, -b.ay, -pa + b.hx };
+			b.sides[3] = { -b.bx, -b.by, -pb + b.hy };
+			const double sx[4] = { 1, 1, -1, -1 }, sy[4] = { -1, 1, 1, -1 };
+			for (int i = 0; i < 4; ++i) {
+				b.corners[i] = { b.cx + sx[i] * b.hx * b.ax + sy[i] * b.hy * b.bx, b.cy + sx[i] * b.hx * b.ay + sy[i] * b.hy * b.by, 0.0 };
+			}
+			b.z0 = a_b.z0, b.z1 = a_b.z1;
+			return b;
+		}
+
+		// A polygon and a box overlap (more than touching): separating axes
+		bool Overlaps(const Verts& a_v, const Poly& a_p, const Box& a_b)
+		{
+			auto separated = [&](double nx, double ny) {
+				double pmin = 1e30, pmax = -1e30, bmin = 1e30, bmax = -1e30;
+				for (const int id : a_p) {
+					const double d = nx * a_v.p[id].x + ny * a_v.p[id].y;
+					pmin = (std::min)(pmin, d), pmax = (std::max)(pmax, d);
+				}
+				for (const auto& c : a_b.corners) {
+					const double d = nx * c.x + ny * c.y;
+					bmin = (std::min)(bmin, d), bmax = (std::max)(bmax, d);
+				}
+				const double len = std::sqrt(nx * nx + ny * ny);
+				return len < 1e-12 || (std::min)(pmax, bmax) - (std::max)(pmin, bmin) < 1e-3 * len;
+			};
+			if (separated(a_b.ax, a_b.ay) || separated(a_b.bx, a_b.by)) {
+				return false;
+			}
+			for (std::size_t i = 0; i < a_p.size(); ++i) {
+				const auto& a = a_v.p[a_p[i]];
+				const auto& c = a_v.p[a_p[(i + 1) % a_p.size()]];
+				if (separated(-(c.y - a.y), c.x - a.x)) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		// A convex polygon cut by a line: the part outside the side (a_out), or inside it. A new corner where a side of
+		// the polygon crosses the line: worked out from the side's two corners in the same order whichever triangle
+		// it's met from, so both triangles along it get the very same corner
+		Poly Clip(Verts& a_v, const Poly& a_p, const Side& a_s, bool a_out)
+		{
+			// (a corner this near the line is on it: no sliver a hair wide cut off beside it, the box's side bent the
+			// hair to meet it. The same corner and line decide the same in every triangle)
+			const double eps = 0.1;
+			const int    keep = a_out ? 1 : -1;
+			auto         side = [&](int id) {
+                const double s = a_s.nx * a_v.p[id].x + a_s.ny * a_v.p[id].y - a_s.d;
+                return s > eps ? 1 : s < -eps ? -1 : 0;
+			};
+			Poly out;
+			for (std::size_t i = 0; i < a_p.size(); ++i) {
+				const int a = a_p[i], b = a_p[(i + 1) % a_p.size()];
+				const int ca = side(a), cb = side(b);
+				if (ca == keep || ca == 0) {
+					out.push_back(a);
+				}
+				if ((ca == keep && cb == -keep) || (ca == -keep && cb == keep)) {
+					const int    lo = (std::min)(a, b), hi = (std::max)(a, b);
+					const Pt     pl = a_v.p[lo], ph = a_v.p[hi];
+					const double sl = a_s.nx * pl.x + a_s.ny * pl.y - a_s.d;
+					const double sh = a_s.nx * ph.x + a_s.ny * ph.y - a_s.d;
+					const double t = sl / (sl - sh);
+					out.push_back(a_v.At({ pl.x + (ph.x - pl.x) * t, pl.y + (ph.y - pl.y) * t, pl.z + (ph.z - pl.z) * t }));
+				}
+			}
+			// (the same corner twice running: once)
+			Poly clean;
+			for (const int id : out) {
+				if (clean.empty() || clean.back() != id) {
+					clean.push_back(id);
+				}
+			}
+			while (clean.size() > 1 && clean.front() == clean.back()) {
+				clean.pop_back();
+			}
+			return clean;
+		}
+
+		// A convex polygon less a box: the parts outside it, each convex (cut off by the box's sides in turn)
+		std::vector<Poly> Less(Verts& a_v, const Poly& a_p, const Box& a_b, double a_sign)
+		{
+			std::vector<Poly> parts;
+			Poly              rest = a_p;
+			for (const auto& s : a_b.sides) {
+				Poly out = Clip(a_v, rest, s, true);
+				if (out.size() >= 3 && Area(a_v, out) * a_sign > 1e-2) {
+					parts.push_back(std::move(out));
+				}
+				rest = Clip(a_v, rest, s, false);
+				if (rest.size() < 3 || Area(a_v, rest) * a_sign <= 1e-2) {
+					break;  // (nothing of it in the box left)
+				}
+			}
+			return parts;  // (rest: in the box, gone)
+		}
+
+		// A corner on a polygon's side (not one of its ends) put in it: then no side of one triangle has another's
+		// corner in the middle of it
+		bool PutInCorners(const Verts& a_v, Poly& a_p, const std::vector<int>& a_candidates)
+		{
+			bool changed = false;
+			Poly out;
+			for (std::size_t i = 0; i < a_p.size(); ++i) {
+				const int a = a_p[i], b = a_p[(i + 1) % a_p.size()];
+				out.push_back(a);
+				const auto&                          pa = a_v.p[a];
+				const auto&                          pb = a_v.p[b];
+				const double                         dx = pb.x - pa.x, dy = pb.y - pa.y;
+				const double                         len2 = dx * dx + dy * dy;
+				std::vector<std::pair<double, int>> on;
+				if (len2 > 1e-12) {
+					for (const int w : a_candidates) {
+						if (w == a || w == b) {
+							continue;
+						}
+						const auto&  pw = a_v.p[w];
+						const double t = ((pw.x - pa.x) * dx + (pw.y - pa.y) * dy) / len2;
+						if (t <= 1e-6 || t >= 1.0 - 1e-6) {
+							continue;
+						}
+						const double off = std::fabs((pw.x - pa.x) * dy - (pw.y - pa.y) * dx) / std::sqrt(len2);
+						if (off < kOnLine && std::fabs(pw.z - (pa.z + (pb.z - pa.z) * t)) < kFloorGap) {
+							on.emplace_back(t, w);
+						}
+					}
+				}
+				std::sort(on.begin(), on.end());
+				for (const auto& [t, w] : on) {
+					if (out.back() != w) {
+						out.push_back(w);
+						changed = true;
+					}
+				}
+			}
+			a_p = std::move(out);
+			return changed;
+		}
+
+		bool OnSegment(const Pt& p, const Pt& a, const Pt& b, double a_tol = kOnLine)
+		{
+			const double dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy;
+			if (len2 < 1e-12) {
+				return false;
+			}
+			const double t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2;
+			return t > 1e-6 && t < 1.0 - 1e-6 && std::fabs((p.x - a.x) * dy - (p.y - a.y) * dx) / std::sqrt(len2) < a_tol;
+		}
+
+		// A convex polygon (corners on its sides allowed) in triangles: ears cut off, none with a corner on its new side
+		bool Triangulate(const Verts& a_v, Poly a_p, double a_sign, std::vector<std::array<int, 3>>& a_out)
+		{
+			while (a_p.size() > 3) {
+				int    best = -1;
+				double bestScore = -1.0;
+				const auto n = a_p.size();
+				for (std::size_t i = 0; i < n; ++i) {
+					const auto& pa = a_v.p[a_p[(i + n - 1) % n]];
+					const auto& pb = a_v.p[a_p[i]];
+					const auto& pc = a_v.p[a_p[(i + 1) % n]];
+					const double ar = Cross(pa, pb, pc) * a_sign;
+					if (ar <= 1e-6) {
+						continue;  // (a corner along a straight side: no ear)
+					}
+					bool clear = true;
+					for (std::size_t j = 0; j < n && clear; ++j) {
+						if (j == i || j == (i + 1) % n || j == (i + n - 1) % n) {
+							continue;
+						}
+						const auto& pj = a_v.p[a_p[j]];
+						if (OnSegment(pj, pa, pc, 1e-4) || (Cross(pa, pb, pj) * a_sign > 0 && Cross(pb, pc, pj) * a_sign > 0 && Cross(pc, pa, pj) * a_sign > 0)) {
+							clear = false;
+						}
+					}
+					if (!clear) {
+						continue;
+					}
+					// (the fullest ear first: fewer slivers)
+					const double l = std::hypot(pa.x - pb.x, pa.y - pb.y) + std::hypot(pb.x - pc.x, pb.y - pc.y) + std::hypot(pc.x - pa.x, pc.y - pa.y);
+					const double score = ar / (l * l + 1e-9);
+					if (score > bestScore) {
+						best = static_cast<int>(i), bestScore = score;
+					}
+				}
+				if (best < 0) {
+					return false;
+				}
+				const auto n2 = a_p.size();
+				a_out.push_back({ a_p[(best + n2 - 1) % n2], a_p[best], a_p[(best + 1) % n2] });
+				a_p.erase(a_p.begin() + best);
+			}
+			if (Cross(a_v.p[a_p[0]], a_v.p[a_p[1]], a_v.p[a_p[2]]) * a_sign <= 1e-6) {
+				return false;
+			}
+			a_out.push_back({ a_p[0], a_p[1], a_p[2] });
+			return true;
+		}
+	}
+
+	namespace
+	{
+		NavCutResult CutOnce(const std::vector<NavVert>& a_verts, const std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected,
+			const std::vector<NavBox>& a_boxes, float a_margin);
+	}
+
+	NavCutResult CutNavmesh(const std::vector<NavVert>& a_verts, const std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected,
+		const std::vector<NavBox>& a_boxes, float a_margin)
+	{
+		auto r = CutOnce(a_verts, a_tris, a_protected, a_boxes, a_margin);
+		if (r.ok) {
+			return r;
+		}
+		// Something wouldn't cut (the game's navmeshes have triangles lying over each other, unjoined, here and there:
+		// a box over one of those can't be cut clean). Each box that cuts clean on its own, kept if it still does with
+		// those kept before it; the rest left out (as if a door's: that piece walked round by the floor plan alone)
+		const std::string   why = r.why;
+		std::vector<NavBox> alone;
+		int                 failed = 0;
+		for (const auto& b : a_boxes) {
+			if (CutOnce(a_verts, a_tris, a_protected, { b }, a_margin).ok) {
+				alone.push_back(b);
+			} else {
+				++failed;
+			}
+		}
+		r = CutOnce(a_verts, a_tris, a_protected, alone, a_margin);
+		if (!r.ok) {
+			// (each clean alone, not all together: added one by one, each kept if they still cut clean)
+			std::vector<NavBox> kept;
+			for (const auto& b : alone) {
+				kept.push_back(b);
+				if (!CutOnce(a_verts, a_tris, a_protected, kept, a_margin).ok) {
+					kept.pop_back();
+					++failed;
+				}
+			}
+			r = CutOnce(a_verts, a_tris, a_protected, kept, a_margin);
+		}
+		r.boxesFailed = failed;
+		r.firstWhy = why;
+		return r;
+	}
+
+	namespace
+	{
+	NavCutResult CutOnce(const std::vector<NavVert>& a_verts, const std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected,
+		const std::vector<NavBox>& a_boxes, float a_margin)
+	{
+		NavCutResult r;
+		const int    nv = static_cast<int>(a_verts.size()), nt = static_cast<int>(a_tris.size());
+		Verts        v;
+		v.p.reserve(a_verts.size() + 1024);
+		for (const auto& p : a_verts) {
+			v.Add({ p.x, p.y, p.z });
+		}
+		auto live = [&](int t) { return !(a_tris[t].flags & kNavDeleted); };
+		auto valid = [&](int t) {
+			const auto& tr = a_tris[t];
+			return tr.v[0] < nv && tr.v[1] < nv && tr.v[2] < nv;
+		};
+		std::vector<std::uint8_t> isProtected(nt, 0);
+		for (const auto t : a_protected) {
+			if (t < nt) {
+				isProtected[t] = 1;
+			}
+		}
+		for (int t = 0; t < nt; ++t) {
+			if (a_tris[t].flags & kNavLinkFlags) {
+				isProtected[t] = 1;
+			}
+		}
+		auto triPoly = [&](int t) { return Poly{ a_tris[t].v[0], a_tris[t].v[1], a_tris[t].v[2] }; };
+		auto midZ = [&](int t) { return (v.p[a_tris[t].v[0]].z + v.p[a_tris[t].v[1]].z + v.p[a_tris[t].v[2]].z) / 3.0; };
+		auto neighbours = [&](int t, std::vector<int>& a_out) {
+			for (int k = 0; k < 3; ++k) {
+				const auto o = a_tris[t].n[k];
+				if (!(a_tris[t].flags & (1 << k)) && o != kNavNone && o < nt) {
+					a_out.push_back(o);
+				}
+			}
+		};
+
+		// each box, and the triangles it's over: left out if it touches a door's triangle or a link's (or one beside)
+		std::vector<Box>              boxes;
+		std::vector<std::vector<int>> over;  // per triangle: the boxes over it
+		over.resize(nt);
+		for (const auto& nb : a_boxes) {
+			const Box        b = MakeBox(nb, a_margin);
+			std::vector<int> under;
+			for (int t = 0; t < nt; ++t) {
+				if (!live(t) || !valid(t)) {
+					continue;
+				}
+				const double z = midZ(t);
+				if (z < b.z0 || z > b.z1) {
+					continue;
+				}
+				if (Overlaps(v, triPoly(t), b)) {
+					under.push_back(t);
+				}
+			}
+			if (under.empty()) {
+				continue;
+			}
+			// (over a door's triangle, or a link's: left out. One beside it only matters if the cut would change that
+			// one too: checked once it's cut, below)
+			if (std::any_of(under.begin(), under.end(), [&](int t) { return isProtected[t] != 0; })) {
+				++r.boxesSkipped;
+				continue;
+			}
+			const int bi = static_cast<int>(boxes.size());
+			boxes.push_back(b);
+			for (const int t : under) {
+				over[t].push_back(bi);
+			}
+		}
+
+		// the triangles under boxes, less the boxes: convex parts each
+		std::map<int, std::vector<Poly>> parts;
+		std::map<int, double>            sign;
+		for (int t = 0; t < nt; ++t) {
+			if (over[t].empty()) {
+				continue;
+			}
+			const Poly   tp = triPoly(t);
+			const double s = Area(v, tp) >= 0.0 ? 1.0 : -1.0;
+			if (std::fabs(Area(v, tp)) < 1e-6) {
+				continue;  // (a triangle with no floor: left be)
+			}
+			std::vector<Poly> polys{ tp };
+			for (const int bi : over[t]) {
+				std::vector<Poly> next;
+				for (const auto& p : polys) {
+					if (Overlaps(v, p, boxes[bi])) {
+						auto less = Less(v, p, boxes[bi], s);
+						next.insert(next.end(), less.begin(), less.end());
+					} else {
+						next.push_back(p);
+					}
+				}
+				polys = std::move(next);
+			}
+			parts[t] = std::move(polys);
+			sign[t] = s;
+		}
+		if (parts.empty()) {
+			r.ok = true;
+			return r;
+		}
+		std::set<int> boxesUsed;
+		for (const auto& [t, ps] : parts) {
+			for (const int bi : over[t]) {
+				boxesUsed.insert(bi);
+			}
+		}
+		r.boxesCut = static_cast<int>(boxesUsed.size());
+
+		// the triangles beside them (their shared sides may have new corners on them)
+		std::set<int> ring;
+		for (const auto& [t, ps] : parts) {
+			std::vector<int> nb;
+			neighbours(t, nb);
+			for (const int o : nb) {
+				if (!parts.contains(o) && live(o) && valid(o)) {
+					ring.insert(o);
+				}
+			}
+		}
+		// every polygon: the corners on its sides put in, from the triangle itself and from the one joined across that
+		// side, never from one that merely lies there (the game's navmeshes have triangles overlapping a little,
+		// unjoined). A triangle beside that gets one is changed too
+		std::map<int, std::vector<int>> own;  // each triangle cut: the corners of its parts
+		for (const auto& [t, ps] : parts) {
+			std::set<int> c;
+			for (const auto& p : ps) {
+				c.insert(p.begin(), p.end());
+			}
+			own[t].assign(c.begin(), c.end());
+		}
+		auto onSide = [&](int t, int k, int id) {  // a corner on triangle t's side k (its ends included)
+			const auto& a = v.p[a_tris[t].v[k]];
+			const auto& b = v.p[a_tris[t].v[(k + 1) % 3]];
+			const auto& p = v.p[id];
+			const double dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+			if (l2 < 1e-12) {
+				return false;
+			}
+			const double u = ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2;
+			return u > -1e-6 && u < 1 + 1e-6 && std::fabs((p.x - a.x) * dy - (p.y - a.y) * dx) / std::sqrt(l2) < kOnLine;
+		};
+		// a polygon of triangle t: each side, the corners that can go on it
+		auto putIn = [&](int t, Poly& p, bool a_ring) {
+			bool changedAny = false;
+			Poly out;
+			for (std::size_t i = 0; i < p.size(); ++i) {
+				const int a = p[i], b = p[(i + 1) % p.size()];
+				std::vector<int> c;
+				if (!a_ring) {
+					c = own[t];
+				}
+				for (int k = 0; k < 3; ++k) {
+					// (a triangle whole, beside: its sides in order, side i is edge i. That matters for one with no
+					// floor, all three corners in a line, where every side lies along the others)
+					const bool here = a_ring ? static_cast<std::size_t>(k) == i : onSide(t, k, a) && onSide(t, k, b);
+					const auto o = a_tris[t].n[k];
+					if ((a_tris[t].flags & (1 << k)) || o == kNavNone || o >= nt || !own.contains(o) || !here) {
+						continue;
+					}
+					c.insert(c.end(), own[o].begin(), own[o].end());
+				}
+				Poly seg{ a, b };
+				PutInCorners(v, seg, c);
+				// (seg: a, what's on a-b, then b and back round to a: all but the last b)
+				for (std::size_t j = 0; j + 1 < seg.size(); ++j) {
+					if (seg[j] == b) {
+						break;
+					}
+					out.push_back(seg[j]);
+				}
+				changedAny = changedAny || seg.size() > 2;
+			}
+			p = std::move(out);
+			return changedAny;
+		};
+		std::map<int, std::vector<Poly>> changed;
+		for (auto& [t, ps] : parts) {
+			// (unchanged: still the one polygon, its own three corners)
+			const auto& o = a_tris[t].v;
+			bool        same = ps.size() == 1 && ps[0].size() == 3 &&
+			            std::is_permutation(ps[0].begin(), ps[0].end(), std::begin(o), std::end(o), [](int x, std::uint16_t y) { return x == y; });
+			for (auto& p : ps) {
+				same = !putIn(t, p, false) && same;
+			}
+			if (!same) {
+				changed[t] = ps;
+			}
+		}
+		for (const int t : ring) {
+			Poly p = triPoly(t);
+			if (putIn(t, p, true)) {
+				changed[t] = { p };
+				sign[t] = Area(v, triPoly(t)) >= 0.0 ? 1.0 : -1.0;
+			}
+		}
+		if (changed.empty()) {
+			r.ok = true;
+			return r;
+		}
+		for (const auto& [t, ps] : changed) {
+			if (isProtected[t]) {
+				r.why = "it would change a door's or a link's triangle (" + std::to_string(t) + ")";
+				return r;
+			}
+		}
+
+		// in triangles
+		std::vector<std::array<int, 3>> tris;
+		std::vector<int>                source;
+		double                          before = 0.0, after = 0.0;
+		for (const auto& [t, ps] : changed) {
+			before += std::fabs(Area(v, triPoly(t))) / 2.0;
+			for (const auto& p : ps) {
+				std::vector<std::array<int, 3>> out;
+				if (std::fabs(Area(v, triPoly(t))) < 1e-6) {
+					// (a triangle with no floor, beside a cut, with a corner put on its side: a fan of them, no floor
+					// still, joining what it joined)
+					for (std::size_t i = 1; i + 1 < p.size(); ++i) {
+						out.push_back({ p[0], p[i], p[i + 1] });
+					}
+				} else if (!Triangulate(v, p, sign[t], out)) {
+					r.why = "a part of triangle " + std::to_string(t) + " wouldn't go into triangles";
+					return r;
+				}
+				for (const auto& tr : out) {
+					tris.push_back(tr);
+					source.push_back(t);
+					after += std::fabs(Cross(v.p[tr[0]], v.p[tr[1]], v.p[tr[2]])) / 2.0;
+				}
+			}
+		}
+		if (static_cast<std::size_t>(nt) + tris.size() >= 0xFFFF || v.p.size() >= 0xFFFF) {
+			r.why = "more triangles or corners than a navmesh takes";
+			return r;
+		}
+
+		// joined: each new triangle's sides to the new one or the unchanged one across them (by their corners)
+		std::map<std::pair<int, int>, std::pair<int, int>> sideOf;  // (a, b) -> (triangle, side)
+		auto add = [&](int a, int b, int tri, int k) {
+			return sideOf.emplace(std::make_pair(a, b), std::make_pair(tri, k)).second;
+		};
+		for (std::size_t i = 0; i < tris.size(); ++i) {
+			for (int k = 0; k < 3; ++k) {
+				if (!add(tris[i][k], tris[i][(k + 1) % 3], nt + static_cast<int>(i), k)) {
+					r.why = "two new triangles on the same side";
+					return r;
+				}
+			}
+		}
+		std::set<int> unchangedBeside;
+		for (const auto& [t, ps] : changed) {
+			std::vector<int> nb;
+			neighbours(t, nb);
+			for (const int o : nb) {
+				if (!changed.contains(o) && live(o) && valid(o)) {
+					unchangedBeside.insert(o);
+				}
+			}
+		}
+		for (const int u : unchangedBeside) {
+			for (int k = 0; k < 3; ++k) {
+				add(a_tris[u].v[k], a_tris[u].v[(k + 1) % 3], u, k);
+			}
+		}
+		r.newTris.resize(tris.size());
+		for (std::size_t i = 0; i < tris.size(); ++i) {
+			auto& nt3 = r.newTris[i];
+			const auto& src = a_tris[source[i]];
+			for (int k = 0; k < 3; ++k) {
+				nt3.v[k] = static_cast<std::uint16_t>(tris[i][k]);
+				const auto it = sideOf.find({ tris[i][(k + 1) % 3], tris[i][k] });
+				nt3.n[k] = it != sideOf.end() ? static_cast<std::uint16_t>(it->second.first) : kNavNone;
+			}
+			nt3.flags = static_cast<std::uint16_t>(src.flags & ~(kNavLinkFlags | kNavDeleted));
+			nt3.cover = 0;
+			r.newTriSource.push_back(static_cast<std::uint16_t>(source[i]));
+		}
+		for (const int u : unchangedBeside) {
+			std::array<std::uint16_t, 3> n{ a_tris[u].n[0], a_tris[u].n[1], a_tris[u].n[2] };
+			for (int k = 0; k < 3; ++k) {
+				if ((a_tris[u].flags & (1 << k)) || n[k] == kNavNone || !changed.contains(n[k])) {
+					continue;
+				}
+				const auto it = sideOf.find({ a_tris[u].v[(k + 1) % 3], a_tris[u].v[k] });
+				if (it == sideOf.end() || it->second.first < nt) {
+					// (nothing across it now: right, if the box covers that side; else a new triangle's missing there)
+					const auto& pa = v.p[a_tris[u].v[k]];
+					const auto& pb = v.p[a_tris[u].v[(k + 1) % 3]];
+					const double mx = (pa.x + pb.x) / 2.0, my = (pa.y + pb.y) / 2.0;
+					const bool   covered = std::any_of(boxes.begin(), boxes.end(), [&](const Box& b) {
+                        const double dx = mx - b.cx, dy = my - b.cy;
+                        return std::fabs(dx * b.ax + dy * b.ay) <= b.hx + 0.05 && std::fabs(dx * b.bx + dy * b.by) <= b.hy + 0.05;
+                    });
+					if (!covered) {
+						r.why = "triangle " + std::to_string(u) + " lost its neighbour across a side";
+						return r;
+					}
+					n[k] = kNavNone;
+					continue;
+				}
+				n[k] = static_cast<std::uint16_t>(it->second.first);
+			}
+			r.relinked.emplace_back(static_cast<std::uint16_t>(u), n);
+		}
+		// every join both ways
+		for (std::size_t i = 0; i < r.newTris.size(); ++i) {
+			for (int k = 0; k < 3; ++k) {
+				const auto o = r.newTris[i].n[k];
+				if (o == kNavNone || o >= nt) {
+					if (o != kNavNone) {
+						const auto& other = r.newTris[o - nt];
+						if (std::none_of(std::begin(other.n), std::end(other.n), [&](std::uint16_t x) { return x == nt + i; })) {
+							r.why = "a join one way only";
+							return r;
+						}
+					}
+					continue;
+				}
+				const auto rl = std::find_if(r.relinked.begin(), r.relinked.end(), [&](const auto& e) { return e.first == o; });
+				if (rl == r.relinked.end() || std::none_of(rl->second.begin(), rl->second.end(), [&](std::uint16_t x) { return x == nt + i; })) {
+					r.why = "a join to an unchanged triangle one way only";
+					return r;
+				}
+			}
+		}
+		for (int id = nv; id < static_cast<int>(v.p.size()); ++id) {
+			r.newVerts.push_back({ static_cast<float>(v.p[id].x), static_cast<float>(v.p[id].y), static_cast<float>(v.p[id].z) });
+		}
+		for (const auto& [t, ps] : changed) {
+			r.deleted.push_back(static_cast<std::uint16_t>(t));
+		}
+		r.areaCut = static_cast<float>(before - after);
+		r.ok = true;
+		return r;
+	}
+	}
+}

@@ -21,7 +21,7 @@ add_commonlibsse_plugin(${PROJECT_NAME}
     SOURCES src/plugin/main.cpp src/plugin/Config.cpp src/plugin/World.cpp src/plugin/Shops.cpp src/plugin/Display.cpp
             src/plugin/Placement.cpp src/plugin/Customers.cpp src/plugin/Ledger.cpp src/plugin/Menu.cpp src/plugin/Overlay.cpp
             src/plugin/Theme.cpp src/plugin/Terrain.cpp src/plugin/Staff.cpp src/plugin/Workshop.cpp src/plugin/Icons.cpp src/plugin/Goods.cpp src/plugin/Lang.cpp src/plugin/WebUi.cpp src/plugin/Pictures.cpp src/plugin/Flyers.cpp
-            src/sim/Economy.cpp src/sim/WalkGrid.cpp)
+            src/sim/Economy.cpp src/sim/WalkGrid.cpp src/sim/NavCut.cpp)
 
 target_include_directories(${PROJECT_NAME} PRIVATE src/plugin src extern/SKSEMenuFramework)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/plugin/PCH.h)
@@ -32,5 +32,5 @@ if (MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /utf-8 /permissive- /Zc:preprocessor)
     target_link_options(${PROJECT_NAME} PRIVATE "$<$<CONFIG:Release>:/DEBUG:FULL;/OPT:REF;/OPT:ICF>")
     # the economy and the walk grid are plain C++ with no PCH of their own (they're tested without the game)
-    set_source_files_properties(src/sim/Economy.cpp src/sim/WalkGrid.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_source_files_properties(src/sim/Economy.cpp src/sim/WalkGrid.cpp src/sim/NavCut.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
