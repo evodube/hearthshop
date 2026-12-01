@@ -2,6 +2,10 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Customers.h"
 
+#include <atomic>
+#include <shared_mutex>
+#include <unordered_set>
+
 #include "Config.h"
 #include "EspIds.h"
 #include "Shops.h"
@@ -671,6 +675,8 @@ namespace Customers
 		// The floor plan only where the room's navmesh is: a spot off it (beside a wall, in a corner the navmesh leaves
 		// out) the game can't walk anyone to, and customers sent there by the floor plan stood stuck (0.29.0's log: half
 		// of those stuck were going somewhere off the navmesh)
+		std::unordered_map<RE::FormID, std::uint32_t> g_navFirst;  // (each navmesh's triangles when first seen this session)
+
 		void OnlyOnNavmesh(const Shops::Shop& a_s)
 		{
 			const auto* f = Shops::Forms(a_s.kind);
@@ -683,14 +689,36 @@ namespace Customers
 			const float               cs = g_grid.Cell();
 			std::vector<std::uint8_t> on(static_cast<std::size_t>(w) * h, 0);
 			const auto                o = g_grid.ToWorld(0, 0);  // (cell (0,0)'s centre)
+			int                       pieces = 0, obstacles = 0;
+			for (const auto id : a_s.furniture) {
+				if (auto* r = World::ByID(id)) {
+					++pieces;
+					obstacles += r->GetObstacle() ? 1 : 0;
+				}
+			}
+			using TF = RE::BSNavmeshTriangle::TriangleFlag;
 			for (auto& sp : arr->navMeshes) {
 				auto* nm = sp.get();
 				if (!nm) {
 					continue;
 				}
 				const auto& vs = nm->vertices;
+				// (for the log: whether the game's cut it round the furniture, the obstacles: more triangles than the
+				// plugin's, some deleted, its own cut records)
+				int deleted = 0;
 				for (const auto& t : nm->triangles) {
-					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size()) {
+					deleted += t.triangleFlags.all(TF::kDeleted) ? 1 : 0;
+				}
+				auto& first = g_navFirst[nm->GetFormID()];
+				if (!first) {
+					first = nm->triangles.size();
+				}
+				Log(fmt::format("  navmesh {:08X}: {} triangles ({} first seen; {} deleted), {} vertices, {} cut record(s), {} triangle(s) under "
+								"obstacles; {} of {} pieces obstacles to the game",
+					nm->GetFormID(), nm->triangles.size(), first, deleted, vs.size(), nm->obstacles.size(),
+					nm->triangleToObstacleMap ? nm->triangleToObstacleMap->size() : 0, obstacles, pieces));
+				for (const auto& t : nm->triangles) {
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || t.triangleFlags.all(TF::kDeleted)) {
 						continue;
 					}
 					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
@@ -2681,6 +2709,74 @@ namespace Customers
 	{
 		g_gridDirty = true;
 		g_learned.clear();  // (moved about: what stopped them may be gone)
+		RefreshObstacles();
+	}
+
+	namespace
+	{
+		std::shared_mutex              g_obstMx;
+		std::unordered_set<RE::FormID> g_obstacles;
+		std::atomic<bool>              g_anyObstacles{ false };
+
+		// TESObjectREFR's GetObstacle (vtable 0x1D: its base form's Obstacle flag): true for a shop's piece
+		struct RefGetObstacle
+		{
+			static bool thunk(const RE::TESObjectREFR* a_this)
+			{
+				if (g_anyObstacles.load(std::memory_order_relaxed) && a_this) {
+					std::shared_lock l(g_obstMx);
+					if (g_obstacles.contains(a_this->GetFormID())) {
+						return true;
+					}
+				}
+				return func(a_this);
+			}
+			static inline REL::Relocation<decltype(thunk)> func;
+		};
+	}
+
+	void InstallObstacleHook()
+	{
+		REL::Relocation<std::uintptr_t> vtbl{ RE::VTABLE_TESObjectREFR[0] };
+		RefGetObstacle::func = vtbl.write_vfunc(0x1D, RefGetObstacle::thunk);
+		spdlog::info("Shop furniture counts as an obstacle to the game's pathing (its own navmesh cutting)");
+	}
+
+	void RefreshObstacles(bool a_reload)
+	{
+		std::unordered_set<RE::FormID> now;
+		for (const auto& s : Shops::All()) {
+			if (s.packed || sim::IsStall(s.kind)) {
+				continue;
+			}
+			for (const auto id : s.furniture) {
+				auto* r = World::ByID(id);
+				if (r && !r->IsDisabled() && !WalkedUnder(r) && !WalkedOn(r) && !r->Is(RE::FormType::ActorCharacter)) {
+					now.insert(id);
+				}
+			}
+		}
+		std::vector<RE::FormID> added;
+		{
+			std::unique_lock l(g_obstMx);
+			for (const auto id : now) {
+				if (!g_obstacles.contains(id)) {
+					added.push_back(id);
+				}
+			}
+			g_obstacles = std::move(now);
+			g_anyObstacles = !g_obstacles.empty();
+		}
+		// (a piece already in, the game asked before it counted: its 3D again, for the game to take it as one)
+		int again = 0;
+		for (const auto id : a_reload ? added : std::vector<RE::FormID>{}) {
+			if (auto* r = World::ByID(id); r && r->Is3DLoaded()) {
+				World::Reload(r, nullptr);
+				++again;
+			}
+		}
+		spdlog::info("Obstacles to the game's pathing: {} shop piece(s){}", g_obstacles.size(),
+			again ? fmt::format(", {} loaded again to count", again) : std::string());
 	}
 
 	namespace

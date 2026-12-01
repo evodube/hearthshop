@@ -37,6 +37,13 @@ namespace Customers
 	bool                 Serve(RE::TESObjectREFR* a_ref);
 	bool                 ServeText(const RE::TESObjectREFR* a_ref, std::string& a_text);
 	void                 InstallServeHooks();
+	// The game's own navmesh cutting round the shops' furniture: every piece put down (not rugs, hangings, lamps, stairs)
+	// counts as an obstacle to the game, as its gates and movable shelves do (Obstacle, a base form's flag), so the
+	// game cuts the room's navmesh round its collision and walks everyone round it, right up to it
+	void                 InstallObstacleHook();
+	// the pieces again, from every shop (on load, and as the layout changes). a_reload: any newly counted that's in
+	// already, loaded again so the game takes it as one (a piece just put down is loaded again by the placing)
+	void                 RefreshObstacles(bool a_reload = false);
 
 	void Save(SKSE::SerializationInterface* a_intfc);
 	void LoadRecord(SKSE::SerializationInterface* a_intfc, std::uint32_t a_version);  // the 'CUST' record  // anyone who was mid-visit is sent home
