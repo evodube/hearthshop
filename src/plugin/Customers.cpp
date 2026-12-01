@@ -109,6 +109,7 @@ namespace Customers
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
 			int               blockedBy = 0;      // (times running someone stood in their way)
+			int               jams = 0;           // (run into someone this walk: times stood still for them, or gone round)
 			float             doorCheck = 0.0f;   // (since they were last looked at for heading out of the door)
 			float             doorD = 1e9f;       // (how far from the door at that look)
 			int               turnedBack = 0;     // (times turned back from the door mid-visit)
@@ -554,6 +555,59 @@ namespace Customers
 		void SetRawFlags(RE::BSNavmeshTriangle& a_t, std::uint16_t a_f) { std::memcpy(&a_t.triangleFlags, &a_f, sizeof(a_f)); }
 
 		// For the log: the room's navmesh triangle a point is on (a live one)
+		// For the log, someone stuck: what's in front of them toward where they're going (rays at shin, waist and chest
+		// height, up to 1.5 m or there), and who's standing close (anyone within 1.5 m: people jam in a narrow way)
+		std::string InTheWay(RE::Actor* a_a, const RE::NiPoint3& a_to)
+		{
+			if (!a_a) {
+				return {};
+			}
+			const auto pos = a_a->GetPosition();
+			float      dx = a_to.x - pos.x, dy = a_to.y - pos.y;
+			const float len = std::sqrt(dx * dx + dy * dy);
+			std::string out;
+			if (len > 1.0f) {
+				dx /= len, dy /= len;
+				const float reach = (std::min)(len, 100.0f);
+				for (const float h : { 25.0f, 60.0f, 100.0f }) {
+					World::Hit hit;
+					const RE::NiPoint3 from(pos.x + dx * 15.0f, pos.y + dy * 15.0f, pos.z + h);
+					const RE::NiPoint3 to(pos.x + dx * (15.0f + reach), pos.y + dy * (15.0f + reach), pos.z + h);
+					out += fmt::format(" at {:.0f} up: ", h);
+					if (!World::Ray(from, to, hit, a_a)) {
+						out += "clear;";
+						continue;
+					}
+					const float d = std::hypot(hit.point.x - pos.x, hit.point.y - pos.y);
+					if (hit.ref) {
+						const char* n = hit.ref->GetDisplayFullName();
+						auto*       b = hit.ref->GetBaseObject();
+						out += fmt::format("{} {:08X}{}{} {:.0f} off;", hit.ref->As<RE::Actor>() ? "person" : "thing", hit.ref->GetFormID(),
+							n && *n ? fmt::format(" ({})", n) : std::string(), b ? fmt::format(" base {:08X}", b->GetFormID()) : std::string(), d);
+					} else {
+						out += fmt::format("the room ({}) {:.0f} off;", hit.object && hit.object->name.c_str() && *hit.object->name.c_str() ? hit.object->name.c_str() : "no name", d);
+					}
+				}
+			}
+			std::string near;
+			if (auto* pl = RE::ProcessLists::GetSingleton()) {
+				for (auto& hd : pl->highActorHandles) {
+					auto  ptr = hd.get();
+					auto* o = ptr.get();
+					if (!o || o == a_a || o->GetParentCell() != a_a->GetParentCell()) {
+						continue;
+					}
+					const auto  op = o->GetPosition();
+					const float d = std::hypot(op.x - pos.x, op.y - pos.y);
+					if (d < 150.0f && std::fabs(op.z - pos.z) < 80.0f) {
+						const char* n = o->GetDisplayFullName();
+						near += fmt::format(" {} {:.0f} off{};", n && *n ? n : "?", d, IsCustomer(o) ? " (a customer)" : o->IsPlayerRef() ? " (you)" : "");
+					}
+				}
+			}
+			return fmt::format("ahead:{} close by:{}", out, near.empty() ? " nobody" : near);
+		}
+
 		std::string NavAt(const RE::NiPoint3& a_p)
 		{
 			auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(g_navCell);
@@ -2361,7 +2415,7 @@ namespace Customers
 			// standing still a long time while meant to be walking: stuck on something. Measured from where they last
 			// were 30 units off (frame to frame, someone walking moves under 4 units, and was counted as standing still:
 			// a long walk, up a stair, ended in a nudge). Only while walking.
-			if (a_v.phase == Phase::Walking && !a_v.path.empty()) {
+			if (a_v.phase == Phase::Walking && !a_v.path.empty() && a_v.yieldFor <= 0.0f) {  // (not while giving way: stood still on purpose)
 				if (pos.GetDistance(a_v.lastPos) > 30.0f) {
 					a_v.still = 0.0f;
 					a_v.lastPos = pos;
@@ -2525,6 +2579,7 @@ namespace Customers
 						if (started && (st == 1 || close)) {
 							++a_v.leg;
 							a_v.retries = 0;
+							a_v.jams = 0;
 							// (not the side steps: a step the game takes as done at once, never moving, had them step
 							// again and again, for ever, at the same spot)
 						}
@@ -2547,6 +2602,66 @@ namespace Customers
 							a_v.flag.reset();
 						}
 						break;
+					}
+					// Run into someone (two after the same way, bumping and bumping): one goes round, the other stands still
+					// till they're by. Someone stood (looking at a shelf, paying): we go round them. Both walking: the one
+					// with the way goes round, the other's held where they are a moment (nobody stepping back into them)
+					if (a_v.still > 1.0f && a_v.yieldFor <= 0.0f && !a_v.path.empty() && a_v.jams < 6) {
+						Visitor*   other = nullptr;
+						RE::Actor* otherA = nullptr;
+						float      best = 85.0f;
+						for (auto& o : g_visitors) {
+							auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
+							if (!oa) {
+								continue;
+							}
+							const auto  op = oa->GetPosition();
+							const float d = std::hypot(op.x - pos.x, op.y - pos.y);
+							if (d < best && std::fabs(op.z - pos.z) < 60.0f) {
+								best = d;
+								other = &o;
+								otherA = oa;
+							}
+						}
+						if (other) {
+							++a_v.jams;
+							const char* me = actor->GetDisplayFullName();
+							const char* them = otherA->GetDisplayFullName();
+							const bool  theyWalk = other->phase == Phase::Walking && !other->path.empty();
+							const bool  ourWay = !theyWalk || a_v.actor < other->actor || other->yieldFor > 0.0f;
+							if (ourWay) {
+								if (theyWalk) {
+									// (they stand still, where they are, till we're by)
+									Hold(otherA, true);
+									other->flag.reset();
+									other->yieldFor = 2.5f;
+									other->still = 0.0f;
+								}
+								auto p = PathAround(a_v, V2(pos), a_v.path.back());
+								a_v.still = 0.0f;
+								a_v.lastPos = pos;
+								if (p.size() >= 2) {
+									a_v.path = std::move(p);
+									a_v.leg = 0;
+									a_v.flag.reset();
+									a_v.legAge = 0.0f;
+									Log(fmt::format("{}: ran into {} ({:.0f} off){}: goes round them ({} legs)", me ? me : "?", them ? them : "?", best,
+										theyWalk ? ", who stands still for them" : ", stood there", a_v.path.size()));
+								} else {
+									Hold(actor, true);
+									a_v.yieldFor = 1.5f;
+									Log(fmt::format("{}: ran into {} ({:.0f} off): no way round them, waits", me ? me : "?", them ? them : "?", best));
+								}
+							} else {
+								Hold(actor, true);
+								a_v.flag.reset();
+								a_v.yieldFor = 2.5f;
+								a_v.still = 0.0f;
+								a_v.lastPos = pos;
+								Log(fmt::format("{}: ran into {} ({:.0f} off): stands still while they go round", me ? me : "?", them ? them : "?", best));
+							}
+							break;
+						}
 					}
 					// Stopped against something (a table, a corner, someone standing there): a way round it. What's just ahead
 					// of them, toward where they're going, is taken off the map for this one walk, and the way found again
@@ -2673,6 +2788,7 @@ namespace Customers
 								a_v.legAge = 0.0f;
 								Log(fmt::format("{}: walked into something at {:.0f},{:.0f}: a step along it, to {:.0f},{:.0f}",
 									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, best.x, best.y));
+								Log("  " + InTheWay(actor, RE::NiPoint3(to.x, to.y, to.z)));
 								if (!WalkTo(a_v, best)) {
 									a_v.flag.reset();
 								}
@@ -2696,6 +2812,7 @@ namespace Customers
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z, a_v.retries + 1));
 						Log(fmt::format("  standing on {}; going to {}", NavAt(pos),
 							NavAt(RE::NiPoint3(a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z))));
+						Log("  " + InTheWay(actor, RE::NiPoint3(a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z)));
 						if (!quit && leaving && World::InView(pos)) {
 							a_v.still = 0.0f;
 							a_v.legAge = 0.0f;
