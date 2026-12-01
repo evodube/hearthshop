@@ -2470,7 +2470,17 @@ namespace Customers
 					}
 				}
 			}
-			// just in: looking round for a few seconds, then off to the first thing they want to see
+			// just in: looking round for a few seconds, then off to the first thing they want to see (at once if
+			// someone's on their way out close by: not stood in the doorway in their way)
+			if (a_v.wander > 0.0f && a_v.phase == Phase::Wandering) {
+				for (const auto& o : g_visitors) {
+					auto* oa = &o != &a_v && o.after == Phase::Leaving && o.phase == Phase::Walking ? ActorOf(o) : nullptr;
+					if (oa && World::Dist2D(oa->GetPosition(), pos) < 250.0f) {
+						a_v.wander = (std::min)(a_v.wander, 0.01f);
+						break;
+					}
+				}
+			}
 			if (a_v.wander > 0.0f && (a_v.wander -= a_dt) <= 0.0f) {
 				a_v.flag.reset();
 				a_v.path.clear();
@@ -2586,7 +2596,10 @@ namespace Customers
 					const bool started = a_v.flag != nullptr;
 					const int  st = started ? a_v.flag->state.load() : -1;
 					const auto& wp = a_v.path[(std::min)(a_v.leg, a_v.path.size() - 1)];
-					const bool  close = World::Dist2D(pos, RE::NiPoint3(wp.x, wp.y, pos.z)) < 40.0f;
+					// (on the way out, the last leg: by the door is there. Everyone leaving made for the one spot just
+					// inside it, where those coming in stand looking round: they jostled there a minute)
+					const bool  lastOut = a_v.after == Phase::Leaving && a_v.leg + 1 >= a_v.path.size();
+					const bool  close = World::Dist2D(pos, RE::NiPoint3(wp.x, wp.y, pos.z)) < (lastOut ? 120.0f : 40.0f);
 					if (!started || st == 1 || close) {
 						if (started && (st == 1 || close)) {
 							++a_v.leg;
@@ -2840,6 +2853,13 @@ namespace Customers
 						Log(fmt::format("  standing on {}; going to {}", NavAt(pos),
 							NavAt(RE::NiPoint3(a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z))));
 						Log("  " + InTheWay(actor, RE::NiPoint3(a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z)));
+						if (leaving && World::Dist2D(pos, EntryPoint(a_s)) < 260.0f) {
+							Log(fmt::format("{}: stuck by the door on the way out: out they go", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+							a_v.flag.reset();
+							a_v.path.clear();
+							a_v.phase = Phase::Leaving;
+							break;
+						}
 						if (!quit && leaving && World::InView(pos)) {
 							a_v.still = 0.0f;
 							a_v.legAge = 0.0f;
