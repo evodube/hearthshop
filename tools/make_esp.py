@@ -1026,6 +1026,34 @@ def build(p, picks, out_esp, out_h):
                 companions_h.append((int(e["vanilla_id"], 16), True, pr.formid, float(part["x"]), float(part["y"]), float(part["z"])))
             print(f"catalog: {e['name']} (Skyrim.esm {e['vanilla_id']})")
             continue
+        if e.get("model"):
+            # a model shipped with Hearthshop (meshes\Hearthshop\...), on a static of our own; or, given door_like, a
+            # door of ours wearing it (the game's door's sounds, its record otherwise)
+            x0, y0, z0, x1, y1, z1 = e["bounds"]
+            obnd = struct.pack("<6h", x0, y0, z0, x1, y1, z1)
+            rid = OWN | int(e["id"], 16) if e.get("id") else ids()
+            if e.get("door_like"):
+                n = by_edid[e["door_like"]].copy(rid)
+                subs = []
+                for sb in n.subs:
+                    if sb.tag == "EDID":
+                        sb.data = zstr(f"HS_Late{k:02}")
+                    elif sb.tag == "OBND":
+                        sb.data = obnd
+                    elif sb.tag == "FULL":
+                        sb.data = zstr(e["name"])
+                    elif sb.tag == "MODL":
+                        sb.data = zstr(e["model"])
+                    elif sb.tag == "MODT":
+                        continue
+                    subs.append(sb)
+                n.subs = subs
+                tops["DOOR"].append(n)
+            else:
+                tops["STAT"].append(Record("STAT", 0, rid, [Sub("EDID", zstr(f"HS_Late{k:02}")), Sub("OBND", obnd), Sub("MODL", zstr(e["model"]))]))
+            catalog_h.append((rid, False, e["cat"], e["name"], e.get("sub") or ""))
+            print(f"catalog: {e['name']} ({e['model']}{', a door' if e.get('door_like') else ''})")
+            continue
         r = by_edid.get(e["edid"])
         if not r or not r.model:
             print(f"!! late catalog: {e['edid']} not found")
@@ -1059,6 +1087,10 @@ def build(p, picks, out_esp, out_h):
     by_any = {r.edid: r for r in p.records.values() if r.edid}
     for e in picks.get("lights", []):
         fx, li = by_any.get(e["fixture"]), by_any.get(e["light"])
+        if e.get("model"):
+            # a fixture shipped with Hearthshop: its model and bounds given
+            x0, y0, z0, x1, y1, z1 = e["bounds"]
+            fx = Record("STAT", 0, 0, [Sub("OBND", struct.pack("<6h", x0, y0, z0, x1, y1, z1)), Sub("MODL", zstr(e["model"]))])
         if not fx or not li or li.tag != "LIGH":
             print(f"!! light fixture {e['name']}: {e['fixture']} / {e['light']} not found")
             continue

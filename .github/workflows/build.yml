@@ -172,6 +172,8 @@ jobs:
           if (Test-Path Hearthshop.esp) { Copy-Item Hearthshop.esp "$out/Data/" } else { Write-Output "::warning::Hearthshop.esp not built yet (tools/make_esp.py)" }
           Copy-Item LICENSE.txt "$p/"
           Copy-Item assets/download/README.txt "$p/"
+          # models shipped with Hearthshop (the SkyBuild building pieces, GPL v3, with their licence)
+          Copy-Item -Recurse assets/meshes "$out/Data/meshes"
 
       - name: Publish package to dist branch
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dist]')

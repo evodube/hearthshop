@@ -24,5 +24,8 @@ your goods drawn in 3D (and turned in your hand in the ledger), and portraits of
 Other languages: the game's own, from Hearthshop\Lang\<language>.json (Language= in Hearthshop.ini to choose). To
 translate, see Hearthshop\Lang\TRANSLATING.md: one file, no tools needed.
 
+The plank walls, floors, stairs, beams, railing, roofs, door, weapon rack and candle sconce are from SkyBuild by
+sokco816 (https://github.com/Sokco/SkyBuild), GPL v3: Data\meshes\Hearthshop\SkyBuild\LICENSE-SkyBuild.txt.
+
 Hearthshop is free software under the GNU General Public License v3 (LICENSE.txt). Source:
 https://github.com/evodube/Hearthshop
