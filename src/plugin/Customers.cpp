@@ -501,6 +501,7 @@ namespace Customers
 			std::vector<std::array<std::uint16_t, 3>> links;
 		};
 		std::unordered_map<RE::FormID, NavSaved> g_navSaved;
+		constexpr bool kCutNavmesh = false;  // (off: see BuildGrid)
 
 		void CutNavmesh(const Shops::Shop& a_s, const std::vector<RE::TESObjectREFR*>& a_pieces)
 		{
@@ -605,7 +606,7 @@ namespace Customers
 
 		void RecutNavmesh(const Shops::Shop& a_s)
 		{
-			if (sim::IsStall(a_s.kind)) {
+			if (kCutNavmesh == false || sim::IsStall(a_s.kind)) {
 				return;
 			}
 			std::vector<RE::TESObjectREFR*> pieces;
@@ -722,9 +723,9 @@ namespace Customers
 			for (const auto& p : g_learned) {
 				g_grid.BlockAround(p, 1);
 			}
-			if (!outdoors) {
-				CutNavmesh(a_s, pieces);
-			}
+			// (the navmesh cut round the furniture, CutNavmesh: off. In 0.28.0 the game's pathing stopped walking
+			// anyone once a table was put down)
+			(void)pieces;
 			const auto from = V2(EntryPoint(a_s));
 			// Staff Doors: off the floor plan for customers (the doorway and a little either side: a body won't fit by it).
 			// What could be reached from the shop's door before, and can't now, is past one: the hands' own (their
