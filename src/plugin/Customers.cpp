@@ -1561,6 +1561,15 @@ namespace Customers
 			if (auto* av = a_a->AsActorValueOwner(); av && av->GetActorValue(RE::ActorValue::kAggression) >= 1.0f) {
 				return false;
 			}
+			// bandits a mod sets walking the roads peaceably (named "Bandit (Traveler)", not your enemies yet, and taken
+			// away again by it after): in the bandits' faction, or named so, they're no customers
+			static auto* s_bandits = RE::TESForm::LookupByID<RE::TESFaction>(0x0001BCC0);  // Skyrim.esm: BanditFaction
+			if (s_bandits && a_a->IsInFaction(s_bandits)) {
+				return false;
+			}
+			if (const char* n = a_a->GetDisplayFullName(); n && std::string_view(n).find("Bandit") != std::string_view::npos) {
+				return false;
+			}
 			if (g_recent.count(a_a->GetFormID()) || IsCustomer(a_a) || OnQuest(a_a) || Staff::IsHired(a_a)) {
 				return false;
 			}
