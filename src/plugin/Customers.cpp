@@ -120,7 +120,6 @@ namespace Customers
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 			int               slides = 0;         // (side steps along whatever they walked into, this walk)
 			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
-			int               payStuck = 0;       // (walks to the counter to pay that got stuck: a few, then they pay where they are)
 			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
 			bool              hasGood = false;
 		};
@@ -3105,14 +3104,6 @@ namespace Customers
 						} else if (a_v.after == Phase::Browsing) {
 							a_v.looking = 0;  // (looking over what's in reach from here)
 							a_v.phase = Phase::Browsing;
-							a_v.timer = 0.0f;
-						} else if (a_v.after == Phase::Paying && ++a_v.payStuck >= 3) {
-							// (stuck on the way to the counter again and again, the same spot each time: one had tried for
-							// minutes, every customer after queued behind them to pay, the whole shop stood still. They
-							// pay from where they are)
-							Log(fmt::format("{}: can't get to the counter ({} tries): pays from where they are",
-								actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.payStuck));
-							a_v.phase = Phase::Paying;
 							a_v.timer = 0.0f;
 						} else {
 							PlanNext(a_v, a_s);
