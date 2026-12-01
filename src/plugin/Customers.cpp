@@ -668,6 +668,58 @@ namespace Customers
 			Log(fmt::format("  navmesh: {} of {} triangles cut off under {} pieces", cut, total, boxes.size()));
 		}
 
+		// The floor plan only where the room's navmesh is: a spot off it (beside a wall, in a corner the navmesh leaves
+		// out) the game can't walk anyone to, and customers sent there by the floor plan stood stuck (0.29.0's log: half
+		// of those stuck were going somewhere off the navmesh)
+		void OnlyOnNavmesh(const Shops::Shop& a_s)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			auto*       cell = f ? RE::TESForm::LookupByID<RE::TESObjectCELL>(World::Ours(f->cell)) : nullptr;
+			auto*       arr = cell ? cell->GetRuntimeData().navMeshes : nullptr;
+			if (!arr) {
+				return;
+			}
+			const int                 w = g_grid.Width(), h = g_grid.Height();
+			const float               cs = g_grid.Cell();
+			std::vector<std::uint8_t> on(static_cast<std::size_t>(w) * h, 0);
+			const auto                o = g_grid.ToWorld(0, 0);  // (cell (0,0)'s centre)
+			for (auto& sp : arr->navMeshes) {
+				auto* nm = sp.get();
+				if (!nm) {
+					continue;
+				}
+				const auto& vs = nm->vertices;
+				for (const auto& t : nm->triangles) {
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size()) {
+						continue;
+					}
+					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
+					const int   x0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ a.x, b.x, c.x }) - o.x) / cs)));
+					const int   x1 = (std::min)(w - 1, static_cast<int>(std::ceil(((std::max)({ a.x, b.x, c.x }) - o.x) / cs)));
+					const int   y0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ a.y, b.y, c.y }) - o.y) / cs)));
+					const int   y1 = (std::min)(h - 1, static_cast<int>(std::ceil(((std::max)({ a.y, b.y, c.y }) - o.y) / cs)));
+					for (int y = y0; y <= y1; ++y) {
+						for (int x = x0; x <= x1; ++x) {
+							const RE::NiPoint3 p(o.x + x * cs, o.y + y * cs, 0.0f);
+							if (InTri(p, a, b, c)) {
+								on[static_cast<std::size_t>(y) * w + x] = 1;
+							}
+						}
+					}
+				}
+			}
+			int off = 0;
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					if (!on[static_cast<std::size_t>(y) * w + x] && !g_grid.Blocked(x, y)) {
+						g_grid.SetBlocked(x, y, true);
+						++off;
+					}
+				}
+			}
+			Log(fmt::format("  walk grid: {} free cells off the room's navmesh, blocked", off));
+		}
+
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
 		void BuildGrid(Shops::Shop& a_s)
 		{
@@ -768,6 +820,9 @@ namespace Customers
 				if (Footprint(b, c, hx, hy, yaw)) {
 					g_grid.BlockBox(c, hx, hy, yaw);
 				}
+			}
+			if (!outdoors) {
+				OnlyOnNavmesh(a_s);
 			}
 			g_grid.Inflate(1);
 			for (const auto& p : g_learned) {
