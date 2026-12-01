@@ -3117,13 +3117,20 @@ namespace Customers
 					// always about the shortest)
 					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
 					Chat(a_v, Staff::kTopicIdle, 0.45f);  // (a hum over what's there, now and then)
-					if (g_rng() % 3 == 0) {
+					a_v.examine = g_rng() % 3 == 0;
+					if (a_v.examine) {
 						actor->NotifyAnimationGraph("IdleExamine");  // (a closer look)
 					}
 				}
 				a_v.timer += a_dt;
 				if (a_v.timer >= a_v.browseFor) {
 					a_v.browseFor = 0.0f;
+					if (a_v.examine) {
+						// (the closer look ended: it holds till stopped, and they stood staring at the shelf on and on,
+						// the walk to the next one asked for and not taken)
+						actor->NotifyAnimationGraph("IdleStop");
+						a_v.examine = false;
+					}
 					Browse(a_v, a_s);
 					if (!a_v.picks.empty() && GoToPick(a_v, a_s)) {
 						break;  // (over beside it first)
