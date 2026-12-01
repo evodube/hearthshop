@@ -61,6 +61,8 @@ namespace Shops
 			int        wage = 10;     // gold a day
 			int        lastPaidDay = -1;
 			int        unpaid = 0;    // days in a row they weren't paid (2: they quit)
+			RE::FormID lean = 0;      // her lean marker (persistent), the middle of where she goes about the shop: her
+			                          // link to it isn't kept by the save, so it's made again from this as a game loads
 		};
 		std::vector<Hire> hires;
 		// goods put out for sale by hand (Goods.h): each the thing itself, standing still where it was put

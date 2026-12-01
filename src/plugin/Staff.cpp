@@ -478,6 +478,13 @@ namespace Staff
 				// own took her, out the door and home)
 				lean = World::Place(a_spot, base, true);
 				a_w.lean = lean ? lean->GetFormID() : 0;
+				if (auto* sh = Shops::ById(a_w.shop)) {
+					for (auto& h : sh->hires) {
+						if (h.actor == a_w.actor) {
+							h.lean = a_w.lean;  // (kept in the co-save: her link to it isn't)
+						}
+					}
+				}
 				a_w.leanAt = { 1e9f, 1e9f, 1e9f };
 			}
 			if (!lean) {
@@ -611,6 +618,11 @@ namespace Staff
 																	   linked->GetBaseObject()->GetFormID() == kCounterLean) {
 				if (linked->formFlags & RE::TESForm::RecordFlags::kPersistent) {
 					w.lean = linked->GetFormID();  // (stayed in the shop: her lean marker, kept)
+					for (auto& h : a_s.hires) {
+						if (h.actor == w.actor) {
+							h.lean = w.lean;
+						}
+					}
 				} else {
 					if (a_a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) {
 						a_a->StopInteractingQuick(true);  // (up off it first)
@@ -800,6 +812,40 @@ namespace Staff
 			return true;
 		}
 
+		// A hand still some shop's hire, her lean marker kept (Hire::lean): linked to it again, about the shop (her off-work
+		// rank), and in the shop if she'd left it
+		bool Relink(RE::Actor* a_a)
+		{
+			for (auto& sh : Shops::All()) {
+				if (sh.packed) {
+					continue;
+				}
+				for (const auto& h : sh.hires) {
+					if (h.actor != a_a->GetFormID()) {
+						continue;
+					}
+					auto* lean = World::ByID(h.lean);
+					if (!lean || !(lean->formFlags & RE::TESForm::RecordFlags::kPersistent) || lean->IsDisabled()) {
+						return false;
+					}
+					a_a->extraList.SetLinkedRef(lean, nullptr);
+					if (auto* f = HandFaction()) {
+						a_a->AddToFaction(f, static_cast<std::int8_t>(kOff));
+					}
+					const bool away = a_a->GetParentCell() != lean->GetParentCell();
+					if (away) {
+						a_a->MoveTo(lean);
+						Customers::RecheckLater(a_a->GetFormID());
+					}
+					a_a->EvaluatePackage(true, false);
+					spdlog::info("Staff: {} linked to her lean marker {:08X} again (the save doesn't keep it){}", NameOf(a_a->GetFormID()), h.lean,
+						away ? ": she'd left the shop, back in it" : "");
+					return true;
+				}
+			}
+			return false;
+		}
+
 		// Anyone in the hands' alias still in the faction who isn't at work (a save from while she was, a crash, an older
 		// build): off work. Once (out of the faction, they're nothing to it). The quest's never stopped
 		void Tidy()
@@ -818,6 +864,12 @@ namespace Staff
 				if (a && a->IsInFaction(f) && std::none_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == a->GetFormID(); })) {
 					auto* linked = a->extraList.GetLinkedRef(nullptr);
 					if (!linked || !(linked->formFlags & RE::TESForm::RecordFlags::kPersistent)) {
+						// The save doesn't keep her link to her lean marker: a game loaded with you away from the shop
+						// found her unlinked, took her off work, and she walked out of the shop to where she lived before.
+						// Still a shop's hire, with her marker kept: linked to it again, and she stays in
+						if (Relink(a)) {
+							continue;
+						}
 						OffWork(a, "her lean marker gone or not lasting");
 						continue;
 					}

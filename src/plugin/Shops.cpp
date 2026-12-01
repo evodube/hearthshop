@@ -2018,7 +2018,7 @@ namespace Shops
 	// 16: flyers; 17: what's past a Staff Door)
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('SHPS', 17)) {
+		if (!a_i->OpenRecord('SHPS', 18)) {
 			return;
 		}
 		W(a_i, g_nextId);
@@ -2162,6 +2162,11 @@ namespace Shops
 			W(a_i, static_cast<std::uint32_t>(s.closedOff.size()));
 			for (const auto id : s.closedOff) {
 				W(a_i, id);
+			}
+			// version 18: each hand's lean marker (as the hires go)
+			W(a_i, static_cast<std::uint32_t>(s.hires.size()));
+			for (const auto& h : s.hires) {
+				W(a_i, h.lean);
 			}
 		}
 	}
@@ -2393,6 +2398,14 @@ namespace Shops
 						RE::FormID id = 0, now = 0;
 						if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
 							s.closedOff.push_back(now);
+						}
+					}
+				}
+				if (std::uint32_t nl = 0; ok && a_version >= 18 && (ok = R(a_i, nl) && nl <= 8)) {
+					for (std::uint32_t j = 0; ok && j < nl; ++j) {
+						RE::FormID id = 0, now = 0;
+						if ((ok = R(a_i, id)) && j < s.hires.size() && id && a_i->ResolveFormID(id, now)) {
+							s.hires[j].lean = now;
 						}
 					}
 				}
