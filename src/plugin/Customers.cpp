@@ -116,9 +116,6 @@ namespace Customers
 			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
 			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
 			bool              hasGood = false;
-			bool              greeted = false;    // (a word as they came in: theirs to you, or the hand's to them)
-			bool              passedYou = false;  // (a word as they passed you)
-			float             nagAt = 0.0f;       // (waiting for you at the counter: when they next speak up)
 		};
 
 		std::vector<Visitor> g_visitors;
@@ -1930,25 +1927,8 @@ namespace Customers
 					return;
 				}
 			}
-			// a word: as they come in (they greet you, near), and as they pass
-			// you about the shop
-			if (a_v.interior && Config::Get().customerChatter) {
-				auto*       player = RE::PlayerCharacter::GetSingleton();
-				const float toYou = player ? World::Dist2D(pos, player->GetPosition()) : 1e9f;
-				if (!a_v.greeted && a_v.age > 1.5f) {
-					a_v.greeted = true;
-					// (not the hand: her hellos are the game's to the player, "Hmm?" and "What?" among them, odd said to
-					// someone coming in)
-					if (toYou < 700.0f) {
-						Chat(a_v, Staff::kTopicHello, 0.7f, true);
-						a_v.passedYou = true;
-					}
-				}
-				if (!a_v.passedYou && toYou < 160.0f && a_v.age > 4.0f) {
-					a_v.passedYou = true;
-					Chat(a_v, Staff::kTopicHello, 0.6f);
-				}
-			}
+			// (no word as they come in or pass you: the game's hellos are mostly "Hmm?" and "What?", which sounded like
+			// a greeting. A hum only over what's on a table or shelf, wondering whether to buy it: Browsing)
 			// standing still a long time while meant to be walking: stuck on something. Measured from where they last
 			// were 30 units off (frame to frame, someone walking moves under 4 units, and was counted as standing still:
 			// a long walk, up a stair, ended in a nudge). Only while walking.
@@ -2389,16 +2369,11 @@ namespace Customers
 						if (!a_v.forYou) {
 							a_v.forYou = true;
 							a_v.waitPay = 0.0f;
-							a_v.nagAt = 1.0f;
 							const char* nm = actor->GetDisplayFullName();
 							World::Notify(Lang::F("{who} is waiting at the counter", fmt::arg("who", nm && *nm ? nm : Lang::T("Someone"))));
 						}
 						a_v.waitPay += a_dt;
-						// (speaking up: a hello to get your eye, every so often; a sigh as it drags on)
-						if (a_v.waitPay >= a_v.nagAt) {
-							a_v.nagAt = a_v.waitPay + 10.0f;
-							Chat(a_v, a_v.waitPay > Config::Get().servePatience * 0.5f ? Staff::kTopicIdle : Staff::kTopicHello, 0.85f, true);
-						}
+						// (no "Hmm?" at the counter: the notice says they're waiting)
 						if (auto* player = RE::PlayerCharacter::GetSingleton(); player && World::Dist2D(actor->GetPosition(), player->GetPosition()) < 600.0f) {
 							actor->SetHeading(World::Yaw(actor->GetPosition(), player->GetPosition()));  // (looking to you)
 						}
