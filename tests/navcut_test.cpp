@@ -5,6 +5,7 @@
 #include "../src/sim/NavCut.h"
 
 #include <chrono>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -233,6 +234,26 @@ static void Check(const std::string& a_name, const Mesh& a_m, const std::vector<
 				++underBox;
 			} else if (!inAny && was != now) {
 				was ? ++wrongOff : ++wrongOn;
+				// (where, and what's there: the triangles it was on, and the new ones nearest)
+				std::printf("   floor %s at %.3f %.3f:", was ? "lost" : "gained", x, y);
+				for (std::size_t i = 0; i < a_m.t.size(); ++i) {
+					const auto& t = a_m.t[i];
+					if (!(t.flags & kNavDeleted) && InTri(x, y, a_m.v[t.v[0]], a_m.v[t.v[1]], a_m.v[t.v[2]])) {
+						std::printf(" was on %zu%s", i, (m.t[i].flags & kNavDeleted) ? " (cut)" : "");
+					}
+				}
+				for (std::size_t i = a_m.t.size(); i < m.t.size(); ++i) {
+					const auto& t = m.t[i];
+					double      cx = 0, cy = 0;
+					for (int k = 0; k < 3; ++k) {
+						cx += m.v[t.v[k]].x / 3.0, cy += m.v[t.v[k]].y / 3.0;
+					}
+					if (std::hypot(cx - x, cy - y) < 30) {
+						std::printf(" | new %zu (from %d): (%.3f,%.3f) (%.3f,%.3f) (%.3f,%.3f)", i, a_r.newTriSource[i - a_m.t.size()], m.v[t.v[0]].x, m.v[t.v[0]].y,
+							m.v[t.v[1]].x, m.v[t.v[1]].y, m.v[t.v[2]].x, m.v[t.v[2]].y);
+					}
+				}
+				std::printf("\n");
 			}
 		}
 	}
@@ -268,7 +289,13 @@ int main(int argc, char** argv)
 	int               meshes = 0, runs = 0, cut = 0, skipped = 0, failedBoxes = 0;
 	double            cutMs = 0.0, maxMs = 0.0;
 	std::size_t       added = 0;
+	std::vector<std::filesystem::path> files;  // (in name order: the same layouts wherever it's run)
 	for (const auto& e : std::filesystem::directory_iterator(dir)) {
+		files.push_back(e.path());
+	}
+	std::sort(files.begin(), files.end());
+	for (const auto& path : files) {
+		const std::filesystem::directory_entry e(path);
 		Mesh m;
 		if (e.path().extension() != ".txt" || !Load(e.path().string(), m) || m.t.size() < 10) {
 			continue;
