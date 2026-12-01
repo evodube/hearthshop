@@ -337,7 +337,7 @@ def fill_holes(d, blocked, log=print, name=""):
     return build(n)
 
 
-def refine(d, max_edge=64.0, min_area=600.0, log=print, name=""):
+def refine(d, max_edge=36.0, min_area=200.0, log=print, name=""):
     """d: NVNM bytes. The NVNM again with its triangles split until no side is longer than max_edge (each long side cut
     in two, in both the triangles along it), over the same floor. Small triangles let the DLL take out just the ones
     under a piece of furniture put down in the shop (Customers.cpp, CutNavmesh), so the game's own pathing goes round

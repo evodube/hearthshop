@@ -499,9 +499,55 @@ namespace Customers
 			const void*                               tris = nullptr;  // (the triangles' storage: another is a navmesh loaded again, uncut)
 			std::uint32_t                             count = 0;
 			std::vector<std::array<std::uint16_t, 3>> links;
+			std::vector<std::uint8_t>                 off;  // (cut, this time)
 		};
 		std::unordered_map<RE::FormID, NavSaved> g_navSaved;
-		constexpr bool kCutNavmesh = false;  // (off: see BuildGrid)
+		constexpr bool kCutNavmesh = true;
+		RE::FormID     g_navCell = 0;  // (the room whose navmesh is cut)
+
+		bool InTri(const RE::NiPoint3& a_p, const RE::NiPoint3& a, const RE::NiPoint3& b, const RE::NiPoint3& c)
+		{
+			auto s = [](const RE::NiPoint3& p, const RE::NiPoint3& u, const RE::NiPoint3& v) {
+				return (p.x - v.x) * (u.y - v.y) - (u.x - v.x) * (p.y - v.y);
+			};
+			const float d1 = s(a_p, a, b), d2 = s(a_p, b, c), d3 = s(a_p, c, a);
+			return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+		}
+
+		// For the log: the room's navmesh triangle a point is on, and whether it's cut off
+		std::string NavAt(const RE::NiPoint3& a_p)
+		{
+			auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(g_navCell);
+			auto* arr = cell ? cell->GetRuntimeData().navMeshes : nullptr;
+			if (!arr) {
+				return "no navmesh";
+			}
+			for (auto& sp : arr->navMeshes) {
+				auto* nm = sp.get();
+				if (!nm) {
+					continue;
+				}
+				const auto& vs = nm->vertices;
+				const auto  it = g_navSaved.find(nm->GetFormID());
+				for (std::uint32_t i = 0; i < nm->triangles.size(); ++i) {
+					const auto& t = nm->triangles[i];
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size()) {
+						continue;
+					}
+					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
+					if (std::fabs((a.z + b.z + c.z) / 3.0f - a_p.z) > 80.0f || !InTri(a_p, a, b, c)) {
+						continue;
+					}
+					int links = 0;
+					for (int k = 0; k < 3; ++k) {
+						links += t.triangles[k] != 0xFFFF ? 1 : 0;
+					}
+					const bool cut = it != g_navSaved.end() && i < it->second.off.size() && it->second.off[i];
+					return fmt::format("navmesh {:08X} triangle {} ({}, {} of 3 sides joined)", nm->GetFormID(), i, cut ? "CUT" : "open", links);
+				}
+			}
+			return "off the navmesh";
+		}
 
 		void CutNavmesh(const Shops::Shop& a_s, const std::vector<RE::TESObjectREFR*>& a_pieces)
 		{
@@ -525,10 +571,23 @@ namespace Customers
 				}
 				const auto* base = r->GetBaseObject();
 				const float bottom = r->GetPosition().z + base->boundData.boundMin.z * r->GetScale();
-				boxes.push_back({ c.x, c.y, hx + 12.0f, hy + 12.0f, std::sin(yaw), std::cos(yaw), bottom - 40.0f, bottom + 60.0f });
+				boxes.push_back({ c.x, c.y, hx, hy, std::sin(yaw), std::cos(yaw), bottom - 40.0f, bottom + 60.0f });
 			}
-			for (const auto& p : g_learned) {
-				boxes.push_back({ p.x, p.y, 24.0f, 24.0f, 0.0f, 1.0f, p.z - 60.0f, p.z + 60.0f });
+			// (0.28.0 cut a body's half round each box, by the triangles' middles, and where people were found stopped:
+			// the spots they stood on and went to, by the furniture, were cut too, and nobody walked. Now only what's
+			// wholly under a piece, and never where anyone stands)
+			g_navCell = cell->GetFormID();
+			std::vector<RE::NiPoint3> standing;
+			if (auto* pl = RE::PlayerCharacter::GetSingleton()) {
+				standing.push_back(pl->GetPosition());
+			}
+			for (const auto& o : g_visitors) {
+				if (auto* a = ActorOf(o)) {
+					standing.push_back(a->GetPosition());
+				}
+			}
+			if (auto* h = Staff::HandAtCounter(a_s.id)) {
+				standing.push_back(h->GetPosition());
 			}
 			int cut = 0, total = 0;
 			for (auto& sp : arr->navMeshes) {
@@ -561,23 +620,31 @@ namespace Customers
 					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size()) {
 						continue;
 					}
-					RE::NiPoint3 m;
-					for (int k = 0; k < 3; ++k) {
-						m += vs[t.vertices[k]].location;
-					}
-					m = m / 3.0f;
+					const auto& p0 = vs[t.vertices[0]].location;
+					const auto& p1 = vs[t.vertices[1]].location;
+					const auto& p2 = vs[t.vertices[2]].location;
+					const float mz = (p0.z + p1.z + p2.z) / 3.0f;
 					for (const auto& b : boxes) {
-						if (m.z < b.z0 || m.z > b.z1) {
+						if (mz < b.z0 || mz > b.z1) {
 							continue;
 						}
-						const float dx = m.x - b.cx, dy = m.y - b.cy;
-						const float lx = dx * b.c - dy * b.s, ly = dx * b.s + dy * b.c;
-						if (std::fabs(lx) <= b.hx && std::fabs(ly) <= b.hy) {
+						auto inside = [&](const RE::NiPoint3& q) {
+							const float dx = q.x - b.cx, dy = q.y - b.cy;
+							const float lx = dx * b.c - dy * b.s, ly = dx * b.s + dy * b.c;
+							return std::fabs(lx) <= b.hx && std::fabs(ly) <= b.hy;
+						};
+						if (inside(p0) && inside(p1) && inside(p2)) {  // (all of it under the piece)
 							off[i] = 1;
 							break;
 						}
 					}
+					for (const auto& q : standing) {
+						if (off[i] && std::fabs(q.z - mz) < 80.0f && InTri(q, p0, p1, p2)) {
+							off[i] = 0;  // (someone's on it: never cut from under them)
+						}
+					}
 				}
+				saved.off = off;
 				using TF = RE::BSNavmeshTriangle::TriangleFlag;
 				for (std::uint32_t i = 0; i < tris.size(); ++i) {
 					if (!off[i]) {
@@ -601,21 +668,7 @@ namespace Customers
 					}
 				}
 			}
-			Log(fmt::format("  navmesh: {} of {} triangles cut off under {} pieces and {} spots", cut, total, boxes.size() - g_learned.size(), g_learned.size()));
-		}
-
-		void RecutNavmesh(const Shops::Shop& a_s)
-		{
-			if (kCutNavmesh == false || sim::IsStall(a_s.kind)) {
-				return;
-			}
-			std::vector<RE::TESObjectREFR*> pieces;
-			for (const auto id : a_s.furniture) {
-				if (auto* r = World::ByID(id)) {
-					pieces.push_back(r);
-				}
-			}
-			CutNavmesh(a_s, pieces);
+			Log(fmt::format("  navmesh: {} of {} triangles cut off under {} pieces", cut, total, boxes.size()));
 		}
 
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
@@ -723,9 +776,9 @@ namespace Customers
 			for (const auto& p : g_learned) {
 				g_grid.BlockAround(p, 1);
 			}
-			// (the navmesh cut round the furniture, CutNavmesh: off. In 0.28.0 the game's pathing stopped walking
-			// anyone once a table was put down)
-			(void)pieces;
+			if (!outdoors && kCutNavmesh) {
+				CutNavmesh(a_s, pieces);
+			}
 			const auto from = V2(EntryPoint(a_s));
 			// Staff Doors: off the floor plan for customers (the doorway and a little either side: a body won't fit by it).
 			// What could be reached from the shop's door before, and can't now, is past one: the hands' own (their
@@ -2113,7 +2166,6 @@ namespace Customers
 								g_grid.BlockAround(ahead, 1);
 								if (g_grid.FindPath(V2(pos), V2(EntryPoint(a_s))).size() >= 2) {
 									g_learned.push_back(ahead);
-									RecutNavmesh(a_s);  // (and off the navmesh: the game walks them round it too)
 									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
 								} else {
 									g_grid = before;
@@ -2146,7 +2198,6 @@ namespace Customers
 								np = g_grid.FindPath(here, dest);
 								if (np.size() >= 2) {
 									g_learned.push_back(ahead);
-									RecutNavmesh(a_s);  // (and off the navmesh: the game walks them round it too)
 									Log(fmt::format("  something in the way at {:.0f},{:.0f}, nobody there: off the floor plan for everyone", ahead.x, ahead.y));
 								} else {
 									g_grid = before;  // (that would shut them in: as it was)
@@ -2234,6 +2285,8 @@ namespace Customers
 						Log(fmt::format("{}: stuck at {:.0f},{:.0f},{:.0f} ({:.0f} above the ground floor) on the way to {:.0f},{:.0f},{:.0f}, try {}",
 							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, pos.z, pos.z - g_floorZ,
 							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z, a_v.retries + 1));
+						Log(fmt::format("  standing on {}; going to {}", NavAt(pos),
+							NavAt(RE::NiPoint3(a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z))));
 						if (!quit && leaving && World::InView(pos)) {
 							a_v.still = 0.0f;
 							a_v.legAge = 0.0f;
