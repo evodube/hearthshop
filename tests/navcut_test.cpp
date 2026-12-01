@@ -61,11 +61,16 @@ static bool Load(const std::string& a_path, Mesh& a_m)
 
 static double Cross(const NavVert& a, const NavVert& b, const NavVert& c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); }
 
+// (on it, or within a hair of it: a point right on a side between two triangles is on one or the other however its
+// last bit rounds)
 static bool InTri(double x, double y, const NavVert& a, const NavVert& b, const NavVert& c)
 {
-	NavVert p{ static_cast<float>(x), static_cast<float>(y), 0 };
-	const double d1 = Cross(a, b, p), d2 = Cross(b, c, p), d3 = Cross(c, a, p);
-	const bool   neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+	auto side = [&](const NavVert& u, const NavVert& w) {
+		const double dx = w.x - u.x, dy = w.y - u.y, len = std::sqrt(dx * dx + dy * dy);
+		return len < 1e-12 ? 0.0 : ((x - u.x) * dy - (y - u.y) * dx) / len;  // (signed distance)
+	};
+	const double d1 = side(a, b), d2 = side(b, c), d3 = side(c, a), e = 1e-4;
+	const bool   neg = d1 < -e || d2 < -e || d3 < -e, pos = d1 > e || d2 > e || d3 > e;
 	return !(neg && pos);
 }
 
@@ -218,8 +223,8 @@ static void Check(const std::string& a_name, const Mesh& a_m, const std::vector<
 		return false;
 	};
 	int wrongOn = 0, wrongOff = 0, underBox = 0;
-	for (double y = miny + 1.3; y < maxy; y += 9.7) {
-		for (double x = minx + 0.7; x < maxx; x += 9.3) {
+	for (double y = miny + 1.3137; y < maxy; y += 9.7071) {  // (off round numbers: not on a side that runs along them)
+		for (double x = minx + 0.7071; x < maxx; x += 9.3137) {
 			bool inAny = false, nearEdge = false;
 			for (const auto& b : a_boxes) {
 				inAny = inAny || InBox(x, y, b, a_margin - 0.2);
