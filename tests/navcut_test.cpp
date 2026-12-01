@@ -162,7 +162,7 @@ static void Check(const std::string& a_name, const Mesh& a_m, const std::vector<
 			const double px = (a.x + b.x) / 2 + ox * 0.3, py = (a.y + b.y) / 2 + oy * 0.3;
 			bool inBox = false;
 			for (const auto& bx : a_boxes) {
-				inBox = inBox || InBox(px, py, bx, a_margin + 0.3);
+				inBox = inBox || InBox(px, py, bx, a_margin + 0.5);  // (the cut's side within 0.1 of the box's: NavCut bends it to a corner that near)
 			}
 			if (inBox) {
 				continue;
@@ -222,7 +222,7 @@ static void Check(const std::string& a_name, const Mesh& a_m, const std::vector<
 			bool inAny = false, nearEdge = false;
 			for (const auto& b : a_boxes) {
 				inAny = inAny || InBox(x, y, b, a_margin - 0.2);
-				nearEdge = nearEdge || (InBox(x, y, b, a_margin + 0.3) && !InBox(x, y, b, a_margin - 0.3));
+				nearEdge = nearEdge || (InBox(x, y, b, a_margin + 0.5) && !InBox(x, y, b, a_margin - 0.5));
 			}
 			if (nearEdge) {
 				continue;
@@ -246,8 +246,25 @@ static void Check(const std::string& a_name, const Mesh& a_m, const std::vector<
 
 int main(int argc, char** argv)
 {
+	// (replay: navcut_test <mesh file> replay cx cy hx hy yaw ...: one cut, checked)
+	if (argc > 2 && std::string(argv[2]) == "replay") {
+		Mesh m;
+		if (!Load(argv[1], m)) {
+			return 2;
+		}
+		std::vector<NavBox> boxes;
+		for (int i = 3; i + 4 < argc; i += 5) {
+			boxes.push_back({ std::strtof(argv[i], nullptr), std::strtof(argv[i + 1], nullptr), std::strtof(argv[i + 2], nullptr),
+				std::strtof(argv[i + 3], nullptr), std::strtof(argv[i + 4], nullptr), -1e9f, 1e9f });
+		}
+		const auto r = CutNavmesh(m.v, m.t, m.doors, boxes, 16.0f);
+		Check("replay", m, boxes, 16.0f, r);
+		std::printf("replay: %s, %d cut, %d/%d left out%s%s\n", g_fail ? "FAILED" : "good", r.boxesCut, r.boxesSkipped, r.boxesFailed,
+			r.firstWhy.empty() ? "" : ": ", r.firstWhy.c_str());
+		return g_fail ? 1 : 0;
+	}
 	const std::string dir = argc > 1 ? argv[1] : "tests/data";
-	std::mt19937      rng(12345);
+	std::mt19937      rng(std::getenv("NAVCUT_SEED") ? static_cast<unsigned>(std::atoi(std::getenv("NAVCUT_SEED"))) : 12345u);
 	int               meshes = 0, runs = 0, cut = 0, skipped = 0, failedBoxes = 0;
 	double            cutMs = 0.0, maxMs = 0.0;
 	std::size_t       added = 0;

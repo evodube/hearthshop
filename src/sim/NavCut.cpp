@@ -192,7 +192,9 @@ namespace sim
 			Poly              rest = a_p;
 			for (const auto& s : a_b.sides) {
 				Poly out = Clip(a_v, rest, s, true);
-				if (out.size() >= 3 && Area(a_v, out) * a_sign > 1e-2) {
+				// (kept however thin: a sliver of floor left outside the box still joins what's beside it. Dropped, the
+				// triangle across from it had nothing there)
+				if (out.size() >= 3 && Area(a_v, out) * a_sign > 1e-6) {
 					parts.push_back(std::move(out));
 				}
 				rest = Clip(a_v, rest, s, false);
