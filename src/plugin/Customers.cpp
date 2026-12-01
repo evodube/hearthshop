@@ -149,7 +149,7 @@ namespace Customers
 		struct Who
 		{
 			std::string was;
-			explicit Who(const RE::Actor* a_a) :
+			explicit Who(RE::Actor* a_a) :
 				was(g_who)
 			{
 				const char* n = a_a ? a_a->GetDisplayFullName() : nullptr;
@@ -589,7 +589,7 @@ namespace Customers
 					}
 				}
 			}
-			std::string near;
+			std::string closeBy;
 			if (auto* pl = RE::ProcessLists::GetSingleton()) {
 				for (auto& hd : pl->highActorHandles) {
 					auto  ptr = hd.get();
@@ -601,11 +601,11 @@ namespace Customers
 					const float d = std::hypot(op.x - pos.x, op.y - pos.y);
 					if (d < 150.0f && std::fabs(op.z - pos.z) < 80.0f) {
 						const char* n = o->GetDisplayFullName();
-						near += fmt::format(" {} {:.0f} off{};", n && *n ? n : "?", d, IsCustomer(o) ? " (a customer)" : o->IsPlayerRef() ? " (you)" : "");
+						closeBy += fmt::format(" {} {:.0f} off{};", n && *n ? n : "?", d, IsCustomer(o) ? " (a customer)" : o->IsPlayerRef() ? " (you)" : "");
 					}
 				}
 			}
-			return fmt::format("ahead:{} close by:{}", out, near.empty() ? " nobody" : near);
+			return fmt::format("ahead:{} close by:{}", out, closeBy.empty() ? " nobody" : closeBy);
 		}
 
 		std::string NavAt(const RE::NiPoint3& a_p)
@@ -2058,9 +2058,21 @@ namespace Customers
 				a_v.path.clear();
 				return;
 			}
-			a_v.path = PathAround(a_v, from, out);
-			if (a_v.path.empty()) {
-				a_v.path = { from, out };
+			// (straight to the door by the game's own way: the room's navmesh, filled out and cut round the furniture,
+			// knows the gaps between things to a hair. Our floor plan's squares, a body's width kept off everything,
+			// closed the gap between the counter and a pillar, and everyone went the long way round it. Stopped on the
+			// way, they're found a way round from where they stand, as on any walk)
+			a_v.path = { from, out };
+			{
+				const auto grid = PathAround(a_v, from, out);
+				float      len = 0.0f;
+				for (std::size_t i = 1; i < grid.size(); ++i) {
+					len += std::hypot(grid[i].x - grid[i - 1].x, grid[i].y - grid[i - 1].y);
+				}
+				Log(fmt::format("  heads out: from {:.0f},{:.0f} to the door at {:.0f},{:.0f} by the game's own way ({:.0f} straight; our floor "
+								"plan's way {})",
+					from.x, from.y, out.x, out.y, std::hypot(out.x - from.x, out.y - from.y),
+					grid.empty() ? std::string("none") : fmt::format("{:.0f} in {} legs", len, grid.size() - 1)));
 			}
 			a_v.leg = 0;
 			a_v.looking = 0;
@@ -2798,6 +2810,21 @@ namespace Customers
 					}
 					// couldn't get there, or stuck: asked again; still stuck, they give up on that stop and carry on from where
 					// they are (never moved there: no teleporting)
+					// (out by the game's own way, and the game can't: our floor plan's way, leg by leg)
+					if (st == 2 && leaving && a_v.path.size() == 2 && a_v.leg == 1 && a_v.reroutes == 0) {
+						auto p = PathAround(a_v, V2(pos), a_v.path.back());
+						if (p.size() > 2) {
+							++a_v.reroutes;
+							a_v.path = std::move(p);
+							a_v.leg = 0;
+							a_v.flag.reset();
+							a_v.legAge = 0.0f;
+							a_v.still = 0.0f;
+							Log(fmt::format("{}: the game couldn't walk them straight out: our floor plan's way ({} legs)",
+								actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.path.size() - 1));
+							break;
+						}
+					}
 					if (st == 2 && !a_v.toldStuck) {
 						a_v.toldStuck = true;
 						// (somewhere the game itself can't walk anyone, under a stair, say: off our grid from now on)
