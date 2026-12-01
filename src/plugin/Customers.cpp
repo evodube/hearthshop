@@ -2,6 +2,7 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Customers.h"
 #include "sim/NavCut.h"
+#include "sim/NavFill.h"
 
 #include <unordered_set>
 
@@ -611,8 +612,147 @@ namespace Customers
 			return true;
 		}
 
+		std::vector<std::uint8_t> g_navFill;  // (the walk grid's squares the navmesh was filled out over: on it now)
+
+		// The squares of open floor the room's navmesh doesn't cover, to fill it out over. The navmesh came with the room
+		// it was made for: in another building its holes (where that room's walls and furniture stood) are open floor,
+		// where the game walks nobody. Open floor: the ground floor free in the walk grid, or under a piece the cut takes
+		// out again (so the cut, not the squares, sets how near people go); a square off from anything else (a wall),
+		// the way the game's navmeshes keep; only what joins the navmesh
+		sim::NavFillArea FillArea(const std::vector<sim::NavBox>& a_boxes, const std::vector<sim::NavVert>& a_verts, const std::vector<sim::NavTri>& a_tris)
+		{
+			sim::NavFillArea a;
+			const int        w = g_grid.Width(), h = g_grid.Height();
+			const float      cs = g_grid.Cell();
+			const auto       c0 = g_grid.ToWorld(0, 0);
+			a.ox = c0.x - cs * 0.5f;
+			a.oy = c0.y - cs * 0.5f;
+			a.cell = cs;
+			a.w = w;
+			a.h = h;
+			const std::size_t n = static_cast<std::size_t>(w) * h;
+			a.fill.assign(n, 0);
+			a.z.assign(n, g_floorZ);
+			std::vector<std::uint8_t> open(n, 0), on(n, 0), floor(n, 0);
+			auto at = [&](int x, int y) { return static_cast<std::size_t>(y) * w + x; };
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					const auto p = g_grid.ToWorld(x, y);
+					for (int k = 0; k < sim::WalkGrid::kLevels; ++k) {
+						float z;
+						bool  free;
+						if (!g_grid.FloorAt(x, y, k, z, free) || std::fabs(z - g_floorZ) > 40.0f) {
+							continue;
+						}
+						floor[at(x, y)] = 1;
+						a.z[at(x, y)] = z;
+						bool under = false;
+						for (const auto& b : a_boxes) {
+							const float sn = std::sin(b.yaw), cn = std::cos(b.yaw), dx = p.x - b.cx, dy = p.y - b.cy;
+							under = under || (std::fabs(dx * cn - dy * sn) < b.hx && std::fabs(dx * sn + dy * cn) < b.hy);
+						}
+						open[at(x, y)] = free || under;
+						break;
+					}
+				}
+			}
+			for (const auto& t : a_tris) {
+				if (t.flags & sim::kNavDeleted) {
+					continue;
+				}
+				const auto &A = a_verts[t.v[0]], &B = a_verts[t.v[1]], &C = a_verts[t.v[2]];
+				if (std::fabs((A.z + B.z + C.z) / 3.0f - g_floorZ) > 40.0f) {
+					continue;
+				}
+				const int x0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ A.x, B.x, C.x }) - a.ox) / cs)));
+				const int x1 = (std::min)(w - 1, static_cast<int>(std::floor(((std::max)({ A.x, B.x, C.x }) - a.ox) / cs)));
+				const int y0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ A.y, B.y, C.y }) - a.oy) / cs)));
+				const int y1 = (std::min)(h - 1, static_cast<int>(std::floor(((std::max)({ A.y, B.y, C.y }) - a.oy) / cs)));
+				for (int y = y0; y <= y1; ++y) {
+					for (int x = x0; x <= x1; ++x) {
+						const auto p = g_grid.ToWorld(x, y);
+						if (InTri(RE::NiPoint3(p.x, p.y, 0.0f), RE::NiPoint3(A.x, A.y, 0.0f), RE::NiPoint3(B.x, B.y, 0.0f), RE::NiPoint3(C.x, C.y, 0.0f))) {
+							on[at(x, y)] = 1;
+						}
+					}
+				}
+			}
+			// off the navmesh, open, nothing but open floor or navmesh round it
+			std::vector<std::uint8_t> f(n, 0);
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					if (!open[at(x, y)] || on[at(x, y)]) {
+						continue;
+					}
+					bool clear = true;
+					for (int dy = -1; dy <= 1 && clear; ++dy) {
+						for (int dx = -1; dx <= 1 && clear; ++dx) {
+							const int xx = x + dx, yy = y + dy;
+							clear = xx >= 0 && yy >= 0 && xx < w && yy < h && (open[at(xx, yy)] || on[at(xx, yy)]);
+						}
+					}
+					f[at(x, y)] = clear ? 1 : 0;
+				}
+			}
+			// only what joins the navmesh (a stretch beyond a wall, say, left)
+			std::vector<std::uint8_t> keep(n, 0);
+			std::vector<int>          todo;
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					if (!f[at(x, y)]) {
+						continue;
+					}
+					const int nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+					for (const auto& d : nb) {
+						const int xx = x + d[0], yy = y + d[1];
+						if (xx >= 0 && yy >= 0 && xx < w && yy < h && on[at(xx, yy)] && floor[at(xx, yy)] && !keep[at(x, y)]) {
+							keep[at(x, y)] = 1;
+							todo.push_back(static_cast<int>(at(x, y)));
+						}
+					}
+				}
+			}
+			while (!todo.empty()) {
+				const int c = todo.back();
+				todo.pop_back();
+				const int x = c % w, y = c / w;
+				const int nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+				for (const auto& d : nb) {
+					const int xx = x + d[0], yy = y + d[1];
+					if (xx >= 0 && yy >= 0 && xx < w && yy < h && f[at(xx, yy)] && !keep[at(xx, yy)]) {
+						keep[at(xx, yy)] = 1;
+						todo.push_back(static_cast<int>(at(xx, yy)));
+					}
+				}
+			}
+			g_navFill = keep;
+			// the squares filled, and those on the navmesh beside them (the part of each off its edge: up to it exactly)
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					bool fill = keep[at(x, y)];
+					for (int dy = -1; dy <= 1 && !fill && on[at(x, y)] && floor[at(x, y)]; ++dy) {
+						for (int dx = -1; dx <= 1 && !fill; ++dx) {
+							const int xx = x + dx, yy = y + dy;
+							fill = xx >= 0 && yy >= 0 && xx < w && yy < h && keep[at(xx, yy)];
+						}
+					}
+					a.fill[at(x, y)] = fill ? 1 : 0;
+				}
+			}
+			return a;
+		}
+
+		bool CutsRound(RE::TESObjectREFR* r)
+		{
+			return r && !r->IsDisabled() && !r->As<RE::Actor>() && !WalkedUnder(r) && !WalkedOn(r) && !IsCounter(r) &&
+			       !(r->GetBaseObject() && r->GetBaseObject()->Is(RE::FormType::Furniture));
+		}
+
+		// The room's navmesh as it is for this layout: as the game loaded it, filled out over the open floor it doesn't
+		// cover, cut round the furniture. Made again from the original every time. Needs the walk grid's rays (the floor)
 		void CutNavmesh(const Shops::Shop& a_s, const std::vector<RE::TESObjectREFR*>& a_pieces)
 		{
+			g_navFill.clear();
 			const auto* f = Shops::Forms(a_s.kind);
 			auto*       cell = f ? RE::TESForm::LookupByID<RE::TESObjectCELL>(World::Ours(f->cell)) : nullptr;
 			auto*       arr = cell ? cell->GetRuntimeData().navMeshes : nullptr;
@@ -627,8 +767,7 @@ namespace Customers
 			for (auto* r : a_pieces) {
 				sim::Vec2 c;
 				float     hx, hy, yaw;
-				if (!r || r->IsDisabled() || r->As<RE::Actor>() || WalkedUnder(r) || WalkedOn(r) || IsCounter(r) ||
-					(r->GetBaseObject() && r->GetBaseObject()->Is(RE::FormType::Furniture)) || !Footprint(r, c, hx, hy, yaw)) {
+				if (!CutsRound(r) || !Footprint(r, c, hx, hy, yaw)) {
 					continue;
 				}
 				const float bottom = r->GetPosition().z + r->GetBaseObject()->boundData.boundMin.z * r->GetScale();
@@ -651,10 +790,6 @@ namespace Customers
 				}
 				auto& o = g_navOrig[id];
 				if (!NavPutBack(nm, o)) {
-					continue;
-				}
-				if (boxes.empty()) {
-					Log(fmt::format("  navmesh {:08X}: as the game made it ({} triangles), nothing to cut round", id, o.nTris));
 					continue;
 				}
 				// the original, plainly
@@ -680,30 +815,78 @@ namespace Customers
 				for (const auto& d : nm->closedDoors) {
 					doorTris.push_back(d.triangleIndex);
 				}
-				const auto r = sim::CutNavmesh(verts, tris, doorTris, boxes, Config::Get().furnitureGap);  // (round each piece: how near they walk to it)
-				if (!r.ok) {
-					Log(fmt::format("  navmesh {:08X}: not cut ({})", id, r.why));
+				// filled out over the open floor
+				const auto area = FillArea(boxes, verts, tris);
+				int        squares = 0;
+				for (const auto q : g_navFill) {
+					squares += q;
+				}
+				if (squares) {
+					const auto fr = sim::FillNavmesh(verts, tris, doorTris, area);
+					if (fr.ok) {
+						Log(fmt::format("  navmesh {:08X}: filled out over {} square(s) of open floor it didn't cover: {:.1f} m2 in {} piece(s), {} triangle(s) "
+										"added, {} of its own made again with the new corners{}{}",
+							id, squares, fr.area / 4900.0f, fr.pieces, fr.added, fr.remade,
+							fr.dropped ? fmt::format(", {} sliver(s) left out", fr.dropped) : std::string(),
+							fr.unjoined ? fmt::format(", {} of its own left as they were (slivers)", fr.unjoined) : std::string()));
+					} else {
+						Log(fmt::format("  navmesh {:08X}: not filled out ({}): {} square(s) of open floor off it", id, fr.why, squares));
+						g_navFill.clear();
+					}
+				} else {
+					Log(fmt::format("  navmesh {:08X}: covers all the open floor", id));
+				}
+				// cut round the furniture
+				sim::NavCutResult r;
+				if (!boxes.empty()) {
+					r = sim::CutNavmesh(verts, tris, doorTris, boxes, Config::Get().furnitureGap);  // (round each piece: how near they walk to it)
+					if (!r.ok) {
+						Log(fmt::format("  navmesh {:08X}: not cut ({})", id, r.why));
+					} else {
+						verts.insert(verts.end(), r.newVerts.begin(), r.newVerts.end());
+						for (const auto d : r.deleted) {
+							tris[d].flags |= sim::kNavDeleted;
+							tris[d].n[0] = tris[d].n[1] = tris[d].n[2] = sim::kNavNone;
+						}
+						for (const auto& [u, nb] : r.relinked) {
+							for (int k = 0; k < 3; ++k) {
+								tris[u].n[k] = nb[k];
+							}
+						}
+						tris.insert(tris.end(), r.newTris.begin(), r.newTris.end());
+						Log(fmt::format("  navmesh {:08X}: cut round {} of {} piece(s){}{}: {} triangle(s) taken out, {} put in, {:.1f} m2 of floor out", id,
+							r.boxesCut, boxes.size(),
+							r.boxesSkipped ? fmt::format(", {} over a door's triangle left out", r.boxesSkipped) : std::string(),
+							r.boxesFailed ? fmt::format(", {} that wouldn't cut clean left out ({})", r.boxesFailed, r.firstWhy) : std::string(), r.deleted.size(),
+							r.newTris.size(), r.areaCut / 4900.0f));
+					}
+				}
+				if (tris.size() == o.nTris && verts.size() == o.nVerts) {
+					Log(fmt::format("  navmesh {:08X}: as the game made it ({} triangles)", id, o.nTris));
 					continue;
 				}
-				if (r.newTris.empty() && r.deleted.empty()) {
-					Log(fmt::format("  navmesh {:08X}: no piece on its floor", id));
+				if (verts.size() > nm->vertices.capacity() || tris.size() > nm->triangles.capacity() || tris.size() > 0x7FF0) {
+					Log(fmt::format("  navmesh {:08X}: left as the game made it (more than the room made for it: {} triangles)", id, tris.size()));
+					g_navFill.clear();
 					continue;
 				}
-				if (nm->vertices.size() + r.newVerts.size() > nm->vertices.capacity() || nm->triangles.size() + r.newTris.size() > nm->triangles.capacity()) {
-					Log(fmt::format("  navmesh {:08X}: not cut (more than the room made for it)", id));
-					continue;
-				}
-				// in: the new corners and triangles (joined to each other and the game's round them), the grid's squares
-				// the cut ones were in given the new ones in them, the game's beside joined to the new, the cut ones out
-				for (const auto& p : r.newVerts) {
+				// in: the new corners and triangles, the game's own changed (joins, deleted), the grid's squares given
+				// the new ones over them (by their bounds: a square listing one more triangle only costs the game a test)
+				for (std::size_t i = o.nVerts; i < verts.size(); ++i) {
 					RE::BSNavmeshVertex nv{};
-					nv.location = RE::NiPoint3(p.x, p.y, p.z);
+					nv.location = RE::NiPoint3(verts[i].x, verts[i].y, verts[i].z);
 					nm->vertices.push_back(nv);
 				}
-				const auto                                         first = static_cast<std::uint16_t>(nm->triangles.size());
-				std::unordered_map<std::uint16_t, std::vector<std::uint16_t>> children;
-				for (std::size_t i = 0; i < r.newTris.size(); ++i) {
-					const auto&           t = r.newTris[i];
+				for (std::size_t i = 0; i < tris.size(); ++i) {
+					const auto& t = tris[i];
+					if (i < o.nTris) {
+						auto& g = nm->triangles[i];
+						for (int k = 0; k < 3; ++k) {
+							g.triangles[k] = t.n[k];
+						}
+						SetRawFlags(g, t.flags);
+						continue;
+					}
 					RE::BSNavmeshTriangle nt{};
 					for (int k = 0; k < 3; ++k) {
 						nt.vertices[k] = t.v[k];
@@ -712,31 +895,17 @@ namespace Customers
 					SetRawFlags(nt, t.flags);
 					std::memset(&nt.traversalFlags, 0, sizeof(nt.traversalFlags));
 					nm->triangles.push_back(nt);
-					children[r.newTriSource[i]].push_back(static_cast<std::uint16_t>(first + i));
 				}
-				std::unordered_set<std::uint16_t> gone(r.deleted.begin(), r.deleted.end());
-				auto&                             grid = nm->meshGrid.gridData;
+				auto&     mg = nm->meshGrid;
+				auto&     grid = mg.gridData;
+				const int gs = static_cast<int>(mg.gridSize);
+				int       outside = 0;
 				for (std::uint32_t c = 0; c < grid.size(); ++c) {
-					auto& cellList = grid[c];
-					bool  touched = false;
-					for (const auto t : cellList) {
-						touched = touched || gone.contains(t);
-					}
-					if (!touched) {
-						continue;
-					}
+					auto&                      cellList = grid[c];
 					std::vector<std::uint16_t> now;
 					for (const auto t : cellList) {
-						if (!gone.contains(t)) {
+						if (t < tris.size() && !(tris[t].flags & sim::kNavDeleted)) {
 							now.push_back(t);
-							continue;
-						}
-						if (const auto ch = children.find(t); ch != children.end()) {
-							for (const auto n : ch->second) {
-								if (std::find(now.begin(), now.end(), n) == now.end()) {
-									now.push_back(n);
-								}
-							}
 						}
 					}
 					cellList.clear();
@@ -744,22 +913,33 @@ namespace Customers
 						cellList.push_back(t);
 					}
 				}
-				for (const auto& [u, n] : r.relinked) {
-					for (int k = 0; k < 3; ++k) {
-						nm->triangles[u].triangles[k] = n[k];
+				if (gs > 0 && grid.size() == static_cast<std::size_t>(gs) * gs && mg.columnSectionLen > 0.0f && mg.rowSectionLen > 0.0f) {
+					for (std::size_t i = o.nTris; i < tris.size(); ++i) {
+						const auto& t = tris[i];
+						if (t.flags & sim::kNavDeleted) {
+							continue;
+						}
+						const auto &A = verts[t.v[0]], &B = verts[t.v[1]], &C = verts[t.v[2]];
+						const float minx = (std::min)({ A.x, B.x, C.x }), maxx = (std::max)({ A.x, B.x, C.x });
+						const float miny = (std::min)({ A.y, B.y, C.y }), maxy = (std::max)({ A.y, B.y, C.y });
+						if (minx < mg.gridBoundsMin.x || miny < mg.gridBoundsMin.y || maxx > mg.gridBoundsMax.x || maxy > mg.gridBoundsMax.y) {
+							++outside;
+						}
+						const int c0 = std::clamp(static_cast<int>(std::floor((minx - 1.0f - mg.gridBoundsMin.x) / mg.columnSectionLen)), 0, gs - 1);
+						const int c1 = std::clamp(static_cast<int>(std::floor((maxx + 1.0f - mg.gridBoundsMin.x) / mg.columnSectionLen)), 0, gs - 1);
+						const int r0 = std::clamp(static_cast<int>(std::floor((miny - 1.0f - mg.gridBoundsMin.y) / mg.rowSectionLen)), 0, gs - 1);
+						const int r1 = std::clamp(static_cast<int>(std::floor((maxy + 1.0f - mg.gridBoundsMin.y) / mg.rowSectionLen)), 0, gs - 1);
+						for (int rr = r0; rr <= r1; ++rr) {
+							for (int cc = c0; cc <= c1; ++cc) {
+								grid[static_cast<std::size_t>(rr) * gs + cc].push_back(static_cast<std::uint16_t>(i));
+							}
+						}
 					}
-				}
-				for (const auto d : r.deleted) {
-					auto& t = nm->triangles[d];
-					SetRawFlags(t, static_cast<std::uint16_t>(RawFlags(t) | sim::kNavDeleted));
-					t.triangles[0] = t.triangles[1] = t.triangles[2] = 0xFFFF;
 				}
 				o.cutTris = nm->triangles.size();
 				o.cutVerts = nm->vertices.size();
-				Log(fmt::format("  navmesh {:08X}: cut round {} of {} piece(s){}{}: {} triangle(s) taken out, {} put in, {:.1f} m2 of floor out", id,
-					r.boxesCut, boxes.size(), r.boxesSkipped ? fmt::format(", {} over a door's triangle left out", r.boxesSkipped) : std::string(),
-					r.boxesFailed ? fmt::format(", {} that wouldn't cut clean left out ({})", r.boxesFailed, r.firstWhy) : std::string(), r.deleted.size(),
-					r.newTris.size(), r.areaCut / 4900.0f));
+				Log(fmt::format("  navmesh {:08X}: now {} triangles ({} as the game made it), {} corners{}", id, tris.size(), o.nTris, verts.size(),
+					outside ? fmt::format("; {} new triangle(s) beyond its grid's bounds", outside) : std::string()));
 			}
 		}
 
@@ -821,6 +1001,12 @@ namespace Customers
 					}
 				}
 			}
+			// (and the open floor it's been filled out over)
+			if (g_navFill.size() == on.size()) {
+				for (std::size_t i = 0; i < on.size(); ++i) {
+					on[i] = on[i] || g_navFill[i];
+				}
+			}
 			int off = 0;
 			for (int y = 0; y < h; ++y) {
 				for (int x = 0; x < w; ++x) {
@@ -868,9 +1054,6 @@ namespace Customers
 				if (auto* r = World::ByID(id)) {
 					pieces.push_back(r);
 				}
-			}
-			if (!outdoors) {
-				CutNavmesh(a_s, pieces);  // (first: the floor plan then keeps to the navmesh as it's cut)
 			}
 			for (int gy = 0; gy < h; ++gy) {
 				for (int gx = 0; gx < w; ++gx) {
@@ -951,6 +1134,7 @@ namespace Customers
 				}
 			}
 			if (!outdoors) {
+				CutNavmesh(a_s, pieces);  // (the floor known: the navmesh filled out over it, then cut round the furniture)
 				OnlyOnNavmesh(a_s);
 			}
 			g_grid.Inflate(1);
