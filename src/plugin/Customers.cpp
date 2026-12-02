@@ -108,6 +108,7 @@ namespace Customers
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
+			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
 			int               blockedBy = 0;      // (times running someone stood in their way)
@@ -2105,11 +2106,14 @@ namespace Customers
 			}
 			// bandits a mod sets walking the roads peaceably (named "Bandit (Traveler)", not your enemies yet, and taken
 			// away again by it after): in the bandits' faction, or named so, they're no customers
-			static auto* s_bandits = RE::TESForm::LookupByID<RE::TESFaction>(0x0001BCC0);  // Skyrim.esm: BanditFaction
-			if (s_bandits && a_a->IsInFaction(s_bandits)) {
+			// (and the Forsworn the same: a mod's, walking the roads and come in to shop)
+			static auto* s_bandits = RE::TESForm::LookupByID<RE::TESFaction>(0x0001BCC0);   // Skyrim.esm: BanditFaction
+			static auto* s_forsworn = RE::TESForm::LookupByID<RE::TESFaction>(0x00043599);  // Skyrim.esm: ForswornFaction
+			if ((s_bandits && a_a->IsInFaction(s_bandits)) || (s_forsworn && a_a->IsInFaction(s_forsworn))) {
 				return false;
 			}
-			if (const char* n = a_a->GetDisplayFullName(); n && std::string_view(n).find("Bandit") != std::string_view::npos) {
+			if (const char* n = a_a->GetDisplayFullName();
+				n && (std::string_view(n).find("Bandit") != std::string_view::npos || std::string_view(n).find("Forsworn") != std::string_view::npos)) {
 				return false;
 			}
 			if (g_recent.count(a_a->GetFormID()) || IsCustomer(a_a) || OnQuest(a_a) || Staff::IsHired(a_a)) {
@@ -2787,8 +2791,14 @@ namespace Customers
 						}
 						// no way to the front just now (someone in the way): a moment, and tried again; a few times,
 						// then the old way (any side but hers)
-						if (front >= 0 && a_v.payTries++ < 4) {
-							Log(fmt::format("  no way to the front of the Hired Counter (side {}) just now: trying again ({})", front, a_v.payTries));
+						// (a try every second and a half at most: planned again in the same moment, four tries had gone in
+						// a fiftieth of a second, and they'd paid round the counter's end)
+						if (front >= 0 && a_v.payTries < 4) {
+							if (a_v.age - a_v.payTryAt >= 1.5f) {
+								++a_v.payTries;
+								a_v.payTryAt = a_v.age;
+								Log(fmt::format("  no way to the front of the Hired Counter (side {}) just now: trying again ({})", front, a_v.payTries));
+							}
 							a_v.wander = 2.0f;
 							a_v.phase = Phase::Wandering;
 							a_v.path.clear();
