@@ -925,11 +925,14 @@ namespace Staff
 						if (!a || a->IsDead() || std::any_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == h.actor; })) {
 							continue;
 						}
+						// (any rank of ours, not at work: off. A game loaded with the shop shut had left her leaning on the
+						// counter all day: off work was only ever set as she left work, and she'd never been at it)
 						const auto rank = a->GetFactionRank(f, false);
-						if ((rank == kOff || rank == kSleep) && rank != OffRank()) {
+						if (rank >= 0 && rank != OffRank()) {
 							a->AddToFaction(f, static_cast<std::int8_t>(OffRank()));
 							a->EvaluatePackage(true, false);
-							spdlog::info("Staff: {} {}", NameOf(h.actor), OffRank() == kSleep ? "off to bed (night)" : "up and about the shop (morning)");
+							spdlog::info("Staff: {} {} (off work: rank {} was {})", NameOf(h.actor), OffRank() == kSleep ? "off to bed (night)" : "about the shop",
+								OffRank(), rank);
 						}
 					}
 				}
