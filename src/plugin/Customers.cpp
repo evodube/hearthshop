@@ -4,6 +4,7 @@
 #include "sim/NavCut.h"
 #include "sim/NavFill.h"
 
+#include <fstream>
 #include <unordered_set>
 
 #include "Config.h"
@@ -120,6 +121,12 @@ namespace Customers
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 			int               slides = 0;         // (side steps along whatever they walked into, this walk)
 			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
+			// Stuck on the way somewhere and carried on from where they stood: where it was (just ahead of them), so the
+			// next way there goes round it, and how many walks to that one place have stuck (the third goes by the
+			// game's own way there). Cleared when they get somewhere
+			std::vector<sim::Vec2> stuckAt;
+			RE::FormID        stuckFor = 0;
+			int               stuckWalks = 0;
 			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
 			bool              hasGood = false;
 		};
@@ -251,6 +258,23 @@ namespace Customers
 
 		sim::Vec2 V2(const RE::NiPoint3& a_p) { return { a_p.x, a_p.y, a_p.z }; }
 
+		// A new walk, to somewhere new: what counts for one walk starts again (a walk to the counter had kept the last
+		// walk's way round, so the first stop on it gave it up at once, and the next, and the next: one customer stood
+		// going nowhere for minutes, every other queued behind her to pay)
+		void NewWalk(Visitor& a_v)
+		{
+			a_v.leg = 0;
+			a_v.legAge = 0.0f;
+			a_v.flag.reset();
+			a_v.reroutes = 0;
+			a_v.slides = 0;
+			a_v.retries = 0;
+			a_v.jams = 0;
+			a_v.blockedBy = 0;
+			a_v.still = 0.0f;
+			a_v.toldStuck = false;
+		}
+
 		// ---- keeping out of each other's way. While a customer's way is found, the floor round every other customer
 		// (where they stand, and where they're walking to) is blocked for the moment: paths go round them, and nobody
 		// picks a spot someone's on or making for. (Never round where the one finding their way stands: they start
@@ -333,16 +357,65 @@ namespace Customers
 			return true;
 		}
 
-		std::vector<sim::Vec2> PathAround(const Visitor& a_v, sim::Vec2 a_from, sim::Vec2 a_to)
+		// Where this one got stuck on their way here before (stuckAt): off the floor plan for the moment, so the way
+		// found goes round it (never where they stand)
+		struct AvoidStuck
 		{
+			std::vector<std::tuple<int, int, std::uint32_t>> cells;
+			AvoidStuck(const Visitor& a_v, sim::Vec2 a_from)
 			{
-				AvoidOthers avoid(&a_v, a_v.shop, a_from);
-				auto        p = g_grid.FindPath(a_from, a_to);
+				int        fx = 0, fy = 0;
+				const bool haveFrom = g_grid.ToCell(a_from, fx, fy);
+				for (const auto& p : a_v.stuckAt) {
+					int x, y;
+					if (!g_grid.ToCell(p, x, y)) {
+						continue;
+					}
+					for (int dy = -1; dy <= 1; ++dy) {
+						for (int dx = -1; dx <= 1; ++dx) {
+							const int cx = x + dx, cy = y + dy;
+							if ((haveFrom && std::abs(cx - fx) <= 1 && std::abs(cy - fy) <= 1) || g_grid.Blocked(cx, cy)) {
+								continue;
+							}
+							cells.emplace_back(cx, cy, g_grid.ColumnState(cx, cy));
+							g_grid.SetBlocked(cx, cy, true);
+						}
+					}
+				}
+			}
+			~AvoidStuck()
+			{
+				for (auto it = cells.rbegin(); it != cells.rend(); ++it) {
+					g_grid.SetColumnState(std::get<0>(*it), std::get<1>(*it), std::get<2>(*it));
+				}
+			}
+			AvoidStuck(const AvoidStuck&) = delete;
+			AvoidStuck& operator=(const AvoidStuck&) = delete;
+		};
+
+		// a way there round where they got stuck before (no other way: the plain way)
+		std::vector<sim::Vec2> FindWay(const Visitor& a_v, sim::Vec2 a_from, sim::Vec2 a_to)
+		{
+			if (!a_v.stuckAt.empty()) {
+				AvoidStuck avoid(a_v, a_from);
+				auto       p = g_grid.FindPath(a_from, a_to);
 				if (!p.empty()) {
 					return p;
 				}
 			}
 			return g_grid.FindPath(a_from, a_to);
+		}
+
+		std::vector<sim::Vec2> PathAround(const Visitor& a_v, sim::Vec2 a_from, sim::Vec2 a_to)
+		{
+			{
+				AvoidOthers avoid(&a_v, a_v.shop, a_from);
+				auto        p = FindWay(a_v, a_from, a_to);
+				if (!p.empty()) {
+					return p;
+				}
+			}
+			return FindWay(a_v, a_from, a_to);
 		}
 
 
@@ -899,6 +972,39 @@ namespace Customers
 			return a;
 		}
 
+		void DumpNavmesh(RE::FormID a_id, const std::vector<sim::NavVert>& a_v, const std::vector<sim::NavTri>& a_t, const std::vector<std::uint16_t>& a_doors,
+			const sim::NavFillArea& a_area)
+		{
+			auto dir = SKSE::log::log_directory();
+			if (!dir) {
+				return;
+			}
+			std::ofstream f(*dir / fmt::format("Hearthshop-navmesh-{:08X}.txt", a_id));
+			if (!f) {
+				return;
+			}
+			f << a_v.size() << ' ' << a_t.size() << ' ' << a_doors.size() << '\n';
+			for (const auto& q : a_v) {
+				f << fmt::format("{:.4f} {:.4f} {:.4f}\n", q.x, q.y, q.z);
+			}
+			for (const auto& t : a_t) {
+				f << t.v[0] << ' ' << t.v[1] << ' ' << t.v[2] << ' ' << t.n[0] << ' ' << t.n[1] << ' ' << t.n[2] << ' ' << t.flags << ' ' << t.cover << '\n';
+			}
+			for (const auto d : a_doors) {
+				f << d << '\n';
+			}
+			f << fmt::format("area {:.4f} {:.4f} {:.4f} {} {}\n", a_area.ox, a_area.oy, a_area.cell, a_area.w, a_area.h);
+			for (int y = 0; y < a_area.h; ++y) {
+				for (int x = 0; x < a_area.w; ++x) {
+					f << (a_area.fill[static_cast<std::size_t>(y) * a_area.w + x] ? '1' : '0');
+				}
+				f << '\n';
+			}
+			for (std::size_t i = 0; i < a_area.z.size(); ++i) {
+				f << fmt::format("{:.1f}{}", a_area.z[i], (i + 1) % static_cast<std::size_t>(a_area.w) ? ' ' : '\n');
+			}
+		}
+
 		bool CutsRound(RE::TESObjectREFR* r)
 		{
 			return r && !r->IsDisabled() && !r->As<RE::Actor>() && !WalkedUnder(r) && !WalkedOn(r) && !IsCounter(r) &&
@@ -972,8 +1078,21 @@ namespace Customers
 				for (const auto& d : nm->closedDoors) {
 					doorTris.push_back(d.triangleIndex);
 				}
+				// the navmesh as the game has it, and the floor to fill, written out (the tests' own format, then the
+				// squares): a room's navmesh can be gone over without the game (tests/data)
+				const auto origVerts = verts;
+				const auto origTris = tris;
+				// its own triangles lying over each other, unjoined, mended first
+				if (const auto ov = sim::FixOverlaps(verts, tris, doorTris); !ov.ok) {
+					Log(fmt::format("  navmesh {:08X}: triangles over each other not mended ({})", id, ov.why));
+				} else if (ov.found) {
+					Log(fmt::format("  navmesh {:08X}: {} pair(s) of its triangles lying over each other, unjoined (the first at {:.0f},{:.0f}): {} taken out "
+									"and the floor filled in again round the rest ({} triangle(s)){}",
+						id, ov.found, ov.atX, ov.atY, ov.removed, ov.added, ov.left ? fmt::format("; {} pair(s) left (a door's, or linked)", ov.left) : std::string()));
+				}
 				// filled out over the open floor
 				const auto area = FillArea(boxes, verts, tris);
+				DumpNavmesh(id, origVerts, origTris, doorTris, area);
 				int        squares = 0;
 				for (const auto q : g_navFill) {
 					squares += q;
@@ -1019,13 +1138,24 @@ namespace Customers
 					}
 				}
 				// seams: sides side by side on the floor, unjoined (a wall nobody sees: people stutter at it, sent round)
-				const auto wr = sim::WeldNavmesh(verts, tris, doorTris);
-				if (wr.joined || wr.open || wr.split) {
+				auto wr = sim::WeldNavmesh(verts, tris, doorTris);
+				// and anything that came to lie over another in all that (a piece's corner put on the far corner of a
+				// sliver of the room's own a hair wide): mended as the room's own were, joined again
+				if (const auto ov2 = sim::FixOverlaps(verts, tris, doorTris); ov2.ok && ov2.removed) {
+					const auto wr2 = sim::WeldNavmesh(verts, tris, doorTris);
+					Log(fmt::format("  navmesh {:08X}: {} pair(s) lying over each other after filling and cutting (the first at {:.0f},{:.0f}): {} taken out and "
+									"filled in again",
+						id, ov2.found, ov2.atX, ov2.atY, ov2.removed));
+					wr.joined += wr2.joined, wr.split += wr2.split, wr.wedges += wr2.wedges, wr.open = wr2.open, wr.openAt = wr2.openAt;
+				}
+				if (wr.joined || wr.open || wr.split || wr.wedges) {
 					std::string at;
 					for (const auto& q : wr.openAt) {
 						at += fmt::format(" {:.0f},{:.0f} ({:.0f} long);", q.x, q.y, q.len);
 					}
-					Log(fmt::format("  navmesh {:08X}: {} seam(s) joined ({} triangle(s) split where a corner met a side partway){}", id, wr.joined, wr.split,
+					Log(fmt::format("  navmesh {:08X}: {} seam(s) joined ({} triangle(s) split where a corner met a side partway or across a crack, {} crack(s) "
+									"filled in){}",
+						id, wr.joined, wr.split, wr.wedges,
 						wr.open ? fmt::format("; {} left that don't meet corner to corner:{}", wr.open, at) : std::string()));
 				}
 				if (tris.size() == o.nTris && verts.size() == o.nVerts && !wr.joined) {
@@ -1112,6 +1242,327 @@ namespace Customers
 
 		std::unordered_map<RE::FormID, std::uint32_t> g_navFirst;  // (each navmesh's triangles when first seen this session)
 
+		// The navmesh as the game walks it, against the floor plan. From the door's triangle, every triangle the game can
+		// walk anyone to (by its joins, and its links into the room's other navmeshes): a free square of the floor plan on
+		// a triangle it can't reach is off the plan (anyone sent there stood at a wall nobody could see, again and again,
+		// the game refusing the walk). And the seams left: a side with no join and another triangle right past it, which
+		// the game walks nobody across (they stopped at it, stuttered, and went round): off the plan along it, so our
+		// way and the game's are the same way. All in the log, with where
+		void CheckNavmesh(const Shops::Shop& a_s, RE::TESObjectCELL* a_cell)
+		{
+			auto* arr = a_cell ? a_cell->GetRuntimeData().navMeshes : nullptr;
+			if (!arr) {
+				return;
+			}
+			using NM = std::remove_pointer_t<decltype(arr->navMeshes[0].get())>;
+			std::vector<NM*> ms;
+			for (auto& sp : arr->navMeshes) {
+				if (auto* nm = sp.get()) {
+					ms.push_back(nm);
+				}
+			}
+			if (ms.empty()) {
+				return;
+			}
+			auto live = [&](std::size_t m, std::uint32_t t) {
+				const auto& tr = ms[m]->triangles;
+				if (t >= tr.size()) {
+					return false;
+				}
+				const auto&       T = tr[t];
+				const std::size_t nv = ms[m]->vertices.size();
+				return T.vertices[0] < nv && T.vertices[1] < nv && T.vertices[2] < nv && !(RawFlags(T) & sim::kNavDeleted);
+			};
+			auto V = [&](std::size_t m, std::uint32_t t, int k) -> const RE::NiPoint3& { return ms[m]->vertices[ms[m]->triangles[t].vertices[k % 3]].location; };
+			const int   w = g_grid.Width(), h = g_grid.Height();
+			const float cs = g_grid.Cell();
+			const auto  c0 = g_grid.ToWorld(0, 0);
+			const float ox = c0.x - cs * 0.5f, oy = c0.y - cs * 0.5f;
+			auto        cellOf = [&](float x, float y, int& cx, int& cy) {
+                cx = static_cast<int>(std::floor((x - ox) / cs));
+                cy = static_cast<int>(std::floor((y - oy) / cs));
+                return cx >= 0 && cy >= 0 && cx < w && cy < h;
+			};
+			// each square of the floor plan: the triangles over it
+			std::vector<std::vector<std::pair<std::uint16_t, std::uint16_t>>> bucket(static_cast<std::size_t>(w) * h);
+			std::size_t total = 0;
+			for (std::size_t m = 0; m < ms.size(); ++m) {
+				for (std::uint32_t t = 0; t < ms[m]->triangles.size(); ++t) {
+					if (!live(m, t)) {
+						continue;
+					}
+					++total;
+					const auto &A = V(m, t, 0), &B = V(m, t, 1), &C = V(m, t, 2);
+					const int   x0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ A.x, B.x, C.x }) - ox) / cs)));
+					const int   x1 = (std::min)(w - 1, static_cast<int>(std::floor(((std::max)({ A.x, B.x, C.x }) - ox) / cs)));
+					const int   y0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ A.y, B.y, C.y }) - oy) / cs)));
+					const int   y1 = (std::min)(h - 1, static_cast<int>(std::floor(((std::max)({ A.y, B.y, C.y }) - oy) / cs)));
+					for (int y = y0; y <= y1; ++y) {
+						for (int x = x0; x <= x1; ++x) {
+							bucket[static_cast<std::size_t>(y) * w + x].push_back({ static_cast<std::uint16_t>(m), static_cast<std::uint16_t>(t) });
+						}
+					}
+				}
+			}
+			// whether a point is over a triangle, and its floor's height there (on the triangle's plane)
+			auto over = [&](std::size_t m, std::uint32_t t, float x, float y, float& z) {
+				const auto &A = V(m, t, 0), &B = V(m, t, 1), &C = V(m, t, 2);
+				const float d = (B.y - C.y) * (A.x - C.x) + (C.x - B.x) * (A.y - C.y);
+				if (std::fabs(d) < 1e-4f) {
+					return false;
+				}
+				const float l1 = ((B.y - C.y) * (x - C.x) + (C.x - B.x) * (y - C.y)) / d;
+				const float l2 = ((C.y - A.y) * (x - C.x) + (A.x - C.x) * (y - C.y)) / d;
+				const float l3 = 1.0f - l1 - l2;
+				if (l1 < -1e-3f || l2 < -1e-3f || l3 < -1e-3f) {
+					return false;
+				}
+				z = l1 * A.z + l2 * B.z + l3 * C.z;
+				return true;
+			};
+			struct Hit
+			{
+				int           m = -1;
+				std::uint32_t t = 0;
+			};
+			auto find = [&](float x, float y, float z, float tol, int skipM, std::uint32_t skipT) {
+				Hit hit;
+				int cx, cy;
+				if (!cellOf(x, y, cx, cy)) {
+					return hit;
+				}
+				float best = tol;
+				for (const auto& [m, t] : bucket[static_cast<std::size_t>(cy) * w + cx]) {
+					float tz;
+					if ((m == skipM && t == skipT) || !over(m, t, x, y, tz) || std::fabs(tz - z) > best) {
+						continue;
+					}
+					best = std::fabs(tz - z);
+					hit = { m, t };
+				}
+				return hit;
+			};
+			// from the door's triangle (its spot just inside the door, or the nearest triangle to it)
+			const auto door = EntryPoint(a_s);
+			Hit        start = find(door.x, door.y, door.z, 100.0f, -1, 0);
+			if (start.m < 0) {
+				float best = 120.0f * 120.0f;
+				for (const auto& b : bucket) {
+					for (const auto& [m, t] : b) {
+						const auto &A = V(m, t, 0), &B = V(m, t, 1), &C = V(m, t, 2);
+						const float mx = (A.x + B.x + C.x) / 3.0f - door.x, my = (A.y + B.y + C.y) / 3.0f - door.y;
+						if (mx * mx + my * my < best && std::fabs((A.z + B.z + C.z) / 3.0f - door.z) < 100.0f) {
+							best = mx * mx + my * my;
+							start = { m, t };
+						}
+					}
+				}
+			}
+			if (start.m < 0) {
+				Log(fmt::format("  navmesh check: no triangle at the door's spot ({:.0f},{:.0f}): not checked", door.x, door.y));
+				return;
+			}
+			std::vector<std::vector<std::uint8_t>> seen(ms.size());
+			for (std::size_t m = 0; m < ms.size(); ++m) {
+				seen[m].assign(ms[m]->triangles.size(), 0);
+			}
+			std::vector<Hit> todo{ start };
+			seen[start.m][start.t] = 1;
+			std::size_t reached = 1;
+			while (!todo.empty()) {
+				const Hit cur = todo.back();
+				todo.pop_back();
+				const auto&         T = ms[cur.m]->triangles[cur.t];
+				const std::uint16_t fl = RawFlags(T);
+				for (int k = 0; k < 3; ++k) {
+					Hit nb;
+					if (fl & (1 << k)) {
+						// a link into another navmesh: its edge's extra info, a portal (type 0) to that mesh's triangle
+						const auto& ex = ms[cur.m]->extraEdgeInfo;
+						if (T.triangles[k] < ex.size()) {
+							const auto&   e = ex[T.triangles[k]];
+							std::uint32_t type;
+							std::memcpy(&type, &e.type, sizeof(type));
+							for (std::size_t m2 = 0; m2 < ms.size() && type == 0; ++m2) {
+								if (ms[m2]->GetFormID() == e.portal.otherMeshID) {
+									nb = { static_cast<int>(m2), e.portal.triangle };
+								}
+							}
+						}
+					} else if (T.triangles[k] != sim::kNavNone) {
+						nb = { cur.m, T.triangles[k] };
+					}
+					if (nb.m < 0 || !live(nb.m, nb.t) || seen[nb.m][nb.t]) {
+						continue;
+					}
+					seen[nb.m][nb.t] = 1;
+					++reached;
+					todo.push_back(nb);
+				}
+			}
+			// the floor plan's free squares on triangles the door's can't reach
+			std::vector<std::uint8_t> cant(static_cast<std::size_t>(w) * h, 0);
+			int                       freeOn = 0, apart = 0;
+			std::string               apartAt;
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					for (int k = 0; k < sim::WalkGrid::kLevels; ++k) {
+						float z;
+						bool  fr;
+						if (!g_grid.FloorAt(x, y, k, z, fr) || !fr) {
+							continue;
+						}
+						const auto p = g_grid.ToWorld(x, y);
+						const Hit  at = find(p.x, p.y, z, 60.0f, -1, 0);
+						if (at.m < 0) {
+							continue;
+						}
+						++freeOn;
+						if (!seen[at.m][at.t]) {
+							cant[static_cast<std::size_t>(y) * w + x] = 1;
+							if (apart++ < 10) {
+								apartAt += fmt::format(" {:.0f},{:.0f} (triangle {});", p.x, p.y, at.t);
+							}
+						}
+						break;
+					}
+				}
+			}
+			// seams: an unjoined side with another unjoined side close by running the other way along it, the floor
+			// between them in no triangle (a crack between the fill and the room's own, a corner partway along a side),
+			// both at one height there. Off the plan along it; not by a door's triangle (it can't be given corners: the
+			// game walks round by its other sides, and the doorway's floor stays on the plan)
+			struct Side
+			{
+				std::uint16_t m;
+				std::uint32_t t;
+				int           k;
+			};
+			std::vector<Side> open;
+			for (std::size_t m = 0; m < ms.size(); ++m) {
+				for (std::uint32_t t = 0; t < ms[m]->triangles.size(); ++t) {
+					if (!live(m, t) || !seen[m][t]) {
+						continue;
+					}
+					const auto&         T = ms[m]->triangles[t];
+					const std::uint16_t fl = RawFlags(T);
+					for (int k = 0; k < 3; ++k) {
+						if (!(fl & (1 << k)) && T.triangles[k] == sim::kNavNone) {
+							open.push_back({ static_cast<std::uint16_t>(m), t, k });
+						}
+					}
+				}
+			}
+			auto isDoor = [&](std::size_t m, std::uint32_t t) {
+				for (const auto& d : ms[m]->doorPortals) {
+					if (d.owningTriangleIndex == t) {
+						return true;
+					}
+				}
+				for (const auto& d : ms[m]->closedDoors) {
+					if (d.triangleIndex == t) {
+						return true;
+					}
+				}
+				return false;
+			};
+			int         seams = 0, byDoors = 0;
+			std::string seamAt;
+			for (std::size_t i = 0; i < open.size(); ++i) {
+				const auto &A = V(open[i].m, open[i].t, open[i].k), &B = V(open[i].m, open[i].t, open[i].k + 1);
+				const float dx = B.x - A.x, dy = B.y - A.y, L = std::sqrt(dx * dx + dy * dy);
+				if (L < 4.0f) {
+					continue;
+				}
+				const float ux = dx / L, uy = dy / L;
+				for (std::size_t j = 0; j < open.size(); ++j) {
+					if (j == i || (open[j].m == open[i].m && open[j].t == open[i].t)) {
+						continue;
+					}
+					const auto &C = V(open[j].m, open[j].t, open[j].k), &D = V(open[j].m, open[j].t, open[j].k + 1);
+					const float ex = D.x - C.x, ey = D.y - C.y, M = std::sqrt(ex * ex + ey * ey);
+					if (M < 1.0f || (ux * ex + uy * ey) / M > -0.98f) {
+						continue;
+					}
+					const float oc = (C.x - A.x) * uy - (C.y - A.y) * ux, od = (D.x - A.x) * uy - (D.y - A.y) * ux;
+					const float sc = (C.x - A.x) * ux + (C.y - A.y) * uy, sd = (D.x - A.x) * ux + (D.y - A.y) * uy;
+					const float lo = (std::max)(0.0f, (std::min)(sc, sd)), hi = (std::min)(L, (std::max)(sc, sd));
+					if (hi - lo < 4.0f || std::fabs(sd - sc) < 1e-3f) {
+						continue;
+					}
+					// (close all along where they run together: the other's offset at both ends of that)
+					const float olo = oc + (od - oc) * (lo - sc) / (sd - sc), ohi = oc + (od - oc) * (hi - sc) / (sd - sc);
+					if (std::fabs(olo) > 5.0f || std::fabs(ohi) > 5.0f) {
+						continue;
+					}
+					const float mid = (lo + hi) / 2.0f, f = (mid - sc) / (sd - sc);
+					const float px = A.x + ux * mid, py = A.y + uy * mid, qx = C.x + ex * f, qy = C.y + ey * f;
+					const float pz = A.z + (B.z - A.z) * mid / L, qz = C.z + (D.z - C.z) * f;
+					if (std::fabs(pz - qz) > 20.0f) {
+						continue;  // (a stair's side by the floor at its foot)
+					}
+					// the floor between them well inside a triangle (half a unit in from its sides): no crack there
+					const float gx = (px + qx) / 2.0f, gy = (py + qy) / 2.0f;
+					bool        covered = false;
+					int         gcx, gcy;
+					if (cellOf(gx, gy, gcx, gcy)) {
+						for (const auto& [bm, bt] : bucket[static_cast<std::size_t>(gcy) * w + gcx]) {
+							float tz;
+							if (!over(bm, bt, gx, gy, tz) || std::fabs(tz - pz) > 30.0f) {
+								continue;
+							}
+							bool in = true;
+							for (int e = 0; e < 3 && in; ++e) {
+								const auto &P0 = V(bm, bt, e), &P1 = V(bm, bt, e + 1);
+								const float sx = P1.x - P0.x, sy = P1.y - P0.y, sl = std::sqrt(sx * sx + sy * sy);
+								in = sl < 1e-3f || std::fabs((gx - P0.x) * sy - (gy - P0.y) * sx) / sl > 0.5f;
+							}
+							covered = covered || in;
+						}
+					}
+					if (covered) {
+						continue;
+					}
+					if (isDoor(open[i].m, open[i].t) || isDoor(open[j].m, open[j].t)) {
+						++byDoors;
+						break;
+					}
+					if (seams++ < 12) {
+						seamAt += fmt::format(" {:.0f},{:.0f} ({:.0f} long);", gx, gy, hi - lo);
+					}
+					// off the plan along it (the squares it runs through)
+					for (float d = lo; d <= hi; d += cs * 0.5f) {
+						int cx, cy;
+						if (cellOf(A.x + ux * d, A.y + uy * d, cx, cy)) {
+							cant[static_cast<std::size_t>(cy) * w + cx] = 2;
+						}
+					}
+					break;
+				}
+			}
+			// (the door's own triangle on a scrap of floor cut off from the rest: everything would come off the plan.
+			// Logged, left as it was)
+			if (freeOn > 0 && apart > freeOn / 2) {
+				Log(fmt::format("  navmesh check: the door's triangle reaches only {} of {} triangles, {} of {} free squares not: left as it was "
+								"(the door's spot not where the way in is?)",
+					reached, total, apart, freeOn));
+				return;
+			}
+			int off = 0;
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					if (cant[static_cast<std::size_t>(y) * w + x] && !g_grid.Blocked(x, y)) {
+						g_grid.SetBlocked(x, y, true, 5);
+						++off;
+					}
+				}
+			}
+			Log(fmt::format("  navmesh check: {} of {} triangles reached from the door; {} free square(s) on triangles it can't reach{}; {} seam(s) "
+							"left (a crack, or a corner partway along a side: walked across by nobody){}{}; {} square(s) off the floor plan for those",
+				reached, total, apart, apart ? ":" + apartAt : std::string(), seams, seams ? ":" + seamAt : std::string(),
+				byDoors ? fmt::format(" (and {} by a door's triangle, left on the plan)", byDoors) : std::string(), off));
+		}
+
 		void OnlyOnNavmesh(const Shops::Shop& a_s)
 		{
 			const auto* f = Shops::Forms(a_s.kind);
@@ -1184,6 +1635,7 @@ namespace Customers
 				}
 			}
 			Log(fmt::format("  walk grid: {} free cells off the room's navmesh, blocked", off));
+			CheckNavmesh(a_s, cell);
 		}
 
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
@@ -1388,8 +1840,9 @@ namespace Customers
 			}
 			if (reachable < shelves) {
 				// For the log: the floor plan as a map (north up), to see what shuts a piece off. '.' free and reached from
-				// the door, ',' free, not reached; '~' kept a body's width off something; 'o' off the room's navmesh; '^'
-				// no room to stand; 'x' something there; ' ' no floor; 'D' the door; 'A'... each piece not reached
+				// the door, ',' free, not reached; '~' kept a body's width off something; 'o' off the room's navmesh; '!'
+				// the game can't walk anyone there from the door (a seam in its navmesh, a scrap cut off); '^' no room to
+				// stand; 'x' something there; ' ' no floor; 'D' the door; 'A'... each piece not reached
 				const int  w = g_grid.Width(), h = g_grid.Height();
 				const auto mask = g_grid.ReachMask(from);
 				std::vector<std::string> rows(static_cast<std::size_t>(h), std::string(static_cast<std::size_t>(w), ' '));
@@ -1417,6 +1870,7 @@ namespace Customers
 							case 2: ch = '~'; break;
 							case 3: ch = '^'; break;
 							case 4: ch = 'o'; break;
+							case 5: ch = '!'; break;
 							default: ch = 'x'; break;
 							}
 						}
@@ -1958,6 +2412,20 @@ namespace Customers
                     return false;
                 }
                 bool ok = false;
+                if (a_v.stuckFor != a_ref) {
+                    // (somewhere new: where they got stuck on the way to the last place is nothing to this one)
+                    a_v.stuckAt.clear();
+                    a_v.stuckWalks = 0;
+                    a_v.stuckFor = 0;
+                }
+                // stuck twice already on our way there: the next time, the game's own way, straight there on its navmesh;
+                // stuck that way too, ours again round every spot they've stuck at, and so on by turns
+                auto ownWay = [&](const sim::Vec2& a_spot) {
+                    if (a_v.stuckWalks >= 2 && a_v.stuckWalks % 2 == 0 && a_v.stuckFor == a_ref && !a_v.path.empty()) {
+                        Log(fmt::format("  {:08X}: stuck {} times on the way there: the game's own way there this time", a_ref, a_v.stuckWalks));
+                        a_v.path = { a_spot };
+                    }
+                };
                 if (a_back == -2) {
                     a_back = BackOf(r);
                     // a counter: its back is where one stands behind it (away from the door), the hand's side
@@ -1972,18 +2440,24 @@ namespace Customers
                     // that side and no other (paying: across the counter from the hand, never round beside her)
                     {
                         AvoidOthers avoid(&a_v, a_v.shop, from);
+                        AvoidStuck  stuck(a_v, from);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
+                    }
+                    if (!ok) {
+                        AvoidStuck stuck(a_v, from);
                         spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
                     }
                     if (!ok) {
                         spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
                     }
-                    a_v.path = ok ? g_grid.FindPath(from, spot) : std::vector<sim::Vec2>{};
+                    a_v.path = ok ? FindWay(a_v, from, spot) : std::vector<sim::Vec2>{};
                     if (!ok || a_v.path.empty()) {
                         return false;
                     }
                     Log(fmt::format("  to {:08X}'s side {} (across from the hand): {:.0f},{:.0f}", a_ref, a_only, spot.x, spot.y));
+                    ownWay(spot);
+                    NewWalk(a_v);
                     a_v.facing = FacingFrom(yaw, a_only);
-                    a_v.leg = 0;
                     a_v.looking = a_ref;
                     a_v.phase = Phase::Walking;
                     a_v.after = a_after;
@@ -2035,12 +2509,17 @@ namespace Customers
                 for (const int sd : sides) {
                     {
                         AvoidOthers avoid(&a_v, a_v.shop, from);  // (not where someone else stands or is making for)
+                        AvoidStuck  stuck(a_v, from);             // (nor by way of where they got stuck coming here)
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
+                    }
+                    if (!ok) {
+                        AvoidStuck stuck(a_v, from);
                         spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
                     }
                     if (!ok) {
                         spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
                     }
-                    a_v.path = ok ? g_grid.FindPath(from, spot) : std::vector<sim::Vec2>{};
+                    a_v.path = ok ? FindWay(a_v, from, spot) : std::vector<sim::Vec2>{};
                     if (ok && !a_v.path.empty()) {
                         a_v.facing = FacingFrom(yaw, sd);
                         break;
@@ -2063,13 +2542,13 @@ namespace Customers
                         AvoidOthers avoid(&a_v, a_v.shop, from);
                         spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
                         if (ok) {
-                            a_v.path = g_grid.FindPath(from, spot);
+                            a_v.path = FindWay(a_v, from, spot);
                         }
                     }
                     if (!ok || a_v.path.empty()) {
                         spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
                         if (ok) {
-                            a_v.path = g_grid.FindPath(from, spot);
+                            a_v.path = FindWay(a_v, from, spot);
                         }
                     }
                 }
@@ -2079,7 +2558,7 @@ namespace Customers
                     if (!ok) {
                         return false;
                     }
-                    a_v.path = g_grid.FindPath(from, spot);
+                    a_v.path = FindWay(a_v, from, spot);
                 }
                 if (a_v.path.empty() && std::fabs(spot.z - from.z) > 60.0f) {
                     // on another floor, and no way there on the grid (its stairs not read as walkable): the game's own
@@ -2090,9 +2569,8 @@ namespace Customers
                 if (a_v.path.empty()) {
                     return false;
                 }
-                a_v.leg = 0;
-                a_v.reroutes = 0;
-                a_v.slides = 0;
+                ownWay(spot);
+                NewWalk(a_v);
                 a_v.looking = a_ref;
                 a_v.phase = Phase::Walking;
                 a_v.after = a_after;
@@ -2255,7 +2733,7 @@ namespace Customers
 					from.x, from.y, out.x, out.y, std::hypot(out.x - from.x, out.y - from.y),
 					grid.empty() ? std::string("none") : fmt::format("{:.0f} in {} legs", len, grid.size() - 1)));
 			}
-			a_v.leg = 0;
+			NewWalk(a_v);
 			a_v.looking = 0;
 			a_v.phase = Phase::Walking;
 			a_v.after = Phase::Leaving;
@@ -2532,9 +3010,7 @@ namespace Customers
 			(void)a_s;
 			Hold(actor, false);
 			a_v.path = std::move(path);
-			a_v.leg = 0;
-			a_v.flag.reset();
-			a_v.legAge = 0.0f;
+			NewWalk(a_v);
 			a_v.looking = thing->GetFormID();
 			a_v.phase = Phase::Walking;
 			a_v.after = Phase::Taking;
@@ -2702,8 +3178,7 @@ namespace Customers
 						}
 						if (!path.empty()) {
 							a_v.path = std::move(path);
-							a_v.leg = 0;
-							a_v.legAge = 0.0f;
+							NewWalk(a_v);
 							a_v.looking = 0;
 							a_v.phase = Phase::Walking;
 							a_v.after = Phase::Wandering;
@@ -2792,6 +3267,9 @@ namespace Customers
 						if (a_v.leg >= a_v.path.size()) {
 							a_v.flag.reset();
 							a_v.path.clear();
+							a_v.stuckAt.clear();  // (got there)
+							a_v.stuckWalks = 0;
+							a_v.stuckFor = 0;
 							Hold(actor, true);  // (there: they stay while they look, pay, or look round)
 							a_v.phase = a_v.after;
 							a_v.timer = 0.0f;
@@ -3062,9 +3540,10 @@ namespace Customers
 					}
 					if (quit || a_v.still > 8.0f || (st == 2 && a_v.legAge > 2.0f)) {
 						// (on their way out, in your sight: they keep trying, never vanishing in front of you)
-						Log(fmt::format("{}: stuck at {:.0f},{:.0f},{:.0f} ({:.0f} above the ground floor) on the way to {:.0f},{:.0f},{:.0f}, try {}",
+						Log(fmt::format("{}: stuck at {:.0f},{:.0f},{:.0f} ({:.0f} above the ground floor) on the way to {:.0f},{:.0f},{:.0f} (leg {} of {}{})",
 							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", pos.x, pos.y, pos.z, pos.z - g_floorZ,
-							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z, a_v.retries + 1));
+							a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z, a_v.leg + 1, a_v.path.size(),
+							a_v.looking && a_v.stuckFor == a_v.looking ? fmt::format("; {} walk(s) there stuck before", a_v.stuckWalks) : std::string()));
 						Log(fmt::format("  standing on {}; going to {}", NavAt(pos),
 							NavAt(RE::NiPoint3(a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z))));
 						Log("  " + InTheWay(actor, RE::NiPoint3(a_v.path[a_v.leg].x, a_v.path[a_v.leg].y, a_v.path[a_v.leg].z)));
@@ -3087,6 +3566,23 @@ namespace Customers
 						// again. Not on the ground floor itself: someone in the way there would have closed a gap for good)
 						if (pos.z - g_floorZ > 20.0f) {
 							g_grid.BlockAround(V2(pos), 1);
+						}
+						// where it was, for their next way there to go round (theirs only: nothing in the way that anyone
+						// else need keep off)
+						if (a_v.looking) {
+							const auto& to = a_v.path[a_v.leg];
+							const float hl = std::hypot(to.x - pos.x, to.y - pos.y);
+							const sim::Vec2 at = hl > 1.0f ? sim::Vec2{ pos.x + (to.x - pos.x) / hl * 40.0f, pos.y + (to.y - pos.y) / hl * 40.0f, pos.z } : V2(pos);
+							if (a_v.stuckFor != a_v.looking) {
+								a_v.stuckAt.clear();
+								a_v.stuckWalks = 0;
+								a_v.stuckFor = a_v.looking;
+							}
+							++a_v.stuckWalks;
+							a_v.stuckAt.push_back(at);
+							if (a_v.stuckAt.size() > 6) {
+								a_v.stuckAt.erase(a_v.stuckAt.begin());
+							}
 						}
 						a_v.retries = 0;
 						a_v.still = 0.0f;

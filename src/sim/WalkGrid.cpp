@@ -679,6 +679,8 @@ namespace sim
 			return "no room to stand (something low over it)";
 		case 4:
 			return "off the room's navmesh";
+		case 5:
+			return "the game can't walk anyone there from the door (its navmesh)";
 		default:
 			return "something standing there";
 		}
