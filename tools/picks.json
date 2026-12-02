@@ -421,6 +421,18 @@
         1500
       ],
       "_comment": "Skyrim.esm DefaultSandboxEditorLocation512 (what shopkeepers do off hours: wander, sit, eat, sleep), round her linked ref (the lean marker) 1500 out: the whole shop, while you're away"
+    },
+    "sleep_package": {
+      "from": "0F9955",
+      "id": "D37",
+      "edid": "HSHiredHandSleepPackage",
+      "rank": 3,
+      "location": [
+        6,
+        0,
+        1500
+      ],
+      "_comment": "Skyrim.esm DefaultSleepEditorLocNoLock24x8 (to bed, no door locked), a bed within 1500 of her linked ref (the lean marker): the shop's. Rank 3: night"
     }
   },
   "keep_ids": {

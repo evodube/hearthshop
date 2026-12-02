@@ -1174,7 +1174,7 @@ def build(p, picks, out_esp, out_h):
             Sub("CRVA", bytes(20))]))  # (no crime)
         hand_h["faction"] = fac_id
         packs = []
-        for part in ("lean_package", "serve_package", "off_package"):
+        for part in ("lean_package", "serve_package", "off_package", "sleep_package"):
             if part not in hh:
                 continue
             hp = hh[part]
@@ -1356,6 +1356,7 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kHandLeanPackage = 0x{hand_h.get('lean_package', 0) & 0xFFFFFF:03X};  // PACK: leaning on her linked ref (a CounterLeanMarker)")
     L.append(f"\tinline constexpr std::uint32_t kHandServePackage = 0x{hand_h.get('serve_package', 0) & 0xFFFFFF:03X};  // PACK: stood where she is")
     L.append(f"\tinline constexpr std::uint32_t kHandOffPackage = 0x{hand_h.get('off_package', 0) & 0xFFFFFF:03X};  // PACK: about the shop while you're away (wander, sit, sleep)")
+    L.append(f"\tinline constexpr std::uint32_t kHandSleepPackage = 0x{hand_h.get('sleep_package', 0) & 0xFFFFFF:03X};  // PACK: to bed in the shop at night (rank 3)")
     L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerInfo = 0x{flyer_h.get('info', 0) & 0xFFFFFF:03X};  // INFO: said, the flyer's handed over")

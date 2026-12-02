@@ -160,7 +160,16 @@ namespace Staff
 		constexpr RE::FormID kCounterLean = 0x0006CF36;  // Skyrim.esm: CounterLeanMarker (furniture: leaning on a counter)
 		constexpr int        kLean = 0;
 		constexpr int        kServe = 1;
-		constexpr int        kOff = 2;  // (you're away: about the shop, sitting, eating, sleeping at night)
+		constexpr int        kOff = 2;  // (off work: about the shop, sitting, eating)
+		constexpr int        kSleep = 3;  // (night: to bed in the shop)
+
+		// night, for a hand off work: to bed (from ten in the evening to six in the morning)
+		bool Night()
+		{
+			const float h = World::HourOfDay();
+			return h >= 22.0f || h < 6.0f;
+		}
+		int OffRank() { return Night() ? kSleep : kOff; }
 
 		RE::TESQuest* HandQuest()
 		{
@@ -513,7 +522,9 @@ namespace Staff
 			a_a->AddToFaction(f, static_cast<std::int8_t>(a_rank));
 			a_a->EvaluatePackage(true, false);
 			spdlog::info("Staff: {} {} (rank {} in the hands' faction: it's {})", NameOf(a_w.actor),
-				a_rank == kServe ? "stood to serve" : a_rank == kOff ? "off work, about the shop" : "back to leaning on the counter", a_rank,
+				a_rank == kServe ? "stood to serve" : a_rank == kOff ? "off work, about the shop" : a_rank == kSleep ? "off to bed (night)" :
+				"back to leaning on the counter",
+				a_rank,
 				a_a->GetFactionRank(f, false));
 		}
 
@@ -566,9 +577,9 @@ namespace Staff
 		{
 			auto* a = ActorOf(a_w.actor);
 			if (a) {
-				SetRank(a_w, a, kOff);
+				SetRank(a_w, a, OffRank());
 			}
-			spdlog::info("Staff: {} stays in the shop while you're away (about it, sitting, sleeping at night)", NameOf(a_w.actor));
+			spdlog::info("Staff: {} is off work, in the shop (about it, sitting, eating; to bed at night)", NameOf(a_w.actor));
 			World::Remove(World::ByID(a_w.home));  // (she lives here now)
 			a_w.home = 0;
 			World::Remove(World::ByID(a_w.behind));
@@ -906,6 +917,21 @@ namespace Staff
 				} else if (!in && s.state.open) {
 					Shops::SetOpen(s, false);
 					Shops::AddLog(s, Lang::F("{name} shut up shop for the night", fmt::arg("name", NameOf(s.hires.front().actor))), 0);
+				}
+				// a hand off work (shut, or you're away): about the shop by day, to bed at night
+				if (auto* f = HandFaction()) {
+					for (const auto& h : s.hires) {
+						auto* a = ActorOf(h.actor);
+						if (!a || a->IsDead() || std::any_of(g_work.begin(), g_work.end(), [&](const Work& w) { return w.actor == h.actor; })) {
+							continue;
+						}
+						const auto rank = a->GetFactionRank(f, false);
+						if ((rank == kOff || rank == kSleep) && rank != OffRank()) {
+							a->AddToFaction(f, static_cast<std::int8_t>(OffRank()));
+							a->EvaluatePackage(true, false);
+							spdlog::info("Staff: {} {}", NameOf(h.actor), OffRank() == kSleep ? "off to bed (night)" : "up and about the shop (morning)");
+						}
+					}
 				}
 				// the wages, from the till; two days unpaid and they're gone
 				const int today = Day(now);
@@ -1255,8 +1281,8 @@ namespace Staff
 		}
 		// at work: while you're in the shop, it's open and it's their hours
 		auto* cur = Shops::Current();
-		// (there all the time, open or shut: only a packed shop or a stall has no hand standing in it)
-		const bool working = cur && !sim::IsStall(cur->kind) && !cur->packed;
+		// (at the counter while it's open; shut, she's off work about the shop, and to bed at night)
+		const bool working = cur && !sim::IsStall(cur->kind) && !cur->packed && cur->state.open;
 		// room behind the Hired Counter: looked at while you're in (a hand can be hired from anywhere after)
 		static float s_room = 0.0f;
 		if (cur && !sim::IsStall(cur->kind) && (s_room += a_dt) > 2.0f) {
@@ -1280,7 +1306,7 @@ namespace Staff
 				if (!there && a && !a->IsDead() && StillHired(*w)) {
 					Stay(*w);  // (you've gone, or into another shop: she stays in hers)
 				} else {
-					Release(*w, !cur ? "you're out of the shop" : !hired ? "not hired here" : !working ? "the shop's packed" :
+					Release(*w, !cur ? "you're out of the shop" : !hired ? "not hired here" : !working ? "the shop's packed or shut" :
 					            "gone (dead, or not in the game)");
 				}
 				w = g_work.erase(w);
@@ -1298,7 +1324,7 @@ namespace Staff
 			const int  now = !cur || cur->hires.empty() ? -1 : working ? 1 : 0;
 			if (now != s_was && now >= 0) {
 				spdlog::info("Staff: {} {}", cur->name,
-					working ? "has your hand at work (open or shut)" :
+					working ? "has your hand at work (it's open)" :
 					cur->packed ? "is packed: your hand's off" :
 					sim::IsStall(cur->kind) ? "is a stall: your hand serves while you're away" :
 					cur->heldShut ? "is shut (you shut it): your hand stays out till you open it" :
