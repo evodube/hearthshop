@@ -5,6 +5,7 @@
 #include "sim/NavFill.h"
 
 #include <fstream>
+#include <map>
 #include <unordered_set>
 
 #include "Config.h"
@@ -129,6 +130,16 @@ namespace Customers
 			std::vector<sim::Vec2> stuckAt;
 			RE::FormID        stuckFor = 0;
 			int               stuckWalks = 0;
+			// Stepped aside for someone in a tight spot (an aisle one wide): where they were going, and what then, picked
+			// up again once that one's by. Both had stood still for each other, or one had gone the long way round the
+			// other through the same gap they stood in, back and forth
+			bool              aside = false;
+			sim::Vec2         resumeTo{};
+			sim::Vec2         asideFrom{};
+			Phase             resumeAfter = Phase::Wandering;
+			RE::FormID        asideFor = 0;
+			float             asideWait = 0.0f;
+			float             resumeWander = 0.0f;
 			RE::FormID        roundBlocker = 0;   // (the one they last went round on this walk, and how many times)
 			int               roundTries = 0;
 			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
@@ -136,6 +147,7 @@ namespace Customers
 		};
 
 		std::vector<Visitor> g_visitors;
+		std::map<int, float> g_paidAt;  // (by shop: when the last customer paid at its counter, by g_chatClock)
 
 		sim::WalkGrid        g_grid;
 		int                  g_gridShop = 0;
@@ -423,6 +435,104 @@ namespace Customers
 				}
 			}
 			return FindWay(a_v, a_from, a_to);
+		}
+
+		// how close a point comes to someone's way on from where they stand (the next 400 or so of it)
+		float NearWay(const Visitor& a_v, sim::Vec2 a_from, sim::Vec2 a_p)
+		{
+			float     best = std::hypot(a_p.x - a_from.x, a_p.y - a_from.y), run = 0.0f;
+			sim::Vec2 a = a_from;
+			for (std::size_t i = a_v.leg; i < a_v.path.size() && run < 400.0f; ++i) {
+				const sim::Vec2 b = a_v.path[i];
+				const float     dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+				const float     t = l2 > 1.0f ? std::clamp(((a_p.x - a.x) * dx + (a_p.y - a.y) * dy) / l2, 0.0f, 1.0f) : 0.0f;
+				best = (std::min)(best, std::hypot(a_p.x - (a.x + dx * t), a_p.y - (a.y + dy * t)));
+				run += std::sqrt(l2);
+				a = b;
+			}
+			return best;
+		}
+
+		// In a tight spot, two face to face: the one giving way steps aside, off the other's way, to a spot a few steps
+		// off (back the way they came if there's nothing beside them), and waits there till the other's by, then on to
+		// where they were going. Standing still where they were, they stood in the very gap the other had to go through
+		// (the "way round" them went the long way, or through them all the same). Only when the other's way comes close
+		// by them; only walking or looking round (never from a shelf they're at, nor the counter)
+		bool StepAside(Visitor& a_y, const Visitor& a_goer)
+		{
+			auto* ya = ActorOf(a_y);
+			auto* ga = ActorOf(a_goer);
+			if (!ya || !ga || a_y.aside || a_goer.path.empty() || (a_y.phase != Phase::Walking && a_y.phase != Phase::Wandering)) {
+				return false;
+			}
+			const auto      yp = ya->GetPosition(), gp = ga->GetPosition();
+			const sim::Vec2 y = V2(yp), g = V2(gp);
+			if (NearWay(a_goer, g, y) > 70.0f) {
+				return false;  // (not in their way: standing still does)
+			}
+			const float awayX = y.x - g.x, awayY = y.y - g.y, awayL = (std::max)(1.0f, std::hypot(awayX, awayY));
+			std::vector<sim::Vec2> bestWay;
+			float                  bestScore = 1e9f;
+			{
+				AvoidOthers avoid(&a_y, a_y.shop, y);
+				for (const float r : { 60.0f, 90.0f, 130.0f, 180.0f }) {
+					for (int k = 0; k < 12; ++k) {
+						const float     ang = k * 3.14159265f / 6.0f;
+						const sim::Vec2 want{ y.x + std::cos(ang) * r, y.y + std::sin(ang) * r, y.z };
+						bool            ok = false;
+						const auto      q = g_grid.NearestFree(want, ok, 1);
+						if (!ok || std::fabs(q.z - y.z) > 60.0f || NearWay(a_goer, g, q) < 75.0f) {
+							continue;
+						}
+						auto way = g_grid.FindPath(y, q);
+						if (way.size() < 2) {
+							continue;
+						}
+						float len = 0.0f;
+						for (std::size_t i = 1; i < way.size(); ++i) {
+							len += std::hypot(way[i].x - way[i - 1].x, way[i].y - way[i - 1].y);
+						}
+						if (len > 260.0f) {
+							continue;
+						}
+						// (shortest; toward the other only if nothing else: stepping into them is no step aside)
+						const float toward = ((q.x - y.x) * -awayX + (q.y - y.y) * -awayY) / awayL;
+						const float score = len + (toward > 0.0f ? 200.0f + toward : 0.0f);
+						if (score < bestScore) {
+							bestScore = score;
+							bestWay = std::move(way);
+						}
+					}
+					if (bestScore < 1e8f && bestScore < 200.0f) {
+						break;  // (a near one, not toward them: no need to look further off)
+					}
+				}
+			}
+			if (bestWay.size() < 2) {
+				return false;
+			}
+			a_y.aside = true;
+			a_y.resumeWander = a_y.wander;
+			a_y.wander = 0.0f;  // (their looking round, or their wait in line, put off till they're back: its end replans them)
+			a_y.asideFrom = y;
+			a_y.asideFor = a_goer.actor;
+			a_y.asideWait = 0.0f;
+			if (a_y.phase == Phase::Walking && !a_y.path.empty()) {
+				a_y.resumeTo = a_y.path.back();
+				a_y.resumeAfter = a_y.after;
+			} else {
+				a_y.resumeTo = y;  // (looking round: back to where they stood)
+				a_y.resumeAfter = a_y.phase;
+			}
+			const auto& q = bestWay.back();
+			Log(fmt::format("{}: steps aside for {}, to {:.0f},{:.0f} ({:.0f} off), till they're by", ya->GetDisplayFullName() ? ya->GetDisplayFullName() : "?",
+				ga->GetDisplayFullName() ? ga->GetDisplayFullName() : "?", q.x, q.y, std::hypot(q.x - y.x, q.y - y.y)));
+			a_y.path = std::move(bestWay);
+			NewWalk(a_y);
+			a_y.yieldFor = 0.0f;
+			a_y.phase = Phase::Walking;
+			a_y.after = a_y.resumeAfter;  // (kept, should the step aside be cut short)
+			return true;
 		}
 
 
@@ -2457,6 +2567,7 @@ namespace Customers
 
 		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
 		{
+			a_v.aside = false;  // (planned afresh: no stepping aside to come back from)
 			auto* actor = ActorOf(a_v);
 			if (!actor) {
 				a_v.phase = Phase::Leaving;
@@ -2755,7 +2866,11 @@ namespace Customers
 				// and close (one on their way from the far end of the shop holds nobody up who's already there; nor one
 				// stuck on the way), or someone waiting is nearer than they are (everyone had stood waiting by the counter
 				// for one coming from the far end of the shop)
-				const bool counterBusy = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+				// (and for two seconds after someone's paid: they turn and walk off before the next comes up. The next had
+				// come up at once, into the one turning to leave)
+				const auto paidAt = g_paidAt.find(a_v.shop);
+				const bool justPaid = paidAt != g_paidAt.end() && g_chatClock - paidAt->second < 2.0f;
+				const bool othersBusy = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
 					if (&o == &a_v || o.shop != a_v.shop || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
 						return false;
 					}
@@ -2773,7 +2888,18 @@ namespace Customers
 					}
 					return o.queueing && haveRef && toCounter(o) + 20.0f < myD;
 				});
-				if (counterBusy) {
+				if (justPaid && !othersBusy) {
+					// (next, but the last one's only just paid: a moment where they stand, then up)
+					a_v.queueing = true;
+					a_v.wander = 2.05f - (g_chatClock - paidAt->second);
+					a_v.looking = 0;
+					a_v.timer = 0.0f;
+					a_v.phase = Phase::Wandering;
+					a_v.path.clear();
+					Hold(actor, true);
+					return;
+				}
+				if (othersBusy) {
 					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
 					// Waiting by the counter: along it a little back, on the side away from the door (the one who's paid
 					// walks out with nobody in the way), three along, then a row behind; a place for each one nearer
@@ -3398,6 +3524,46 @@ namespace Customers
 				}
 			case Phase::Walking:
 				{
+					// stepped aside: there till the one they made way for is by, then on where they were going
+					if (a_v.aside && a_v.path.empty()) {
+						a_v.asideWait += a_dt;
+						const Visitor* goer = nullptr;
+						for (const auto& o : g_visitors) {
+							if (o.actor == a_v.asideFor) {
+								goer = &o;
+							}
+						}
+						auto*      ga = goer ? ActorOf(*goer) : nullptr;
+						const bool by = !ga || goer->phase != Phase::Walking || goer->path.empty() || a_v.asideWait > 8.0f ||
+						                (a_v.asideWait > 0.5f && NearWay(*goer, V2(ga->GetPosition()), a_v.asideFrom) > 70.0f &&
+											World::Dist2D(ga->GetPosition(), pos) > 90.0f);
+						if (!by) {
+							break;
+						}
+						a_v.aside = false;
+						const auto back = a_v.resumeTo;
+						Log(fmt::format("{}: {} is by: on again", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
+							ga && ga->GetDisplayFullName() ? ga->GetDisplayFullName() : "the other"));
+						// (looking round, or waiting in line: on from where they stepped to. Waiting in line, they're looked
+						// at again at once, and walk back to their place)
+						if (a_v.resumeAfter == Phase::Wandering) {
+							a_v.wander = (std::max)(a_v.resumeWander, a_v.queueing ? 0.1f : 1.0f);
+							a_v.phase = Phase::Wandering;
+							a_v.inLine = false;
+							a_v.timer = 0.0f;
+							break;
+						}
+						if (std::hypot(back.x - pos.x, back.y - pos.y) < 40.0f) {
+							a_v.phase = a_v.resumeAfter;
+							a_v.timer = 0.0f;
+							break;
+						}
+						auto way = PathAround(a_v, V2(pos), back);
+						a_v.path = way.size() >= 2 ? std::move(way) : std::vector<sim::Vec2>{ V2(pos), back };
+						NewWalk(a_v);
+						a_v.after = a_v.resumeAfter;
+						break;
+					}
 					if (a_v.path.empty()) {
 						PlanNext(a_v, a_s);
 						if (a_v.path.empty() && a_v.phase == Phase::Walking) {
@@ -3420,7 +3586,7 @@ namespace Customers
 						const float hl = std::sqrt(hx * hx + hy * hy);
 						if (hl > 1.0f) {
 							hx /= hl, hy /= hl;
-							for (const auto& o : g_visitors) {
+							for (auto& o : g_visitors) {
 								auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
 								if (!oa) {
 									continue;
@@ -3433,6 +3599,11 @@ namespace Customers
 								const bool otherWalking = o.phase == Phase::Walking && o.yieldFor <= 0.0f;
 								if (otherWalking && o.actor > a_v.actor) {
 									continue;  // (they give way to us)
+								}
+								// (stood looking round, or waiting in line, right in the way: they step aside, and we go on)
+								if (!otherWalking && o.phase == Phase::Wandering && !o.aside && StepAside(o, a_v)) {
+									a_v.blockedBy = 0;
+									break;
 								}
 								if (!otherWalking && ++a_v.blockedBy >= 2) {
 									// stood in the way: round them
@@ -3469,6 +3640,15 @@ namespace Customers
 							a_v.jams = 0;
 							// (not the side steps: a step the game takes as done at once, never moving, had them step
 							// again and again, for ever, at the same spot)
+						}
+						if (a_v.leg >= a_v.path.size() && a_v.aside) {
+							a_v.flag.reset();
+							a_v.path.clear();  // (stepped aside: they wait here, above, till the other's by)
+							Hold(actor, true);
+							if (auto* ga = RE::TESForm::LookupByID<RE::Actor>(a_v.asideFor)) {
+								actor->SetHeading(World::Yaw(pos, ga->GetPosition()));  // (watching them by)
+							}
+							break;
 						}
 						if (a_v.leg >= a_v.path.size()) {
 							a_v.flag.reset();
@@ -3563,6 +3743,23 @@ namespace Customers
 										a_v.phase = Phase::Leaving;
 									} else {
 										PlanNext(a_v, a_s);
+									}
+									break;
+								}
+							}
+							// in a tight spot, face to face: the one giving way steps aside, off the other's way, and the
+							// other goes on by the way they were going
+							if (other->phase == Phase::Walking || other->phase == Phase::Wandering || !ourWay) {
+								Visitor& yielder = ourWay ? *other : a_v;
+								const Visitor& goer = ourWay ? a_v : *other;
+								if (!other->aside && StepAside(yielder, goer)) {
+									Visitor& g = ourWay ? a_v : *other;
+									g.flag.reset();  // (on their way again, the same way)
+									g.yieldFor = 0.0f;
+									g.still = 0.0f;
+									g.lastPos = (ourWay ? actor : otherA)->GetPosition();
+									if (ourWay) {
+										a_v.legAge = 0.0f;
 									}
 									break;
 								}
@@ -3954,6 +4151,7 @@ namespace Customers
 					MaybeAsk(a_v, a_s);
 					a_v.planAt = a_v.plan.size();
 					a_v.paid = true;
+					g_paidAt[a_v.shop] = g_chatClock;  // (the next one up in a couple of seconds: this one out of the way first)
 					a_v.after = Phase::Leaving;
 					PlanNext(a_v, a_s);
 					break;
@@ -4000,7 +4198,8 @@ namespace Customers
 					PayUp(a_v, a_s);  // (to the hand, or you, at the counter)
 					MaybeAsk(a_v, a_s);
 					a_v.planAt = a_v.plan.size();
-					a_v.paid = true;  // (paid: the counter isn't picked again; they had gone back to it, over and over)
+					a_v.paid = true;
+					g_paidAt[a_v.shop] = g_chatClock;  // (the next one up in a couple of seconds: this one out of the way first)
 					a_v.after = Phase::Leaving;
 					PlanNext(a_v, a_s);
 				}
