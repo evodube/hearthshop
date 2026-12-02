@@ -2558,9 +2558,12 @@ namespace Customers
                     }
                 }
                 if (!ok || a_v.path.empty()) {
-                    // no way to its front: the nearest open floor beside it, whichever side
-                    spot = g_grid.NearestFree(c, ok, 24);
-                    if (!ok) {
+                    // no way to its front: the nearest open floor beside it, whichever side. Beside it: a few squares
+                    // off at most, on its floor (24 squares had let it be across the room: upstairs, people stood
+                    // looking at a bare wall for what was on a shelf on the far side)
+                    spot = g_grid.NearestFree(c, ok, 5);
+                    if (!ok || std::hypot(spot.x - c.x, spot.y - c.y) > (std::max)(hx, hy) + 110.0f || spot.z - c.z > 30.0f || c.z - spot.z > 160.0f) {
+                        Log(fmt::format("  {:08X}: no floor to stand at beside it (at {:.0f},{:.0f},{:.0f}): passed over", a_ref, c.x, c.y, c.z));
                         return false;
                     }
                     a_v.path = FindWay(a_v, from, spot);
@@ -2836,7 +2839,7 @@ namespace Customers
 			}
 			const auto  p = a_a->GetPosition(), q = at->GetPosition();
 			const float dz = q.z - p.z;
-			return dz > -60.0f && dz < 200.0f && World::Dist2D(p, q) < 400.0f;
+			return dz > -60.0f && dz < 200.0f && World::Dist2D(p, q) < 250.0f;  // (an arm and a step or two: not across the room)
 		}
 
 		void Browse(Visitor& a_v, Shops::Shop& a_s)
@@ -2847,13 +2850,21 @@ namespace Customers
 			std::vector<sim::StockItem> here;
 			for (const auto& s : all) {
 				// (0: what's in reach of where they stand: never the floor above them)
-				// (looking at the furniture it's on, or at the thing itself: a good on a chest, which they come to)
+				// (looking at the furniture it's on, or at the thing itself: a good on a chest, which they come to. And
+				// within reach of where they stand all the same: stopped short on the stair, or on the floor below, they
+				// had bought what was on a shelf upstairs)
 				const auto& st = stacks[s.key];
 				if (a_v.looking == 0 ? InReach(actor, st) :
-				                       (st.shelf == a_v.looking || st.good == a_v.looking ||
-										   std::find(st.goods.begin(), st.goods.end(), a_v.looking) != st.goods.end())) {
+				                       ((st.shelf == a_v.looking || st.good == a_v.looking ||
+											std::find(st.goods.begin(), st.goods.end(), a_v.looking) != st.goods.end()) &&
+										   InReach(actor, st))) {
 					here.push_back(s);
 				}
+			}
+			if (here.empty() && a_v.looking && actor) {
+				const auto p = actor->GetPosition();
+				Log(fmt::format("  {}: what they came to look at ({:08X}) is out of reach from where they stand ({:.0f},{:.0f},{:.0f}): nothing from it",
+					actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.looking, p.x, p.y, p.z));
 			}
 			float d = 0.0f;
 			auto  c = a_v.wants;
