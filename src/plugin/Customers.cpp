@@ -2678,15 +2678,30 @@ namespace Customers
 						} else {
 							paySpot = payer->path.back();
 						}
-						float dx = paySpot.x - cc.x, dy = paySpot.y - cc.y;
-						const float dl = std::hypot(dx, dy);
-						if (dl > 1.0f) {
-							dx /= dl, dy /= dl;
-							bool ok = false;
-							const auto q = g_grid.NearestFree({ paySpot.x + dx * 80.0f * place, paySpot.y + dy * 80.0f * place, paySpot.z }, ok, 4);
-							if (ok) {
-								lineAt = q;
-								lined = true;
+						// out from the counter (nx, ny), and along it (sx, sy) to the side away from the door: the line runs
+						// that way, a little back from the counter, so the one who's paid turns and walks out to the door
+						// with nobody in their way, and the next steps across into the place they've left
+						float nx = paySpot.x - cc.x, ny = paySpot.y - cc.y;
+						const float nl = std::hypot(nx, ny);
+						if (nl > 1.0f) {
+							nx /= nl, ny /= nl;
+							const auto door = EntryPoint(a_s);
+							float      sx = -ny, sy = nx;
+							if (sx * (door.x - paySpot.x) + sy * (door.y - paySpot.y) > 0.0f) {
+								sx = -sx, sy = -sy;
+							}
+							// (that side first; no floor there, the other side; then straight back)
+							const float dirs[3][2] = { { sx, sy }, { -sx, -sy }, { 0.0f, 0.0f } };
+							for (const auto& d : dirs) {
+								const float back = d[0] == 0.0f && d[1] == 0.0f ? 80.0f * place : 25.0f;
+								const sim::Vec2 want{ paySpot.x + d[0] * 75.0f * place + nx * back, paySpot.y + d[1] * 75.0f * place + ny * back, paySpot.z };
+								bool       ok = false;
+								const auto q = g_grid.NearestFree(want, ok, 2);
+								if (ok && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && !g_grid.FindPath(from, q).empty()) {
+									lineAt = q;
+									lined = true;
+									break;
+								}
 							}
 						}
 					}
