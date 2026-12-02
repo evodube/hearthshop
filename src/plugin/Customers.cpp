@@ -108,6 +108,7 @@ namespace Customers
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
+			int               ticket = 0;         // (their place in the line to pay, by when they joined it: 0 not in it)
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
@@ -136,6 +137,7 @@ namespace Customers
 		};
 
 		std::vector<Visitor> g_visitors;
+		int                  g_tickets = 0;  // (the line to pay: the next to join it gets the next number)
 		sim::WalkGrid        g_grid;
 		int                  g_gridShop = 0;
 		bool                 g_gridDirty = true;
@@ -2733,9 +2735,12 @@ namespace Customers
 				// then looked at again), not walked into them
 				// (one on their way to pay who's stuck on the way, or has stuck before on it, holds nobody up: everyone had
 				// stood waiting their turn behind one who wasn't getting there)
+				// (and first come, first served: one who joined the line before them, and is still in it, goes before them.
+				// Whoever looked again first had gone, and the first in line could stand there through three others)
 				const bool counterBusy = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
 					return &o != &a_v && o.shop == a_v.shop &&
-					       (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying && o.still < 3.0f && o.stuckWalks == 0));
+					       (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying && o.still < 3.0f && o.stuckWalks == 0) ||
+							   (o.ticket > 0 && o.queueing && (a_v.ticket == 0 || o.ticket < a_v.ticket)));
 				});
 				if (counterBusy) {
 					// In line: back from where the one paying stands, away from the counter, a body and a bit apart for each
@@ -2749,7 +2754,7 @@ namespace Customers
 						}
 						if (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying && !o.path.empty())) {
 							payer = &o;
-						} else if (o.queueing && &o < &a_v) {
+						} else if (o.queueing && o.ticket > 0 && (a_v.ticket == 0 || o.ticket < a_v.ticket)) {
 							++place;  // (those in line before them)
 						}
 					}
@@ -2795,6 +2800,9 @@ namespace Customers
 						}
 					}
 					const sim::Vec2 here = from;
+					if (a_v.ticket == 0) {
+						a_v.ticket = ++g_tickets;
+					}
 					a_v.queueing = true;
 					a_v.wander = 2.0f;
 					a_v.looking = 0;
@@ -2828,6 +2836,7 @@ namespace Customers
 				}
 				a_v.inLine = false;
 				a_v.queueing = false;
+				a_v.ticket = 0;
 				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
 				// them, nor to some other counter, paying with nobody there)
 				// (the side of a counter where one stands behind it, in its own axes, as BrowseSpot turns them: never theirs)
