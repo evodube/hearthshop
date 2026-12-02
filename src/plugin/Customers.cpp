@@ -740,6 +740,55 @@ namespace Customers
 			return fmt::format("ahead:{} close by:{}", out, closeBy.empty() ? " nobody" : closeBy);
 		}
 
+		// A spot the game's own way goes to: on its navmesh, or it refuses the walk (upstairs our floor plan isn't
+		// checked against the navmesh, and spots by the walls there were off it: "couldn't walk them", again and again,
+		// people stood stuck on the stair). On a triangle there, on that floor: kept; else the middle of the nearest one
+		// within a_max on that floor; none: false
+		bool OntoNavmesh(sim::Vec2& a_p, float a_max)
+		{
+			auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(g_navCell);
+			auto* arr = cell ? cell->GetRuntimeData().navMeshes : nullptr;
+			if (!arr) {
+				return true;  // (nothing to go by: as it was)
+			}
+			const RE::NiPoint3 p(a_p.x, a_p.y, a_p.z);
+			float              best = a_max * a_max;
+			bool               found = false;
+			sim::Vec2          to = a_p;
+			for (auto& sp : arr->navMeshes) {
+				auto* nm = sp.get();
+				if (!nm) {
+					continue;
+				}
+				const auto& vs = nm->vertices;
+				for (std::uint32_t i = 0; i < nm->triangles.size(); ++i) {
+					const auto& t = nm->triangles[i];
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || (RawFlags(t) & sim::kNavDeleted)) {
+						continue;
+					}
+					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
+					const float mz = (a.z + b.z + c.z) / 3.0f;
+					if (std::fabs(mz - a_p.z) > 60.0f) {
+						continue;
+					}
+					if (InTri(p, a, b, c)) {
+						return true;
+					}
+					const float mx = (a.x + b.x + c.x) / 3.0f, my = (a.y + b.y + c.y) / 3.0f;
+					const float d = (mx - a_p.x) * (mx - a_p.x) + (my - a_p.y) * (my - a_p.y);
+					if (d < best) {
+						best = d;
+						to = { mx, my, mz };
+						found = true;
+					}
+				}
+			}
+			if (found) {
+				a_p = to;
+			}
+			return found;
+		}
+
 		std::string NavAt(const RE::NiPoint3& a_p)
 		{
 			auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(g_navCell);
@@ -2474,6 +2523,10 @@ namespace Customers
                         return false;
                     }
                     if (otherFloor) {
+                        if (!OntoNavmesh(spot, 90.0f)) {
+                            Log(fmt::format("  {:08X}: its front isn't on the navmesh (from another floor): not by the game's own way", a_ref));
+                            return false;
+                        }
                         a_v.path = { spot };  // (from another floor: the game's own way there, down its stairs)
                     }
                     Log(fmt::format("  to {:08X}'s side {} (across from the hand): {:.0f},{:.0f}{}", a_ref, a_only, spot.x, spot.y,
@@ -2587,12 +2640,16 @@ namespace Customers
                     a_v.path = FindWay(a_v, at, spot);
                 }
                 if (otherFloor && !a_v.path.empty()) {
+                    if (!OntoNavmesh(spot, 90.0f)) {
+                        Log(fmt::format("  {:08X}: no navmesh to stand on beside it (on another floor): passed over", a_ref));
+                        return false;
+                    }
                     a_v.path = { spot };
                     Log(fmt::format("  {:08X} is on another floor from them: the game's own way there ({:.0f} up)", a_ref, spot.z - from.z));
                 }
-                if (a_v.path.empty() && std::fabs(spot.z - at.z) > 60.0f) {
+                if (a_v.path.empty() && std::fabs(spot.z - at.z) > 60.0f && OntoNavmesh(spot, 90.0f)) {
                     // on another floor, and no way there on the grid (its stairs not read as walkable): the game's own
-                    // way, up or down its stairs, to the floor beside it
+                    // way, up or down its stairs, to the floor beside it (on its navmesh)
                     a_v.path = { spot };
                     Log(fmt::format("  {:08X} is on another floor: the game's own way there ({:.0f} up)", a_ref, spot.z - at.z));
                 }
@@ -3128,7 +3185,10 @@ namespace Customers
 			}
 			auto path = PathAround(a_v, V2(pos), spot);
 			if (path.empty() && std::fabs(spot.z - pos.z) > 60.0f) {
-				path = { spot };  // (on another floor: the game's own way there)
+				auto on = spot;
+				if (OntoNavmesh(on, 90.0f)) {
+					path = { on };  // (on another floor: the game's own way there, to its navmesh)
+				}
 			}
 			if (path.empty()) {
 				return false;
