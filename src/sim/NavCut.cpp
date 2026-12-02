@@ -694,7 +694,7 @@ namespace sim
 	}
 	}
 
-	NavWeldResult WeldNavmesh(const std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected)
+	NavWeldResult WeldNavmesh(std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected)
 	{
 		NavWeldResult r;
 		struct Side
@@ -722,86 +722,351 @@ namespace sim
 			}
 			return out;
 		};
-		for (int pass = 0; pass < 400 && a_tris.size() < 0x7FF0; ++pass) {
-			const auto sides = freeSides();
-			bool       split = false;
-			for (std::size_t i = 0; i < sides.size() && !split; ++i) {
-				const auto& A = a_tris[sides[i].t];
-				if (A.flags & kNavLinkFlags) {
-					continue;  // (a triangle with a link to another navmesh: its link data goes by its number, left be)
-				}
-				const int   k = sides[i].k;
-				const auto &a0 = a_verts[A.v[k]], &a1 = a_verts[A.v[(k + 1) % 3]];
-				const float dx = a1.x - a0.x, dy = a1.y - a0.y, L = std::sqrt(dx * dx + dy * dy);
-				if (L < 8.0f) {
-					continue;
-				}
-				const float ux = dx / L, uy = dy / L;
-				for (std::size_t j = 0; j < sides.size() && !split; ++j) {
-					if (sides[j].t == sides[i].t) {
-						continue;
-					}
-					const auto& B = a_tris[sides[j].t];
-					const std::uint16_t bv[2] = { B.v[sides[j].k], B.v[(sides[j].k + 1) % 3] };
-					auto off = [&](const NavVert& q) { return std::fabs((q.x - a0.x) * uy - (q.y - a0.y) * ux); };
-					if (off(a_verts[bv[0]]) > 1.5f || off(a_verts[bv[1]]) > 1.5f) {
-						continue;
-					}
-					for (const auto m : bv) {
-						const auto& q = a_verts[m];
-						const float t = (q.x - a0.x) * ux + (q.y - a0.y) * uy;
-						if (t < 3.0f || t > L - 3.0f || std::fabs(q.z - (a0.z + (a1.z - a0.z) * t / L)) > 40.0f || m == A.v[0] || m == A.v[1] || m == A.v[2]) {
-							continue;
-						}
-						// split A at m: (v[k], m, v[k+2]) and (m, v[k+1], v[k+2])
-						const std::uint16_t ai = sides[i].t;
-						const NavTri        old = A;
-						const std::uint16_t v0 = old.v[k], v1 = old.v[(k + 1) % 3], v2 = old.v[(k + 2) % 3];
-						const std::uint16_t n1 = old.n[(k + 1) % 3], n2 = old.n[(k + 2) % 3];
-						const auto          t1 = static_cast<std::uint16_t>(a_tris.size()), t2 = static_cast<std::uint16_t>(a_tris.size() + 1);
-						NavTri              T1, T2;
-						T1.v[0] = v0, T1.v[1] = m, T1.v[2] = v2;
-						T1.n[0] = kNavNone, T1.n[1] = t2, T1.n[2] = n2;
-						T2.v[0] = m, T2.v[1] = v1, T2.v[2] = v2;
-						T2.n[0] = kNavNone, T2.n[1] = n1, T2.n[2] = t1;
-						T1.flags = T2.flags = static_cast<std::uint16_t>(old.flags & ~(kNavLinkFlags | kNavDeleted));
-						auto repoint = [&](std::uint16_t nb, std::uint16_t to) {
-							if (nb == kNavNone || nb >= a_tris.size()) {
-								return;
-							}
-							for (int e = 0; e < 3; ++e) {
-								if (a_tris[nb].n[e] == ai) {
-									a_tris[nb].n[e] = to;
-								}
-							}
-						};
-						repoint(n2, t1);
-						repoint(n1, t2);
-						a_tris[ai].flags |= kNavDeleted;
-						a_tris[ai].n[0] = a_tris[ai].n[1] = a_tris[ai].n[2] = kNavNone;
-						a_tris.push_back(T1);
-						a_tris.push_back(T2);
-						++r.split;
-						split = true;
-						break;
-					}
+		// (a 32-unit grid over the floor: what lies by a point or a side found without going through everything)
+		constexpr double kB = 32.0;
+		auto key = [](long long x, long long y) { return (x << 32) ^ (y & 0xFFFFFFFFll); };
+		auto cellsOver = [&](double x0, double y0, double x1, double y1, auto&& a_fn) {
+			for (long long y = static_cast<long long>(std::floor(y0 / kB)); y <= static_cast<long long>(std::floor(y1 / kB)); ++y) {
+				for (long long x = static_cast<long long>(std::floor(x0 / kB)); x <= static_cast<long long>(std::floor(x1 / kB)); ++x) {
+					a_fn(key(x, y));
 				}
 			}
-			if (!split) {
+		};
+		std::unordered_map<long long, std::vector<std::uint32_t>> triAt;
+		auto addTri = [&](std::size_t t) {
+			const auto& T = a_tris[t];
+			const auto &P = a_verts[T.v[0]], &Q = a_verts[T.v[1]], &W = a_verts[T.v[2]];
+			cellsOver(std::min({ P.x, Q.x, W.x }), std::min({ P.y, Q.y, W.y }), std::max({ P.x, Q.x, W.x }), std::max({ P.y, Q.y, W.y }),
+				[&](long long k) { triAt[k].push_back(static_cast<std::uint32_t>(t)); });
+		};
+		for (std::size_t t = 0; t < a_tris.size(); ++t) {
+			if (!(a_tris[t].flags & kNavDeleted) && a_tris[t].v[0] < a_verts.size() && a_tris[t].v[1] < a_verts.size() && a_tris[t].v[2] < a_verts.size()) {
+				addTri(t);
+			}
+		}
+		// each free side's grid squares
+		auto sideIndex = [&](const std::vector<Side>& a_sides) {
+			std::unordered_map<long long, std::vector<std::uint32_t>> at;
+			for (std::size_t i = 0; i < a_sides.size(); ++i) {
+				const auto& T = a_tris[a_sides[i].t];
+				const auto &P = a_verts[T.v[a_sides[i].k]], &Q = a_verts[T.v[(a_sides[i].k + 1) % 3]];
+				cellsOver(std::min(P.x, Q.x), std::min(P.y, Q.y), std::max(P.x, Q.x), std::max(P.y, Q.y), [&](long long k) { at[k].push_back(static_cast<std::uint32_t>(i)); });
+			}
+			return at;
+		};
+		// the free sides near side i (within a few units of it), each once
+		auto nearby = [&](const std::unordered_map<long long, std::vector<std::uint32_t>>& a_at, const std::vector<Side>& a_sides, std::size_t i) {
+			const auto& T = a_tris[a_sides[i].t];
+			const auto &P = a_verts[T.v[a_sides[i].k]], &Q = a_verts[T.v[(a_sides[i].k + 1) % 3]];
+			std::vector<std::uint32_t> out;
+			cellsOver(std::min(P.x, Q.x) - 6.0, std::min(P.y, Q.y) - 6.0, std::max(P.x, Q.x) + 6.0, std::max(P.y, Q.y) + 6.0, [&](long long k) {
+				if (const auto it = a_at.find(k); it != a_at.end()) {
+					out.insert(out.end(), it->second.begin(), it->second.end());
+				}
+			});
+			std::sort(out.begin(), out.end());
+			out.erase(std::unique(out.begin(), out.end()), out.end());
+			return out;
+		};
+		// (the floor at a point well inside a live triangle, half a unit in from its sides: covered)
+		auto covered = [&](double x, double y, double z, double a_in = 0.5) {
+			const auto it = triAt.find(key(static_cast<long long>(std::floor(x / kB)), static_cast<long long>(std::floor(y / kB))));
+			if (it == triAt.end()) {
+				return false;
+			}
+			for (const auto t : it->second) {
+				const auto& T = a_tris[t];
+				if (T.flags & kNavDeleted) {
+					continue;
+				}
+				const NavVert *P[3] = { &a_verts[T.v[0]], &a_verts[T.v[1]], &a_verts[T.v[2]] };
+				if (std::fabs((P[0]->z + P[1]->z + P[2]->z) / 3.0 - z) > 40.0) {
+					continue;
+				}
+				const double sg = ((P[1]->x - P[0]->x) * (P[2]->y - P[0]->y) - (P[1]->y - P[0]->y) * (P[2]->x - P[0]->x)) >= 0.0 ? 1.0 : -1.0;
+				bool         in = true;
+				for (int e = 0; e < 3 && in; ++e) {
+					const auto&  u = *P[e];
+					const auto&  w = *P[(e + 1) % 3];
+					const double sx = w.x - u.x, sy = w.y - u.y, sl = std::sqrt(sx * sx + sy * sy);
+					in = sl > 1e-6 && sg * (sx * (y - u.y) - sy * (x - u.x)) / sl > a_in;
+				}
+				if (in) {
+					return true;
+				}
+			}
+			return false;
+		};
+		for (int pass = 0; pass < 64 && a_tris.size() < 0x7FF0; ++pass) {
+			const auto sides = freeSides();
+			const auto sideAt = sideIndex(sides);
+			int        splits = 0;
+			for (std::size_t i = 0; i < sides.size() && a_tris.size() < 0x7FF0; ++i) {
+				const NavTri A = a_tris[sides[i].t];  // (a copy: the list grows below)
+				if ((A.flags & kNavDeleted) || (A.flags & kNavLinkFlags)) {
+					continue;  // (split already this pass; or linked to another navmesh: its link data goes by its number)
+				}
+				const int   k = sides[i].k;
+				const auto &a0 = a_verts[A.v[k]], &a1 = a_verts[A.v[(k + 1) % 3]], &a2 = a_verts[A.v[(k + 2) % 3]];
+				const double dx = a1.x - a0.x, dy = a1.y - a0.y, L = std::sqrt(dx * dx + dy * dy);
+				if (L < 6.0) {
+					continue;
+				}
+				const double ux = dx / L, uy = dy / L;
+				// (out from this side: away from its third corner)
+				const double outS = ((a2.x - a0.x) * uy - (a2.y - a0.y) * ux) > 0.0 ? -1.0 : 1.0;
+				auto         off = [&](const NavVert& q) { return outS * ((q.x - a0.x) * uy - (q.y - a0.y) * ux); };
+				// a corner of another unjoined side running the other way along this one, close by (on it: a T; up to 5
+				// units out, the floor between them in no triangle: a crack), nearest this side's first end. Split there,
+				// at that very corner: the crack's floor taken into this triangle, the two sides the same and joined below
+				std::uint16_t m = kNavNone;
+				double        mt = L;
+				for (const std::size_t j : nearby(sideAt, sides, i)) {
+					const NavTri& B = a_tris[sides[j].t];
+					if (sides[j].t == sides[i].t || (B.flags & kNavDeleted)) {
+						continue;
+					}
+					const std::uint16_t bv[2] = { B.v[sides[j].k], B.v[(sides[j].k + 1) % 3] };
+					const auto &        c = a_verts[bv[0]], &d = a_verts[bv[1]];
+					const double        ex = d.x - c.x, ey = d.y - c.y, M = std::sqrt(ex * ex + ey * ey);
+					if (M < 1.0 || (ux * ex + uy * ey) / M > -0.98) {
+						continue;  // (not running the other way along it)
+					}
+					const double oc = off(c), od = off(d);
+					if (oc < -0.5 || od < -0.5 || oc > 5.0 || od > 5.0) {
+						continue;  // (not just past it)
+					}
+					const double sc = (c.x - a0.x) * ux + (c.y - a0.y) * uy, sd = (d.x - a0.x) * ux + (d.y - a0.y) * uy;
+					const double lo = std::max(0.0, std::min(sc, sd)), hi = std::min(L, std::max(sc, sd));
+					if (hi - lo < 2.0) {
+						continue;
+					}
+					// (a crack: its floor between them, half way along where they run together, in no triangle)
+					if (std::max(oc, od) > 1.5) {
+						const double s = (lo + hi) / 2.0, f = (s - sc) / (sd - sc);
+						const double gx = (a0.x + ux * s + c.x + ex * f) / 2.0, gy = (a0.y + uy * s + c.y + ey * f) / 2.0;
+						if (covered(gx, gy, a0.z + (a1.z - a0.z) * s / L)) {
+							continue;
+						}
+					}
+					for (const auto q : bv) {
+						const auto&  Q = a_verts[q];
+						const double t = (Q.x - a0.x) * ux + (Q.y - a0.y) * uy;
+						if (t < 3.0 || t > L - 3.0 || t >= mt || q == A.v[0] || q == A.v[1] || q == A.v[2] ||
+							std::fabs(Q.z - (a0.z + (a1.z - a0.z) * t / L)) > 20.0) {
+							continue;
+						}
+						m = q;
+						mt = t;
+					}
+				}
+				if (m == kNavNone) {
+					continue;
+				}
+				// m a hair off the side (2 units or less): A split at a corner of its own on the side, where m comes to it
+				// (A's floor just as it was: a hair moved, a sliver of a triangle with its third corner almost on that side
+				// had come to lie over the next ones), joined to the other side all the same below (corners within 2)
+				if (const auto& Q = a_verts[m]; std::fabs(off(Q)) > 0.02 && off(Q) <= 2.0) {
+					if (a_verts.size() >= kNavNone - 1) {
+						continue;
+					}
+					const double t = (Q.x - a0.x) * ux + (Q.y - a0.y) * uy;
+					a_verts.push_back({ static_cast<float>(a0.x + ux * t), static_cast<float>(a0.y + uy * t), static_cast<float>(a0.z + (a1.z - a0.z) * t / L) });
+					m = static_cast<std::uint16_t>(a_verts.size() - 1);
+				} else if (off(Q) > 2.0) {
+					// (further off, across a crack: the crack's floor comes into A. Only if it's floor nothing else is on:
+					// no other triangle's corner in it, its middle in none)
+					const double cx = (a0.x + Q.x + a1.x) / 3.0, cy = (a0.y + Q.y + a1.y) / 3.0;
+					bool         clash = covered(cx, cy, (a0.z + Q.z + a1.z) / 3.0);
+					auto         inside = [&](const NavVert& p) {
+                        auto sd = [&](const NavVert& u, const NavVert& w) { return (w.x - u.x) * (p.y - u.y) - (w.y - u.y) * (p.x - u.x); };
+                        const double d1 = sd(a0, Q), d2 = sd(Q, a1), d3 = sd(a1, a0);
+                        return (d1 > 1e-6 && d2 > 1e-6 && d3 > 1e-6) || (d1 < -1e-6 && d2 < -1e-6 && d3 < -1e-6);
+					};
+					cellsOver(std::min({ a0.x, Q.x, a1.x }), std::min({ a0.y, Q.y, a1.y }), std::max({ a0.x, Q.x, a1.x }), std::max({ a0.y, Q.y, a1.y }),
+						[&](long long kk) {
+							const auto it = triAt.find(kk);
+							if (clash || it == triAt.end()) {
+								return;
+							}
+							for (const auto t : it->second) {
+								const auto& T = a_tris[t];
+								for (int e = 0; e < 3 && !clash && !(T.flags & kNavDeleted); ++e) {
+									const auto& p = a_verts[T.v[e]];
+									clash = T.v[e] != m && T.v[e] != A.v[k] && T.v[e] != A.v[(k + 1) % 3] && std::fabs(p.z - Q.z) < 40.0 && inside(p);
+								}
+							}
+						});
+					if (clash) {
+						continue;
+					}
+				}
+				// A split at m: (v[k], m, v[k+2]) and (m, v[k+1], v[k+2]), both turning A's way with some width, its other
+				// two neighbours pointed at the new ones
+				const std::uint16_t ai = sides[i].t;
+				const std::uint16_t v0 = A.v[k], v1 = A.v[(k + 1) % 3], v2 = A.v[(k + 2) % 3];
+				auto turn = [&](std::uint16_t p, std::uint16_t q, std::uint16_t w) {
+					const auto &P = a_verts[p], &Q = a_verts[q], &W = a_verts[w];
+					return (Q.x - P.x) * (W.y - P.y) - (Q.y - P.y) * (W.x - P.x);
+				};
+				const double t0 = turn(v0, v1, v2), t1 = turn(v0, m, v2), t2 = turn(m, v1, v2);
+				auto width = [&](double a_turn, std::uint16_t p, std::uint16_t q, std::uint16_t w) {
+					const auto &P = a_verts[p], &Q = a_verts[q], &W = a_verts[w];
+					const double lg = std::max({ std::hypot(Q.x - P.x, Q.y - P.y), std::hypot(W.x - Q.x, W.y - Q.y), std::hypot(P.x - W.x, P.y - W.y) });
+					return lg > 0.0 ? std::fabs(a_turn) / lg : 0.0;
+				};
+				if (t1 * t0 <= 0.0 || t2 * t0 <= 0.0 || width(t1, v0, m, v2) < 0.05 || width(t2, m, v1, v2) < 0.05) {
+					continue;
+				}
+				const std::uint16_t n1 = A.n[(k + 1) % 3], n2 = A.n[(k + 2) % 3];
+				const auto          i1 = static_cast<std::uint16_t>(a_tris.size()), i2 = static_cast<std::uint16_t>(a_tris.size() + 1);
+				NavTri              T1, T2;
+				T1.v[0] = v0, T1.v[1] = m, T1.v[2] = v2;
+				T1.n[0] = kNavNone, T1.n[1] = i2, T1.n[2] = n2;
+				T2.v[0] = m, T2.v[1] = v1, T2.v[2] = v2;
+				T2.n[0] = kNavNone, T2.n[1] = n1, T2.n[2] = i1;
+				T1.flags = T2.flags = static_cast<std::uint16_t>(A.flags & ~(kNavLinkFlags | kNavDeleted));
+				auto repoint = [&](std::uint16_t nb, std::uint16_t to) {
+					if (nb == kNavNone || nb >= a_tris.size()) {
+						return;
+					}
+					for (int e = 0; e < 3; ++e) {
+						if (a_tris[nb].n[e] == ai) {
+							a_tris[nb].n[e] = to;
+						}
+					}
+				};
+				repoint(n2, i1);
+				repoint(n1, i2);
+				a_tris[ai].flags |= kNavDeleted;
+				a_tris[ai].n[0] = a_tris[ai].n[1] = a_tris[ai].n[2] = kNavNone;
+				a_tris.push_back(T1);
+				a_tris.push_back(T2);
+				addTri(i1);
+				addTri(i2);
+				++r.split;
+				++splits;
+			}
+			if (splits) {
+				continue;
+			}
+			// a wedge: two unjoined sides from one corner, running back along each other, their far ends within a few
+			// units, the floor between in no triangle. Filled with a triangle of its own (joined to both below)
+			const auto sides2 = freeSides();
+			const auto side2At = sideIndex(sides2);
+			double     winding = 0.0;
+			for (const auto& t : a_tris) {
+				if (!(t.flags & kNavDeleted)) {
+					const auto &P = a_verts[t.v[0]], &Q = a_verts[t.v[1]], &W = a_verts[t.v[2]];
+					winding += ((Q.x - P.x) * (W.y - P.y) - (Q.y - P.y) * (W.x - P.x)) > 0.0 ? 1.0 : -1.0;
+				}
+			}
+			const double sgn = winding >= 0.0 ? 1.0 : -1.0;
+			std::vector<char> usedSide(sides2.size(), 0);
+			int               wedges = 0;
+			for (std::size_t i = 0; i < sides2.size(); ++i) {
+				if (usedSide[i]) {
+					continue;
+				}
+				const auto&         TA = a_tris[sides2[i].t];
+				const std::uint16_t A = TA.v[sides2[i].k], B = TA.v[(sides2[i].k + 1) % 3];
+				for (const std::size_t j : nearby(side2At, sides2, i)) {
+					if (j == i || usedSide[j] || sides2[j].t == sides2[i].t) {
+						continue;
+					}
+					const auto&         TC = a_tris[sides2[j].t];
+					const std::uint16_t C = TC.v[sides2[j].k], D = TC.v[(sides2[j].k + 1) % 3];
+					// (A->B, and C->D back along it: the gap between them is A, D, C, B round. One corner shared: a triangle;
+					// else two, the gap a thin four-sided crack, its two short sides another's or open)
+					if ((B != C && std::hypot(a_verts[B].x - a_verts[C].x, a_verts[B].y - a_verts[C].y) > 5.0) ||
+						(A != D && std::hypot(a_verts[A].x - a_verts[D].x, a_verts[A].y - a_verts[D].y) > 5.0) || (A == D && B == C) ||
+						std::fabs(a_verts[B].z - a_verts[C].z) > 20.0 || std::fabs(a_verts[A].z - a_verts[D].z) > 20.0) {
+						continue;
+					}
+					std::vector<std::array<std::uint16_t, 3>> put;
+					auto good = [&](std::uint16_t p, std::uint16_t q, std::uint16_t w) {
+						const auto &P = a_verts[p], &Q = a_verts[q], &W = a_verts[w];
+						const double turn = (Q.x - P.x) * (W.y - P.y) - (Q.y - P.y) * (W.x - P.x);
+						const double lg = std::max({ std::hypot(Q.x - P.x, Q.y - P.y), std::hypot(W.x - Q.x, W.y - Q.y), std::hypot(P.x - W.x, P.y - W.y) });
+						return turn * sgn > 0.0 && lg > 0.0 && std::fabs(turn) / lg >= 0.05 ? std::fabs(turn) / lg : 0.0;
+					};
+					if (B == C) {
+						if (good(B, A, D) > 0.0) {
+							put.push_back({ B, A, D });
+						}
+					} else if (A == D) {
+						if (good(B, A, C) > 0.0) {
+							put.push_back({ B, A, C });
+						}
+					} else {
+						// (the diagonal giving the wider pair)
+						const double w1 = std::min(good(A, D, C), good(A, C, B)), w2 = std::min(good(A, D, B), good(D, C, B));
+						if (w1 > 0.0 && w1 >= w2) {
+							put.push_back({ A, D, C }), put.push_back({ A, C, B });
+						} else if (w2 > 0.0) {
+							put.push_back({ A, D, B }), put.push_back({ D, C, B });
+						}
+					}
+					if (put.empty()) {
+						continue;  // (turning the wrong way: not a gap between them, they lie over each other)
+					}
+					double gx = 0.0, gy = 0.0, gz = 0.0;
+					for (const auto q : { A, B, C, D }) {
+						gx += a_verts[q].x / 4.0, gy += a_verts[q].y / 4.0, gz += a_verts[q].z / 4.0;
+					}
+					// (nor its triangles' middles in any there already, by a hair: a gap found again from its other sides,
+					// filled already)
+					bool already = covered(gx, gy, gz);
+					for (const auto& c : put) {
+						const auto &P = a_verts[c[0]], &Q = a_verts[c[1]], &W = a_verts[c[2]];
+						already = already || covered((P.x + Q.x + W.x) / 3.0, (P.y + Q.y + W.y) / 3.0, (P.z + Q.z + W.z) / 3.0, 1e-3);
+					}
+					if (already) {
+						continue;
+					}
+					const std::uint16_t flags = static_cast<std::uint16_t>(TA.flags & ~(kNavLinkFlags | kNavDeleted));
+					const std::size_t   first = a_tris.size();
+					for (const auto& c : put) {
+						NavTri nt;
+						nt.v[0] = c[0], nt.v[1] = c[1], nt.v[2] = c[2];
+						nt.flags = flags;
+						a_tris.push_back(nt);
+						addTri(a_tris.size() - 1);
+					}
+					// joined at once to the two sides they fill between, and to each other (else those two still free next
+					// time round, and the gap, too thin to be found covered, filled again and again)
+					auto join = [&](std::size_t x, std::size_t y) {
+						for (int e = 0; e < 3; ++e) {
+							for (int f = 0; f < 3; ++f) {
+								auto &X = a_tris[x], &Y = a_tris[y];
+								if (X.v[e] == Y.v[(f + 1) % 3] && X.v[(e + 1) % 3] == Y.v[f] && X.n[e] == kNavNone && Y.n[f] == kNavNone &&
+									!(X.flags & (1 << e)) && !(Y.flags & (1 << f))) {
+									X.n[e] = static_cast<std::uint16_t>(y);
+									Y.n[f] = static_cast<std::uint16_t>(x);
+								}
+							}
+						}
+					};
+					for (std::size_t q = first; q < a_tris.size(); ++q) {
+						join(q, sides2[i].t);
+						join(q, sides2[j].t);
+						for (std::size_t o = first; o < q; ++o) {
+							join(q, o);
+						}
+					}
+					usedSide[i] = usedSide[j] = 1;
+					++r.wedges;
+					++wedges;
+					break;
+				}
+			}
+			if (!wedges) {
 				break;
 			}
 		}
-		for (std::size_t t = 0; t < a_tris.size(); ++t) {
-			const auto& T = a_tris[t];
-			if ((T.flags & kNavDeleted) || guarded(t) || T.v[0] >= a_verts.size() || T.v[1] >= a_verts.size() || T.v[2] >= a_verts.size()) {
-				continue;
-			}
-			for (int k = 0; k < 3; ++k) {
-				if (T.n[k] == kNavNone && !(T.flags & (1 << k))) {
-					free.push_back({ static_cast<std::uint16_t>(t), k });
-				}
-			}
-		}
+		// then the sides meeting corner to corner, joined both ways
+		free = freeSides();
+		const auto freeAt = sideIndex(free);
 		auto P = [&](const Side& s, int e) -> const NavVert& { return a_verts[a_tris[s.t].v[(s.k + e) % 3]]; };
 		auto same = [](const NavVert& a, const NavVert& b) { return std::fabs(a.x - b.x) < 2.0f && std::fabs(a.y - b.y) < 2.0f && std::fabs(a.z - b.z) < 40.0f; };
 		std::vector<char> used(free.size(), 0);
@@ -810,8 +1075,8 @@ namespace sim
 				continue;
 			}
 			const auto &a0 = P(free[i], 0), &a1 = P(free[i], 1);
-			for (std::size_t j = i + 1; j < free.size(); ++j) {
-				if (used[j] || free[j].t == free[i].t) {
+			for (const std::size_t j : nearby(freeAt, free, i)) {
+				if (j <= i || used[j] || free[j].t == free[i].t) {
 					continue;
 				}
 				const auto &b0 = P(free[j], 0), &b1 = P(free[j], 1);
@@ -835,7 +1100,7 @@ namespace sim
 				continue;
 			}
 			const float ux = dx / L, uy = dy / L;
-			for (std::size_t j = 0; j < free.size(); ++j) {
+			for (const std::size_t j : nearby(freeAt, free, i)) {
 				if (j == i || used[j] || free[j].t == free[i].t) {
 					continue;
 				}

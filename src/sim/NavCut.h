@@ -75,8 +75,9 @@ namespace sim
 	{
 		int                  joined = 0;  // sides joined (pairs)
 		int                  split = 0;   // triangles split at a corner partway along their side, so it could be
+		int                  wedges = 0;  // gaps between two sides from one corner filled with a triangle
 		int                  open = 0;    // unjoined sides lying along another unjoined side, not joinable as they are
 		std::vector<NavSeam> openAt;      // (the first 12)
 	};
-	NavWeldResult WeldNavmesh(const std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected);
+	NavWeldResult WeldNavmesh(std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected);
 }

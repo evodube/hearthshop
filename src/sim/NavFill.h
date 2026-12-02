@@ -44,4 +44,21 @@ namespace sim
 	// triangles never to change (a door's): corners on their sides are left out of them, those sides left unjoined
 	NavFillResult FillNavmesh(std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected,
 		const NavFillArea& a_area);
+
+	// Triangles lying over each other on one floor, unjoined (some navmeshes have them: one reaching over three
+	// others in the middle of a shop's floor, the game walking nobody from one to the other across it, people stuck
+	// there going to the counter). The one lying over the most taken out, the floor it covered that the others don't
+	// filled in again as above, joined to them. Not a door's, not one linked to another navmesh, not one the game
+	// marks as overlapping on purpose (0x20)
+	struct NavOverlapResult
+	{
+		bool        ok = false;
+		std::string why;
+		int         found = 0;     // pairs lying over each other
+		int         removed = 0;   // triangles taken out and filled in again
+		int         added = 0;     // triangles put in for them
+		int         left = 0;      // pairs still over each other (couldn't be mended: a door's, a linked one)
+		float       atX = 0.0f, atY = 0.0f;  // (where the first was)
+	};
+	NavOverlapResult FixOverlaps(std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected);
 }
