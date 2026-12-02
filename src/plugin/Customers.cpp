@@ -1858,34 +1858,6 @@ namespace Customers
 					Log(fmt::format("{} Staff Door(s) in {}: {} things past them, the hands' own", doors, a_s.name, a_s.closedOff.size()));
 				}
 			}
-			// Behind the Hired Counter, where the hand stands: off the floor plan for customers (round its end and in
-			// beside her to pay, or a few idle steps that way, everyone had ended up behind the counter with her). The
-			// strip from just short of where she stands to a step past her, the counter's length and a little
-			{
-				RE::NiPoint3 handAt;
-				sim::Vec2    c;
-				float        hx, hy, yaw;
-				if (auto* hc = Staff::PayCounter(a_s.id, handAt); hc && Footprint(hc, c, hx, hy, yaw)) {
-					float       nx = handAt.x - c.x, ny = handAt.y - c.y;
-					const float dHand = std::hypot(nx, ny);
-					if (dHand > 10.0f) {
-						nx /= dHand, ny /= dHand;
-						const float tx = -ny, ty = nx, len = (std::max)(hx, hy) + 18.0f;
-						int         off = 0;
-						for (int y = 0; y < g_grid.Height(); ++y) {
-							for (int x = 0; x < g_grid.Width(); ++x) {
-								const auto  p = g_grid.ToWorld(x, y);
-								const float sN = (p.x - c.x) * nx + (p.y - c.y) * ny, sT = (p.x - c.x) * tx + (p.y - c.y) * ty;
-								if (sN > dHand - 30.0f && sN < dHand + 70.0f && std::fabs(sT) < len && !g_grid.Blocked(x, y)) {
-									g_grid.SetBlocked(x, y, true);
-									++off;
-								}
-							}
-						}
-						Log(fmt::format("  behind the Hired Counter (the hand's side, {:.0f} back): {} square(s) off the floor plan for customers", dHand, off));
-					}
-				}
-			}
 			// can people get round? From the door to the counter, and to at least one shelf
 			const bool wasBlocked = g_blocked;
 			g_blocked = false;
@@ -2879,10 +2851,10 @@ namespace Customers
 						}
 						// no way to the front just now (someone in the way): a moment, and tried again; a few times,
 						// then the old way (any side but hers)
-						// (a try every second and a half at most: planned again in the same moment, four tries had gone in
-						// a fiftieth of a second, and they'd paid round the counter's end)
+						// (a try every two seconds: planned again in the same moment, four tries had gone in a fiftieth of a
+						// second. Four, then round its other side)
 						if (front >= 0 && a_v.payTries < 4) {
-							if (a_v.age - a_v.payTryAt >= 1.5f) {
+							if (a_v.age - a_v.payTryAt >= 2.0f) {
 								++a_v.payTries;
 								a_v.payTryAt = a_v.age;
 								Log(fmt::format("  no way to the front of the Hired Counter (side {}) just now: trying again ({})", front, a_v.payTries));
@@ -2895,23 +2867,8 @@ namespace Customers
 							Hold(actor, true);
 							return;
 						}
-						// still no way to its front: they wait, tried again every couple of seconds. Never round its end or
-						// behind it with her (paid there, everyone had ended up behind the counter beside the hand)
-						if (front >= 0) {
-							if (a_v.age - a_v.payTryAt >= 10.0f) {
-								a_v.payTryAt = a_v.age;
-								Log(fmt::format("  still no way to the front of the Hired Counter (side {}): waiting", front));
-							}
-							a_v.wander = 2.0f;
-							a_v.phase = Phase::Wandering;
-							a_v.path.clear();
-							a_v.looking = 0;
-							a_v.timer = 0.0f;
-							Hold(actor, true);
-							return;
-						}
 						if (goTo(hc->GetFormID(), Phase::Paying, handSide)) {
-							Log("  to the Hired Counter (its front not known)");
+							Log("  to the Hired Counter, not by its front (none could be reached)");
 							if (!a_v.owed.empty()) {
 								Staff::ToCounter(a_s.id);
 							}
