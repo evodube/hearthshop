@@ -2416,6 +2416,16 @@ namespace Customers
                 if (!r || !Footprint(r, c, hx, hy, yaw)) {
                     return false;
                 }
+                // where the way there is worked out from: where they stand; on another floor from it (upstairs, our floor
+                // plan's floors aren't joined by the stairs, and every side of everything downstairs had seemed out of
+                // reach from up there: a counter's front given up, paid at its end), from the door if it's the ground
+                // floor, else from the floor beside it; and then the game's own way there, up or down its stairs
+                sim::Vec2  at = from;
+                const bool otherFloor = (std::fabs(from.z - c.z) > 120.0f && std::fabs(from.z - g_floorZ) > 60.0f) || std::fabs(from.z - c.z) > 200.0f;
+                if (otherFloor) {
+                    bool ok2 = false;
+                    at = std::fabs(c.z - g_floorZ) < 60.0f ? V2(EntryPoint(a_s)) : g_grid.NearestFree(c, ok2, 6);
+                }
                 bool ok = false;
                 if (a_v.stuckFor != a_ref) {
                     // (somewhere new: where they got stuck on the way to the last place is nothing to this one)
@@ -2444,22 +2454,26 @@ namespace Customers
                 if (a_only >= 0) {
                     // that side and no other (paying: across the counter from the hand, never round beside her)
                     {
-                        AvoidOthers avoid(&a_v, a_v.shop, from);
-                        AvoidStuck  stuck(a_v, from);
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
+                        AvoidOthers avoid(&a_v, a_v.shop, at);
+                        AvoidStuck  stuck(a_v, at);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, a_only);
                     }
                     if (!ok) {
-                        AvoidStuck stuck(a_v, from);
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
+                        AvoidStuck stuck(a_v, at);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, a_only);
                     }
                     if (!ok) {
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, a_only);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, a_only);
                     }
-                    a_v.path = ok ? FindWay(a_v, from, spot) : std::vector<sim::Vec2>{};
+                    a_v.path = ok ? FindWay(a_v, at, spot) : std::vector<sim::Vec2>{};
                     if (!ok || a_v.path.empty()) {
                         return false;
                     }
-                    Log(fmt::format("  to {:08X}'s side {} (across from the hand): {:.0f},{:.0f}", a_ref, a_only, spot.x, spot.y));
+                    if (otherFloor) {
+                        a_v.path = { spot };  // (from another floor: the game's own way there, down its stairs)
+                    }
+                    Log(fmt::format("  to {:08X}'s side {} (across from the hand): {:.0f},{:.0f}{}", a_ref, a_only, spot.x, spot.y,
+                        otherFloor ? ", from another floor by the game's own way" : ""));
                     ownWay(spot);
                     NewWalk(a_v);
                     a_v.facing = FacingFrom(yaw, a_only);
@@ -2513,18 +2527,18 @@ namespace Customers
                 }
                 for (const int sd : sides) {
                     {
-                        AvoidOthers avoid(&a_v, a_v.shop, from);  // (not where someone else stands or is making for)
-                        AvoidStuck  stuck(a_v, from);             // (nor by way of where they got stuck coming here)
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
+                        AvoidOthers avoid(&a_v, a_v.shop, at);  // (not where someone else stands or is making for)
+                        AvoidStuck  stuck(a_v, at);             // (nor by way of where they got stuck coming here)
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd);
                     }
                     if (!ok) {
-                        AvoidStuck stuck(a_v, from);
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
+                        AvoidStuck stuck(a_v, at);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd);
                     }
                     if (!ok) {
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, from, ok, sd);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd);
                     }
-                    a_v.path = ok ? FindWay(a_v, from, spot) : std::vector<sim::Vec2>{};
+                    a_v.path = ok ? FindWay(a_v, at, spot) : std::vector<sim::Vec2>{};
                     if (ok && !a_v.path.empty()) {
                         a_v.facing = FacingFrom(yaw, sd);
                         break;
@@ -2544,16 +2558,16 @@ namespace Customers
                         Log(fmt::format("  {:08X}: no way to stand in front of it (side {}): the best side that can be reached", a_ref, sides.front()));
                     }
                     {
-                        AvoidOthers avoid(&a_v, a_v.shop, from);
-                        spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
+                        AvoidOthers avoid(&a_v, a_v.shop, at);
+                        spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, at, ok, a_back);
                         if (ok) {
-                            a_v.path = FindWay(a_v, from, spot);
+                            a_v.path = FindWay(a_v, at, spot);
                         }
                     }
                     if (!ok || a_v.path.empty()) {
-                        spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, from, ok, a_back);
+                        spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, at, ok, a_back);
                         if (ok) {
-                            a_v.path = FindWay(a_v, from, spot);
+                            a_v.path = FindWay(a_v, at, spot);
                         }
                     }
                 }
@@ -2566,13 +2580,17 @@ namespace Customers
                         Log(fmt::format("  {:08X}: no floor to stand at beside it (at {:.0f},{:.0f},{:.0f}): passed over", a_ref, c.x, c.y, c.z));
                         return false;
                     }
-                    a_v.path = FindWay(a_v, from, spot);
+                    a_v.path = FindWay(a_v, at, spot);
                 }
-                if (a_v.path.empty() && std::fabs(spot.z - from.z) > 60.0f) {
+                if (otherFloor && !a_v.path.empty()) {
+                    a_v.path = { spot };
+                    Log(fmt::format("  {:08X} is on another floor from them: the game's own way there ({:.0f} up)", a_ref, spot.z - from.z));
+                }
+                if (a_v.path.empty() && std::fabs(spot.z - at.z) > 60.0f) {
                     // on another floor, and no way there on the grid (its stairs not read as walkable): the game's own
                     // way, up or down its stairs, to the floor beside it
                     a_v.path = { spot };
-                    Log(fmt::format("  {:08X} is on another floor: the game's own way there ({:.0f} up)", a_ref, spot.z - from.z));
+                    Log(fmt::format("  {:08X} is on another floor: the game's own way there ({:.0f} up)", a_ref, spot.z - at.z));
                 }
                 if (a_v.path.empty()) {
                     return false;
