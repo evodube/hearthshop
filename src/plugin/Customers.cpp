@@ -108,7 +108,6 @@ namespace Customers
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
-			int               ticket = 0;         // (their place in the line to pay, by when they joined it: 0 not in it)
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
@@ -137,7 +136,7 @@ namespace Customers
 		};
 
 		std::vector<Visitor> g_visitors;
-		int                  g_tickets = 0;  // (the line to pay: the next to join it gets the next number)
+
 		sim::WalkGrid        g_grid;
 		int                  g_gridShop = 0;
 		bool                 g_gridDirty = true;
@@ -2731,78 +2730,85 @@ namespace Customers
 				}
 			}
 			if (a_v.bought > 0 && !a_v.paid) {
-				// someone's at the counter paying, or on their way to: wait their turn where they are (a few seconds,
-				// then looked at again), not walked into them
-				// (one on their way to pay who's stuck on the way, or has stuck before on it, holds nobody up: everyone had
-				// stood waiting their turn behind one who wasn't getting there)
-				// (and first come, first served: one who joined the line before them, and is still in it, goes before them.
-				// Whoever looked again first had gone, and the first in line could stand there through three others)
+				// The counter's area: where one pays, across the Hired Counter from the hand (her spot mirrored over it)
+				RE::NiPoint3 handRef;
+				sim::Vec2    cc{}, payRef{};
+				float        chx, chy, cyaw, fx = 0.0f, fy = 0.0f;
+				bool         haveRef = false;
+				if (auto* pc = Staff::PayCounter(a_s.id, handRef); pc && Footprint(pc, cc, chx, chy, cyaw)) {
+					const float dx = handRef.x - cc.x, dy = handRef.y - cc.y, dh = std::hypot(dx, dy);
+					if (dh > 10.0f) {
+						fx = -dx / dh, fy = -dy / dh;  // (out from the counter's front)
+						payRef = { cc.x + fx * dh, cc.y + fy * dh, cc.z };
+						haveRef = true;
+					}
+				}
+				auto toCounter = [&](const Visitor& o) {
+					auto* oa = ActorOf(o);
+					if (!haveRef) {
+						return 0.0f;
+					}
+					return oa ? std::hypot(oa->GetPosition().x - payRef.x, oa->GetPosition().y - payRef.y) : 1e9f;
+				};
+				const float myD = haveRef ? std::hypot(from.x - payRef.x, from.y - payRef.y) : 0.0f;
+				// Who's next: whoever's nearest the counter, of those waiting. Busy while someone pays, or is on their way
+				// and close (one on their way from the far end of the shop holds nobody up who's already there; nor one
+				// stuck on the way), or someone waiting is nearer than they are (everyone had stood waiting by the counter
+				// for one coming from the far end of the shop)
 				const bool counterBusy = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
-					return &o != &a_v && o.shop == a_v.shop &&
-					       (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying && o.still < 3.0f && o.stuckWalks == 0) ||
-							   (o.ticket > 0 && o.queueing && (a_v.ticket == 0 || o.ticket < a_v.ticket)));
+					if (&o == &a_v || o.shop != a_v.shop || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
+						return false;
+					}
+					if (o.phase == Phase::Paying) {
+						return true;
+					}
+					if (o.phase == Phase::Walking && o.after == Phase::Paying) {
+						return o.still < 3.0f && o.stuckWalks == 0 && (!haveRef || toCounter(o) < 250.0f);
+					}
+					// (trying for the front, a moment and again: theirs is the turn. Four at once had each found the counter
+					// free, none of them counting the others' tries; they crowded its front, and the last, after four
+					// tries, went round behind it)
+					if (o.payTries > 0 && o.phase == Phase::Wandering && !o.paid && o.bought > 0) {
+						return !haveRef || toCounter(o) <= myD;
+					}
+					return o.queueing && haveRef && toCounter(o) + 20.0f < myD;
 				});
 				if (counterBusy) {
-					// In line: back from where the one paying stands, away from the counter, a body and a bit apart for each
-					// one already waiting (not stood wherever they were, in the middle of the floor, everyone else going
-					// round them)
-					const Visitor* payer = nullptr;
-					int            place = 1;
+					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
+					// Waiting by the counter: along it a little back, on the side away from the door (the one who's paid
+					// walks out with nobody in the way), three along, then a row behind; a place for each one nearer
+					int place = 1;
 					for (const auto& o : g_visitors) {
-						if (&o == &a_v || o.shop != a_v.shop) {
-							continue;
-						}
-						if (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying && !o.path.empty())) {
-							payer = &o;
-						} else if (o.queueing && o.ticket > 0 && (a_v.ticket == 0 || o.ticket < a_v.ticket)) {
-							++place;  // (those in line before them)
+						if (&o != &a_v && o.shop == a_v.shop && o.queueing && o.phase != Phase::Leaving && o.after != Phase::Leaving && toCounter(o) < myD) {
+							++place;
 						}
 					}
 					sim::Vec2 lineAt = from;
 					bool      lined = false;
-					sim::Vec2 cc;
-					float     chx, chy, cyaw;
-					auto*     pc = payer && payer->looking ? World::ByID(payer->looking) : nullptr;  // (the counter they pay at)
-					if (payer && pc && Footprint(pc, cc, chx, chy, cyaw)) {
-						sim::Vec2 paySpot{};
-						if (payer->phase == Phase::Paying) {
-							if (auto* pa = ActorOf(*payer)) {
-								paySpot = V2(pa->GetPosition());
-							}
-						} else {
-							paySpot = payer->path.back();
+					if (haveRef) {
+						const auto door = EntryPoint(a_s);
+						float      sx = -fy, sy = fx;
+						if (sx * (door.x - payRef.x) + sy * (door.y - payRef.y) > 0.0f) {
+							sx = -sx, sy = -sy;
 						}
-						// out from the counter (nx, ny), and along it (sx, sy) to the side away from the door: the line runs
-						// that way, a little back from the counter, so the one who's paid turns and walks out to the door
-						// with nobody in their way, and the next steps across into the place they've left
-						float nx = paySpot.x - cc.x, ny = paySpot.y - cc.y;
-						const float nl = std::hypot(nx, ny);
-						if (nl > 1.0f) {
-							nx /= nl, ny /= nl;
-							const auto door = EntryPoint(a_s);
-							float      sx = -ny, sy = nx;
-							if (sx * (door.x - paySpot.x) + sy * (door.y - paySpot.y) > 0.0f) {
-								sx = -sx, sy = -sy;
-							}
-							// (that side first; no floor there, the other side; then straight back)
-							const float dirs[3][2] = { { sx, sy }, { -sx, -sy }, { 0.0f, 0.0f } };
-							for (const auto& d : dirs) {
-								const float back = d[0] == 0.0f && d[1] == 0.0f ? 80.0f * place : 25.0f;
-								const sim::Vec2 want{ paySpot.x + d[0] * 75.0f * place + nx * back, paySpot.y + d[1] * 75.0f * place + ny * back, paySpot.z };
-								bool       ok = false;
-								const auto q = g_grid.NearestFree(want, ok, 2);
-								if (ok && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && !g_grid.FindPath(from, q).empty()) {
-									lineAt = q;
-									lined = true;
-									break;
-								}
+						const int   col = (place - 1) % 3 + 1, row = (place - 1) / 3;
+						const float dirs[3][2] = { { sx, sy }, { -sx, -sy }, { 0.0f, 0.0f } };
+						for (const auto& d : dirs) {
+							const bool  straight = d[0] == 0.0f && d[1] == 0.0f;
+							const float along = straight ? 0.0f : 65.0f * col, back = straight ? 75.0f * place : 25.0f + 70.0f * row;
+							const sim::Vec2 want{ payRef.x + d[0] * along + fx * back, payRef.y + d[1] * along + fy * back, from.z };
+							bool       ok = false;
+							const auto q = g_grid.NearestFree(want, ok, 2);
+							// (never on the spot one pays from: the one whose turn it is must get to it)
+							if (ok && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && std::hypot(q.x - payRef.x, q.y - payRef.y) > 55.0f &&
+								!g_grid.FindPath(from, q).empty()) {
+								lineAt = q;
+								lined = true;
+								break;
 							}
 						}
 					}
 					const sim::Vec2 here = from;
-					if (a_v.ticket == 0) {
-						a_v.ticket = ++g_tickets;
-					}
 					a_v.queueing = true;
 					a_v.wander = 2.0f;
 					a_v.looking = 0;
@@ -2836,7 +2842,6 @@ namespace Customers
 				}
 				a_v.inLine = false;
 				a_v.queueing = false;
-				a_v.ticket = 0;
 				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
 				// them, nor to some other counter, paying with nobody there)
 				// (the side of a counter where one stands behind it, in its own axes, as BrowseSpot turns them: never theirs)
