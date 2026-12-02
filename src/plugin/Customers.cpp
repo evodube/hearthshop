@@ -107,6 +107,7 @@ namespace Customers
 			bool              tookIt = false;     // (taking: in their hands now)
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
+			bool              inLine = false;     // (told the log they're waiting: once a wait)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
 			int               blockedBy = 0;      // (times running someone stood in their way)
@@ -2569,6 +2570,8 @@ namespace Customers
                 if (a_v.path.empty()) {
                     return false;
                 }
+                Log(fmt::format("  {} to {:08X} ({}): {:.0f},{:.0f}, {} leg(s)", actor && actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_ref,
+                    r->GetDisplayFullName() ? r->GetDisplayFullName() : "?", spot.x, spot.y, a_v.path.size()));
                 ownWay(spot);
                 NewWalk(a_v);
                 a_v.looking = a_ref;
@@ -2646,15 +2649,80 @@ namespace Customers
 					return &o != &a_v && o.shop == a_v.shop && (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying));
 				});
 				if (counterBusy) {
+					// In line: back from where the one paying stands, away from the counter, a body and a bit apart for each
+					// one already waiting (not stood wherever they were, in the middle of the floor, everyone else going
+					// round them)
+					const Visitor* payer = nullptr;
+					int            place = 1;
+					for (const auto& o : g_visitors) {
+						if (&o == &a_v || o.shop != a_v.shop) {
+							continue;
+						}
+						if (o.phase == Phase::Paying || (o.phase == Phase::Walking && o.after == Phase::Paying && !o.path.empty())) {
+							payer = &o;
+						} else if (o.queueing && &o < &a_v) {
+							++place;  // (those in line before them)
+						}
+					}
+					sim::Vec2 lineAt = from;
+					bool      lined = false;
+					sim::Vec2 cc;
+					float     chx, chy, cyaw;
+					auto*     pc = payer && payer->looking ? World::ByID(payer->looking) : nullptr;  // (the counter they pay at)
+					if (payer && pc && Footprint(pc, cc, chx, chy, cyaw)) {
+						sim::Vec2 paySpot{};
+						if (payer->phase == Phase::Paying) {
+							if (auto* pa = ActorOf(*payer)) {
+								paySpot = V2(pa->GetPosition());
+							}
+						} else {
+							paySpot = payer->path.back();
+						}
+						float dx = paySpot.x - cc.x, dy = paySpot.y - cc.y;
+						const float dl = std::hypot(dx, dy);
+						if (dl > 1.0f) {
+							dx /= dl, dy /= dl;
+							bool ok = false;
+							const auto q = g_grid.NearestFree({ paySpot.x + dx * 80.0f * place, paySpot.y + dy * 80.0f * place, paySpot.z }, ok, 4);
+							if (ok) {
+								lineAt = q;
+								lined = true;
+							}
+						}
+					}
+					const sim::Vec2 here = from;
 					a_v.queueing = true;
 					a_v.wander = 2.0f;
-					a_v.phase = Phase::Wandering;
-					a_v.path.clear();
 					a_v.looking = 0;
 					a_v.timer = 0.0f;
+					if (lined && std::hypot(lineAt.x - here.x, lineAt.y - here.y) > 40.0f) {
+						auto way = PathAround(a_v, here, lineAt);
+						if (!way.empty()) {
+							if (!a_v.inLine) {
+								Log(fmt::format("{}: waits their turn to pay ({} in line), at {:.0f},{:.0f}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
+									place, lineAt.x, lineAt.y));
+							}
+							a_v.inLine = true;
+							a_v.wander = 0.0f;  // (no looking again till they're there: then a couple of seconds, and again)
+							Hold(actor, false);
+							a_v.path = std::move(way);
+							NewWalk(a_v);
+							a_v.phase = Phase::Walking;
+							a_v.after = Phase::Wandering;
+							return;
+						}
+					}
+					if (!a_v.inLine) {
+						Log(fmt::format("{}: waits their turn to pay ({} in line), where they are ({:.0f},{:.0f})",
+							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", place, here.x, here.y));
+					}
+					a_v.inLine = true;
+					a_v.phase = Phase::Wandering;
+					a_v.path.clear();
 					Hold(actor, true);
 					return;
 				}
+				a_v.inLine = false;
 				a_v.queueing = false;
 				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
 				// them, nor to some other counter, paying with nobody there)
@@ -3156,7 +3224,10 @@ namespace Customers
 			switch (a_v.phase) {
 			case Phase::Wandering:
 				if (a_v.queueing) {
-					a_v.timer += a_dt;  // (waiting their turn at the counter: stood where they are)
+					a_v.timer += a_dt;  // (waiting their turn at the counter: stood in line)
+					if (a_v.wander <= 0.0f) {
+						a_v.wander = 2.0f;  // (just got to their place in line: a couple of seconds, and looked at again)
+					}
 					break;
 				}
 				{
