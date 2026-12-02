@@ -128,6 +128,8 @@ namespace Customers
 			std::vector<sim::Vec2> stuckAt;
 			RE::FormID        stuckFor = 0;
 			int               stuckWalks = 0;
+			RE::FormID        roundBlocker = 0;   // (the one they last went round on this walk, and how many times)
+			int               roundTries = 0;
 			RE::NiPoint3      lastGood{};         // (the last place they stood on the shop's floor: back there if they fall through it)
 			bool              hasGood = false;
 		};
@@ -274,6 +276,8 @@ namespace Customers
 			a_v.blockedBy = 0;
 			a_v.still = 0.0f;
 			a_v.toldStuck = false;
+			a_v.roundBlocker = 0;
+			a_v.roundTries = 0;
 		}
 
 		// ---- keeping out of each other's way. While a customer's way is found, the floor round every other customer
@@ -3398,7 +3402,55 @@ namespace Customers
 							const char* me = actor->GetDisplayFullName();
 							const char* them = otherA->GetDisplayFullName();
 							const bool  theyWalk = other->phase == Phase::Walking && !other->path.empty();
-							const bool  ourWay = !theyWalk || a_v.actor < other->actor || other->yieldFor > 0.0f;
+							bool        ourWay = !theyWalk || a_v.actor < other->actor || other->yieldFor > 0.0f;
+							// (the same one again and again this walk: the way round them isn't one. A Carriage Guard went
+							// round a Shadowstar Guard every second for twenty, holding him still each time, neither getting
+							// anywhere. The third time: walking, they're let by and we stand; stood, it's no way there, and
+							// we go somewhere else for now, round where it was)
+							if (a_v.roundBlocker == other->actor) {
+								++a_v.roundTries;
+							} else {
+								a_v.roundBlocker = other->actor;
+								a_v.roundTries = 1;
+							}
+							if (a_v.roundTries >= 3 && ourWay) {
+								if (theyWalk) {
+									ourWay = false;
+									other->yieldFor = 0.0f;
+									other->flag.reset();  // (on their way again)
+									Log(fmt::format("{}: ran into {} again ({} times): lets them by", me ? me : "?", them ? them : "?", a_v.roundTries));
+								} else {
+									const auto& to = a_v.path[a_v.leg];
+									const float hl = std::hypot(to.x - pos.x, to.y - pos.y);
+									if (a_v.looking) {
+										if (a_v.stuckFor != a_v.looking) {
+											a_v.stuckAt.clear();
+											a_v.stuckWalks = 0;
+											a_v.stuckFor = a_v.looking;
+										}
+										++a_v.stuckWalks;
+										a_v.stuckAt.push_back(hl > 1.0f ? sim::Vec2{ pos.x + (to.x - pos.x) / hl * 40.0f, pos.y + (to.y - pos.y) / hl * 40.0f, pos.z } : V2(pos));
+										if (a_v.stuckAt.size() > 6) {
+											a_v.stuckAt.erase(a_v.stuckAt.begin());
+										}
+									}
+									Log(fmt::format("{}: {} stands in the way ({} times, no way round): somewhere else for now", me ? me : "?", them ? them : "?",
+										a_v.roundTries));
+									a_v.roundTries = 0;
+									a_v.roundBlocker = 0;
+									Hold(actor, true);
+									a_v.flag.reset();
+									a_v.path.clear();
+									a_v.still = 0.0f;
+									a_v.lastPos = pos;
+									if (a_v.after == Phase::Leaving) {
+										a_v.phase = Phase::Leaving;
+									} else {
+										PlanNext(a_v, a_s);
+									}
+									break;
+								}
+							}
 							if (ourWay) {
 								if (theyWalk) {
 									// (they stand still, where they are, till we're by)
