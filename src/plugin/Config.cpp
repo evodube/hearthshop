@@ -94,6 +94,7 @@ namespace Config
 		v.barDressKey = Int("Keys", "BarDress", v.barDressKey);
 		v.barPoseKey = Int("Keys", "BarPose", v.barPoseKey);
 		v.maxCustomers = std::clamp(Int("Customers", "MaxAtOnce", v.maxCustomers), 0, 12);
+		v.maxUpstairs = std::clamp(Int("Customers", "MaxUpstairs", v.maxUpstairs), 0, 12);
 		v.arrivalScale = std::clamp(Float("Customers", "ArrivalScale", v.arrivalScale), 0.0f, 5.0f);
 		v.searchRadius = std::clamp(Float("Customers", "SearchRadius", v.searchRadius), 1000.0f, 200000.0f);
 		v.allowEssential = Bool("Customers", "AllowEssential", v.allowEssential);
@@ -163,6 +164,7 @@ namespace Config
 		PutK("Keys", "BarDress", v.barDressKey);
 		PutK("Keys", "BarPose", v.barPoseKey);
 		PutI("Customers", "MaxAtOnce", v.maxCustomers);
+		PutI("Customers", "MaxUpstairs", v.maxUpstairs);
 		PutF("Customers", "ArrivalScale", v.arrivalScale);
 		PutF("Customers", "SearchRadius", v.searchRadius);
 		PutB("Customers", "AllowEssential", v.allowEssential);

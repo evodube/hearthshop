@@ -489,7 +489,20 @@ namespace sim
 						tight = 1.5f;
 					}
 				}
-				const float ng = g[cur] + kCost[k] * (1.0f + tight) + std::fabs(At(ni).z - cz) / cell_;
+				// (on a stair, up or down: keep to the right of it, the open floor to their right weighed against them. Two
+				// on it at once, coming and going, each kept to the middle and met face to face; to their own right, each
+				// has a side of it and they pass)
+				float keepRight = 0.0f;
+				if (std::fabs(At(ni).z - cz) > 3.0f) {
+					const int rx = kDy[k], ry = -kDx[k];
+					for (int st = 1; st <= 4; ++st) {
+						if (!In(nx + rx * st, ny + ry * st) || Near(nx + rx * st, ny + ry * st, At(ni).z, kStep * 0.5f, true) < 0) {
+							break;
+						}
+						keepRight += 0.5f;
+					}
+				}
+				const float ng = g[cur] + kCost[k] * (1.0f + tight + keepRight) + std::fabs(At(ni).z - cz) / cell_;
 				if (ng < g[ni]) {
 					g[ni] = ng;
 					from[ni] = cur;
@@ -511,16 +524,37 @@ namespace sim
 		// and started, and spots the game wouldn't walk them to. Back as it was)
 		// A short cut a body's width clear first (a cut along just the middle line had them brush a table's corner and
 		// stop against it); if that gets no further than the next point, the middle line alone, as before
+		// (a short cut over a stair keeps to the side of it they took: every point it skips on the stair within half a
+		// square of it. Cut straight across, they were back in the middle of it, into whoever was coming the other way)
+		std::vector<std::uint8_t> stair(raw.size(), 0);
+		for (std::size_t k = 0; k + 1 < raw.size(); ++k) {
+			if (std::fabs(raw[k + 1].z - raw[k].z) > 3.0f) {
+				stair[k] = stair[k + 1] = 1;
+			}
+		}
+		auto keepsSide = [&](std::size_t a_i, std::size_t a_j) {
+			const float dx = raw[a_j].x - raw[a_i].x, dy = raw[a_j].y - raw[a_i].y, l2 = dx * dx + dy * dy;
+			for (std::size_t k = a_i + 1; k < a_j; ++k) {
+				if (!stair[k] || l2 < 1.0f) {
+					continue;
+				}
+				const float t = std::clamp(((raw[k].x - raw[a_i].x) * dx + (raw[k].y - raw[a_i].y) * dy) / l2, 0.0f, 1.0f);
+				if (std::hypot(raw[k].x - (raw[a_i].x + dx * t), raw[k].y - (raw[a_i].y + dy * t)) > cell_ * 0.5f) {
+					return false;
+				}
+			}
+			return true;
+		};
 		out.push_back(raw.front());
 		std::size_t i = 0;
 		while (i + 1 < raw.size()) {
 			std::size_t j = raw.size() - 1;
-			while (j > i + 1 && !LineClear(raw[i], raw[j])) {
+			while (j > i + 1 && (!LineClear(raw[i], raw[j]) || !keepsSide(i, j))) {
 				--j;
 			}
 			if (j == i + 1) {
 				j = raw.size() - 1;
-				while (j > i + 1 && !LineFree(raw[i], raw[j])) {
+				while (j > i + 1 && (!LineFree(raw[i], raw[j]) || !keepsSide(i, j))) {
 					--j;
 				}
 			}

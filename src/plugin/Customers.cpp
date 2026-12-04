@@ -2874,9 +2874,18 @@ namespace Customers
                 // floor, else from the floor beside it; and then the game's own way there, up or down its stairs
                 sim::Vec2  at = from;
                 const bool otherFloor = (std::fabs(from.z - c.z) > 120.0f && std::fabs(from.z - g_floorZ) > 60.0f) || std::fabs(from.z - c.z) > 200.0f;
+                // (the floor plan joining their floor and its, up or down its stairs: the way there from where they stand,
+                // leg by leg. Handed to the game in one walk, it walked them down the stairs into the same spot and
+                // stopped there, again and again: four of them stuck on the stairs)
+                bool joined = false;
                 if (otherFloor) {
-                    bool ok2 = false;
-                    at = std::fabs(c.z - g_floorZ) < 60.0f ? V2(EntryPoint(a_s)) : g_grid.NearestFree(c, ok2, 6);
+                    bool       ok2 = false;
+                    const auto beside = g_grid.NearestFree(c, ok2, 6);
+                    if (ok2 && !FindWay(a_v, from, beside).empty()) {
+                        joined = true;
+                    } else {
+                        at = std::fabs(c.z - g_floorZ) < 60.0f ? V2(EntryPoint(a_s)) : beside;
+                    }
                 }
                 bool ok = false;
                 if (a_v.stuckFor != a_ref) {
@@ -2927,10 +2936,14 @@ namespace Customers
                             Log(fmt::format("  {:08X}: its front isn't on the navmesh (from another floor): not by the game's own way", a_ref));
                             return false;
                         }
-                        a_v.path = { spot };  // (from another floor: the game's own way there, down its stairs)
+                        if (joined) {
+                            a_v.path.back() = spot;  // (down the floor plan's way, its end on the navmesh)
+                        } else {
+                            a_v.path = { spot };  // (from another floor: the game's own way there, down its stairs)
+                        }
                     }
                     Log(fmt::format("  to {:08X}'s side {} (across from the hand): {:.0f},{:.0f}{}", a_ref, a_only, spot.x, spot.y,
-                        otherFloor ? ", from another floor by the game's own way" : ""));
+                        !otherFloor ? "" : joined ? ", from another floor by the floor plan's way" : ", from another floor by the game's own way"));
                     ownWay(spot);
                     NewWalk(a_v);
                     a_v.facing = FacingFrom(yaw, a_only);
@@ -3075,7 +3088,32 @@ namespace Customers
 			};
 			// One customer at a shelf at a time: a shelf someone else is at (or on their way to) goes after the free ones;
 			// if every one left is taken, they look round a few seconds and try again (after a few goes, it's passed over)
+			// A floor above the door's: so many up there at once (the ini's MaxUpstairs), on it or on their way up. More,
+			// and they met on its stairs, coming and going, and stuck there. A shelf up there while it's full is as one
+			// taken: they shop downstairs meanwhile
+			auto upstairsZ = [&](float a_z) { return a_z - g_floorZ > 120.0f; };
+			auto upstairsRef = [&](RE::FormID a_ref) {
+				auto* r = a_ref ? World::ByID(a_ref) : nullptr;
+				return r && upstairsZ(r->GetPosition().z);
+			};
+			auto upstairsFull = [&](RE::FormID a_ref) {
+				const int cap = Config::Get().maxUpstairs;
+				if (cap <= 0 || upstairsZ(from.z) || !upstairsRef(a_ref)) {
+					return false;
+				}
+				int up = 0;
+				for (const auto& o : g_visitors) {
+					auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
+					if (oa && (upstairsZ(oa->GetPosition().z) || (o.phase == Phase::Walking && upstairsRef(o.looking)))) {
+						++up;
+					}
+				}
+				return up >= cap;
+			};
 			auto taken = [&](RE::FormID a_ref) {
+				if (upstairsFull(a_ref)) {
+					return true;
+				}
 				return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
 					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref &&
 					       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
