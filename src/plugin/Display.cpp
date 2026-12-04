@@ -592,8 +592,12 @@ namespace Display
 						}
 					}
 					// taken into your pack from the shop (a good picked up, a thing out of a shelf): into the Shop Chest
-					if (a_e->newContainer == 0x14 && a_e->baseObj && a_e->itemCount > 0 && (a_e->reference || IsShelf(a_e->oldContainer))) {
-						Goods::Taken(a_e->oldContainer, a_e->reference, a_e->baseObj, a_e->itemCount);
+					if (a_e->newContainer == 0x14 && a_e->baseObj && a_e->itemCount > 0) {
+						const auto       taken = a_e->reference.get();
+						const RE::FormID ref = taken ? taken->GetFormID() : 0;
+						if (ref || IsShelf(a_e->oldContainer)) {
+							Goods::Taken(a_e->oldContainer, ref, a_e->baseObj, a_e->itemCount);
+						}
 					}
 					// the player put something on a shelf the shop doesn't deal in: it comes back
 					if (kLayout && a_e->oldContainer == 0x14 && IsShelf(a_e->newContainer) && a_e->baseObj && a_e->itemCount > 0) {
