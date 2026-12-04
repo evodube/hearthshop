@@ -111,6 +111,7 @@ namespace Customers
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
 			float             lineSince = -1.0f;  // (when they joined the line: their place in it, kept as others move about)
+			float             payWalkFrom = -1.0f;  // (when they set out for the counter to pay)
 			float             payFrom = -1.0f;    // (when they first wanted to pay: the line taken in that order, the line full or not)
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
@@ -470,6 +471,33 @@ namespace Customers
 		// where they were going. Standing still where they were, they stood in the very gap the other had to go through
 		// (the "way round" them went the long way, or through them all the same). Only when the other's way comes close
 		// by them; only walking or looking round (never from a shelf they're at, nor the counter)
+		bool Footprint(RE::TESObjectREFR* a_ref, sim::Vec2& a_c, float& a_hx, float& a_hy, float& a_yaw);
+
+		// In front of a counter: where the one paying stands and walks off from (out to 110 straight out from it, along
+		// its length). Nobody waits or steps aside there: they had, and the one paying was boxed in behind them
+		bool ByCounterFront(int a_shop, const sim::Vec2& a_p)
+		{
+			const auto* s = Shops::ById(a_shop);
+			if (!s) {
+				return false;
+			}
+			for (const auto id : s->furniture) {
+				auto* r = World::ByID(id);
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (!r || !IsCounter(r) || !Footprint(r, c, hx, hy, yaw)) {
+					continue;
+				}
+				// (in its own axes: along it, and out from it, front or back: both are kept clear, the hand's side too)
+				const float dx = a_p.x - c.x, dy = a_p.y - c.y, sn = std::sin(yaw), cn = std::cos(yaw);
+				const float lx = dx * cn - dy * sn, ly = dx * sn + dy * cn;
+				if (std::fabs(lx) < hx + 20.0f && std::fabs(ly) < hy + 110.0f) {
+					return true;
+				}
+			}
+			return false;
+		}
+
 		bool StepAside(Visitor& a_y, const Visitor& a_goer)
 		{
 			auto* ya = ActorOf(a_y);
@@ -493,7 +521,7 @@ namespace Customers
 						const sim::Vec2 want{ y.x + std::cos(ang) * r, y.y + std::sin(ang) * r, y.z };
 						bool            ok = false;
 						const auto      q = g_grid.NearestFree(want, ok, 1);
-						if (!ok || std::fabs(q.z - y.z) > 60.0f || NearWay(a_goer, g, q) < 75.0f) {
+						if (!ok || std::fabs(q.z - y.z) > 60.0f || NearWay(a_goer, g, q) < 75.0f || ByCounterFront(a_y.shop, q)) {
 							continue;
 						}
 						auto way = g_grid.FindPath(y, q);
@@ -2840,10 +2868,11 @@ namespace Customers
                 a_v.facing.reset();
                 sim::Vec2 spot{};
                 if (a_only >= 0) {
-                    // that side and no other (paying: across the counter from the hand, never round beside her)
+                    // that side and no other (paying: across the counter from the hand, never round beside her). The one spot,
+                    // not shifted off round someone standing there: shifted, it was straight behind the one paying, and the
+                    // next stood there boxing them in (their turn's only when the spot's free: the line sees to that)
                     {
-                        AvoidOthers avoid(&a_v, a_v.shop, at);
-                        AvoidStuck  stuck(a_v, at);
+                        AvoidStuck stuck(a_v, at);
                         spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, a_only);
                     }
                     if (!ok) {
@@ -2872,6 +2901,7 @@ namespace Customers
                     a_v.looking = a_ref;
                     a_v.phase = Phase::Walking;
                     a_v.after = a_after;
+                    if (a_after == Phase::Paying) { a_v.payWalkFrom = g_chatClock; }
                     return true;
                 }
                 // Directly in front of it, at the middle of the face, out past it (never round an end, nor behind it).
@@ -2998,6 +3028,7 @@ namespace Customers
                 a_v.looking = a_ref;
                 a_v.phase = Phase::Walking;
                 a_v.after = a_after;
+                    if (a_after == Phase::Paying) { a_v.payWalkFrom = g_chatClock; }
                 return true;
 			};
 			// One customer at a shelf at a time: a shelf someone else is at (or on their way to) goes after the free ones;
@@ -3111,7 +3142,9 @@ namespace Customers
 						return true;
 					}
 					if (o.phase == Phase::Walking && o.after == Phase::Paying) {
-						return o.still < 3.0f && o.stuckWalks == 0 && (!haveRef || toCounter(o) < 250.0f);
+						// (on their way to pay: their turn, stalled on the way or not, for 25 s from setting out. Stalled,
+						// they'd stopped counting, the next set out for the same spot too, and they piled up at the front)
+						return o.payWalkFrom >= 0.0f && g_chatClock - o.payWalkFrom < 25.0f;
 					}
 					// (trying for the front, a moment and again: theirs is the turn. Four at once had each found the counter
 					// free, none of them counting the others' tries; they crowded its front, and the last, after four
