@@ -1808,6 +1808,76 @@ namespace Customers
 			Log(fmt::format("  walk grid: {} floor square(s) kept off a wall or a piece, on the navmesh all the same: free", freed));
 		}
 
+		// For the log: where the floor reached from the door and the floor round a piece that can't be reached come
+		// side by side (squares next to each other, one in each), each square's floors: height, free or why not. What
+		// keeps them apart (a step too high, a square kept off a wall) is there to read
+		std::string ExplainGap(sim::Vec2 a_door, sim::Vec2 a_piece)
+		{
+			const auto door = g_grid.ReachMask(a_door), there = g_grid.ReachMask(a_piece);
+			const int  w = g_grid.Width(), h = g_grid.Height(), K = sim::WalkGrid::kLevels;
+			auto       any = [&](const std::vector<std::uint8_t>& m, int x, int y) {
+                for (int k = 0; k < K; ++k) {
+                    if (m[static_cast<std::size_t>((y * w + x) * K + k)]) {
+                        return true;
+                    }
+                }
+                return false;
+			};
+			auto col = [&](int x, int y) {
+				std::string o;
+				for (int k = 0; k < K; ++k) {
+					float z;
+					bool  free;
+					if (g_grid.FloorAt(x, y, k, z, free)) {
+						o += fmt::format(" {:.0f}{}", z, free ? " free" : fmt::format(" {}", sim::WalkGrid::WhyWord(g_grid.Why(x, y, k))));
+					}
+				}
+				const auto p = g_grid.ToWorld(x, y);
+				return fmt::format("({:.0f},{:.0f}:{})", p.x, p.y, o.empty() ? " no floor" : o);
+			};
+			std::string out;
+			int         told = 0, nearest = 1 << 30;
+			std::string nearPair;
+			for (int y = 0; y < h && told < 4; ++y) {
+				for (int x = 0; x < w && told < 4; ++x) {
+					if (!any(there, x, y)) {
+						continue;
+					}
+					const int nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+					for (const auto& d : nb) {
+						const int xx = x + d[0], yy = y + d[1];
+						if (xx >= 0 && yy >= 0 && xx < w && yy < h && any(door, xx, yy)) {
+							out += fmt::format(" {} beside {};", col(x, y), col(xx, yy));
+							++told;
+							break;
+						}
+					}
+					// (none side by side: the nearest the two come, two squares apart or more)
+					for (int yy = 0; yy < h && told == 0; yy += 1) {
+						for (int xx = 0; xx < w; ++xx) {
+							const int dd = std::abs(xx - x) + std::abs(yy - y);
+							if (dd < nearest && any(door, xx, yy)) {
+								nearest = dd;
+								nearPair = fmt::format(" {} and {}, {} squares apart; between:", col(x, y), col(xx, yy), dd);
+								if (dd <= 4) {
+									const int sx = xx > x ? 1 : xx < x ? -1 : 0, sy = yy > y ? 1 : yy < y ? -1 : 0;
+									for (int cx = x + sx, cy = y + sy; (cx != xx || cy != yy);) {
+										nearPair += " " + col(cx, cy);
+										if (cx != xx) {
+											cx += sx;
+										} else {
+											cy += sy;
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			return told ? "where the door's floor and the shut-off floor meet:" + out : "the door's floor and the shut-off floor nowhere side by side; nearest:" + nearPair;
+		}
+
 		void OnlyOnNavmesh(const Shops::Shop& a_s)
 		{
 			const auto* f = Shops::Forms(a_s.kind);
@@ -2055,6 +2125,7 @@ namespace Customers
 			const bool wasBlocked = g_blocked;
 			g_blocked = false;
 			int shelves = 0, reachable = 0;
+			bool gapTold = false;  // (where the door's floor and a shut-off piece's meet: told once a sampling)
 			for (const auto id : a_s.furniture) {
 				auto* r = World::ByID(id);
 				auto* base = r ? r->GetBaseObject() : nullptr;
@@ -2076,6 +2147,10 @@ namespace Customers
 						floorNear ? fmt::format("nearest free floor {:.0f},{:.0f},{:.0f}, no way there from the door", nf.x, nf.y, nf.z) :
 							   std::string("no free floor near it"),
 						g_grid.ExplainBrowse(c, hx, hy, yaw, 30.0f, from)));
+					if (floorNear && !gapTold) {
+						gapTold = true;
+						Log("  " + ExplainGap(from, nf));
+					}
 				}
 				if (IsCounter(r) && !ok) {
 					g_blocked = true;
