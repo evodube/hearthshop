@@ -147,7 +147,9 @@ namespace Placement
 		{
 			const auto* a = a_b ? a_b->As<RE::TESObjectARMO>() : nullptr;
 			using S = RE::BGSBipedObjectForm::BipedObjectSlot;
-			return a && (a->HasPartOf(S::kAmulet) || a->HasPartOf(S::kRing) || a->HasPartOf(S::kCirclet));
+			// (not a helmet: it takes the circlet's place too)
+			return a && !a->IsLightArmor() && !a->IsHeavyArmor() && !a->HasPartOf(S::kHead) && !a->HasPartOf(S::kHair) &&
+			       (a->HasPartOf(S::kAmulet) || a->HasPartOf(S::kRing) || a->HasPartOf(S::kCirclet));
 		}
 
 		float JewelLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_low)

@@ -858,10 +858,12 @@ namespace Shops
 			return C::Weapon;
 		case RE::FormType::Armor:
 			{
+				// Jewelry: so marked, else worn on a finger, the neck or as a circlet, and not armour. A helmet takes the
+				// circlet's place as well as the head's (so nobody wears both): the Leather Helmet was put with the rings
 				const auto* a = a_item->As<RE::TESObjectARMO>();
-				if (kw("VendorItemJewelry") || (a && (a->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kRing) ||
-															a->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kAmulet) ||
-															a->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kCirclet)))) {
+				using S = RE::BGSBipedObjectForm::BipedObjectSlot;
+				const bool armour = kw("VendorItemArmor") || (a && (a->IsLightArmor() || a->IsHeavyArmor() || a->HasPartOf(S::kHead) || a->HasPartOf(S::kHair)));
+				if (kw("VendorItemJewelry") || (a && !armour && (a->HasPartOf(S::kRing) || a->HasPartOf(S::kAmulet) || a->HasPartOf(S::kCirclet)))) {
 					return C::Jewelry;
 				}
 				if (kw("VendorItemClothing") || (a && a->IsClothing())) {
