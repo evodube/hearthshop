@@ -547,6 +547,23 @@ namespace Customers
 						if (len > 260.0f) {
 							continue;
 						}
+						// (never nearer the other on the way there than where they stood: Jerulith's step aside, its end
+						// off Katla's way, went past Katla to get there, and the two ran into each other again and again)
+						const float startD = std::hypot(y.x - g.x, y.y - g.y);
+						bool        pastThem = false;
+						for (std::size_t i = 1; i < way.size() && !pastThem; ++i) {
+							const float sx = way[i].x - way[i - 1].x, sy = way[i].y - way[i - 1].y, sl = std::hypot(sx, sy);
+							for (float t = 0.0f; t <= sl; t += 12.0f) {
+								const float px = way[i - 1].x + (sl > 0.0f ? sx / sl * t : 0.0f), py = way[i - 1].y + (sl > 0.0f ? sy / sl * t : 0.0f);
+								if (std::hypot(px - g.x, py - g.y) < (std::min)(startD, 90.0f) - 8.0f) {
+									pastThem = true;
+									break;
+								}
+							}
+						}
+						if (pastThem) {
+							continue;
+						}
 						// (shortest; toward the other only if nothing else: stepping into them is no step aside)
 						const float toward = ((q.x - y.x) * -awayX + (q.y - y.y) * -awayY) / awayL;
 						const float score = len + (toward > 0.0f ? 200.0f + toward : 0.0f);
