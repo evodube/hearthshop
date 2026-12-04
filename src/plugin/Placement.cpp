@@ -330,6 +330,22 @@ namespace Placement
 			return &(g_points[id] = std::move(pts));
 		}
 
+		// a soul gem's model standing (taller than it's long), by its model's points (once read): false if not read yet
+		bool GemStands(const RE::TESBoundObject* a_b, bool& a_stands)
+		{
+			const auto it = a_b ? g_points.find(a_b->GetFormID()) : g_points.end();
+			if (it == g_points.end() || it->second.empty()) {
+				return false;
+			}
+			RE::NiPoint3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
+			for (const auto& q : it->second) {
+				lo = { (std::min)(lo.x, q.x), (std::min)(lo.y, q.y), (std::min)(lo.z, q.z) };
+				hi = { (std::max)(hi.x, q.x), (std::max)(hi.y, q.y), (std::max)(hi.z, q.z) };
+			}
+			a_stands = hi.z - lo.z > (std::max)(hi.x - lo.x, hi.y - lo.y);
+			return true;
+		}
+
 		// its lowest point, below its origin, turned as it'll stand (flipped, on its side, on a slope; its size)
 		bool MeshLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_tilt, float a_roll, float a_scale, float& a_rel)
 		{
@@ -1533,12 +1549,18 @@ namespace Placement
 			// A soul gem lies on its side, along the shelf: one made standing (taller than it's long) is laid down; one
 			// made lying already (the empty Common and Lesser: 8 and 12 high, twice that long) is left as made: laid
 			// down again it stood on its edge, a tent of crystal
-			const auto& bd = a_base->boundData;
-			const float tall = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
-			const float lng = static_cast<float>((std::max)(bd.boundMax.x - bd.boundMin.x, bd.boundMax.y - bd.boundMin.y));
-			if (tall > lng) {
-				a_roll = kPi * 0.5f;
+			// (by its model's own points once they've been read: a record's bounds needn't be its model's. The empty
+			// Lesser's record has it lying, 12 high; its model, the filled one's too, stands 20 high: it went out
+			// standing, the filled one lying)
+			bool stands = false;
+			if (!GemStands(a_base, stands)) {
+				const auto& bd = a_base->boundData;
+				const float tall = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
+				const float lng = static_cast<float>((std::max)(bd.boundMax.x - bd.boundMin.x, bd.boundMax.y - bd.boundMin.y));
+				stands = tall > lng;
 			}
+			a_tilt = 0.0f;
+			a_roll = stands ? kPi * 0.5f : 0.0f;
 			return;
 		}
 		const std::string_view name = a_base->GetName() ? a_base->GetName() : "";
@@ -1985,6 +2007,18 @@ namespace Placement
 				});
 				spdlog::info("Placing: {:08X}'s model is in: {} piece(s) of collision{}{}; their nodes from its origin:{}", r->GetFormID(), n, n ? ", on layers " : "",
 					layers, nodes);
+				// a soul gem coming to hand the first time: laid as its model is, now its model's read (it was turned
+				// by its record's bounds, which needn't be its model's)
+				if (g_preview->good && g_preview->base && g_preview->base->Is(RE::FormType::SoulGem) && !g_lastTurn.count(g_preview->base->GetFormID())) {
+					PointsOf(g_preview->base, r);
+					bool stands = false;
+					if (GemStands(g_preview->base, stands)) {
+						g_preview->tilt = 0.0f;
+						g_preview->roll = stands ? kPi * 0.5f : 0.0f;
+						spdlog::info("Placing: {} laid by its model ({}): roll {:.2f}", g_preview->base->GetName(), stands ? "made standing" : "made lying",
+							g_preview->roll);
+					}
+				}
 			}
 		}
 		if (g_preview->age - a_dt < 2.0f && g_preview->age >= 2.0f && !g_preview->arriving) {
