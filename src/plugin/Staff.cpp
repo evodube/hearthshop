@@ -1303,7 +1303,8 @@ namespace Staff
 		// at work: while you're in the shop, it's open and it's their hours
 		auto* cur = Shops::Current();
 		// (at the counter while it's open; shut, she's off work about the shop, and to bed at night)
-		const bool working = cur && !sim::IsStall(cur->kind) && !cur->packed && cur->state.open;
+		// (and shut, while customers are still in: she stays at the counter till the last has paid and gone)
+		const bool working = cur && !sim::IsStall(cur->kind) && !cur->packed && (cur->state.open || Customers::InShop() > 0);
 		// room behind the Hired Counter: looked at while you're in (a hand can be hired from anywhere after)
 		static float s_room = 0.0f;
 		if (cur && !sim::IsStall(cur->kind) && (s_room += a_dt) > 2.0f) {
