@@ -1344,13 +1344,19 @@ namespace Placement
 			}
 			if (p.purpose == Purpose::Good) {
 				// the preview goes; the thing itself comes out of storage and stands there
-				const float yaw = World::OurAngles(ref->GetAngle()).z;
-				spdlog::info("[goods] putting out {} at {:.1f},{:.1f},{:.1f}: {} (the preview's 3D scale {:.3f}, its ref's {:.3f})",
+				// Turned as the preview is shown, exactly: its 3D's own turn, read back off it (not worked out again from
+				// the tilt, roll and yaw that made it): whatever's on screen as it's placed is what stands there
+				RE::NiPoint3 turn(p.tilt + p.slopeX, p.roll + p.slopeY, World::OurAngles(ref->GetAngle()).z);
+				if (auto* n3 = ref->Get3D()) {
+					turn = World::OurAnglesOf(n3->world.rotate);
+				}
+				spdlog::info("[goods] putting out {} at {:.1f},{:.1f},{:.1f}: {} (the preview's 3D scale {:.3f}, its ref's {:.3f}; turned as the preview "
+							 "shows: {:.2f},{:.2f},{:.2f})",
 					p.base && p.base->GetName() ? p.base->GetName() : "?", p.last.x, p.last.y, p.last.z, p.onBoard ? p.why : "not on a board",
-					ref->Get3D() ? ref->Get3D()->local.scale : -1.0f, ref->GetScale());
+					ref->Get3D() ? ref->Get3D()->local.scale : -1.0f, ref->GetScale(), turn.x, turn.y, turn.z);
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
-					if (!Goods::PutOut(*s, p.base, p.last, yaw, p.tilt + p.slopeX, p.roll + p.slopeY)) {
+					if (!Goods::PutOut(*s, p.base, p.last, turn.z, turn.x, turn.y)) {
 						World::Notify(Lang::T("There's none of that left in storage"));
 					}
 				}
