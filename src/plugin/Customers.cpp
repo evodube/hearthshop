@@ -109,6 +109,7 @@ namespace Customers
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
+			float             lineSince = -1.0f;  // (when they joined the line: their place in it, kept as others move about)
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
@@ -348,6 +349,7 @@ namespace Customers
 
 		// a way round the others (none that way: the plain way, through them)
 		RE::NiPoint3 EntryPoint(const Shops::Shop& a_s);
+		bool         IsCounter(const RE::TESObjectREFR* a_ref);
 
 		// Something nobody can get past, found by someone stopped at it: off the floor plan for everyone. Never by the
 		// door (the way in for everyone after), and never if it shuts anything off from the door (a crowd's jostle
@@ -357,6 +359,14 @@ namespace Customers
 			const auto door = V2(EntryPoint(a_s));
 			if (std::hypot(a_p.x - door.x, a_p.y - door.y) < 200.0f) {
 				return false;
+			}
+			// (nor by a counter: its front is where everyone pays and waits, and one stopped by the line there took it
+			// for a wall: the front shut off for everyone after, they went round to pay behind it)
+			for (const auto id : a_s.furniture) {
+				auto* r = World::ByID(id);
+				if (r && IsCounter(r) && std::hypot(a_p.x - r->GetPosition().x, a_p.y - r->GetPosition().y) < 230.0f) {
+					return false;
+				}
 			}
 			const sim::WalkGrid before = g_grid;
 			const int           was = g_grid.Reachable(door);
@@ -2974,9 +2984,15 @@ namespace Customers
 					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
 					// Waiting by the counter: along it a little back, on the side away from the door (the one who's paid
 					// walks out with nobody in the way), three along, then a row behind; a place for each one nearer
+					// (their place: by when they joined the line, not by who's nearest this moment: by that, each moved
+					// as another stepped by, and the line was forever shuffling about the shop)
+					if (a_v.lineSince < 0.0f) {
+						a_v.lineSince = g_chatClock;
+					}
 					int place = 1;
 					for (const auto& o : g_visitors) {
-						if (&o != &a_v && o.shop == a_v.shop && o.queueing && o.phase != Phase::Leaving && o.after != Phase::Leaving && toCounter(o) < myD) {
+						if (&o != &a_v && o.shop == a_v.shop && o.queueing && o.phase != Phase::Leaving && o.after != Phase::Leaving && o.lineSince >= 0.0f &&
+							(o.lineSince < a_v.lineSince || (o.lineSince == a_v.lineSince && o.actor < a_v.actor))) {
 							++place;
 						}
 					}
@@ -2988,16 +3004,36 @@ namespace Customers
 						if (sx * (door.x - payRef.x) + sy * (door.y - payRef.y) > 0.0f) {
 							sx = -sx, sy = -sy;
 						}
-						const int   col = (place - 1) % 3 + 1, row = (place - 1) / 3;
-						const float dirs[3][2] = { { sx, sy }, { -sx, -sy }, { 0.0f, 0.0f } };
-						for (const auto& d : dirs) {
-							const bool  straight = d[0] == 0.0f && d[1] == 0.0f;
-							const float along = straight ? 0.0f : 65.0f * col, back = straight ? 75.0f * place : 25.0f + 70.0f * row;
-							const sim::Vec2 want{ payRef.x + d[0] * along + fx * back, payRef.y + d[1] * along + fy * back, from.z };
+						// Beside the one paying, along the counter's front (at the counter, as people wait at one): first
+						// on the side away from the door, then the other side, then a row out from the counter behind those;
+						// each place's spot tried that way round, the nearest free spot to it within a step
+						const int col = (place - 1) % 3 + 1, row = (place - 1) / 3;
+						struct Try
+						{
+							float side, along, back;
+						};
+						std::vector<Try> tries;
+						for (int r = row; r < row + 3; ++r) {
+							tries.push_back({ 1.0f, 70.0f * static_cast<float>(col), 70.0f * static_cast<float>(r) });
+							tries.push_back({ -1.0f, 70.0f * static_cast<float>(col), 70.0f * static_cast<float>(r) });
+						}
+						tries.push_back({ 0.0f, 0.0f, 75.0f * static_cast<float>(place) });
+						for (const auto& t : tries) {
+							const sim::Vec2 want{ payRef.x + sx * t.side * t.along + fx * t.back, payRef.y + sy * t.side * t.along + fy * t.back, from.z };
 							bool       ok = false;
 							const auto q = g_grid.NearestFree(want, ok, 2);
-							// (never on the spot one pays from: the one whose turn it is must get to it)
-							if (ok && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && std::hypot(q.x - payRef.x, q.y - payRef.y) > 55.0f &&
+							// (never on the spot one pays from: the one whose turn it is must get to it; nor where another
+							// waiting stands or is going)
+							bool taken = false;
+							for (const auto& o : g_visitors) {
+								if (&o == &a_v || o.shop != a_v.shop || !o.queueing) {
+									continue;
+								}
+								auto* oa = ActorOf(o);
+								const sim::Vec2 at = !o.path.empty() && o.phase == Phase::Walking ? o.path.back() : (oa ? V2(oa->GetPosition()) : sim::Vec2{});
+								taken = taken || std::hypot(at.x - q.x, at.y - q.y) < 45.0f;
+							}
+							if (ok && !taken && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && std::hypot(q.x - payRef.x, q.y - payRef.y) > 55.0f &&
 								!g_grid.FindPath(from, q).empty()) {
 								lineAt = q;
 								lined = true;
@@ -3039,6 +3075,7 @@ namespace Customers
 				}
 				a_v.inLine = false;
 				a_v.queueing = false;
+				a_v.lineSince = -1.0f;
 				// a hand at work: to the Hired Counter they stand behind, on its other side (never round behind it with
 				// them, nor to some other counter, paying with nobody there)
 				// (the side of a counter where one stands behind it, in its own axes, as BrowseSpot turns them: never theirs)
