@@ -289,12 +289,23 @@ namespace sim
 			const float cz = At(cur).z;
 			const int   nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
 			for (const auto& d : nb) {
-				const int ni = Near(cx + d[0], cy + d[1], cz, kStep, true);
-				if (ni < 0 || seen[static_cast<std::size_t>(ni)]) {
+				// (every free floor of the next column within a step, not only the nearest: at a stair's foot the
+				// column holds the ground and the first step both, and the nearest (the ground) was all that was ever
+				// taken: the stairs, and the whole floor up them, never reached)
+				const int nx = cx + d[0], ny = cy + d[1];
+				if (!In(nx, ny)) {
 					continue;
 				}
-				seen[static_cast<std::size_t>(ni)] = 1;
-				stack.push_back(ni);
+				const int base = Col(nx, ny) * kLevels;
+				for (int k = 0; k < kLevels; ++k) {
+					const int   ni = base + k;
+					const auto& f = f_[static_cast<std::size_t>(ni)];
+					if (f.state != 1 || std::fabs(f.z - cz) > kStep || seen[static_cast<std::size_t>(ni)]) {
+						continue;
+					}
+					seen[static_cast<std::size_t>(ni)] = 1;
+					stack.push_back(ni);
+				}
 			}
 		}
 		return seen;
@@ -458,12 +469,17 @@ namespace sim
 			const float cz = At(cur).z;
 			for (int k = 0; k < 8; ++k) {
 				const int nx = cx + kDx[k], ny = cy + kDy[k];
-				const int ni = Near(nx, ny, cz, kStep, true);
-				if (ni < 0) {
+				if (!In(nx, ny)) {
 					continue;
 				}
 				if (k >= 4 && (Near(cx + kDx[k], cy, cz, kStep * 1.5f, true) < 0 || Near(cx, cy + kDy[k], cz, kStep * 1.5f, true) < 0)) {
 					continue;  // no squeezing past a corner
+				}
+				// (each free floor of the next column within a step: a stair's foot holds the ground and its first step)
+				for (int lv = 0; lv < kLevels; ++lv) {
+				const int ni = Col(nx, ny) * kLevels + lv;
+				if (At(ni).state != 1 || std::fabs(At(ni).z - cz) > kStep) {
+					continue;
 				}
 				// (a cell beside something in the way costs a little more: of two ways round a table, the open one, not
 				// squeezed along its edge or between it and a shelf)
@@ -478,6 +494,7 @@ namespace sim
 					g[ni] = ng;
 					from[ni] = cur;
 					open.push({ ng + h(ni), ni });
+				}
 				}
 			}
 		}

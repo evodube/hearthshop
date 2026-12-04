@@ -19,6 +19,7 @@
 #include "Lang.h"
 #include "Flyers.h"
 #include "Placement.h"
+#include "Goods.h"
 
 namespace Customers
 {
@@ -1003,7 +1004,8 @@ namespace Customers
 		// where the game walks nobody. Open floor: the ground floor free in the walk grid, or under a piece the cut takes
 		// out again (so the cut, not the squares, sets how near people go); a square off from anything else (a wall),
 		// the way the game's navmeshes keep; only what joins the navmesh
-		sim::NavFillArea FillArea(const std::vector<sim::NavBox>& a_boxes, const std::vector<sim::NavVert>& a_verts, const std::vector<sim::NavTri>& a_tris)
+		sim::NavFillArea FillArea(const Shops::Shop& a_s, const std::vector<sim::NavBox>& a_boxes, const std::vector<sim::NavVert>& a_verts,
+			const std::vector<sim::NavTri>& a_tris)
 		{
 			sim::NavFillArea a;
 			const int        w = g_grid.Width(), h = g_grid.Height();
@@ -1072,6 +1074,70 @@ namespace Customers
 						}
 					}
 				}
+			}
+			// Open floor off the navmesh only if it's got to from the navmesh with nothing in the way: square to square,
+			// a clear line at a knee's and a chest's height. Rays from above find the floor inside a pillar (in at its top
+			// far up, out again under it: room enough over the floor by that), and it was filled: the navmesh ran through
+			// the pillar by the door, and the game walked people into it. Our own pieces and people don't count as in
+			// the way (the cut takes the furniture out; people move)
+			auto clearLine = [&](int x0, int y0, int x1, int y1) {
+				const auto p0 = g_grid.ToWorld(x0, y0), p1 = g_grid.ToWorld(x1, y1);
+				for (const float up : { 45.0f, 100.0f }) {
+					World::Hit hit;
+					const RE::NiPoint3 from(p0.x, p0.y, a.z[at(x0, y0)] + up), to(p1.x, p1.y, a.z[at(x1, y1)] + up);
+					if (!World::Ray(from, to, hit, nullptr)) {
+						continue;
+					}
+					auto* r = hit.ref;
+					const bool ours = r && (r->As<RE::Actor>() || Goods::IsGood(r) ||
+											   std::find(a_s.furniture.begin(), a_s.furniture.end(), r->GetFormID()) != a_s.furniture.end());
+					if (!ours) {
+						return false;
+					}
+				}
+				return true;
+			};
+			std::vector<std::uint8_t> got(n, 0);
+			{
+				std::vector<int> walk;
+				const int        nb4[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+				for (int y = 0; y < h; ++y) {
+					for (int x = 0; x < w; ++x) {
+						if (!open[at(x, y)] || on[at(x, y)]) {
+							continue;
+						}
+						for (const auto& d : nb4) {
+							const int xx = x + d[0], yy = y + d[1];
+							if (xx >= 0 && yy >= 0 && xx < w && yy < h && on[at(xx, yy)] && floor[at(xx, yy)] && clearLine(xx, yy, x, y)) {
+								got[at(x, y)] = 1;
+								walk.push_back(static_cast<int>(at(x, y)));
+								break;
+							}
+						}
+					}
+				}
+				while (!walk.empty()) {
+					const int c = walk.back();
+					walk.pop_back();
+					const int x = c % w, y = c / w;
+					for (const auto& d : nb4) {
+						const int xx = x + d[0], yy = y + d[1];
+						if (xx >= 0 && yy >= 0 && xx < w && yy < h && open[at(xx, yy)] && !on[at(xx, yy)] && !got[at(xx, yy)] && clearLine(x, y, xx, yy)) {
+							got[at(xx, yy)] = 1;
+							walk.push_back(static_cast<int>(at(xx, yy)));
+						}
+					}
+				}
+				int solid = 0;
+				for (std::size_t i = 0; i < n; ++i) {
+					if (open[i] && !on[i] && !got[i]) {
+						open[i] = 0;  // (inside something, or behind it: not open floor)
+						++solid;
+					}
+				}
+				Log(fmt::format("  the room's floor: {} square(s) off the navmesh with no clear way to them from it (inside a pillar, behind a wall): "
+								"not open floor",
+					solid));
 			}
 			// off the navmesh, open, nothing but open floor or navmesh round it
 			std::vector<std::uint8_t> f(n, 0);
@@ -1271,7 +1337,7 @@ namespace Customers
 						id, ov.found, ov.atX, ov.atY, ov.removed, ov.added, ov.left ? fmt::format("; {} pair(s) left (a door's, or linked)", ov.left) : std::string()));
 				}
 				// filled out over the open floor
-				const auto area = FillArea(boxes, verts, tris);
+				const auto area = FillArea(a_s, boxes, verts, tris);
 				DumpNavmesh(id, origVerts, origTris, doorTris, area);
 				int        squares = 0;
 				for (const auto q : g_navFill) {
@@ -4423,10 +4489,17 @@ namespace Customers
 				if (a_v.timer == 0.0f && !a_v.owed.empty() && !a_v.servedByYou) {
 					// the hand turns to them across the counter, and greets them ("What can I do for you?")
 					// (once a customer: a wait for her put the sale back to its start, and she'd greeted them again and again)
+					// Now and then only: the game's hellos are mostly "Hmm?" and "What?" (she's no merchant of its own to
+					// say "What can I do for you?"), and said to every customer one after another it was all she said.
+					// One in three, and not within 40 s of her last
+					static float s_handHello = -100.0f;
 					if (auto* hand = Staff::Serve(a_s.id, ActorOf(a_v)); hand && Config::Get().customerChatter && !a_v.servedHello) {
 						a_v.servedHello = true;
-						Staff::Speak(hand, Staff::kTopicHello);
-						g_lastChat = g_chatClock;
+						if (g_chatClock - s_handHello > 40.0f && std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.34f) {
+							s_handHello = g_chatClock;
+							Staff::Speak(hand, Staff::kTopicHello);
+							g_lastChat = g_chatClock;
+						}
 					}
 				}
 				// the sale, seen: they hand over their coin (a purse's clink), she hands over the goods
