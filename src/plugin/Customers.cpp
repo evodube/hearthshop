@@ -3067,7 +3067,17 @@ namespace Customers
 			}
 			const auto  p = a_a->GetPosition(), q = at->GetPosition();
 			const float dz = q.z - p.z;
-			return dz > -60.0f && dz < 200.0f && World::Dist2D(p, q) < 250.0f;  // (an arm and a step or two: not across the room)
+			if (!(dz > -60.0f && dz < 200.0f && World::Dist2D(p, q) < 250.0f)) {  // (an arm and a step or two: not across the room)
+				return false;
+			}
+			// and on their floor: what it stands on stands where they do. A tall shelf on the floor below reaches up
+			// near the floor above, its top shelf within reach of someone upstairs by height alone: they bought
+			// from it through the floor
+			if (auto* shelf = World::ByID(a_st.shelf); shelf && shelf->GetBaseObject()) {
+				const float bottom = shelf->GetPosition().z + shelf->GetBaseObject()->boundData.boundMin.z * shelf->GetScale();
+				return bottom - p.z > -70.0f && bottom - p.z < 200.0f;  // (a shelf hung on the wall: its bottom up off their floor)
+			}
+			return true;
 		}
 
 		void Browse(Visitor& a_v, Shops::Shop& a_s)

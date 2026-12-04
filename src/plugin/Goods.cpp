@@ -576,13 +576,28 @@ namespace Goods
 					continue;
 				}
 				const auto p = r->GetPosition();
-				if (p.GetDistance(g.pos) > 1.0f) {
+				// (turned as well: a soul gem laid on its side tipped up onto its two points, its middle barely
+				// moving, and stood so, not as it was shown while placed. Its 3D's turn against the one it was given)
+				float turned = 0.0f;
+				if (auto* node = r->Get3D()) {
+					RE::NiMatrix3 want;
+					want.EulerAnglesToAxesZXY(g.rot.x, g.rot.y, g.rot.z);
+					for (int i = 0; i < 3; ++i) {
+						for (int j = 0; j < 3; ++j) {
+							turned = (std::max)(turned, std::fabs(node->world.rotate.entry[i][j] - want.entry[i][j]));
+						}
+					}
+				}
+				if (p.GetDistance(g.pos) > 1.0f || turned > 0.05f) {
 					const float before = ScaleNow(r);
 					World::MoveRefAngled(r, g.pos, g.rot);
 					World::Freeze(r);
 					if (auto [it, fresh] = g_lastSaid.try_emplace(g.ref, -100.0f); g_clock - it->second > 10.0f) {
 						it->second = g_clock;
-						Report(r, fmt::format("put back on its spot (it had moved {:.1f}: {:.1f} down)", p.GetDistance(g.pos), g.pos.z - p.z).c_str(), before);
+						Report(r, fmt::format("put back on its spot (it had moved {:.1f}: {:.1f} down; turned off by {:.2f})", p.GetDistance(g.pos),
+									  g.pos.z - p.z, turned)
+									  .c_str(),
+							before);
 					}
 				}
 			}
