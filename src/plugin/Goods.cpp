@@ -25,6 +25,10 @@ namespace Goods
 			RE::NiPoint3 pos, rot;
 			float        age = 0.0f;
 			Look         look{};
+			bool         looked = false;  // (its 3D seen in)
+			bool         hidden = false;  // (kept out of sight while it's made to look as the preview did)
+			bool         told = false;
+			float        inFor = 0.0f;    // (since its 3D came in)
 		};
 		Look g_nextLook;  // (the preview's, for the next good put out)
 
@@ -668,6 +672,9 @@ namespace Goods
 			if (!r || it->second.age > 10.0f) {
 				if (r) {
 					r->SetCollision(true);
+					if (auto* n = r->Get3D(); n && it->second.hidden) {
+						n->GetFlags().reset(RE::NiAVObject::Flag::kHidden);
+					}
 				}
 				it = g_fresh.erase(it);
 				continue;
@@ -680,7 +687,20 @@ namespace Goods
 			World::MoveRefAngled(r, it->second.pos, it->second.rot);
 			World::Freeze(r);
 			g_held.insert(r->GetFormID());
-			if (it->second.age > 0.15f) {
+			// Drawn as the preview was? Checked the very frame its 3D comes in, before it's drawn: checked 0.15 s on, it
+			// was seen drawn wrong first (a stolen soul gem stood up, then lay down)
+			// (kept out of sight its first moments in, while that's seen to, every frame: the game's physics turned its
+			// crystal a frame or two after it came in)
+			auto* root3 = r->Get3D();
+			if (!it->second.looked) {
+				it->second.looked = true;
+				if (root3 && it->second.look.have) {
+					root3->GetFlags().set(RE::NiAVObject::Flag::kHidden);
+					it->second.hidden = true;
+				}
+			}
+			it->second.inFor += a_dt;
+			{
 				// Drawn as the preview was? Its shape's turn against the preview's shape's, as drawn. Not: turned so its
 				// shape is (the reference itself turned to suit, and kept so), and both told
 				if (auto* node = r->Get3D(); node && it->second.look.have) {
@@ -688,9 +708,12 @@ namespace Goods
 					const auto& lk = it->second.look;
 					if (shape) {
 						const float off = Off(shape->world.rotate, lk.shape);
-						spdlog::info("[goods] {} ({:08X}) as drawn: the preview {} (its shape {}); put down {} (its shape {}): {}",
-							r->GetBaseObject() ? r->GetBaseObject()->GetName() : "?", r->GetFormID(), Turn(lk.root), Turn(lk.shape),
-							Turn(node->world.rotate), Turn(shape->world.rotate), off > 0.05f ? fmt::format("off by {:.2f}", off) : std::string("the same"));
+						if (off > 0.05f || !it->second.told) {
+							spdlog::info("[goods] {} ({:08X}) as drawn: the preview {} (its shape {}); put down {} (its shape {}): {}",
+								r->GetBaseObject() ? r->GetBaseObject()->GetName() : "?", r->GetFormID(), Turn(lk.root), Turn(lk.shape),
+								Turn(node->world.rotate), Turn(shape->world.rotate), off > 0.05f ? fmt::format("off by {:.2f}", off) : std::string("the same"));
+							it->second.told = true;
+						}
 						if (off > 0.05f) {
 							// (the turn that takes its shape to the preview's, put on the whole of it)
 							const RE::NiMatrix3 fix = Mul(Mul(lk.shape, Tr(shape->world.rotate)), node->world.rotate);
@@ -711,6 +734,14 @@ namespace Goods
 						}
 					}
 				}
+			}
+			if (it->second.hidden && it->second.inFor > 0.12f) {
+				if (auto* n = r->Get3D()) {
+					n->GetFlags().reset(RE::NiAVObject::Flag::kHidden);
+				}
+				it->second.hidden = false;
+			}
+			if (it->second.age > 0.15f && !it->second.hidden) {
 				r->SetCollision(true);
 				Report(r, "put out, held there", before);
 				it = g_fresh.erase(it);
