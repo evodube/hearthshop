@@ -3301,7 +3301,7 @@ namespace Customers
 				const bool othersBusy = !a_v.called;
 				if (othersBusy) {
 					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
-					// Three waiting at most: a fourth, not in line yet, shops on (another shelf, another look, maybe another
+					// Two waiting at most: a third, not in line yet, shops on (another shelf, another look, maybe another
 					// thing) and comes back to pay when there's room
 					// (in the order they first wanted to pay: one sent off to shop on has the first place free when they're
 					// back, before anyone who's wanted to pay since; and they buy nothing more meanwhile, only look)
@@ -3320,7 +3320,7 @@ namespace Customers
 								++before;  // (wanted to pay before them, shopping on for want of room: their place first)
 							}
 						}
-						if (waiting + before >= 3) {
+						if (waiting + before >= 2) {
 							a_v.wants.maxItems = (std::min)(a_v.wants.maxItems, a_v.bought);  // (nothing more: a look only)
 							std::vector<Shops::Stack> stacks;
 							Shops::Stock(a_s, stacks);
