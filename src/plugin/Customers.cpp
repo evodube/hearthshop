@@ -112,6 +112,8 @@ namespace Customers
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
 			float             lineSince = -1.0f;  // (when they joined the line: their place in it, kept as others move about)
 			float             payWalkFrom = -1.0f;  // (when they set out for the counter to pay)
+			bool              called = false;      // (their turn to pay: called up by CallToPay; theirs till they're off the counter's front)
+			float             calledAt = -1.0f;
 			float             payFrom = -1.0f;    // (when they first wanted to pay: the line taken in that order, the line full or not)
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
@@ -2852,6 +2854,110 @@ namespace Customers
 			return best;
 		}
 
+		// Where one pays: across the Hired Counter from the hand (her spot mirrored over it)
+		bool PayRef(const Shops::Shop& a_s, sim::Vec2& a_ref)
+		{
+			RE::NiPoint3 hand;
+			sim::Vec2    cc{};
+			float        hx, hy, yaw;
+			if (auto* pc = Staff::PayCounter(a_s.id, hand); pc && Footprint(pc, cc, hx, hy, yaw)) {
+				const float dx = hand.x - cc.x, dy = hand.y - cc.y;
+				if (std::hypot(dx, dy) > 10.0f) {
+					a_ref = { cc.x - dx, cc.y - dy, cc.z };
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// Who pays next, for the whole shop at once. Nobody's turn while someone has it (called, and paying or on their way,
+		// or paid and not yet a step off the counter's front, up to 15 s), nor for two seconds after someone's paid (they
+		// turn and walk off first). Then, of those waiting in the counter's area, the one nearest the counter (up or down
+		// the stairs counted) is called up. One called who doesn't get there (stuck, 40 s) waits again, and the next is called
+		void CallToPay(Shops::Shop& a_s)
+		{
+			sim::Vec2  ref{};
+			const bool haveRef = PayRef(a_s, ref);
+			auto       toCounter = [&](const Visitor& o) {
+				auto* oa = ActorOf(o);
+				if (!oa) {
+					return 1e9f;
+				}
+				if (!haveRef) {
+					return 0.0f;
+				}
+				const auto p = oa->GetPosition();
+				return std::hypot(std::hypot(p.x - ref.x, p.y - ref.y), p.z - ref.z);
+			};
+			const auto paidAt = g_paidAt.find(a_s.id);
+			const bool justPaid = paidAt != g_paidAt.end() && g_chatClock - paidAt->second < 2.0f;
+			bool       busy = false;
+			for (auto& o : g_visitors) {
+				if (o.shop != a_s.id || !o.called) {
+					continue;
+				}
+				auto*       oa = ActorOf(o);
+				const char* nm = oa ? oa->GetDisplayFullName() : nullptr;
+				if (o.paid) {
+					if ((haveRef && toCounter(o) > 80.0f) || paidAt == g_paidAt.end() || g_chatClock - paidAt->second > 15.0f) {
+						o.called = false;  // (off the counter's front: the next one's turn)
+					} else {
+						busy = true;
+					}
+					continue;
+				}
+				if (!oa || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
+					o.called = false;
+					continue;
+				}
+				if (o.phase != Phase::Paying && g_chatClock - o.calledAt > 40.0f) {
+					Log(fmt::format("{}: called up to pay, and not at the counter in 40 s: waits again, and the next is called", nm && *nm ? nm : "?"));
+					o.called = false;
+					o.queueing = true;
+					o.lineSince = -1.0f;
+					o.inLine = false;
+					if (o.phase == Phase::Walking && !o.aside) {
+						o.phase = Phase::Wandering;
+						o.wander = 0.0f;
+						o.path.clear();
+					}
+					continue;
+				}
+				busy = true;
+			}
+			if (busy || justPaid) {
+				return;
+			}
+			Visitor* next = nullptr;
+			float    best = 0.0f;
+			for (auto& o : g_visitors) {
+				if (o.shop != a_s.id || o.called || o.paid || o.bought <= 0 || !o.queueing || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
+					continue;
+				}
+				const float d = toCounter(o);
+				// (the nearest; as near as each other, the one in line longer)
+				if (!next || d < best - 1.0f || (std::fabs(d - best) <= 1.0f && o.lineSince >= 0.0f && (next->lineSince < 0.0f || o.lineSince < next->lineSince))) {
+					next = &o;
+					best = d;
+				}
+			}
+			if (!next) {
+				return;
+			}
+			next->called = true;
+			next->calledAt = g_chatClock;
+			next->payTries = 0;
+			auto*       na = ActorOf(*next);
+			const char* nm = na ? na->GetDisplayFullName() : nullptr;
+			Log(fmt::format("{}: nearest the counter of those waiting ({:.0f} off): called up to pay", nm && *nm ? nm : "?", best));
+			// (stood waiting, or on their way to a place in line: up now; stepping aside for someone: when they're back)
+			if (!next->aside && (next->phase == Phase::Wandering || (next->phase == Phase::Walking && next->after == Phase::Wandering))) {
+				next->phase = Phase::Wandering;
+				next->wander = 0.0f;
+				next->path.clear();
+			}
+		}
+
 		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
 		{
 			a_v.aside = false;  // (planned afresh: no stepping aside to come back from)
@@ -3188,68 +3294,11 @@ namespace Customers
 						haveRef = true;
 					}
 				}
-				auto toCounter = [&](const Visitor& o) {
-					auto* oa = ActorOf(o);
-					if (!haveRef) {
-						return 0.0f;
-					}
-					// (and up or down: one upstairs, over the counter, isn't near it)
-					return oa ? std::hypot(std::hypot(oa->GetPosition().x - payRef.x, oa->GetPosition().y - payRef.y), oa->GetPosition().z - payRef.z) : 1e9f;
-				};
-				const float myD = haveRef ? std::hypot(std::hypot(from.x - payRef.x, from.y - payRef.y), from.z - payRef.z) : 0.0f;
-				// Waiting by the counter, and one on their way to pay from far off (another floor, the far end of the shop):
-				// it's their turn, not that one's. That one had had the turn, a long walk down the stairs, while one stood by
-				// the counter waiting the whole time
-				auto farBehind = [&](const Visitor& o) { return haveRef && myD < 250.0f && toCounter(o) > myD + 150.0f; };
-				// Who's next: whoever's nearest the counter, of those waiting. Busy while someone pays, or is on their way
-				// and close (one on their way from the far end of the shop holds nobody up who's already there; nor one
-				// stuck on the way), or someone waiting is nearer than they are (everyone had stood waiting by the counter
-				// for one coming from the far end of the shop)
-				// (and for two seconds after someone's paid: they turn and walk off before the next comes up. The next had
-				// come up at once, into the one turning to leave)
-				const auto paidAt = g_paidAt.find(a_v.shop);
-				auto       justPaidWithin = [&](float a_s) { return paidAt != g_paidAt.end() && g_chatClock - paidAt->second < a_s; };
-				const bool justPaid = paidAt != g_paidAt.end() && g_chatClock - paidAt->second < 2.0f;
-				const bool othersBusy = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
-					if (&o == &a_v || o.shop != a_v.shop) {
-						return false;
-					}
-					// (the last one to pay, done and on their way, but not yet a step off the counter's front: their turn
-					// isn't over till they're out of it. Up to 15 s after paying, someone stood chatting there not
-					// holding the line for good)
-					if (o.paid && haveRef && toCounter(o) < 80.0f && justPaidWithin(15.0f)) {
-						return true;
-					}
-					if (o.phase == Phase::Leaving || o.after == Phase::Leaving) {
-						return false;
-					}
-					if (o.phase == Phase::Paying) {
-						return true;
-					}
-					if (o.phase == Phase::Walking && o.after == Phase::Paying) {
-						// (on their way to pay: their turn, stalled on the way or not, for 25 s from setting out. Stalled,
-						// they'd stopped counting, the next set out for the same spot too, and they piled up at the front)
-						return o.payWalkFrom >= 0.0f && g_chatClock - o.payWalkFrom < 25.0f && !farBehind(o);
-					}
-					// (trying for the front, a moment and again: theirs is the turn. Four at once had each found the counter
-					// free, none of them counting the others' tries; they crowded its front, and the last, after four
-					// tries, went round behind it)
-					if (o.payTries > 0 && o.phase == Phase::Wandering && !o.paid && o.bought > 0) {
-						return !haveRef || toCounter(o) <= myD;
-					}
-					return o.queueing && haveRef && toCounter(o) + 20.0f < myD;
-				});
-				if (justPaid && !othersBusy) {
-					// (next, but the last one's only just paid: a moment where they stand, then up)
-					a_v.queueing = true;
-					a_v.wander = 2.05f - (g_chatClock - paidAt->second);
-					a_v.looking = 0;
-					a_v.timer = 0.0f;
-					a_v.phase = Phase::Wandering;
-					a_v.path.clear();
-					Hold(actor, true);
-					return;
-				}
+				// Their turn's when they're called up (CallToPay, each moment, for the whole shop: of those waiting in the
+				// counter's area, the nearest the counter). Till then, to the counter's area to wait. (Each had worked out
+				// their own turn from where they stood: one upstairs had taken it, and come all the way down the stairs
+				// while one stood by the counter waiting; and some took it at once, together, and piled up at its front)
+				const bool othersBusy = !a_v.called;
 				if (othersBusy) {
 					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
 					// Three waiting at most: a fourth, not in line yet, shops on (another shelf, another look, maybe another
@@ -3341,7 +3390,7 @@ namespace Customers
 						// (never straight behind the one paying: that's their way off the counter, and one stood there
 						// had them pushing past to leave)
 						for (const auto& t : tries) {
-							const sim::Vec2 want{ payRef.x + sx * t.side * t.along + fx * t.back, payRef.y + sy * t.side * t.along + fy * t.back, from.z };
+							const sim::Vec2 want{ payRef.x + sx * t.side * t.along + fx * t.back, payRef.y + sy * t.side * t.along + fy * t.back, payRef.z };  // (by the counter, on its floor: from upstairs, down)
 							bool       ok = false;
 							const auto q = g_grid.NearestFree(want, ok, 2);
 							// (never on the spot one pays from: the one whose turn it is must get to it; nor where another
@@ -3396,25 +3445,6 @@ namespace Customers
 					a_v.path.clear();
 					Hold(actor, true);
 					return;
-				}
-				// (theirs the turn: one on their way from far off stops, and waits theirs, in line, when they're near)
-				for (auto& o : g_visitors) {
-					if (&o == &a_v || o.shop != a_v.shop || o.phase != Phase::Walking || o.after != Phase::Paying || o.paid || !farBehind(o)) {
-						continue;
-					}
-					auto* oa = ActorOf(o);
-					Log(fmt::format("{}: {} is by the counter, nearer it: they wait their turn", oa && oa->GetDisplayFullName() ? oa->GetDisplayFullName() : "?",
-						actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
-					o.payWalkFrom = -1.0f;
-					o.queueing = true;
-					o.wander = 0.0f;
-					o.looking = 0;
-					o.timer = 0.0f;
-					o.phase = Phase::Wandering;
-					o.path.clear();
-					if (oa) {
-						Hold(oa, true);
-					}
 				}
 				a_v.inLine = false;
 				a_v.queueing = false;
@@ -5052,6 +5082,7 @@ namespace Customers
 			}
 			g_arrival = (std::min)(g_arrival, 2.0f);
 		}
+		CallToPay(*shop);
 		for (std::size_t i = 0; i < g_visitors.size();) {
 			bool done = false;
 			{
