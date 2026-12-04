@@ -29,6 +29,7 @@ namespace Goods
 	// how the preview was drawn as it was put down (its 3D's turn, and its first shape's): the next PutOut's good is
 	// made to look just so once its 3D is in
 	void               PreviewLook(RE::NiAVObject* a_previewRoot);
+	void               Activated(RE::FormID a_base);  // (you activated something of this base: picked up, if it comes into your pack)
 	bool               PutAway(Shops::Shop& a_shop, RE::FormID a_ref, bool a_toYou = false);  // back into storage (or your pack)
 	int                PickUp(Shops::Shop& a_shop, RE::TESBoundObject* a_item, int a_count);  // off the shelves into the Shop Chest: how many
 	void               Taken(RE::FormID a_from, RE::FormID a_ref, RE::FormID a_item, int a_count);  // you took it from the shop (not its chest): into the chest

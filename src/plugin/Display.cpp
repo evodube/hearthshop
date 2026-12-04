@@ -595,7 +595,9 @@ namespace Display
 					if (a_e->newContainer == 0x14 && a_e->baseObj && a_e->itemCount > 0) {
 						const auto       taken = a_e->reference.get();
 						const RE::FormID ref = taken ? taken->GetFormID() : 0;
-						if (ref || IsShelf(a_e->oldContainer)) {
+						// (or off the floor, a table, anywhere in the shop: picked up there, it's the shop's. The very
+						// reference picked up is often gone by the time this is told: no good to know it by)
+						if (ref || IsShelf(a_e->oldContainer) || a_e->oldContainer == 0) {
 							Goods::Taken(a_e->oldContainer, ref, a_e->baseObj, a_e->itemCount);
 						}
 					}

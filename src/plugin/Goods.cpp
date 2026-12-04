@@ -406,6 +406,12 @@ namespace Goods
 				return nullptr;
 			}
 		}
+		// (the very reference picked up in the world, a stolen soul gem: its physics saved as it lay there, its crystal
+		// turned by them under its 3D, drawn standing for a moment till set right. Dropped: it loads as its model is)
+		if (ref->extraList.HasType(RE::ExtraDataType::kSavedHavokData)) {
+			ref->extraList.RemoveByType(RE::ExtraDataType::kSavedHavokData);
+			spdlog::info("[goods] {} ({:08X}): its physics as it lay in the world dropped", a_item->GetName(), ref->GetFormID());
+		}
 		ref->SetCollision(false);  // (doesn't drop into or knock what's under and beside it before it's held)
 		OneSize(ref, "put out");
 		const float before = ScaleNow(ref);
@@ -423,6 +429,13 @@ namespace Goods
 		std::mutex                                       g_expectMtx;
 		std::map<RE::FormID, std::pair<int, float>>      g_expect;
 		float                                            g_expectClock = 0.0f;
+		std::pair<RE::FormID, float>                     g_activated{ 0, -100.0f };  // (the last thing you activated, by its base, and when)
+	}
+
+	void Activated(RE::FormID a_base)
+	{
+		std::lock_guard lk(g_expectMtx);
+		g_activated = { a_base, g_expectClock };
 	}
 
 	void ExpectTaken(RE::FormID a_item, int a_count)
@@ -438,8 +451,10 @@ namespace Goods
 	// Hearthshop hands you itself; nothing while there's no Shop Chest)
 	void Taken(RE::FormID a_from, RE::FormID a_ref, RE::FormID a_item, int a_count)
 	{
+		bool pickedUp = a_ref != 0;  // (off the floor, a table, by your own hand: not given you by a script, made at a forge)
 		{
 			std::lock_guard lk(g_expectMtx);
+			pickedUp = pickedUp || (g_activated.first == a_item && g_expectClock - g_activated.second < 3.0f);
 			if (auto it = g_expect.find(a_item); it != g_expect.end() && g_expectClock - it->second.second < 10.0f && it->second.first > 0) {
 				it->second.first -= a_count;
 				if (it->second.first <= 0) {
@@ -448,7 +463,7 @@ namespace Goods
 				return;
 			}
 		}
-		SKSE::GetTaskInterface()->AddTask([a_from, a_ref, a_item, a_count]() {
+		SKSE::GetTaskInterface()->AddTask([a_from, a_ref, a_item, a_count, pickedUp]() {
 			Shops::Shop* shop = nullptr;
 			for (auto& s : Shops::All()) {
 				const bool good = a_ref && std::any_of(s.goods.begin(), s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_ref; });
@@ -456,6 +471,17 @@ namespace Goods
 				if (good || shelf) {
 					shop = &s;
 					break;
+				}
+			}
+			// (picked up anywhere inside the shop you're in, not out of anything: the shop's too. Not while placing: a
+			// good being moved is in your hands)
+			if (!shop && !a_from && pickedUp && !Placement::Active()) {
+				auto*       cur = Shops::Current();
+				const auto* f = cur ? Shops::Forms(cur->kind) : nullptr;
+				auto*       player = RE::PlayerCharacter::GetSingleton();
+				auto*       cell = player ? player->GetParentCell() : nullptr;
+				if (f && f->cell && cell && cell->GetFormID() == World::Ours(f->cell)) {
+					shop = cur;
 				}
 			}
 			if (!shop) {

@@ -152,6 +152,9 @@ namespace Shops
 				}
 				auto* ref = a_e->objectActivated.get();
 				auto* base = ref->GetBaseObject();
+				if (base) {
+					Goods::Activated(base->GetFormID());  // (picked up in the shop: into its Shop Chest)
+				}
 				if (Workshop::IsMannequin(ref)) {
 					return RE::BSEventNotifyControl::kContinue;  // (its own script: dress it or change its pose)
 				}
