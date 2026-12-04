@@ -1324,6 +1324,8 @@ namespace Placement
 					// switch off and on)
 					if (ref->As<RE::Actor>()) {
 						World::Settle(ref);
+					} else if (Goods::IsGood(ref)) {
+						World::Reload(ref, [] {});  // (a good: nobody's way about changed)
 					} else {
 						World::Reload(ref, [] { Customers::LayoutChanged(); });
 					}
@@ -1419,7 +1421,13 @@ namespace Placement
 			// nothing touches, and a switch off and on in one frame kept that 3D: placed pieces had none). A chair is
 			// sat on once it's loaded properly too. The walk grid's read again when it's in.
 			if (!ref->As<RE::Actor>()) {
-				World::Reload(ref, [] { Customers::LayoutChanged(); });
+				// (a good moved on a shelf changes nobody's way about: the floor plan, the navmesh and its cut made
+				// again for each one cost a 30 ms hitch, every time a thing was put down again)
+				if (Goods::IsGood(ref)) {
+					World::Reload(ref, [] {});
+				} else {
+					World::Reload(ref, [] { Customers::LayoutChanged(); });
+				}
 			}
 		}
 
