@@ -3193,9 +3193,14 @@ namespace Customers
 					if (!haveRef) {
 						return 0.0f;
 					}
-					return oa ? std::hypot(oa->GetPosition().x - payRef.x, oa->GetPosition().y - payRef.y) : 1e9f;
+					// (and up or down: one upstairs, over the counter, isn't near it)
+					return oa ? std::hypot(std::hypot(oa->GetPosition().x - payRef.x, oa->GetPosition().y - payRef.y), oa->GetPosition().z - payRef.z) : 1e9f;
 				};
-				const float myD = haveRef ? std::hypot(from.x - payRef.x, from.y - payRef.y) : 0.0f;
+				const float myD = haveRef ? std::hypot(std::hypot(from.x - payRef.x, from.y - payRef.y), from.z - payRef.z) : 0.0f;
+				// Waiting by the counter, and one on their way to pay from far off (another floor, the far end of the shop):
+				// it's their turn, not that one's. That one had had the turn, a long walk down the stairs, while one stood by
+				// the counter waiting the whole time
+				auto farBehind = [&](const Visitor& o) { return haveRef && myD < 250.0f && toCounter(o) > myD + 150.0f; };
 				// Who's next: whoever's nearest the counter, of those waiting. Busy while someone pays, or is on their way
 				// and close (one on their way from the far end of the shop holds nobody up who's already there; nor one
 				// stuck on the way), or someone waiting is nearer than they are (everyone had stood waiting by the counter
@@ -3224,7 +3229,7 @@ namespace Customers
 					if (o.phase == Phase::Walking && o.after == Phase::Paying) {
 						// (on their way to pay: their turn, stalled on the way or not, for 25 s from setting out. Stalled,
 						// they'd stopped counting, the next set out for the same spot too, and they piled up at the front)
-						return o.payWalkFrom >= 0.0f && g_chatClock - o.payWalkFrom < 25.0f;
+						return o.payWalkFrom >= 0.0f && g_chatClock - o.payWalkFrom < 25.0f && !farBehind(o);
 					}
 					// (trying for the front, a moment and again: theirs is the turn. Four at once had each found the counter
 					// free, none of them counting the others' tries; they crowded its front, and the last, after four
@@ -3391,6 +3396,25 @@ namespace Customers
 					a_v.path.clear();
 					Hold(actor, true);
 					return;
+				}
+				// (theirs the turn: one on their way from far off stops, and waits theirs, in line, when they're near)
+				for (auto& o : g_visitors) {
+					if (&o == &a_v || o.shop != a_v.shop || o.phase != Phase::Walking || o.after != Phase::Paying || o.paid || !farBehind(o)) {
+						continue;
+					}
+					auto* oa = ActorOf(o);
+					Log(fmt::format("{}: {} is by the counter, nearer it: they wait their turn", oa && oa->GetDisplayFullName() ? oa->GetDisplayFullName() : "?",
+						actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+					o.payWalkFrom = -1.0f;
+					o.queueing = true;
+					o.wander = 0.0f;
+					o.looking = 0;
+					o.timer = 0.0f;
+					o.phase = Phase::Wandering;
+					o.path.clear();
+					if (oa) {
+						Hold(oa, true);
+					}
 				}
 				a_v.inLine = false;
 				a_v.queueing = false;
