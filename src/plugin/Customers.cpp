@@ -110,6 +110,7 @@ namespace Customers
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
 			float             lineSince = -1.0f;  // (when they joined the line: their place in it, kept as others move about)
+			float             payFrom = -1.0f;    // (when they first wanted to pay: the line taken in that order, the line full or not)
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
@@ -2984,15 +2985,25 @@ namespace Customers
 					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
 					// Three waiting at most: a fourth, not in line yet, shops on (another shelf, another look, maybe another
 					// thing) and comes back to pay when there's room
+					// (in the order they first wanted to pay: one sent off to shop on has the first place free when they're
+					// back, before anyone who's wanted to pay since; and they buy nothing more meanwhile, only look)
+					if (a_v.payFrom < 0.0f) {
+						a_v.payFrom = g_chatClock;
+					}
 					if (a_v.lineSince < 0.0f) {
-						int waiting = 0;
+						int waiting = 0, before = 0;
 						for (const auto& o : g_visitors) {
-							waiting += &o != &a_v && o.shop == a_v.shop && o.queueing && o.lineSince >= 0.0f && o.phase != Phase::Leaving &&
-							                   o.after != Phase::Leaving ?
-							               1 :
-							               0;
+							if (&o == &a_v || o.shop != a_v.shop || o.phase == Phase::Leaving || o.after == Phase::Leaving || o.paid) {
+								continue;
+							}
+							if (o.queueing && o.lineSince >= 0.0f) {
+								++waiting;
+							} else if (o.payFrom >= 0.0f && o.payFrom < a_v.payFrom) {
+								++before;  // (wanted to pay before them, shopping on for want of room: their place first)
+							}
 						}
-						if (waiting >= 3) {
+						if (waiting + before >= 3) {
+							a_v.wants.maxItems = (std::min)(a_v.wants.maxItems, a_v.bought);  // (nothing more: a look only)
 							std::vector<Shops::Stack> stacks;
 							Shops::Stock(a_s, stacks);
 							std::vector<RE::FormID> shelves;
@@ -3007,8 +3018,8 @@ namespace Customers
 							std::shuffle(shelves.begin(), shelves.end(), g_rng);
 							for (const auto id : shelves) {
 								if (goTo(id, Phase::Browsing)) {
-									Log(fmt::format("{}: {} waiting to pay already: shops on ({:08X}) till there's room in the line",
-										actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", waiting, id));
+									Log(fmt::format("{}: {} waiting to pay already ({} more before them): looks on ({:08X}) till there's room in the line",
+										actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", waiting, before, id));
 									return;
 								}
 							}
