@@ -2982,6 +2982,45 @@ namespace Customers
 				}
 				if (othersBusy) {
 					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
+					// Three waiting at most: a fourth, not in line yet, shops on (another shelf, another look, maybe another
+					// thing) and comes back to pay when there's room
+					if (a_v.lineSince < 0.0f) {
+						int waiting = 0;
+						for (const auto& o : g_visitors) {
+							waiting += &o != &a_v && o.shop == a_v.shop && o.queueing && o.lineSince >= 0.0f && o.phase != Phase::Leaving &&
+							                   o.after != Phase::Leaving ?
+							               1 :
+							               0;
+						}
+						if (waiting >= 3) {
+							std::vector<Shops::Stack> stacks;
+							Shops::Stock(a_s, stacks);
+							std::vector<RE::FormID> shelves;
+							for (const auto& st : stacks) {
+								auto* sr = st.shelf ? World::ByID(st.shelf) : nullptr;
+								// (another shelf: not the one they're standing at)
+								if (sr && World::Dist2D(sr->GetPosition(), actor->GetPosition()) > 150.0f && !taken(st.shelf) &&
+									std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
+									shelves.push_back(st.shelf);
+								}
+							}
+							std::shuffle(shelves.begin(), shelves.end(), g_rng);
+							for (const auto id : shelves) {
+								if (goTo(id, Phase::Browsing)) {
+									Log(fmt::format("{}: {} waiting to pay already: shops on ({:08X}) till there's room in the line",
+										actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", waiting, id));
+									return;
+								}
+							}
+							// (nowhere else to go: a look round where they are, and again)
+							a_v.wander = std::uniform_real_distribution<float>(3.0f, 5.0f)(g_rng);
+							a_v.phase = Phase::Wandering;
+							a_v.path.clear();
+							a_v.looking = 0;
+							a_v.timer = 0.0f;
+							return;
+						}
+					}
 					// Waiting by the counter: along it a little back, on the side away from the door (the one who's paid
 					// walks out with nobody in the way), three along, then a row behind; a place for each one nearer
 					// (their place: by when they joined the line, not by who's nearest this moment: by that, each moved
