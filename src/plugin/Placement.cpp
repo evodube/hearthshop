@@ -1370,6 +1370,7 @@ namespace Placement
 							 "shows: {:.2f},{:.2f},{:.2f})",
 					p.base && p.base->GetName() ? p.base->GetName() : "?", p.last.x, p.last.y, p.last.z, p.onBoard ? p.why : "not on a board",
 					ref->Get3D() ? ref->Get3D()->local.scale : -1.0f, ref->GetScale(), turn.x, turn.y, turn.z);
+				Goods::PreviewLook(ref->Get3D());  // (how it's drawn: the good put out is made to be drawn just so)
 				World::Remove(ref);
 				if (auto* s = Shops::Current()) {
 					if (!Goods::PutOut(*s, p.base, p.last, turn.z, turn.x, turn.y)) {

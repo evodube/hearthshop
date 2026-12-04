@@ -15,11 +15,72 @@ namespace Goods
 		std::set<RE::FormID> g_held;           // held still this session (keyframed once loaded)
 		std::set<RE::FormID> g_loaded;         // goods whose 3D is in and that were put back where they were put
 		std::map<RE::FormID, float> g_missing; // goods not found in the game, since when (g_clock)
+		struct Look
+		{
+			bool          have = false;
+			RE::NiMatrix3 root, shape;  // (the preview's 3D's turn as drawn, and its first shape's)
+		};
 		struct Fresh
 		{
 			RE::NiPoint3 pos, rot;
 			float        age = 0.0f;
+			Look         look{};
 		};
+		Look g_nextLook;  // (the preview's, for the next good put out)
+
+		RE::NiAVObject* FirstShape(RE::NiAVObject* a_root)
+		{
+			RE::NiAVObject* out = nullptr;
+			if (a_root) {
+				RE::BSVisit::TraverseScenegraphGeometries(a_root, [&](RE::BSGeometry* a_g) {
+					if (!out && a_g && !a_g->GetFlags().any(RE::NiAVObject::Flag::kHidden)) {
+						out = a_g;
+						return RE::BSVisit::BSVisitControl::kStop;
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+			}
+			return out;
+		}
+
+		RE::NiMatrix3 Mul(const RE::NiMatrix3& a, const RE::NiMatrix3& b)
+		{
+			RE::NiMatrix3 m;
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					m.entry[i][j] = a.entry[i][0] * b.entry[0][j] + a.entry[i][1] * b.entry[1][j] + a.entry[i][2] * b.entry[2][j];
+				}
+			}
+			return m;
+		}
+
+		RE::NiMatrix3 Tr(const RE::NiMatrix3& a)
+		{
+			RE::NiMatrix3 m;
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					m.entry[i][j] = a.entry[j][i];
+				}
+			}
+			return m;
+		}
+
+		float Off(const RE::NiMatrix3& a, const RE::NiMatrix3& b)
+		{
+			float d = 0.0f;
+			for (int i = 0; i < 3; ++i) {
+				for (int j = 0; j < 3; ++j) {
+					d = (std::max)(d, std::fabs(a.entry[i][j] - b.entry[i][j]));
+				}
+			}
+			return d;
+		}
+
+		std::string Turn(const RE::NiMatrix3& a)
+		{
+			const auto t = World::OurAnglesOf(a);
+			return fmt::format("{:.2f},{:.2f},{:.2f}", t.x, t.y, t.z);
+		}
 		std::map<RE::FormID, Fresh> g_fresh;   // just put down: no collision, no physics, until it's held exactly there
 		float                g_clock = 0.0f;
 		int                  g_arrivedIn = 0;  // the shop you came into (a hand restocks what sold while you were away)
@@ -314,8 +375,20 @@ namespace Goods
 		Hold(a_ref);
 	}
 
+	void PreviewLook(RE::NiAVObject* a_root)
+	{
+		g_nextLook = {};
+		if (auto* shape = FirstShape(a_root)) {
+			g_nextLook.have = true;
+			g_nextLook.root = a_root->world.rotate;
+			g_nextLook.shape = shape->world.rotate;
+		}
+	}
+
 	RE::TESObjectREFR* PutOut(Shops::Shop& a_s, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw, float a_tilt, float a_roll)
 	{
+		const Look look = g_nextLook;
+		g_nextLook = {};
 		RE::ExtraDataList* xl = nullptr;
 		auto*              from = StorageWith(a_s, a_item, &xl);
 		if (!from) {
@@ -338,7 +411,7 @@ namespace Goods
 		const float before = ScaleNow(ref);
 		World::MoveRefAngled(ref, a_pos, rot);
 		Placed(a_s, ref);
-		g_fresh[ref->GetFormID()] = { a_pos, rot, 0.0f };
+		g_fresh[ref->GetFormID()] = { a_pos, rot, 0.0f, look };
 		Report(ref, "put out (as dropped)", before);
 		return ref;
 	}
@@ -582,6 +655,36 @@ namespace Goods
 			World::Freeze(r);
 			g_held.insert(r->GetFormID());
 			if (it->second.age > 0.15f) {
+				// Drawn as the preview was? Its shape's turn against the preview's shape's, as drawn. Not: turned so its
+				// shape is (the reference itself turned to suit, and kept so), and both told
+				if (auto* node = r->Get3D(); node && it->second.look.have) {
+					auto* shape = FirstShape(node);
+					const auto& lk = it->second.look;
+					if (shape) {
+						const float off = Off(shape->world.rotate, lk.shape);
+						spdlog::info("[goods] {} ({:08X}) as drawn: the preview {} (its shape {}); put down {} (its shape {}): {}",
+							r->GetBaseObject() ? r->GetBaseObject()->GetName() : "?", r->GetFormID(), Turn(lk.root), Turn(lk.shape),
+							Turn(node->world.rotate), Turn(shape->world.rotate), off > 0.05f ? fmt::format("off by {:.2f}", off) : std::string("the same"));
+						if (off > 0.05f) {
+							// (the turn that takes its shape to the preview's, put on the whole of it)
+							const RE::NiMatrix3 fix = Mul(Mul(lk.shape, Tr(shape->world.rotate)), node->world.rotate);
+							const auto          ours = World::OurAnglesOf(fix);
+							World::MoveRefAngled(r, it->second.pos, ours);
+							World::Freeze(r);
+							it->second.rot = ours;
+							if (auto* s = Shops::Current()) {
+								for (auto& g : s->goods) {
+									if (g.ref == r->GetFormID()) {
+										g.rot = ours;  // (kept so: put back so, loaded so)
+									}
+								}
+							}
+							spdlog::info("[goods] {} ({:08X}) turned to {} to be drawn as the preview was: its shape now {} (off by {:.2f})",
+								r->GetBaseObject() ? r->GetBaseObject()->GetName() : "?", r->GetFormID(), Turn(fix), Turn(shape->world.rotate),
+								Off(shape->world.rotate, lk.shape));
+						}
+					}
+				}
 				r->SetCollision(true);
 				Report(r, "put out, held there", before);
 				it = g_fresh.erase(it);
