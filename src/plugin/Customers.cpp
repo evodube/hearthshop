@@ -2951,9 +2951,19 @@ namespace Customers
 				// (and for two seconds after someone's paid: they turn and walk off before the next comes up. The next had
 				// come up at once, into the one turning to leave)
 				const auto paidAt = g_paidAt.find(a_v.shop);
+				auto       justPaidWithin = [&](float a_s) { return paidAt != g_paidAt.end() && g_chatClock - paidAt->second < a_s; };
 				const bool justPaid = paidAt != g_paidAt.end() && g_chatClock - paidAt->second < 2.0f;
 				const bool othersBusy = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
-					if (&o == &a_v || o.shop != a_v.shop || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
+					if (&o == &a_v || o.shop != a_v.shop) {
+						return false;
+					}
+					// (the last one to pay, done and on their way, but not yet a step off the counter's front: their turn
+					// isn't over till they're out of it. Up to 15 s after paying, someone stood chatting there not
+					// holding the line for good)
+					if (o.paid && haveRef && toCounter(o) < 80.0f && justPaidWithin(15.0f)) {
+						return true;
+					}
+					if (o.phase == Phase::Leaving || o.after == Phase::Leaving) {
 						return false;
 					}
 					if (o.phase == Phase::Paying) {
@@ -3067,7 +3077,8 @@ namespace Customers
 							tries.push_back({ 1.0f, 70.0f * static_cast<float>(col), 70.0f * static_cast<float>(r) });
 							tries.push_back({ -1.0f, 70.0f * static_cast<float>(col), 70.0f * static_cast<float>(r) });
 						}
-						tries.push_back({ 0.0f, 0.0f, 75.0f * static_cast<float>(place) });
+						// (never straight behind the one paying: that's their way off the counter, and one stood there
+						// had them pushing past to leave)
 						for (const auto& t : tries) {
 							const sim::Vec2 want{ payRef.x + sx * t.side * t.along + fx * t.back, payRef.y + sy * t.side * t.along + fy * t.back, from.z };
 							bool       ok = false;
@@ -3083,7 +3094,9 @@ namespace Customers
 								const sim::Vec2 at = !o.path.empty() && o.phase == Phase::Walking ? o.path.back() : (oa ? V2(oa->GetPosition()) : sim::Vec2{});
 								taken = taken || std::hypot(at.x - q.x, at.y - q.y) < 45.0f;
 							}
-							if (ok && !taken && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && std::hypot(q.x - payRef.x, q.y - payRef.y) > 55.0f &&
+							const float qa = (q.x - payRef.x) * sx + (q.y - payRef.y) * sy, qb = (q.x - payRef.x) * fx + (q.y - payRef.y) * fy;
+							const bool  inTheWay = std::fabs(qa) < 55.0f && qb > -10.0f;  // (the payer's way out, straight back from the spot)
+							if (ok && !taken && !inTheWay && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && std::hypot(q.x - payRef.x, q.y - payRef.y) > 55.0f &&
 								!g_grid.FindPath(from, q).empty()) {
 								lineAt = q;
 								lined = true;
