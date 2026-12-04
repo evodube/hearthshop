@@ -118,6 +118,8 @@ namespace Customers
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
+			RE::FormID        dodgeFor = 0;       // (seen to, looking ahead: who, and when; not again for a few seconds)
+			float             dodgeAt = -10.0f;
 			int               blockedBy = 0;      // (times running someone stood in their way)
 			int               jams = 0;           // (run into someone this walk: times stood still for them, or gone round)
 			float             doorCheck = 0.0f;   // (since they were last looked at for heading out of the door)
@@ -803,6 +805,51 @@ namespace Customers
 			for (const auto& row : heights) {
 				Log("  |" + row + "|");
 			}
+			// Where the floor reached from the door stops short of free floor beside it (the foot or head of a stair, a
+			// step up): each such pair, nearest in height first, and the heights. A stair whose floors never joined
+			// showed only as letters in lower case, with nothing to say why
+			struct Miss
+			{
+				float dz;
+				int   x, y, nx, ny;
+				float z, nz;
+			};
+			std::vector<Miss> miss;
+			for (int y = 0; y < h; ++y) {
+				for (int x = 0; x < w; ++x) {
+					for (int k = 0; k < K; ++k) {
+						float z = 0.0f;
+						bool  free = false;
+						if (!g_grid.FloorAt(x, y, k, z, free) || !free || mask[static_cast<std::size_t>((y * w + x) * K + k)]) {
+							continue;
+						}
+						const int nb[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+						for (const auto& d : nb) {
+							const int nx = x + d[0], ny = y + d[1];
+							if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+								continue;
+							}
+							for (int kk = 0; kk < K; ++kk) {
+								float nz = 0.0f;
+								bool  nfree = false;
+								if (g_grid.FloorAt(nx, ny, kk, nz, nfree) && nfree && mask[static_cast<std::size_t>((ny * w + nx) * K + kk)]) {
+									miss.push_back({ std::fabs(z - nz), x, y, nx, ny, z, nz });
+								}
+							}
+						}
+					}
+				}
+			}
+			std::sort(miss.begin(), miss.end(), [](const Miss& a, const Miss& b) { return a.dz < b.dz; });
+			std::string out;
+			for (std::size_t i = 0; i < miss.size() && i < 8; ++i) {
+				const auto a = g_grid.ToWorld(miss[i].x, miss[i].y), b = g_grid.ToWorld(miss[i].nx, miss[i].ny);
+				out += fmt::format(" {:.0f},{:.0f} at {:.0f} (not reached) beside {:.0f},{:.0f} at {:.0f}: {:.0f} apart;", a.x, a.y, miss[i].z, b.x, b.y,
+					miss[i].nz, miss[i].dz);
+			}
+			Log(miss.empty() ? std::string("  every free floor beside the door's is reached from it") :
+			                   fmt::format("  free floor not reached from the door, beside floor that is (a step up or down of more than {:.0f} isn't taken):{}",
+								   sim::WalkGrid::kStep, out));
 		}
 
 		// ---- the room's navmesh, cut round the furniture (sim/NavCut): the game's own pathing (which walks customers,
@@ -4087,46 +4134,121 @@ namespace Customers
 						}
 						break;
 					}
-					if ((a_v.aheadCheck += a_dt) > 0.3f && a_v.leg < a_v.path.size()) {
+					// Looking ahead (every 0.3 s, up to about 2.5 m along their way): someone there is seen to before they meet, never
+					// walked into and stopped at. Coming the other way: each keeps to their right, a step over, and on (both do, so they
+					// pass, neither stopping). Stood there (looking at a shelf, paying, waiting): a way round them now, or they step aside
+					// if only looking round. Crossing in front: the one without the way slows a moment and lets them by. Going the same
+					// way, ahead: followed. (They had walked on till they bumped, then stood two seconds, again and again)
+					if ((a_v.aheadCheck += a_dt) > 0.3f && a_v.leg < a_v.path.size() && !a_v.aside) {
 						a_v.aheadCheck = 0.0f;
 						const auto& to = a_v.path[a_v.leg];
 						float       hx = to.x - pos.x, hy = to.y - pos.y;
 						const float hl = std::sqrt(hx * hx + hy * hy);
 						if (hl > 1.0f) {
 							hx /= hl, hy /= hl;
+							Visitor*   ahead = nullptr;
+							RE::Actor* aheadA = nullptr;
+							float      aheadAlong = 1e9f;
 							for (auto& o : g_visitors) {
 								auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
 								if (!oa) {
 									continue;
 								}
 								const auto  op = oa->GetPosition();
-								const float ox = op.x - pos.x, oy = op.y - pos.y, od = std::sqrt(ox * ox + oy * oy);
-								if (od > 90.0f || od < 1.0f || std::fabs(op.z - pos.z) > 60.0f || (ox * hx + oy * hy) / od < 0.6f) {
+								const float ox = op.x - pos.x, oy = op.y - pos.y;
+								const float along = ox * hx + oy * hy, side = std::fabs(ox * hy - oy * hx);
+								if (along < 10.0f || along > 170.0f || side > 55.0f || std::fabs(op.z - pos.z) > 60.0f) {
 									continue;
 								}
-								const bool otherWalking = o.phase == Phase::Walking && o.yieldFor <= 0.0f;
-								if (otherWalking && o.actor > a_v.actor) {
-									continue;  // (they give way to us)
+								if (along < aheadAlong) {
+									aheadAlong = along;
+									ahead = &o;
+									aheadA = oa;
 								}
-								// (stood looking round, or waiting in line, right in the way: they step aside, and we go on)
-								if (!otherWalking && o.phase == Phase::Wandering && !o.aside && StepAside(o, a_v)) {
-									a_v.blockedBy = 0;
-									break;
+							}
+							const char* me = actor->GetDisplayFullName();
+							const bool  recent = ahead && a_v.dodgeFor == ahead->actor && g_chatClock - a_v.dodgeAt < 3.0f;
+							if (ahead && !recent) {
+								const auto  op = aheadA->GetPosition();
+								const char* them = aheadA->GetDisplayFullName();
+								const bool  theyWalk = ahead->phase == Phase::Walking && ahead->yieldFor <= 0.0f && ahead->leg < ahead->path.size() && !ahead->path.empty();
+								float       ohx = 0.0f, ohy = 0.0f;
+								if (theyWalk) {
+									const auto& ot = ahead->path[ahead->leg];
+									const float ol = std::hypot(ot.x - op.x, ot.y - op.y);
+									if (ol > 1.0f) {
+										ohx = (ot.x - op.x) / ol, ohy = (ot.y - op.y) / ol;
+									}
 								}
-								if (!otherWalking && ++a_v.blockedBy >= 2) {
-									// stood in the way: round them
-									a_v.blockedBy = 0;
+								const float dot = ohx * hx + ohy * hy;
+								// a step over, to their right, a little way on: free floor, and a clear line there and on to where they
+								// were going (no way: a smaller step; none: as before, below)
+								auto keepRight = [&]() {
+									const float rx = hy, ry = -hx;
+									const float on = std::clamp(aheadAlong * 0.5f, 30.0f, 70.0f);
+									for (const float off : { 45.0f, 30.0f }) {
+										const sim::Vec2 want{ pos.x + hx * on + rx * off, pos.y + hy * on + ry * off, pos.z };
+										bool            ok = false;
+										const auto      q = g_grid.NearestFree(want, ok, 1);
+										if (!ok || std::hypot(q.x - want.x, q.y - want.y) > 16.0f || std::fabs(q.z - pos.z) > 40.0f ||
+											!g_grid.LineFree(V2(pos), q) || !g_grid.LineFree(q, to)) {
+											continue;
+										}
+										a_v.path.insert(a_v.path.begin() + static_cast<std::ptrdiff_t>(a_v.leg), q);
+										a_v.flag.reset();
+										a_v.legAge = 0.0f;
+										return true;
+									}
+									return false;
+								};
+								a_v.dodgeFor = ahead->actor;
+								a_v.dodgeAt = g_chatClock;
+								if (theyWalk && dot < -0.5f) {
+									// coming the other way
+									if (keepRight()) {
+										Log(fmt::format("{}: {} coming the other way: keeps to the right", me ? me : "?", them ? them : "?"));
+									} else if (ahead->actor < a_v.actor && aheadAlong < 90.0f) {
+										Hold(actor, true);
+										a_v.yieldFor = 0.6f;  // (no room to their right: one of the two waits a moment, never both)
+									}
+								} else if (theyWalk && dot > 0.5f) {
+									// the same way, ahead of them: followed (only when right on their heels, a moment's pause)
+									if (aheadAlong < 45.0f) {
+										Hold(actor, true);
+										a_v.yieldFor = 0.4f;
+									}
+								} else if (theyWalk) {
+									// across their way: of the two, the one without the way lets the other by (never both)
+									const auto key = std::minmax(a_v.actor, ahead->actor);
+									auto       wit = g_way.find(key);
+									const bool theirs = wit != g_way.end() && g_chatClock <= wit->second.until ? wit->second.who != a_v.actor : ahead->actor < a_v.actor;
+									if (theirs && aheadAlong < 120.0f) {
+										Hold(actor, true);
+										a_v.yieldFor = 0.7f;
+										Log(fmt::format("{}: {} crossing ahead: lets them by", me ? me : "?", them ? them : "?"));
+									}
+								} else if (ahead->phase == Phase::Wandering && !ahead->aside && !ahead->called && StepAside(*ahead, a_v)) {
+									a_v.blockedBy = 0;  // (looking round in their way: they step aside, and we go on)
+								} else {
+									// stood in the way (at a shelf, paying, waiting): round them, before reaching them
 									auto p = PathAround(a_v, V2(pos), a_v.path.back());
-									if (!p.empty()) {
+									float oldLen = hl, newLen = 0.0f;
+									for (std::size_t i = a_v.leg + 1; i < a_v.path.size(); ++i) {
+										oldLen += std::hypot(a_v.path[i].x - a_v.path[i - 1].x, a_v.path[i].y - a_v.path[i - 1].y);
+									}
+									for (std::size_t i = 1; i < p.size(); ++i) {
+										newLen += std::hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+									}
+									if (p.size() >= 2 && newLen < oldLen + 300.0f) {
 										a_v.path = std::move(p);
 										a_v.leg = 0;
 										a_v.flag.reset();
-										break;
+										a_v.legAge = 0.0f;
+										Log(fmt::format("{}: {} stood in the way ahead: round them before reaching them", me ? me : "?", them ? them : "?"));
+									} else if (keepRight()) {
+										Log(fmt::format("{}: {} stood in the way ahead: a step round them", me ? me : "?", them ? them : "?"));
 									}
 								}
-								Hold(actor, true);
-								a_v.yieldFor = otherWalking ? 1.0f : 0.8f;
-								break;
 							}
 							if (a_v.yieldFor > 0.0f) {
 								break;
