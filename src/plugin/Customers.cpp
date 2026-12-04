@@ -118,6 +118,7 @@ namespace Customers
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
+			float             eyeCheck = 0.0f;    // (stood still: the marker their eyes are on put at eye height ahead)
 			RE::FormID        dodgeFor = 0;       // (seen to, looking ahead: who, and when; not again for a few seconds)
 			float             dodgeAt = -10.0f;
 			int               blockedBy = 0;      // (times running someone stood in their way)
@@ -160,6 +161,8 @@ namespace Customers
 		sim::WalkGrid        g_grid;
 		int                  g_gridShop = 0;
 		bool                 g_gridDirty = true;
+		int                  g_navCutTries = 0;      // (the navmesh left uncut for the game's own cuts in it: tries so far)
+		float                g_navCutRetry = 0.0f;   // (and the next in this many seconds)
 		// spots people were stopped at, with nobody there to stop them (a table's corner the floor plan missed, a gap the
 		// game's own walking won't take): off the floor plan for everyone, till the shop's laid out again
 		std::vector<sim::Vec2> g_learned;
@@ -1398,9 +1401,18 @@ namespace Customers
 				}
 				const auto id = nm->GetFormID();
 				if (nm->obstacles.size() || (nm->triangleToObstacleMap && !nm->triangleToObstacleMap->empty())) {
-					Log(fmt::format("  navmesh {:08X}: the game's own cuts in it: left as it is", id));
+					// (the game's own cuts, round something it moves about: not cut over them, their triangles named by
+					// number. Tried again a few seconds on, they're often gone (put down, settled): left uncut the whole
+					// visit, customers were walked into the furniture, a table upstairs, by the game's own way)
+					++g_navCutTries;
+					g_navCutRetry = g_navCutTries <= 12 ? 10.0f : 0.0f;
+					Log(fmt::format("  navmesh {:08X}: the game's own cuts in it ({} obstacle(s), {} triangle(s) under them): left as it is{}", id,
+						nm->obstacles.size(), nm->triangleToObstacleMap ? nm->triangleToObstacleMap->size() : 0,
+						g_navCutRetry > 0.0f ? fmt::format("; tried again in 10 s ({} of 12)", g_navCutTries) : std::string("; no more tries this visit")));
 					continue;
 				}
+				g_navCutTries = 0;
+				g_navCutRetry = 0.0f;
 				auto& o = g_navOrig[id];
 				if (!NavPutBack(nm, o)) {
 					continue;
@@ -1921,6 +1933,9 @@ namespace Customers
 		// a wall, and ours to the furniture, to a hair; our squares, a body's width off everything on a 24-unit grid,
 		// closed what's narrow but walked every day: the foot of Kin's stairs (a passage a square or two wide) was
 		// shut off, and with it the whole floor upstairs (every piece up there "no way there from the door")
+		// where in a floor-plan square the navmesh is looked for: its middle, then a third of the way out each way
+		constexpr float kNavSamples[5][2] = { { 0.0f, 0.0f }, { 0.33f, 0.0f }, { -0.33f, 0.0f }, { 0.0f, 0.33f }, { 0.0f, -0.33f } };
+
 		void KeepToNavmesh(const Shops::Shop& a_s)
 		{
 			const auto* f = Shops::Forms(a_s.kind);
@@ -1977,8 +1992,17 @@ namespace Customers
 					}
 					for (int y = y0; y <= y1; ++y) {
 						for (int x = x0; x <= x1; ++x) {
-							const RE::NiPoint3 p(o.x + x * cs, o.y + y * cs, 0.0f);
-							if (!InTri(p, a, b, c)) {
+							// (its middle, or near it: as for which squares are on the navmesh at all)
+							RE::NiPoint3 p;
+							bool         in = false;
+							for (const auto& d : kNavSamples) {
+								p = RE::NiPoint3(o.x + x * cs + d[0] * cs, o.y + y * cs + d[1] * cs, 0.0f);
+								if (InTri(p, a, b, c)) {
+									in = true;
+									break;
+								}
+							}
+							if (!in) {
 								continue;
 							}
 							// (the triangle's height there, against each floor of the column: a stair's slope, a floor above)
@@ -2122,9 +2146,15 @@ namespace Customers
 					const int   y1 = (std::min)(h - 1, static_cast<int>(std::ceil(((std::max)({ a.y, b.y, c.y }) - o.y) / cs)));
 					for (int y = y0; y <= y1; ++y) {
 						for (int x = x0; x <= x1; ++x) {
-							const RE::NiPoint3 p(o.x + x * cs, o.y + y * cs, 0.0f);
-							if (InTri(p, a, b, c)) {
-								on[static_cast<std::size_t>(y) * w + x] = 1;
+							// (its middle or anywhere near it: a square the navmesh only partly covers is on it. By its middle
+							// alone, the squares between the room and the foot of Kin's stairs were off it, and the stairs and
+							// the whole floor up them were cut off from the door on the floor plan)
+							for (const auto& d : kNavSamples) {
+								const RE::NiPoint3 p(o.x + x * cs + d[0] * cs, o.y + y * cs + d[1] * cs, 0.0f);
+								if (InTri(p, a, b, c)) {
+									on[static_cast<std::size_t>(y) * w + x] = 1;
+									break;
+								}
 							}
 						}
 					}
@@ -3938,6 +3968,23 @@ namespace Customers
 					}
 				}
 			}
+			// Stood still (looking at a shelf, paying, waiting, stepped aside): what they walked to last, the marker at the
+			// floor at their feet, is what their eyes stay on; they stood looking down at it (or up at one left on the
+			// stairs). It's put where they face, a couple of metres on at eye height, so they look straight ahead
+			if ((a_v.eyeCheck -= a_dt) <= 0.0f) {
+				a_v.eyeCheck = 0.5f;
+				// (never while a walk's on: the marker is where the walk goes)
+				const bool still = a_v.phase == Phase::Wandering || a_v.phase == Phase::Browsing || a_v.phase == Phase::Taking ||
+				                   a_v.phase == Phase::Paying || (a_v.phase == Phase::Walking && a_v.aside && a_v.path.empty());
+				if (auto* marker = still ? World::ByID(a_v.marker) : nullptr) {
+					const auto  at = actor->GetPosition();
+					const float yaw = actor->GetAngleZ();
+					const RE::NiPoint3 eye(at.x + std::sin(yaw) * 200.0f, at.y + std::cos(yaw) * 200.0f, at.z + 115.0f * actor->GetScale());
+					if (World::Dist2D(marker->GetPosition(), eye) > 15.0f || std::fabs(marker->GetPosition().z - eye.z) > 15.0f) {
+						World::MoveRef(marker, eye, 0.0f);
+					}
+				}
+			}
 			const auto pos = actor->GetPosition();
 			// Fallen through the floor (pressed hard into a table or a shelf, the game's physics can drop someone through
 			// it, and they fall for ever): back where they last stood on it, and on with their visit from there
@@ -5130,11 +5177,16 @@ namespace Customers
 		if (sid != g_lastShop) {
 			SendAllHome();
 			g_lastShop = sid;
+			g_navCutTries = 0;
+			g_navCutRetry = 0.0f;
 			g_gridDirty = true;
 			g_arrival = 0.0f;
 		}
 		if (!shop || !EspIds::kGenerated) {
 			return;
+		}
+		if (g_navCutRetry > 0.0f && (g_navCutRetry -= a_dt) <= 0.0f) {
+			g_gridDirty = true;  // (the navmesh cut again: the game's own cuts may be gone by now)
 		}
 		if (g_gridDirty || g_gridShop != sid) {
 			BuildGrid(*shop);
