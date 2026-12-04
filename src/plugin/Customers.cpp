@@ -1858,6 +1858,28 @@ namespace Customers
 			const auto  o = g_grid.ToWorld(0, 0);
 			using TF = RE::BSNavmeshTriangle::TriangleFlag;
 			int freed = 0;
+			// (under a piece of the shop's own: a bench, a table the cut left: no room there, the navmesh or not)
+			struct Box
+			{
+				float cx, cy, hx, hy, sn, cn;
+			};
+			std::vector<Box> pieces;
+			for (const auto id : a_s.furniture) {
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (auto* r = World::ByID(id); r && Footprint(r, c, hx, hy, yaw)) {
+					pieces.push_back({ c.x, c.y, hx + 12.0f, hy + 12.0f, std::sin(yaw), std::cos(yaw) });
+				}
+			}
+			auto underPiece = [&](const RE::NiPoint3& a_p) {
+				for (const auto& b : pieces) {
+					const float dx = a_p.x - b.cx, dy = a_p.y - b.cy;
+					if (std::fabs(dx * b.cn - dy * b.sn) < b.hx && std::fabs(dx * b.sn + dy * b.cn) < b.hy) {
+						return true;
+					}
+				}
+				return false;
+			};
 			for (auto& sp : arr->navMeshes) {
 				auto* nm = sp.get();
 				if (!nm) {
@@ -1890,7 +1912,11 @@ namespace Customers
 							for (int k = 0; k < sim::WalkGrid::kLevels; ++k) {
 								float z;
 								bool  free;
-								if (g_grid.FloorAt(x, y, k, z, free) && !free && g_grid.Why(x, y, k) == 2 && std::fabs(z - tz) < 30.0f) {
+								// (kept off a wall, or "no room" over it: the navmesh, made for people's height, says
+								// there's room: the head of Kin's stairs, under the upper floor's edge, had shut off the
+								// whole floor up there)
+								const int why = g_grid.Why(x, y, k);
+								if (g_grid.FloorAt(x, y, k, z, free) && !free && (why == 2 || (why == 3 && !underPiece(p))) && std::fabs(z - tz) < 30.0f) {
 									g_grid.Free(x, y, k);
 									++freed;
 								}
@@ -3005,12 +3031,18 @@ namespace Customers
                     a_v.path = FindWay(a_v, at, spot);
                 }
                 if (otherFloor && !a_v.path.empty()) {
-                    if (!OntoNavmesh(spot, 90.0f)) {
+                    // On another floor, and a way there on the floor plan (up its stairs): that way, leg by leg, its
+                    // end on the navmesh. Handed to the game as one walk instead, it was walked straight at the spot
+                    // and ended under it, by the pillar, given up
+                    auto end = spot;
+                    if (!OntoNavmesh(end, 90.0f)) {
                         Log(fmt::format("  {:08X}: no navmesh to stand on beside it (on another floor): passed over", a_ref));
                         return false;
                     }
-                    a_v.path = { spot };
-                    Log(fmt::format("  {:08X} is on another floor from them: the game's own way there ({:.0f} up)", a_ref, spot.z - from.z));
+                    a_v.path.back() = end;
+                    spot = end;
+                    Log(fmt::format("  {:08X} is on another floor from them: up or down by the floor plan's way ({:.0f} up, {} legs)", a_ref,
+                        spot.z - from.z, a_v.path.size() - 1));
                 }
                 if (a_v.path.empty() && std::fabs(spot.z - at.z) > 60.0f && OntoNavmesh(spot, 90.0f)) {
                     // on another floor, and no way there on the grid (its stairs not read as walkable): the game's own
