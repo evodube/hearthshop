@@ -170,6 +170,7 @@ namespace Staff
 			return h >= 22.0f || h < 6.0f;
 		}
 		int OffRank() { return Night() ? kSleep : kOff; }
+		constexpr RE::FormID kCounterExit = 0x0006C9CA;  // Skyrim.esm: IdleCounterExit (up off a counter lean: IdleChairExitStart)
 
 		RE::TESQuest* HandQuest()
 		{
@@ -748,14 +749,31 @@ namespace Staff
 			if (a_w.serving > 0.0f) {
 				a_w.serving -= a_dt;
 			}
-			// Leaning on the counter: she serves from there, as the game's own shopkeepers do. Getting her up meant
-			// animation events sent to her again and again (and back down when the customer had gone, and up for the
-			// next): each one a move of the counter's own (arm across, lean right, up, down), and with an animation
-			// mod's sets of them, a different one each time; she went through them one after another. Only off the
-			// counter (about the shop) does she stand to serve where she is
-			const bool  inFurniture = a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
 			const bool someone = a_w.serving > 0.0f || Customers::ComingToCounter(a_w.shop);
-			SetRank(a_w, a, someone && !inFurniture ? kServe : kLean);
+			SetRank(a_w, a, someone ? kServe : kLean);
+			// at the counter: leaning on it, or stood within reach of her spot (a little further to stop being there)
+			const bool  inFurniture = a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
+			// Serving and still leaning: up off the counter. The serve package (the game's DoNothing) runs, but never
+			// takes anyone out of furniture (0.16.0's log: "stand-and-serve ... leaning (in furniture)" through a whole
+			// sale). The counter's own way up (IdleCounterExit), as the game plays it; still leaning a moment later,
+			// the exit sent to her animation straight
+			if (a_w.rank == kServe && inFurniture) {
+				if ((a_w.standTry -= a_dt) <= 0.0f) {
+					a_w.standTry = 1.5f;
+					++a_w.stands;
+					if (a_w.stands == 1) {
+						auto*      idle = RE::TESForm::LookupByID<RE::TESIdleForm>(kCounterExit);
+						const bool asked = idle && Call(a, "PlayIdle", idle);
+						spdlog::info("Staff: {} up off the counter to serve (the counter's way up{})", NameOf(a_w.actor), asked ? "" : ": couldn't ask");
+					} else if (a_w.stands <= 4) {
+						a->NotifyAnimationGraph("IdleChairExitStart");
+						spdlog::info("Staff: {} still leaning to serve: the way up sent again ({})", NameOf(a_w.actor), a_w.stands);
+					}
+				}
+			} else {
+				a_w.standTry = 0.0f;
+				a_w.stands = 0;
+			}
 			if (a_w.rank == kLean && (a_w.seatTry -= a_dt) <= 0.0f) {
 				a_w.seatTry = 2.0f;
 				if (OutOfWrongSeat(a_w, a, spot, "at work,")) {
@@ -1154,8 +1172,8 @@ namespace Staff
 	{
 		for (auto& w : g_work) {
 			if (w.shop == a_shopId && w.index == 0 && w.atPost) {
-				if (auto* a = ActorOf(w.actor); a && a->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal) {
-					a->NotifyAnimationGraph("IdleGive");  // (the goods across the counter; not leaning on it: that's a counter move too)
+				if (auto* a = ActorOf(w.actor)) {
+					a->NotifyAnimationGraph("IdleGive");  // (the goods across the counter)
 				}
 			}
 		}
