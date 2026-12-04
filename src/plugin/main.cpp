@@ -138,6 +138,7 @@ namespace
 		Workshop::Tick(dt);
 		Workshop::PoseTick(dt);
 		Goods::Tick(dt);
+		Goods::TickTaken(dt);
 		Customers::Tick(dt);
 		Display::Tick(dt);
 		Staff::Tick(dt);

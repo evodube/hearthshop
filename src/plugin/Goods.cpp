@@ -338,6 +338,82 @@ namespace Goods
 		return ref;
 	}
 
+	namespace
+	{
+		// things Hearthshop itself moves off a shelf into your pack (a good the shop doesn't deal in, given back): not
+		// taken back again to the Shop Chest. Item -> (count, when)
+		std::mutex                                       g_expectMtx;
+		std::map<RE::FormID, std::pair<int, float>>      g_expect;
+		float                                            g_expectClock = 0.0f;
+	}
+
+	void ExpectTaken(RE::FormID a_item, int a_count)
+	{
+		std::lock_guard lk(g_expectMtx);
+		auto&           e = g_expect[a_item];
+		e.first += a_count;
+		e.second = g_expectClock;
+	}
+
+	// Taken from the shop into your pack, not from its chest: a good off a shelf (picked up with activate), or a thing
+	// out of a shelf's or a case's inventory. Goes into the Shop Chest, as everything off the shelves does. (Not what
+	// Hearthshop hands you itself; nothing while there's no Shop Chest)
+	void Taken(RE::FormID a_from, RE::FormID a_ref, RE::FormID a_item, int a_count)
+	{
+		{
+			std::lock_guard lk(g_expectMtx);
+			if (auto it = g_expect.find(a_item); it != g_expect.end() && g_expectClock - it->second.second < 10.0f && it->second.first > 0) {
+				it->second.first -= a_count;
+				if (it->second.first <= 0) {
+					g_expect.erase(it);
+				}
+				return;
+			}
+		}
+		SKSE::GetTaskInterface()->AddTask([a_from, a_ref, a_item, a_count]() {
+			Shops::Shop* shop = nullptr;
+			for (auto& s : Shops::All()) {
+				const bool good = a_ref && std::any_of(s.goods.begin(), s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_ref; });
+				const bool shelf = a_from && (s.stock == a_from || std::find(s.furniture.begin(), s.furniture.end(), a_from) != s.furniture.end());
+				if (good || shelf) {
+					shop = &s;
+					break;
+				}
+			}
+			if (!shop) {
+				return;
+			}
+			if (a_from && IsShopChest(World::ByID(a_from))) {
+				return;  // (out of the chest itself: yours)
+			}
+			if (a_ref) {
+				shop->goods.erase(std::remove_if(shop->goods.begin(), shop->goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_ref; }),
+					shop->goods.end());
+				g_held.erase(a_ref);
+			}
+			if (!HasShopChest(*shop)) {
+				return;
+			}
+			auto  st = Storage(*shop);
+			auto* chest = st.empty() ? nullptr : st.front();
+			auto* item = RE::TESForm::LookupByID<RE::TESBoundObject>(a_item);
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!chest || !item || !player || a_count <= 0) {
+				return;
+			}
+			player->RemoveItem(item, a_count, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, chest);
+			World::Notify(Lang::F("{item} back in the Shop Chest", fmt::arg("item", item->GetName())));
+			spdlog::info("[goods] taken from the shop ({}): {} x{} put in the Shop Chest", a_ref ? fmt::format("good {:08X}", a_ref) : fmt::format("from {:08X}", a_from),
+				item->GetName(), a_count);
+		});
+	}
+
+	void TickTaken(float a_dt)
+	{
+		std::lock_guard lk(g_expectMtx);
+		g_expectClock += a_dt;
+	}
+
 	bool PutAway(Shops::Shop& a_s, RE::FormID a_id, bool a_toYou)
 	{
 		auto* ref = World::ByID(a_id);
@@ -366,7 +442,10 @@ namespace Goods
 		if (!player || !a_item || a_count <= 0) {
 			return 0;
 		}
-		int                       got = 0;
+		// (into the Shop Chest, as everything taken off the shelves: your pack only if there's no storage at all)
+		const auto st0 = Storage(a_s);
+		auto*      chest = st0.empty() ? nullptr : st0.front();
+		int        got = 0;
 		std::vector<Shops::Stack> stacks;
 		Shops::Stock(a_s, stacks);
 		for (const auto& st : stacks) {
@@ -386,14 +465,15 @@ namespace Goods
 					if (got >= a_count) {
 						break;
 					}
-					if (PutAway(a_s, r->GetFormID(), true)) {
+					if (PutAway(a_s, r->GetFormID(), false)) {
 						++got;
 					}
 				}
 			} else if (auto* shelf = World::ByID(st.shelf)) {
 				// laid out from a shelf's own inventory
 				const int n = (std::min)(st.count, a_count - got);
-				shelf->RemoveItem(a_item, n, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
+				ExpectTaken(a_item->GetFormID(), n);
+				shelf->RemoveItem(a_item, n, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, chest ? chest : static_cast<RE::TESObjectREFR*>(player));
 				Display::Refresh(shelf);
 				got += n;
 			}

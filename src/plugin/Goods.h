@@ -27,7 +27,10 @@ namespace Goods
 	RE::TESObjectREFR* PutOut(Shops::Shop& a_shop, RE::TESBoundObject* a_item, const RE::NiPoint3& a_pos, float a_yaw, float a_tilt = 0.0f, float a_roll = 0.0f);
 	void               Placed(Shops::Shop& a_shop, RE::TESObjectREFR* a_ref);    // (moved: where it stands now)
 	bool               PutAway(Shops::Shop& a_shop, RE::FormID a_ref, bool a_toYou = false);  // back into storage (or your pack)
-	int                PickUp(Shops::Shop& a_shop, RE::TESBoundObject* a_item, int a_count);  // off the shelves into your pack: how many
+	int                PickUp(Shops::Shop& a_shop, RE::TESBoundObject* a_item, int a_count);  // off the shelves into the Shop Chest: how many
+	void               Taken(RE::FormID a_from, RE::FormID a_ref, RE::FormID a_item, int a_count);  // you took it from the shop (not its chest): into the chest
+	void               ExpectTaken(RE::FormID a_item, int a_count);  // (Hearthshop's own handing you a thing: not taken back)
+	void               TickTaken(float a_dt);
 	void               Sold(Shops::Shop& a_shop, RE::FormID a_ref);              // gone; its place kept for restocking
 	int                FillGaps(Shops::Shop& a_shop, int a_most);                // where things sold: more of the same, from storage
 	RE::TESObjectREFR* GapToFill(const Shops::Shop& a_shop, RE::TESObjectREFR** a_from);  // (a hand's walk: from, then to)

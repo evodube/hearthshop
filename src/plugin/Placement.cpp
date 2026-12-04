@@ -1524,7 +1524,15 @@ namespace Placement
 			return;
 		}
 		if (a_base->Is(RE::FormType::SoulGem)) {
-			a_roll = kPi * 0.5f;  // (a soul gem lies on its side, along the shelf: made standing, it had to be flipped each time)
+			// A soul gem lies on its side, along the shelf: one made standing (taller than it's long) is laid down; one
+			// made lying already (the empty Common and Lesser: 8 and 12 high, twice that long) is left as made: laid
+			// down again it stood on its edge, a tent of crystal
+			const auto& bd = a_base->boundData;
+			const float tall = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
+			const float lng = static_cast<float>((std::max)(bd.boundMax.x - bd.boundMin.x, bd.boundMax.y - bd.boundMin.y));
+			if (tall > lng) {
+				a_roll = kPi * 0.5f;
+			}
 			return;
 		}
 		const std::string_view name = a_base->GetName() ? a_base->GetName() : "";

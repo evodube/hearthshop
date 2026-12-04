@@ -1,6 +1,7 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Display.h"
+#include "Goods.h"
 
 #include "Shops.h"
 #include "Perf.h"
@@ -555,6 +556,7 @@ namespace Display
 				if (!ours || sim::Sells(s.kind, Shops::CatOf(item))) {
 					continue;
 				}
+				Goods::ExpectTaken(item->GetFormID(), a_count);
 				shelf->RemoveItem(item, a_count, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
 				World::Notify(Lang::F("{shop} deals in {goods}: {item} is back in your pack", fmt::arg("shop", s.name), fmt::arg("goods", Lang::T(sim::TradeName(s.kind))),
 					fmt::arg("item", item->GetName())));
@@ -588,6 +590,10 @@ namespace Display
 						if (IsShelf(id)) {
 							g_dirty[id] = 0.0f;
 						}
+					}
+					// taken into your pack from the shop (a good picked up, a thing out of a shelf): into the Shop Chest
+					if (a_e->newContainer == 0x14 && a_e->baseObj && a_e->itemCount > 0 && (a_e->reference || IsShelf(a_e->oldContainer))) {
+						Goods::Taken(a_e->oldContainer, a_e->reference, a_e->baseObj, a_e->itemCount);
 					}
 					// the player put something on a shelf the shop doesn't deal in: it comes back
 					if (kLayout && a_e->oldContainer == 0x14 && IsShelf(a_e->newContainer) && a_e->baseObj && a_e->itemCount > 0) {
