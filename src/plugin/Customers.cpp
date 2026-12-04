@@ -754,6 +754,7 @@ namespace Customers
 		};
 		std::unordered_map<RE::FormID, NavOriginal> g_navOrig;
 		RE::FormID                                  g_navCell = 0;  // (the room whose navmesh is cut)
+		std::unordered_map<RE::FormID, std::vector<std::uint8_t>> g_navReached;  // (each triangle: reached from the door by its joins, as last checked)
 
 		bool InTri(const RE::NiPoint3& a_p, const RE::NiPoint3& a, const RE::NiPoint3& b, const RE::NiPoint3& c)
 		{
@@ -928,8 +929,10 @@ namespace Customers
 						links += t.triangles[k] != 0xFFFF ? 1 : 0;
 					}
 					const bool added = it != g_navOrig.end() && i >= it->second.nTris;
-					return fmt::format("navmesh {:08X} triangle {} ({}, {} of 3 sides joined)", nm->GetFormID(), i, added ? "one of the cut's" : "the game's",
-						links);
+					const auto r = g_navReached.find(nm->GetFormID());
+					const char* from = r == g_navReached.end() || i >= r->second.size() ? "" : r->second[i] ? ", reached from the door" : ", NOT reached from the door";
+					return fmt::format("navmesh {:08X} triangle {} ({}, {} of 3 sides joined{})", nm->GetFormID(), i, added ? "one of the cut's" : "the game's",
+						links, from);
 				}
 			}
 			return "off the navmesh";
@@ -1566,6 +1569,9 @@ namespace Customers
 					todo.push_back(nb);
 				}
 			}
+			for (std::size_t m = 0; m < ms.size(); ++m) {
+				g_navReached[ms[m]->GetFormID()] = seen[m];  // (for the log: a triangle someone's on, or going to, reached from the door or not)
+			}
 			// the floor plan's free squares on triangles the door's can't reach
 			std::vector<std::uint8_t> cant(static_cast<std::size_t>(w) * h, 0);
 			int                       freeOn = 0, apart = 0;
@@ -1727,6 +1733,68 @@ namespace Customers
 							"left (a crack, or a corner partway along a side: walked across by nobody){}{}; {} square(s) off the floor plan for those",
 				reached, total, apart, apart ? ":" + apartAt : std::string(), seams, seams ? ":" + seamAt : std::string(),
 				byDoors ? fmt::format(" (and {} by a door's triangle, left on the plan)", byDoors) : std::string(), off));
+		}
+
+		// Floors kept a body's width off a wall or a piece (Inflate) that the room's navmesh, as it is now (filled out,
+		// cut round the furniture its gap off), walks all the same: free again. The navmesh has the game's own room to
+		// a wall, and ours to the furniture, to a hair; our squares, a body's width off everything on a 24-unit grid,
+		// closed what's narrow but walked every day: the foot of Kin's stairs (a passage a square or two wide) was
+		// shut off, and with it the whole floor upstairs (every piece up there "no way there from the door")
+		void KeepToNavmesh(const Shops::Shop& a_s)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			auto*       cell = f ? RE::TESForm::LookupByID<RE::TESObjectCELL>(World::Ours(f->cell)) : nullptr;
+			auto*       arr = cell ? cell->GetRuntimeData().navMeshes : nullptr;
+			if (!arr) {
+				return;
+			}
+			const int   w = g_grid.Width(), h = g_grid.Height();
+			const float cs = g_grid.Cell();
+			const auto  o = g_grid.ToWorld(0, 0);
+			using TF = RE::BSNavmeshTriangle::TriangleFlag;
+			int freed = 0;
+			for (auto& sp : arr->navMeshes) {
+				auto* nm = sp.get();
+				if (!nm) {
+					continue;
+				}
+				const auto& vs = nm->vertices;
+				for (const auto& t : nm->triangles) {
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || t.triangleFlags.all(TF::kDeleted)) {
+						continue;
+					}
+					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
+					const int   x0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ a.x, b.x, c.x }) - o.x) / cs)));
+					const int   x1 = (std::min)(w - 1, static_cast<int>(std::ceil(((std::max)({ a.x, b.x, c.x }) - o.x) / cs)));
+					const int   y0 = (std::max)(0, static_cast<int>(std::floor(((std::min)({ a.y, b.y, c.y }) - o.y) / cs)));
+					const int   y1 = (std::min)(h - 1, static_cast<int>(std::ceil(((std::max)({ a.y, b.y, c.y }) - o.y) / cs)));
+					const float den = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+					if (std::fabs(den) < 1e-6f) {
+						continue;
+					}
+					for (int y = y0; y <= y1; ++y) {
+						for (int x = x0; x <= x1; ++x) {
+							const RE::NiPoint3 p(o.x + x * cs, o.y + y * cs, 0.0f);
+							if (!InTri(p, a, b, c)) {
+								continue;
+							}
+							// (the triangle's height there, against each floor of the column: a stair's slope, a floor above)
+							const float l1 = ((b.y - c.y) * (p.x - c.x) + (c.x - b.x) * (p.y - c.y)) / den;
+							const float l2 = ((c.y - a.y) * (p.x - c.x) + (a.x - c.x) * (p.y - c.y)) / den;
+							const float tz = l1 * a.z + l2 * b.z + (1.0f - l1 - l2) * c.z;
+							for (int k = 0; k < sim::WalkGrid::kLevels; ++k) {
+								float z;
+								bool  free;
+								if (g_grid.FloorAt(x, y, k, z, free) && !free && g_grid.Why(x, y, k) == 2 && std::fabs(z - tz) < 30.0f) {
+									g_grid.Free(x, y, k);
+									++freed;
+								}
+							}
+						}
+					}
+				}
+			}
+			Log(fmt::format("  walk grid: {} floor square(s) kept off a wall or a piece, on the navmesh all the same: free", freed));
 		}
 
 		void OnlyOnNavmesh(const Shops::Shop& a_s)
@@ -1923,6 +1991,9 @@ namespace Customers
 				OnlyOnNavmesh(a_s);
 			}
 			g_grid.Inflate(1);
+			if (!outdoors) {
+				KeepToNavmesh(a_s);
+			}
 			for (const auto& p : g_learned) {
 				g_grid.BlockAround(p, 1);
 			}

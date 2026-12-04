@@ -40,6 +40,8 @@ namespace sim
 
 		// (a flat grid's way: every floor of the column)
 		void SetBlocked(int a_x, int a_y, bool a_blocked, int a_why = 1);
+		// one floor of a column free again (a floor kept off a wall that the game's navmesh walks all the same)
+		void Free(int a_x, int a_y, int a_level);
 		// why a floor's blocked, in words (Why's numbers: 1 something in the way, 2 beside a wall or something, 3 no
 		// room to stand, 4 off the room's navmesh)
 		static const char* WhyWord(int a_why);

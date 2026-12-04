@@ -74,6 +74,18 @@ namespace sim
 		}
 	}
 
+	void WalkGrid::Free(int a_x, int a_y, int a_level)
+	{
+		if (!In(a_x, a_y) || a_level < 0 || a_level >= kLevels) {
+			return;
+		}
+		auto& f = f_[static_cast<std::size_t>(Col(a_x, a_y)) * kLevels + a_level];
+		if (f.state != 0) {
+			f.state = 1;
+			f.why = 0;
+		}
+	}
+
 	std::uint32_t WalkGrid::ColumnState(int a_x, int a_y) const
 	{
 		if (!In(a_x, a_y)) {
