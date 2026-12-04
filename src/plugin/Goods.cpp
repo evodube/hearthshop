@@ -74,9 +74,14 @@ namespace Goods
 					return RE::BSVisit::BSVisitControl::kContinue;
 				});
 			}
-			spdlog::info("[goods] {} {} ({:08X} {:08X}, {}): at {:.1f},{:.1f},{:.1f} turned {:.2f},{:.2f},{:.2f}; size: its ref {:.3f}, its 3D {}{}, "
+			spdlog::info("[goods] {} {} ({:08X} {:08X}, {}): at {:.1f},{:.1f},{:.1f} turned {:.2f},{:.2f},{:.2f}{}; size: its ref {:.3f}, its 3D {}{}, "
 			             "drawn at {}; {}{}{}",
 				a_when, base->GetName(), a_r->GetFormID(), base->GetFormID(), model && *model ? model : "no model", p.x, p.y, p.z, a.x, a.y, a.z,
+				// (as it's drawn: its 3D's own turn, beside the reference's. The two had been taken to be the same)
+				root ? [&] {
+					const auto d = World::OurAnglesOf(root->world.rotate);
+					return fmt::format(" (drawn turned {:.2f},{:.2f},{:.2f})", d.x, d.y, d.z);
+				}() : std::string(),
 				a_r->GetScale(), root ? fmt::format("{:.3f}", root->local.scale) : std::string("-"),
 				a_scaleBefore >= 0.0f ? fmt::format(" (it was {:.3f} till we set it)", a_scaleBefore) : std::string(),
 				root ? fmt::format("{:.3f}", root->world.scale) : std::string("-"), bottom, bodies.empty() ? "" : "; bodies from its origin: ", bodies);
