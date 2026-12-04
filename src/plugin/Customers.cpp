@@ -3236,7 +3236,9 @@ namespace Customers
 							for (const auto& st : stacks) {
 								auto* sr = st.shelf ? World::ByID(st.shelf) : nullptr;
 								// (another shelf: not the one they're standing at)
+								// (on their own floor: sent upstairs to pass the time, they spent it lost on the stairs)
 								if (sr && World::Dist2D(sr->GetPosition(), actor->GetPosition()) > 150.0f && !taken(st.shelf) &&
+									std::fabs(sr->GetPosition().z - actor->GetPosition().z) < 120.0f &&
 									std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
 									shelves.push_back(st.shelf);
 								}
