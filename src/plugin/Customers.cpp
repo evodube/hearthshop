@@ -173,6 +173,16 @@ namespace Customers
 
 		// whose visit the lines being logged are about (every line about a customer names them: with several in the
 		// shop at once, the lines between one's and another's are mixed)
+		// who has the way between two customers who ran into each other (lower id first in the key), till when, and
+		// whether it's been handed over once already
+		struct WayOf
+		{
+			RE::FormID who = 0;
+			float      until = 0.0f;
+			bool       swapped = false;
+		};
+		std::map<std::pair<RE::FormID, RE::FormID>, WayOf> g_way;
+
 		std::string g_who;
 		struct Who
 		{
@@ -4085,7 +4095,16 @@ namespace Customers
 							const char* me = actor->GetDisplayFullName();
 							const char* them = otherA->GetDisplayFullName();
 							const bool  theyWalk = other->phase == Phase::Walking && !other->path.empty();
-							bool        ourWay = !theyWalk || a_v.actor < other->actor || other->yieldFor > 0.0f;
+							// Who has the way, settled once for the two of them and kept (12 s): each deciding afresh, by
+							// who was stood or walking that moment, had them both give way, or both go, by turns (Estel and
+							// Jerulith: step aside, stand still, go round, let by, back and forth half a minute)
+							const auto key = std::minmax(a_v.actor, other->actor);
+							auto       wit = g_way.find(key);
+							if (wit == g_way.end() || g_chatClock > wit->second.until) {
+								const bool mine = !theyWalk || other->yieldFor > 0.0f || other->aside || a_v.actor < other->actor;
+								wit = g_way.insert_or_assign(key, WayOf{ mine ? a_v.actor : other->actor, g_chatClock + 12.0f, false }).first;
+							}
+							bool ourWay = wit->second.who == a_v.actor;
 							// (the same one again and again this walk: the way round them isn't one. A Carriage Guard went
 							// round a Shadowstar Guard every second for twenty, holding him still each time, neither getting
 							// anywhere. The third time: walking, they're let by and we stand; stood, it's no way there, and
@@ -4097,12 +4116,17 @@ namespace Customers
 								a_v.roundTries = 1;
 							}
 							if (a_v.roundTries >= 3 && ourWay) {
-								if (theyWalk) {
+								if (theyWalk && !wit->second.swapped) {
+									// (once for the two of them, and kept: the way's theirs now)
 									ourWay = false;
+									wit->second.who = other->actor;
+									wit->second.until = g_chatClock + 12.0f;
+									wit->second.swapped = true;
+									a_v.roundTries = 0;
 									other->yieldFor = 0.0f;
 									other->flag.reset();  // (on their way again)
-									Log(fmt::format("{}: ran into {} again ({} times): lets them by", me ? me : "?", them ? them : "?", a_v.roundTries));
-								} else {
+									Log(fmt::format("{}: ran into {} again (3 times): lets them by", me ? me : "?", them ? them : "?"));
+								} else if (!theyWalk || wit->second.swapped) {
 									const auto& to = a_v.path[a_v.leg];
 									const float hl = std::hypot(to.x - pos.x, to.y - pos.y);
 									if (a_v.looking) {
