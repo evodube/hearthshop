@@ -474,10 +474,11 @@ namespace Placement
 				if (!r || !gb || r == a_self || g.on != a_b.shelf) {
 					continue;
 				}
-				float lo[3], hi[3];
-				ItemBox(gb, r->GetAngleX(), r->GetAngleZ() - a_b.yaw, lo, hi, r->GetAngleY());
+				float      lo[3], hi[3];
+				const auto ra = World::OurAngles(r->GetAngle());  // (its turn our way: the reference keeps the game's)
+				ItemBox(gb, ra.x, ra.z - a_b.yaw, lo, hi, ra.y);
 				// (its bottom by its real shape: one raised or lowered with the arrow keys is still on this board)
-				const float low = GoodLow(gb, r, lo[2], r->GetAngleX(), r->GetAngleY());
+				const float low = GoodLow(gb, r, lo[2], ra.x, ra.y);
 				const float lift = r->GetPosition().z + low - a_b.z;
 				if (lift < -12.0f || lift > 30.0f) {
 					continue;  // (another board, or stacked)
@@ -713,8 +714,8 @@ namespace Placement
 			if (Shops::Shop* gs = nullptr; Goods::IsGood(a_hit, &gs) && gs == s) {
 				const float h = hi[2] - lo[2];
 				const bool  flat = h <= 14.0f && h <= 0.6f * (std::min)(hi[0] - lo[0], hi[1] - lo[1]);
-				if (a_hit->GetBaseObject() == a_p.base && flat && std::fabs(a_hit->GetAngleX() - a_p.tilt) < 0.01f &&
-					std::fabs(a_hit->GetAngleY() - a_p.roll) < 0.01f) {
+				const auto ha = World::OurAngles(a_hit->GetAngle());
+				if (a_hit->GetBaseObject() == a_p.base && flat && std::fabs(ha.x - a_p.tilt) < 0.01f && std::fabs(ha.y - a_p.roll) < 0.01f) {
 					// the top of that pile (aimed at its side you hit one lower down)
 					for (bool higher = true; higher;) {
 						higher = false;
@@ -730,11 +731,11 @@ namespace Placement
 					// on top of it: a stack. Its top: its box's, or where the aim touched it if that's higher (a box in
 					// the game's files can be a little shallower than the thing itself)
 					float l2[3], h2[3];
-					ItemBox(a_p.base, a_hit->GetAngleX(), 0.0f, l2, h2, a_hit->GetAngleY());
+					ItemBox(a_p.base, ha.x, 0.0f, l2, h2, ha.y);
 					const float top = (std::max)(a_hit->GetPosition().z + h2[2], a_point.z);
 					a_out = a_hit->GetPosition();
 					a_out.z = top - lo[2] + 0.8f;
-					a_yaw = a_hit->GetAngleZ();
+					a_yaw = ha.z;
 					return true;
 				}
 				RE::FormID on = 0;
@@ -1312,10 +1313,7 @@ namespace Placement
 						auto q = p;
 						q.tilt = p.oldTilt;
 						q.roll = p.oldRoll;
-						Put(q, ref, p.oldPos, p.oldYaw);
-						if (!q.good) {
-							ref->SetAngle(World::GameAngles(ref->GetAngle()));  // (as the game turns it when it loads again)
-						}
+						Put(q, ref, p.oldPos, p.oldYaw);  // (in the game's angles, as it turns it when it loads again)
 					}
 					if (auto* s = p.purpose == Purpose::Move ? Shops::Furnishing() : nullptr; s && !Goods::IsGood(ref)) {
 						PlaceParts(*s, ref);  // (back where it was, with its light or fire)
@@ -1346,7 +1344,7 @@ namespace Placement
 			}
 			if (p.purpose == Purpose::Good) {
 				// the preview goes; the thing itself comes out of storage and stands there
-				const float yaw = ref->GetAngleZ();
+				const float yaw = World::OurAngles(ref->GetAngle()).z;
 				spdlog::info("[goods] putting out {} at {:.1f},{:.1f},{:.1f}: {} (the preview's 3D scale {:.3f}, its ref's {:.3f})",
 					p.base && p.base->GetName() ? p.base->GetName() : "?", p.last.x, p.last.y, p.last.z, p.onBoard ? p.why : "not on a board",
 					ref->Get3D() ? ref->Get3D()->local.scale : -1.0f, ref->GetScale());
@@ -1358,11 +1356,7 @@ namespace Placement
 				}
 				return;
 			}
-			Put(p, ref, p.last, ref->GetAngleZ());
-			if (!p.good) {
-				// kept in the game's angles, so it loads again turned as it's shown now (World::GameAngles)
-				ref->SetAngle(World::GameAngles(ref->GetAngle()));
-			}
+			Put(p, ref, p.last, World::OurAngles(ref->GetAngle()).z);  // (kept in the game's angles: it loads again turned as it's shown now)
 			if (ref->As<RE::Actor>()) {
 				World::Settle(ref);       // (a mannequin: its collision moves with it)
 				Workshop::Anchor(ref);    // (and its package keeps it here, not where it was made)
@@ -1663,7 +1657,7 @@ namespace Placement
 			p.oldPos = ref->GetPosition();
 			// (a piece of furniture keeps the game's angles, a good Hearthshop's own (Goods puts it back just so each
 			// time its 3D loads): World::OurAngles)
-			const RE::NiPoint3 was = p.good ? ref->GetAngle() : World::OurAngles(ref->GetAngle());
+			const RE::NiPoint3 was = World::OurAngles(ref->GetAngle());
 			p.oldYaw = was.z;
 			if (a_purpose == Purpose::Move) {
 				if (auto* s = Shops::Furnishing()) {
@@ -2193,7 +2187,7 @@ namespace Placement
 			}
 			p.looking = true;
 			p.heldPos = p.last;
-			p.heldYaw = ref->GetAngleZ();
+			p.heldYaw = World::OurAngles(ref->GetAngle()).z;
 			p.heldTurn = p.turn;
 			p.heldRaise = p.raise;
 			FreeCamera(true);

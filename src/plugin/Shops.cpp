@@ -720,8 +720,7 @@ namespace Shops
 				if (r->GetWorldspace() != b->GetWorldspace() || r->GetParentCell() != b->GetParentCell()) {
 					r->MoveTo(b);
 				}
-				World::MoveRefAngled(r, Offset(a_s.pos, a_s.yaw, lx, ly, p.z - oldPos.z), RE::NiPoint3(turned.x, turned.y, a_s.yaw + lyaw));  // (its flips kept)
-				r->SetAngle(World::GameAngles(r->GetAngle()));  // (in the game's angles again)
+				World::MoveRefAngled(r, Offset(a_s.pos, a_s.yaw, lx, ly, p.z - oldPos.z), RE::NiPoint3(turned.x, turned.y, a_s.yaw + lyaw));  // (its flips kept; the game's angles)
 				World::Settle(r);
 				Display::Refresh(r);
 			}

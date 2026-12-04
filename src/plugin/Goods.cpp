@@ -37,7 +37,7 @@ namespace Goods
 			}
 			auto*       root = a_r->Get3D();
 			const auto  p = a_r->GetPosition();
-			const auto  a = a_r->GetAngle();
+			const auto  a = World::OurAngles(a_r->GetAngle());
 			const auto* m = base->As<RE::TESModel>();
 			const char* model = m ? m->GetModel() : nullptr;
 			std::string bottom = "its 3D not in yet";
@@ -300,7 +300,7 @@ namespace Goods
 		it->on = on;
 		// where it was put, and turned: it goes back just there each time it loads (before the game's physics moves it)
 		it->pos = a_ref->GetPosition();
-		it->rot = a_ref->GetAngle();
+		it->rot = World::OurAngles(a_ref->GetAngle());  // (the reference keeps the game's)
 		it->placed = true;
 		it->base = a_ref->GetBaseObject() ? a_ref->GetBaseObject()->GetFormID() : 0;
 		it->soldAway = false;
@@ -424,7 +424,8 @@ namespace Goods
 			return;
 		}
 		if (ref && ref->GetBaseObject() && a_s.gaps.size() < 128) {
-			a_s.gaps.push_back({ ref->GetBaseObject()->GetFormID(), ref->GetPosition(), ref->GetAngleZ(), it->on, ref->GetAngleX() });
+			const auto ga = World::OurAngles(ref->GetAngle());
+			a_s.gaps.push_back({ ref->GetBaseObject()->GetFormID(), ref->GetPosition(), ga.z, it->on, ga.x });
 		}
 		a_s.goods.erase(it);
 		g_held.erase(a_id);

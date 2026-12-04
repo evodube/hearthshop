@@ -159,7 +159,10 @@ namespace World
 		if (!a_ref) {
 			return;
 		}
-		a_ref->SetAngle(a_angle);
+		// (the reference's angles the game's way: its 3D drawn our way, below, and the game's own use of the angles
+		// (the collision body made from them, a soul gem's crystal hung under it; its 3D loaded again) turning it the
+		// same. Kept our way, a soul gem laid on its side showed so in the preview, and lay turned another way put down)
+		a_ref->SetAngle(GameAngles(a_angle));
 		a_ref->SetPosition(a_pos);
 		if (auto* node = a_ref->Get3D()) {
 			// (its size always the reference's: a tomato's, a cabbage's model gives it another, which the 3D had or
