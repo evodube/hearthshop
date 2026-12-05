@@ -3483,11 +3483,25 @@ namespace Customers
 						}
 					}
 					// (on another floor from the counter, upstairs: down first, to wait near it. Waiting up there, ever
-					// further from it than everyone downstairs, Atahbah was never the nearest, and never called)
-					if (haveRef && std::fabs(from.z - payRef.z) > 120.0f) {
+					// further from it than everyone downstairs, Atahbah was never the nearest, and never called. No hand
+					// at a counter (you serving): the shop's first counter, or by the door, on the door's floor: Shahvee
+					// waited upstairs three and a half minutes)
+					sim::Vec2 waitAt = haveRef ? sim::Vec2{ payRef.x + fx * 160.0f, payRef.y + fy * 160.0f, payRef.z } : V2(EntryPoint(a_s));
+					if (!haveRef) {
+						for (const auto id : a_s.furniture) {
+							auto*     cr = World::ByID(id);
+							sim::Vec2 c2{};
+							float     h1, h2, y1;
+							if (cr && IsCounter(cr) && Footprint(cr, c2, h1, h2, y1) && std::fabs(c2.z - g_floorZ) < 60.0f) {
+								waitAt = { c2.x, c2.y, g_floorZ };
+								break;
+							}
+						}
+					}
+					if (std::fabs(from.z - waitAt.z) > 120.0f) {
 						bool       okd = false;
-						const auto near_c = g_grid.NearestFree({ payRef.x + fx * 160.0f, payRef.y + fy * 160.0f, payRef.z }, okd, 6);
-						if (okd && std::fabs(near_c.z - payRef.z) < 60.0f) {
+						const auto near_c = g_grid.NearestFree(waitAt, okd, 8);
+						if (okd && std::fabs(near_c.z - waitAt.z) < 60.0f) {
 							auto way = FindWay(a_v, from, near_c);
 							auto spot = near_c;
 							if (way.empty() && OntoNavmesh(spot, 90.0f)) {
