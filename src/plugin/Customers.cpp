@@ -118,7 +118,8 @@ namespace Customers
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
-			float             eyeCheck = 0.0f;    // (stood still: the marker their eyes are on put at eye height ahead)
+			float             eyeCheck = 0.0f;
+			float             skipCheck = 0.0f;   // (walking: the next leg's point looked for in clear sight)    // (stood still: the marker their eyes are on put at eye height ahead)
 			RE::FormID        dodgeFor = 0;       // (seen to, looking ahead: who, and when; not again for a few seconds)
 			float             dodgeAt = -10.0f;
 			int               blockedBy = 0;      // (times running someone stood in their way)
@@ -1445,6 +1446,9 @@ namespace Customers
 								g_navCutRetry = 1.0f;
 							}
 						}
+					}
+					if (!g_navOut.empty() && g_navCutTries <= 12) {
+						g_navCutRetry = 1.0f;  // (something put out: its obstacle gone in a moment; tried again in a second, not 10)
 					}
 					Log(fmt::format("  navmesh {:08X}: what the game's cutting round:{}", id, what.empty() ? " (none found)" : what));
 					Log(fmt::format("  navmesh {:08X}: the game's own cuts in it ({} obstacle(s), {} triangle(s) under them): left as it is{}", id,
@@ -4237,7 +4241,15 @@ namespace Customers
 					// (on the way out, the last leg: by the door is there. Everyone leaving made for the one spot just
 					// inside it, where those coming in stand looking round: they jostled there a minute)
 					const bool  lastOut = a_v.after == Phase::Leaving && a_v.leg + 1 >= a_v.path.size();
-					const bool  close = World::Dist2D(pos, RE::NiPoint3(wp.x, wp.y, pos.z)) < (lastOut ? 120.0f : 40.0f);
+					bool        close = World::Dist2D(pos, RE::NiPoint3(wp.x, wp.y, pos.z)) < (lastOut ? 120.0f : 40.0f);
+					// (on to the next leg the moment its point's in clear sight, a body's width wide, from where they are:
+					// not walked to each corner first. Sofie took 22 s over 8 legs to a shelf a few metres off, slowing
+					// and turning at every one)
+					if (!close && started && !a_v.aside && a_v.leg + 1 < a_v.path.size() && (a_v.skipCheck -= a_dt) <= 0.0f) {
+						a_v.skipCheck = 0.25f;
+						const auto& nx = a_v.path[a_v.leg + 1];
+						close = std::fabs(nx.z - pos.z) < 30.0f && std::fabs(wp.z - pos.z) < 30.0f && g_grid.LineClear(V2(pos), nx);
+					}
 					if (!started || st == 1 || close) {
 						if (started && (st == 1 || close)) {
 							++a_v.leg;
