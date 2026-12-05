@@ -3076,8 +3076,10 @@ namespace Customers
 				if (o.shop != a_s.id || o.called || o.paid || o.bought <= 0 || !o.queueing || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
 					continue;
 				}
-				const float d = toCounter(o);
-				// (the nearest; as near as each other, the one in line longer)
+				// (the nearest; a metre nearer for every 3 s they've waited: none waits on and on while others nearer come
+				// and go)
+				const float d = toCounter(o) - (o.payFrom >= 0.0f ? (g_chatClock - o.payFrom) / 3.0f * 100.0f : 0.0f);
+				// (as near as each other, the one in line longer)
 				if (!next || d < best - 1.0f || (std::fabs(d - best) <= 1.0f && o.lineSince >= 0.0f && (next->lineSince < 0.0f || o.lineSince < next->lineSince))) {
 					next = &o;
 					best = d;
@@ -3478,6 +3480,30 @@ namespace Customers
 							std::fabs(sr->GetPosition().z - actor->GetPosition().z) < 120.0f &&
 							std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
 							shelves.push_back(st.shelf);
+						}
+					}
+					// (on another floor from the counter, upstairs: down first, to wait near it. Waiting up there, ever
+					// further from it than everyone downstairs, Atahbah was never the nearest, and never called)
+					if (haveRef && std::fabs(from.z - payRef.z) > 120.0f) {
+						bool       okd = false;
+						const auto near_c = g_grid.NearestFree({ payRef.x + fx * 160.0f, payRef.y + fy * 160.0f, payRef.z }, okd, 6);
+						if (okd && std::fabs(near_c.z - payRef.z) < 60.0f) {
+							auto way = FindWay(a_v, from, near_c);
+							auto spot = near_c;
+							if (way.empty() && OntoNavmesh(spot, 90.0f)) {
+								way = { spot };  // (no way down on the floor plan: the game's own, down its stairs)
+							}
+							if (!way.empty()) {
+								a_v.path = std::move(way);
+								NewWalk(a_v);
+								a_v.looking = 0;
+								a_v.phase = Phase::Walking;
+								a_v.after = Phase::Wandering;
+								a_v.wander = 0.0f;
+								Log(fmt::format("{}: wants to pay, on another floor from the counter: down to wait near it",
+									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+								return;
+							}
 						}
 					}
 					std::shuffle(shelves.begin(), shelves.end(), g_rng);
