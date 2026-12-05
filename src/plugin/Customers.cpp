@@ -1,7 +1,6 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Customers.h"
-#include "RE/B/BSNavmeshObstacleData.h"
 #include "sim/NavCut.h"
 #include "sim/NavFill.h"
 
@@ -164,6 +163,7 @@ namespace Customers
 		bool                 g_gridDirty = true;
 		int                  g_navCutTries = 0;      // (the navmesh left uncut for the game's own cuts in it: tries so far)
 		float                g_navCutRetry = 0.0f;   // (and the next in this many seconds)
+		std::vector<RE::FormID> g_navOut;            // (things put out of the game a moment, the game's navmesh cuts round them gone)
 		// spots people were stopped at, with nobody there to stop them (a table's corner the floor plan missed, a gap the
 		// game's own walking won't take): off the floor plan for everyone, till the shop's laid out again
 		std::vector<sim::Vec2> g_learned;
@@ -1407,34 +1407,42 @@ namespace Customers
 					// visit, customers were walked into the furniture, a table upstairs, by the game's own way)
 					++g_navCutTries;
 					g_navCutRetry = g_navCutTries <= 12 ? 10.0f : 0.0f;
-					// what the game's cutting round: each obstacle's thing, by its collision body. One of the shop's own
-					// goods lying loose (not held still): taken up and put back, held, so the game lets it go
-					std::string what;
-					std::vector<const RE::BSNavmeshObstacleData*> seen;
+					// What the game's cutting round: each obstacle's thing, by its collision body (BSNavmeshObstacleData:
+					// its rigid body at 0x18, its box at 0x64 and 0x70; not in this CommonLib's headers). Each is put out of
+					// the game a moment (its obstacle goes with it, the game's own way), the navmesh cut a second on, and
+					// it's back: settled again, the game cuts round it once more, over ours
+					std::string             what;
+					std::vector<const void*> seen;
 					if (nm->triangleToObstacleMap) {
 						for (const auto& e : *nm->triangleToObstacleMap) {
-							const auto* od = e.second.get();
-							if (!od || std::find(seen.begin(), seen.end(), od) != seen.end()) {
+							const auto* raw = reinterpret_cast<const std::byte*>(e.second.get());
+							if (!raw || std::find(seen.begin(), seen.end(), raw) != seen.end()) {
 								continue;
 							}
-							seen.push_back(od);
-							auto* body = od->rigidBody.get();
-							auto* hk = body ? static_cast<RE::hkpWorldObject*>(body->referencedObject.get()) : nullptr;
-							auto* who = hk ? RE::TESHavokUtilities::FindCollidableRef(hk->collidable) : nullptr;
-							auto* wb = who ? who->GetBaseObject() : nullptr;
-							const bool good = who && std::any_of(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == who->GetFormID(); });
-							what += who ? fmt::format(" {} ({:08X}, base {:08X}) at {:.0f},{:.0f},{:.0f}{};", wb && wb->GetName() && *wb->GetName() ? wb->GetName() : "?",
-											  who->GetFormID(), wb ? wb->GetFormID() : 0, who->GetPosition().x, who->GetPosition().y, who->GetPosition().z,
-											  good ? ", one of the shop's goods: put back and held" : "")
-							                : fmt::format(" something ({}) over {:.0f},{:.0f} to {:.0f},{:.0f};", body ? "a body the game doesn't tie to anything" : "no body",
-											  od->aabbMin.x, od->aabbMin.y, od->aabbMax.x, od->aabbMax.y);
-							if (good) {
+							seen.push_back(raw);
+							auto*       body = *reinterpret_cast<RE::bhkRigidBody* const*>(raw + 0x18);
+							const auto& lo = *reinterpret_cast<const RE::NiPoint3*>(raw + 0x64);
+							const auto& hi = *reinterpret_cast<const RE::NiPoint3*>(raw + 0x70);
+							auto*       hk = body ? static_cast<RE::hkpWorldObject*>(body->referencedObject.get()) : nullptr;
+							auto*       who = hk ? RE::TESHavokUtilities::FindCollidableRef(hk->collidable) : nullptr;
+							auto*       wb = who ? who->GetBaseObject() : nullptr;
+							const bool  outable = who && !who->As<RE::Actor>() && !who->IsDisabled();
+							what += who ? fmt::format(" {} ({:08X}, base {:08X}) at {:.0f},{:.0f},{:.0f}{};",
+											  wb && wb->GetName() && *wb->GetName() ? std::string(wb->GetName()) : std::string("?"), who->GetFormID(),
+											  wb ? wb->GetFormID() : 0, who->GetPosition().x, who->GetPosition().y, who->GetPosition().z,
+											  outable ? std::string(": put out of the game a moment") : std::string())
+							                : fmt::format(" something not tied to anything, over {:.0f},{:.0f} to {:.0f},{:.0f};", lo.x, lo.y, hi.x, hi.y);
+							if (outable) {
 								const auto gid = who->GetFormID();
+								if (std::find(g_navOut.begin(), g_navOut.end(), gid) == g_navOut.end()) {
+									g_navOut.push_back(gid);
+								}
 								SKSE::GetTaskInterface()->AddTask([gid] {
 									if (auto* r = World::ByID(gid)) {
-										World::Reload(r, [] {});
+										r->Disable();
 									}
 								});
+								g_navCutRetry = 1.0f;
 							}
 						}
 					}
@@ -1446,6 +1454,17 @@ namespace Customers
 				}
 				g_navCutTries = 0;
 				g_navCutRetry = 0.0f;
+				for (const auto gid : g_navOut) {
+					SKSE::GetTaskInterface()->AddTask([gid] {
+						if (auto* r = World::ByID(gid)) {
+							r->Enable(false);  // (back, after the cut: the game cuts round it again, over ours)
+						}
+					});
+				}
+				if (!g_navOut.empty()) {
+					Log(fmt::format("  navmesh {:08X}: {} thing(s) put out a moment for the cut: back", id, g_navOut.size()));
+				}
+				g_navOut.clear();
 				auto& o = g_navOrig[id];
 				if (!NavPutBack(nm, o)) {
 					continue;
@@ -5101,6 +5120,15 @@ namespace Customers
 		}
 		if (g_navCutRetry > 0.0f && (g_navCutRetry -= a_dt) <= 0.0f) {
 			g_gridDirty = true;  // (the navmesh cut again: the game's own cuts may be gone by now)
+		}
+		if (!g_navOut.empty() && g_navCutRetry <= 0.0f && !g_gridDirty) {
+			// (no more tries, or moved on: what was put out a moment is back regardless)
+			for (const auto gid : g_navOut) {
+				if (auto* r = World::ByID(gid)) {
+					r->Enable(false);
+				}
+			}
+			g_navOut.clear();
 		}
 		if (g_gridDirty || g_gridShop != sid) {
 			BuildGrid(*shop);
