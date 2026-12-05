@@ -454,6 +454,24 @@ namespace sim
 		static const int   kDy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
 		static const float kCost[8] = { 1, 1, 1, 1, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
 		bool               found = false;
+		// open floor to the right and to the left of a square, going (dx, dy) over it: squares free on its floor, up to 4
+		auto run = [&](int a_x, int a_y, float a_z, int a_sx, int a_sy) {
+			int n = 0;
+			for (int st = 1; st <= 4; ++st) {
+				if (!In(a_x + a_sx * st, a_y + a_sy * st) || Near(a_x + a_sx * st, a_y + a_sy * st, a_z, kStep * 0.5f, true) < 0) {
+					break;
+				}
+				++n;
+			}
+			return n;
+		};
+		// (a stair, or a narrow way, a hall or a gap between pieces, five squares across or less: their own right side
+		// of it)
+		auto lane = [&](int a_x, int a_y, float a_z, int a_dx, int a_dy, bool a_stair, int& a_right) {
+			a_right = run(a_x, a_y, a_z, a_dy, -a_dx);
+			const int left = run(a_x, a_y, a_z, -a_dy, a_dx);
+			return a_stair || (a_right < 4 && left < 4 && a_right + left <= 4);  // (walled in both sides, not just along a wall)
+		};
 		while (!open.empty()) {
 			const int cur = open.top().second;
 			open.pop();
@@ -489,17 +507,14 @@ namespace sim
 						tight = 1.5f;
 					}
 				}
-				// (on a stair, up or down: keep to the right of it, the open floor to their right weighed against them. Two
-				// on it at once, coming and going, each kept to the middle and met face to face; to their own right, each
-				// has a side of it and they pass)
+				// (on a stair, up or down, or through a narrow way, a hall, a gap between pieces: keep to the right of it,
+				// the open floor to their right weighed against them. Two in it at once, coming and going, each kept to
+				// the middle and met face to face; to their own right, each has a side of it and they pass)
 				float keepRight = 0.0f;
-				if (std::fabs(At(ni).z - cz) > 3.0f) {
-					const int rx = kDy[k], ry = -kDx[k];
-					for (int st = 1; st <= 4; ++st) {
-						if (!In(nx + rx * st, ny + ry * st) || Near(nx + rx * st, ny + ry * st, At(ni).z, kStep * 0.5f, true) < 0) {
-							break;
-						}
-						keepRight += 0.5f;
+				{
+					int right = 0;
+					if (lane(nx, ny, At(ni).z, kDx[k], kDy[k], std::fabs(At(ni).z - cz) > 3.0f, right)) {
+						keepRight = 0.5f * static_cast<float>(right);
 					}
 				}
 				const float ng = g[cur] + kCost[k] * (1.0f + tight + keepRight) + std::fabs(At(ni).z - cz) / cell_;
@@ -515,10 +530,13 @@ namespace sim
 			return out;
 		}
 		std::vector<Vec2> raw;
+		std::vector<int>  rawNode;
 		for (int c = goal; c != -1; c = from[c]) {
 			raw.push_back(NodePoint(c));
+			rawNode.push_back(c);
 		}
 		std::reverse(raw.begin(), raw.end());
+		std::reverse(rawNode.begin(), rawNode.end());
 		// pull it tight: from each kept point, skip ahead to the furthest one in a clear straight line. (0.16.2 kept
 		// each leg a body's width clear and at most 2.5 m: walking got worse all round, many short legs that stopped
 		// and started, and spots the game wouldn't walk them to. Back as it was)
@@ -526,9 +544,13 @@ namespace sim
 		// stop against it); if that gets no further than the next point, the middle line alone, as before
 		// (a short cut over a stair keeps to the side of it they took: every point it skips on the stair within half a
 		// square of it. Cut straight across, they were back in the middle of it, into whoever was coming the other way)
+		// (and so through a narrow way: a short cut keeps to the side of it they took)
 		std::vector<std::uint8_t> stair(raw.size(), 0);
 		for (std::size_t k = 0; k + 1 < raw.size(); ++k) {
-			if (std::fabs(raw[k + 1].z - raw[k].z) > 3.0f) {
+			const int c0 = rawNode[k] / kLevels, c1 = rawNode[k + 1] / kLevels;
+			const int dx = c1 % w_ - c0 % w_, dy = c1 / w_ - c0 / w_;
+			int       right = 0;
+			if (std::fabs(raw[k + 1].z - raw[k].z) > 3.0f || lane(c1 % w_, c1 / w_, raw[k + 1].z, dx, dy, false, right)) {
 				stair[k] = stair[k + 1] = 1;
 			}
 		}

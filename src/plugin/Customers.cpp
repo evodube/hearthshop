@@ -3923,8 +3923,11 @@ namespace Customers
 			if ((a_v.eyeCheck -= a_dt) <= 0.0f) {
 				a_v.eyeCheck = 0.5f;
 				// (never while a walk's on: the marker is where the walk goes)
+				// (giving way mid-walk, stood: the walk's asked for afresh after, the marker put back then. Jaspar stood
+				// letting others by, looking up at the floor above, where his walk was going)
 				const bool still = a_v.phase == Phase::Wandering || a_v.phase == Phase::Browsing || a_v.phase == Phase::Taking ||
-				                   a_v.phase == Phase::Paying || (a_v.phase == Phase::Walking && a_v.aside && a_v.path.empty());
+				                   a_v.phase == Phase::Paying || (a_v.phase == Phase::Walking && a_v.aside && a_v.path.empty()) ||
+				                   (a_v.phase == Phase::Walking && a_v.yieldFor > 0.0f);
 				if (auto* marker = still ? World::ByID(a_v.marker) : nullptr) {
 					const auto  at = actor->GetPosition();
 					const float yaw = actor->GetAngleZ();
