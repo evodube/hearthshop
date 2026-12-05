@@ -134,6 +134,8 @@ namespace Shops
 	std::vector<Shop>& All();
 
 	bool InteriorTaken(sim::ShopKind a_kind);  // the one room of that kind is in use
+	// the most customers in at once a shop of that kind takes (General Goods: 6, for its room and its stairs; else 12)
+	inline int MaxAtOnceCap(sim::ShopKind a_kind) { return a_kind == sim::ShopKind::GeneralGoods ? 6 : 12; }
 	int  Price(sim::ShopKind a_kind);
 
 	// Buying: placement starts (the building's preview in front of you); paid when it's put down

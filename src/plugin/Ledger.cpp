@@ -336,7 +336,8 @@ namespace Ledger
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- customers at once (this shop's own)
 			Theme::SectionLabel(Lang::T("Customers at Once"));
-			Theme::SliderInt("##atonce", &s.maxAtOnce, 0, 12, s.maxAtOnce == 0 ? Lang::T("Nobody comes in") : s.maxAtOnce == 1 ? Lang::T("1 at a time") : Lang::T("%d at a time"),
+			s.maxAtOnce = (std::min)(s.maxAtOnce, Shops::MaxAtOnceCap(s.kind));
+			Theme::SliderInt("##atonce", &s.maxAtOnce, 0, Shops::MaxAtOnceCap(s.kind), s.maxAtOnce == 0 ? Lang::T("Nobody comes in") : s.maxAtOnce == 1 ? Lang::T("1 at a time") : Lang::T("%d at a time"),
 				ImGui::GetContentRegionAvail().x);
 			Soft(sim::IsStall(s.kind) ? Lang::T("How many can be at the stall at the same time.") : Lang::T("How many people can be inside at the same time."));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));

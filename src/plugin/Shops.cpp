@@ -373,7 +373,7 @@ namespace Shops
 		Shop s;
 		s.id = g_nextId++;
 		s.kind = a_kind;
-		s.maxAtOnce = Config::Get().maxCustomers;  // (the ini's MaxAtOnce: a new shop's to start with)
+		s.maxAtOnce = (std::min)(Config::Get().maxCustomers, MaxAtOnceCap(s.kind));  // (the ini's MaxAtOnce: a new shop's to start with)
 		s.name = sim::IsStall(a_kind) ? Lang::F("{player}'s Stall", fmt::arg("player", PlayerName())) :
 		                                Lang::F("{player}'s {kind}", fmt::arg("player", PlayerName()), fmt::arg("kind", Lang::T(sim::KindName(a_kind))));
 		s.building = a_building->GetFormID();
@@ -2360,7 +2360,7 @@ namespace Shops
 				}
 				s.maxAtOnce = Config::Get().maxCustomers;  // (saved before version 12: the one setting all shops had)
 				if (std::uint8_t mx = 0; ok && a_version >= 12 && (ok = R(a_i, mx))) {
-					s.maxAtOnce = (std::min)(static_cast<int>(mx), 12);
+					s.maxAtOnce = (std::min)(static_cast<int>(mx), MaxAtOnceCap(s.kind));
 				}
 				s.groundReach = kMaxGroundReach;  // (saved before version 14: the ground went further, and alike for all)
 				if (std::uint16_t gr = 0; ok && a_version >= 14 && (ok = R(a_i, gr))) {

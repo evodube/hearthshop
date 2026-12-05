@@ -619,7 +619,7 @@
 		renamePiece: (el) => { const s = shop(); const p = [s.look].concat(s.furniture, s.yard).find((x) => x && x.id === +el.dataset.id); modal({ kind: "text", title: t("Name this piece"), text: t("Empty gives it back its own."), value: p ? p.custom || p.name : "", ok: t("Save"), run: (v) => { act("RenamePiece", { id: +el.dataset.id, t: v }); s.furniture.concat(s.yard, s.look ? [s.look] : []).forEach((x) => { if (x.id === +el.dataset.id) x.custom = v; }); render("keep"); } }); },
 		moveShop: () => act("MoveShop"),
 		fair: () => { const s = shop(); s.markup = s.fair; act("SetMarkup", { v: Math.round(s.fair * 100) }); sound("uiselecton"); render("keep"); },
-		atOnce: (el) => { const s = shop(); const v = Math.max(0, Math.min(12, s.maxAtOnce + +el.dataset.v)); if (v === s.maxAtOnce) return; s.maxAtOnce = v; act("SetAtOnce", { v }); render("keep"); },
+		atOnce: (el) => { const s = shop(); const v = Math.max(0, Math.min(s.maxAtOnceCap || 12, s.maxAtOnce + +el.dataset.v)); if (v === s.maxAtOnce) return; s.maxAtOnce = v; act("SetAtOnce", { v }); render("keep"); },
 		buy: (el) => { act("Buy", { v: +el.dataset.v }); },
 		bind: (el) => { U.capture = U.capture === el.dataset.v ? null : el.dataset.v; escCapture(!!U.capture); render("keep"); },
 		unbind: (el) => { const k = S.cfg.keys.find((x) => x.id === el.dataset.v); k.code = 0; k.name = ""; send("ui", { key: k.id, v: 0 }); sound("uiselectoff"); render("keep"); },
