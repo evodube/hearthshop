@@ -1,6 +1,7 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Customers.h"
+#include "RE/B/BSNavmeshObstacleData.h"
 #include "sim/NavCut.h"
 #include "sim/NavFill.h"
 
@@ -82,7 +83,6 @@ namespace Customers
 			std::size_t               planAt = 0;
 			std::vector<RE::FormID>   visited;  // shelves they've been to this visit: never again
 			bool                      paid = false;            // been to the counter: next, the way out
-			bool                      mustBuy = false;         // looked round and bought nothing: they take one thing anyway
 			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
 			int                       payTries = 0;  // (no way to the counter's front: tried again this many times)
@@ -2958,7 +2958,7 @@ namespace Customers
 
 		// Next stop: a shelf, the counter, or the way out
 		// what they'd take of these, if made to choose: what they want most, the cheapest of those
-		const sim::StockItem* Favourite(const Visitor& a_v, const std::vector<sim::StockItem>& a_items, float a_markup)
+		[[maybe_unused]] const sim::StockItem* Favourite(const Visitor& a_v, const std::vector<sim::StockItem>& a_items, float a_markup)
 		{
 			const sim::StockItem* best = nullptr;
 			for (const auto& it : a_items) {
@@ -3022,11 +3022,7 @@ namespace Customers
 				auto*       oa = ActorOf(o);
 				const char* nm = oa ? oa->GetDisplayFullName() : nullptr;
 				if (o.paid) {
-					if ((haveRef && toCounter(o) > 80.0f) || paidAt == g_paidAt.end() || g_chatClock - paidAt->second > 15.0f) {
-						o.called = false;  // (off the counter's front: the next one's turn)
-					} else {
-						busy = true;
-					}
+					o.called = false;  // (paid: the next one's turn, 2 s on)
 					continue;
 				}
 				if (!oa || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
@@ -3073,8 +3069,12 @@ namespace Customers
 			auto*       na = ActorOf(*next);
 			const char* nm = na ? na->GetDisplayFullName() : nullptr;
 			Log(fmt::format("{}: nearest the counter of those waiting ({:.0f} off): called up to pay", nm && *nm ? nm : "?", best));
-			// (stood waiting, or on their way to a place in line: up now; stepping aside for someone: when they're back)
-			if (!next->aside && (next->phase == Phase::Wandering || (next->phase == Phase::Walking && next->after == Phase::Wandering))) {
+			// (looking round, or looking on at a shelf meanwhile, or on their way to one: up now; stepping aside for
+			// someone: when they're back)
+			if (!next->aside && (next->phase == Phase::Wandering || next->phase == Phase::Browsing ||
+									(next->phase == Phase::Walking && (next->after == Phase::Wandering || next->after == Phase::Browsing)))) {
+				next->looking = 0;
+				next->browseFor = 0.0f;
 				next->phase = Phase::Wandering;
 				next->wander = 0.0f;
 				next->path.clear();
@@ -3395,22 +3395,8 @@ namespace Customers
 				Log("  looking the goods over from where they stand");
 				return;
 			}
-			// looked round and bought nothing: back to the shelf with the thing they want most, and they take it
-			if (a_v.bought == 0 && !a_v.paid && !a_v.mustBuy) {
-				a_v.mustBuy = true;
-				std::vector<Shops::Stack> stacks;
-				const auto                all = Shops::Stock(a_s, stacks);
-				if (const auto* fav = Favourite(a_v, all, a_s.state.markup); fav && fav->key < stacks.size()) {
-					if (stacks[fav->key].shelf && goTo(stacks[fav->key].shelf, Phase::Browsing)) {
-						return;
-					}
-					a_v.looking = 0;  // (no way there: they take it from where they stand)
-					a_v.timer = 0.0f;
-					a_v.phase = Phase::Browsing;
-					a_v.path.clear();
-					return;
-				}
-			}
+			// (looked round and bought nothing: they go. Nobody's sent back to a shelf to take something after all:
+			// what they didn't buy while they were at it, they don't)
 			if (a_v.bought > 0 && !a_v.paid) {
 				// The counter's area: where one pays, across the Hired Counter from the hand (her spot mirrored over it)
 				RE::NiPoint3 handRef;
@@ -3429,155 +3415,49 @@ namespace Customers
 				// counter's area, the nearest the counter). Till then, to the counter's area to wait. (Each had worked out
 				// their own turn from where they stood: one upstairs had taken it, and come all the way down the stairs
 				// while one stood by the counter waiting; and some took it at once, together, and piled up at its front)
-				const bool othersBusy = !a_v.called;
-				if (othersBusy) {
-					a_v.payTries = 0;  // (not their turn: their tries for the front start again when it is)
-					// Two waiting at most: a third, not in line yet, shops on (another shelf, another look, maybe another
-					// thing) and comes back to pay when there's room
-					// (in the order they first wanted to pay: one sent off to shop on has the first place free when they're
-					// back, before anyone who's wanted to pay since; and they buy nothing more meanwhile, only look)
+				// No line. One at a time: the one called goes up; the rest, wanting to pay, shop on meanwhile (a look only,
+				// nothing more taken) at a shelf near the counter, on its floor, not one they've been to; or, none left, a
+				// look round where they are. Called up when it's their turn, wherever they are (2 s after the last paid)
+				if (!a_v.called) {
+					a_v.payTries = 0;
 					if (a_v.payFrom < 0.0f) {
 						a_v.payFrom = g_chatClock;
 					}
-					if (a_v.lineSince < 0.0f) {
-						int waiting = 0, before = 0;
-						for (const auto& o : g_visitors) {
-							if (&o == &a_v || o.shop != a_v.shop || o.phase == Phase::Leaving || o.after == Phase::Leaving || o.paid) {
-								continue;
-							}
-							if (o.queueing && o.lineSince >= 0.0f) {
-								++waiting;
-							} else if (o.payFrom >= 0.0f && o.payFrom < a_v.payFrom) {
-								++before;  // (wanted to pay before them, shopping on for want of room: their place first)
-							}
-						}
-						if (waiting + before >= 2) {
-							a_v.wants.maxItems = (std::min)(a_v.wants.maxItems, a_v.bought);  // (nothing more: a look only)
-							std::vector<Shops::Stack> stacks;
-							Shops::Stock(a_s, stacks);
-							std::vector<RE::FormID> shelves;
-							for (const auto& st : stacks) {
-								auto* sr = st.shelf ? World::ByID(st.shelf) : nullptr;
-								// (another shelf: not the one they're standing at)
-								// (on their own floor: sent upstairs to pass the time, they spent it lost on the stairs. And near
-								// the counter, on its floor: sent to the far end of the shop, they were a long walk back when
-								// there was room in the line)
-								const bool nearCounter = !haveRef || (World::Dist2D(sr ? sr->GetPosition() : RE::NiPoint3(), RE::NiPoint3(payRef.x, payRef.y, payRef.z)) < 450.0f &&
-																		 sr && std::fabs(sr->GetPosition().z - payRef.z) < 120.0f);
-								if (sr && nearCounter && World::Dist2D(sr->GetPosition(), actor->GetPosition()) > 150.0f && !taken(st.shelf) &&
-									std::fabs(sr->GetPosition().z - actor->GetPosition().z) < 120.0f &&
-									std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
-									shelves.push_back(st.shelf);
-								}
-							}
-							std::shuffle(shelves.begin(), shelves.end(), g_rng);
-							for (const auto id : shelves) {
-								if (goTo(id, Phase::Browsing)) {
-									Log(fmt::format("{}: {} waiting to pay already ({} more before them): looks on ({:08X}) till there's room in the line",
-										actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", waiting, before, id));
-									return;
-								}
-							}
-							// (nowhere else to go: a look round where they are, and again)
-							a_v.wander = std::uniform_real_distribution<float>(3.0f, 5.0f)(g_rng);
-							a_v.phase = Phase::Wandering;
-							a_v.path.clear();
-							a_v.looking = 0;
-							a_v.timer = 0.0f;
-							return;
+					a_v.queueing = true;  // (wanting to pay: CallToPay's to call)
+					a_v.wants.maxItems = (std::min)(a_v.wants.maxItems, a_v.bought);  // (nothing more: a look only)
+					std::vector<Shops::Stack> stacks;
+					Shops::Stock(a_s, stacks);
+					std::vector<RE::FormID> shelves;
+					for (const auto& st : stacks) {
+						auto* sr = st.shelf ? World::ByID(st.shelf) : nullptr;
+						// (near the counter, on its floor: sent to the far end of the shop, or upstairs, they were a long walk
+						// back when it was their turn; and not the one they're stood at)
+						const bool nearCounter = sr && (!haveRef || (World::Dist2D(sr->GetPosition(), RE::NiPoint3(payRef.x, payRef.y, payRef.z)) < 450.0f &&
+																		std::fabs(sr->GetPosition().z - payRef.z) < 120.0f));
+						if (nearCounter && World::Dist2D(sr->GetPosition(), actor->GetPosition()) > 150.0f && !taken(st.shelf) &&
+							std::fabs(sr->GetPosition().z - actor->GetPosition().z) < 120.0f &&
+							std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
+							shelves.push_back(st.shelf);
 						}
 					}
-					// Waiting by the counter: along it a little back, on the side away from the door (the one who's paid
-					// walks out with nobody in the way), three along, then a row behind; a place for each one nearer
-					// (their place: by when they joined the line, not by who's nearest this moment: by that, each moved
-					// as another stepped by, and the line was forever shuffling about the shop)
-					if (a_v.lineSince < 0.0f) {
-						a_v.lineSince = g_chatClock;
-					}
-					int place = 1;
-					for (const auto& o : g_visitors) {
-						if (&o != &a_v && o.shop == a_v.shop && o.queueing && o.phase != Phase::Leaving && o.after != Phase::Leaving && o.lineSince >= 0.0f &&
-							(o.lineSince < a_v.lineSince || (o.lineSince == a_v.lineSince && o.actor < a_v.actor))) {
-							++place;
-						}
-					}
-					sim::Vec2 lineAt = from;
-					bool      lined = false;
-					if (haveRef) {
-						const auto door = EntryPoint(a_s);
-						float      sx = -fy, sy = fx;
-						if (sx * (door.x - payRef.x) + sy * (door.y - payRef.y) > 0.0f) {
-							sx = -sx, sy = -sy;
-						}
-						// Beside the one paying, along the counter's front (at the counter, as people wait at one): first
-						// on the side away from the door, then the other side, then a row out from the counter behind those;
-						// each place's spot tried that way round, the nearest free spot to it within a step
-						const int col = (place - 1) % 3 + 1, row = (place - 1) / 3;
-						struct Try
-						{
-							float side, along, back;
-						};
-						std::vector<Try> tries;
-						for (int r = row; r < row + 3; ++r) {
-							tries.push_back({ 1.0f, 70.0f * static_cast<float>(col), 70.0f * static_cast<float>(r) });
-							tries.push_back({ -1.0f, 70.0f * static_cast<float>(col), 70.0f * static_cast<float>(r) });
-						}
-						// (never straight behind the one paying: that's their way off the counter, and one stood there
-						// had them pushing past to leave)
-						for (const auto& t : tries) {
-							const sim::Vec2 want{ payRef.x + sx * t.side * t.along + fx * t.back, payRef.y + sy * t.side * t.along + fy * t.back, payRef.z };  // (by the counter, on its floor: from upstairs, down)
-							bool       ok = false;
-							const auto q = g_grid.NearestFree(want, ok, 2);
-							// (never on the spot one pays from: the one whose turn it is must get to it; nor where another
-							// waiting stands or is going)
-							bool taken = false;
-							for (const auto& o : g_visitors) {
-								if (&o == &a_v || o.shop != a_v.shop || !o.queueing) {
-									continue;
-								}
-								auto* oa = ActorOf(o);
-								const sim::Vec2 at = !o.path.empty() && o.phase == Phase::Walking ? o.path.back() : (oa ? V2(oa->GetPosition()) : sim::Vec2{});
-								taken = taken || std::hypot(at.x - q.x, at.y - q.y) < 45.0f;
-							}
-							const float qa = (q.x - payRef.x) * sx + (q.y - payRef.y) * sy, qb = (q.x - payRef.x) * fx + (q.y - payRef.y) * fy;
-							const bool  inTheWay = std::fabs(qa) < 55.0f && qb > -10.0f;  // (the payer's way out, straight back from the spot)
-							if (ok && !taken && !inTheWay && std::hypot(q.x - want.x, q.y - want.y) < 40.0f && std::hypot(q.x - payRef.x, q.y - payRef.y) > 55.0f &&
-								!g_grid.FindPath(from, q).empty()) {
-								lineAt = q;
-								lined = true;
-								break;
-							}
-						}
-					}
-					const sim::Vec2 here = from;
-					a_v.queueing = true;
-					a_v.wander = 2.0f;
-					a_v.looking = 0;
-					a_v.timer = 0.0f;
-					if (lined && std::hypot(lineAt.x - here.x, lineAt.y - here.y) > 40.0f) {
-						auto way = PathAround(a_v, here, lineAt);
-						if (!way.empty()) {
-							if (!a_v.inLine) {
-								Log(fmt::format("{}: waits their turn to pay ({} in line), at {:.0f},{:.0f}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
-									place, lineAt.x, lineAt.y));
-							}
-							a_v.inLine = true;
-							a_v.wander = 0.0f;  // (no looking again till they're there: then a couple of seconds, and again)
-							Hold(actor, false);
-							a_v.path = std::move(way);
-							NewWalk(a_v);
-							a_v.phase = Phase::Walking;
-							a_v.after = Phase::Wandering;
+					std::shuffle(shelves.begin(), shelves.end(), g_rng);
+					for (const auto id : shelves) {
+						if (goTo(id, Phase::Browsing)) {
+							Log(fmt::format("{}: wants to pay, not their turn yet: looks on ({:08X}) till they're called",
+								actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", id));
 							return;
 						}
 					}
 					if (!a_v.inLine) {
-						Log(fmt::format("{}: waits their turn to pay ({} in line), where they are ({:.0f},{:.0f})",
-							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", place, here.x, here.y));
+						Log(fmt::format("{}: wants to pay, not their turn yet: a look round where they are till they're called",
+							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
 					}
 					a_v.inLine = true;
+					a_v.wander = std::uniform_real_distribution<float>(3.0f, 5.0f)(g_rng);
 					a_v.phase = Phase::Wandering;
 					a_v.path.clear();
+					a_v.looking = 0;
+					a_v.timer = 0.0f;
 					Hold(actor, true);
 					return;
 				}
@@ -3734,18 +3614,6 @@ namespace Customers
 			for (const auto& sale : sales) {
 				if (sale.key < stacks.size()) {
 					a_v.picks.push_back({ stacks[sale.key], sale });
-				}
-			}
-			// nobody leaves empty-handed: made to choose, one of what they want most (the cheapest of those)
-			if (a_v.mustBuy && a_v.bought == 0 && a_v.picks.empty()) {
-				if (const auto* fav = Favourite(a_v, here, a_s.state.markup); fav && fav->key < stacks.size()) {
-					sim::Sale sale;
-					sale.key = fav->key;
-					sale.count = 1;
-					sale.gold = sim::PriceOf(fav->value, a_s.state.markup);
-					sale.who = a_v.wants.kind;
-					a_v.picks.push_back({ stacks[fav->key], sale });
-					Log("  takes one thing anyway (nobody leaves empty-handed)");
 				}
 			}
 		}
