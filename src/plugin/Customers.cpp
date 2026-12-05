@@ -80,6 +80,7 @@ namespace Customers
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
+			std::vector<RE::FormID>   visited;  // shelves they've been to this visit: never again
 			bool                      paid = false;            // been to the counter: next, the way out
 			bool                      mustBuy = false;         // looked round and bought nothing: they take one thing anyway
 			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
@@ -2908,12 +2909,8 @@ namespace Customers
 				}
 			}
 			std::shuffle(shelves.begin(), shelves.end(), g_rng);
-			// a browse, not an errand: two to five shelves (as many as there are), and now and then back to one already
-			// looked at, as people do
+			// a browse, not an errand: two to five shelves (as many as there are), each once
 			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(2 + g_rng() % 4)));
-			if (shelves.size() >= 2 && g_rng() % 4 == 0) {
-				shelves.push_back(shelves[g_rng() % (shelves.size() - 1)]);
-			}
 			v.plan = shelves;
 			// straight to the first shelf (a few seconds' looking round first had them stand at the door, turned back to it)
 			v.phase = Phase::Walking;
@@ -3061,7 +3058,7 @@ namespace Customers
 				return;
 			}
 			const auto from = V2(actor->GetPosition());
-			auto       goTo = [&](RE::FormID a_ref, Phase a_after, int a_back = -2, int a_only = -1) -> bool {
+			auto       goToOnce = [&](RE::FormID a_ref, Phase a_after, int a_back = -2, int a_only = -1) -> bool {
                 auto*     r = World::ByID(a_ref);
                 sim::Vec2 c;
                 float     hx, hy, yaw;
@@ -3285,6 +3282,14 @@ namespace Customers
                 a_v.after = a_after;
                     if (a_after == Phase::Paying) { a_v.payWalkFrom = g_chatClock; }
                 return true;
+			};
+			// (a shelf once a visit: back to one already looked at, they went round and round the same few)
+			auto goTo = [&](RE::FormID a_ref, Phase a_after, int a_back = -2, int a_only = -1) -> bool {
+				const bool shelf = a_after == Phase::Browsing;
+				if (shelf && std::find(a_v.visited.begin(), a_v.visited.end(), a_ref) != a_v.visited.end()) {
+					return false;
+				}
+				return goToOnce(a_ref, a_after, a_back, a_only);
 			};
 			// One customer at a shelf at a time: a shelf someone else is at (or on their way to) goes after the free ones;
 			// if every one left is taken, they look round a few seconds and try again (after a few goes, it's passed over)
@@ -4750,6 +4755,11 @@ namespace Customers
 					break;
 				}
 			case Phase::Browsing:
+				// (been to it: never again this visit. Counted once they're at it, not when they set out: turned back
+				// from the door, they go on to the one they were making for)
+				if (a_v.looking && std::find(a_v.visited.begin(), a_v.visited.end(), a_v.looking) == a_v.visited.end()) {
+					a_v.visited.push_back(a_v.looking);
+				}
 				if (a_v.browseFor <= 0.0f) {
 					// how long at this one: half again either way of the setting (rolled once; rolled each frame it was
 					// always about the shortest)
