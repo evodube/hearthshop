@@ -1407,6 +1407,38 @@ namespace Customers
 					// visit, customers were walked into the furniture, a table upstairs, by the game's own way)
 					++g_navCutTries;
 					g_navCutRetry = g_navCutTries <= 12 ? 10.0f : 0.0f;
+					// what the game's cutting round: each obstacle's thing, by its collision body. One of the shop's own
+					// goods lying loose (not held still): taken up and put back, held, so the game lets it go
+					std::string what;
+					std::vector<const RE::BSNavmeshObstacleData*> seen;
+					if (nm->triangleToObstacleMap) {
+						for (const auto& e : *nm->triangleToObstacleMap) {
+							const auto* od = e.second.get();
+							if (!od || std::find(seen.begin(), seen.end(), od) != seen.end()) {
+								continue;
+							}
+							seen.push_back(od);
+							auto* body = od->rigidBody.get();
+							auto* hk = body ? static_cast<RE::hkpWorldObject*>(body->referencedObject.get()) : nullptr;
+							auto* who = hk ? RE::TESHavokUtilities::FindCollidableRef(hk->collidable) : nullptr;
+							auto* wb = who ? who->GetBaseObject() : nullptr;
+							const bool good = who && std::any_of(a_s.goods.begin(), a_s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == who->GetFormID(); });
+							what += who ? fmt::format(" {} ({:08X}, base {:08X}) at {:.0f},{:.0f},{:.0f}{};", wb && wb->GetName() && *wb->GetName() ? wb->GetName() : "?",
+											  who->GetFormID(), wb ? wb->GetFormID() : 0, who->GetPosition().x, who->GetPosition().y, who->GetPosition().z,
+											  good ? ", one of the shop's goods: put back and held" : "")
+							                : fmt::format(" something ({}) over {:.0f},{:.0f} to {:.0f},{:.0f};", body ? "a body the game doesn't tie to anything" : "no body",
+											  od->aabbMin.x, od->aabbMin.y, od->aabbMax.x, od->aabbMax.y);
+							if (good) {
+								const auto gid = who->GetFormID();
+								SKSE::GetTaskInterface()->AddTask([gid] {
+									if (auto* r = World::ByID(gid)) {
+										World::Reload(r, [] {});
+									}
+								});
+							}
+						}
+					}
+					Log(fmt::format("  navmesh {:08X}: what the game's cutting round:{}", id, what.empty() ? " (none found)" : what));
 					Log(fmt::format("  navmesh {:08X}: the game's own cuts in it ({} obstacle(s), {} triangle(s) under them): left as it is{}", id,
 						nm->obstacles.size(), nm->triangleToObstacleMap ? nm->triangleToObstacleMap->size() : 0,
 						g_navCutRetry > 0.0f ? fmt::format("; tried again in 10 s ({} of 12)", g_navCutTries) : std::string("; no more tries this visit")));
@@ -3427,8 +3459,12 @@ namespace Customers
 							for (const auto& st : stacks) {
 								auto* sr = st.shelf ? World::ByID(st.shelf) : nullptr;
 								// (another shelf: not the one they're standing at)
-								// (on their own floor: sent upstairs to pass the time, they spent it lost on the stairs)
-								if (sr && World::Dist2D(sr->GetPosition(), actor->GetPosition()) > 150.0f && !taken(st.shelf) &&
+								// (on their own floor: sent upstairs to pass the time, they spent it lost on the stairs. And near
+								// the counter, on its floor: sent to the far end of the shop, they were a long walk back when
+								// there was room in the line)
+								const bool nearCounter = !haveRef || (World::Dist2D(sr ? sr->GetPosition() : RE::NiPoint3(), RE::NiPoint3(payRef.x, payRef.y, payRef.z)) < 450.0f &&
+																		 sr && std::fabs(sr->GetPosition().z - payRef.z) < 120.0f);
+								if (sr && nearCounter && World::Dist2D(sr->GetPosition(), actor->GetPosition()) > 150.0f && !taken(st.shelf) &&
 									std::fabs(sr->GetPosition().z - actor->GetPosition().z) < 120.0f &&
 									std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
 									shelves.push_back(st.shelf);
