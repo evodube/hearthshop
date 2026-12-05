@@ -3374,8 +3374,10 @@ namespace Customers
 				if (upstairsFull(a_ref)) {
 					return true;
 				}
+				// (one only looking on, waiting to be called to pay, holds no shelf: every shelf near the counter held by
+				// them, those coming in found nowhere to go, looked round by the door, and left)
 				return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
-					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref &&
+					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref && !(o.queueing && !o.called) &&
 					       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
 				});
 			};
@@ -5248,7 +5250,7 @@ namespace Customers
 	// 'CUST' version 1: who was mid-visit, and where they go back to
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('CUST', 1)) {
+		if (!a_i->OpenRecord('CUST', 2)) {
 			return;
 		}
 		const std::uint32_t n = static_cast<std::uint32_t>(g_visitors.size());
@@ -5260,12 +5262,20 @@ namespace Customers
 			a_i->WriteRecordData(&v.marker, sizeof(v.marker));
 			a_i->WriteRecordData(&in, sizeof(in));
 		}
+		// (who's been in, the last game day, and when: kept with the save. Lost on every load, the same people came
+		// back in again and again)
+		const std::uint32_t r = static_cast<std::uint32_t>(g_recentAt.size());
+		a_i->WriteRecordData(&r, sizeof(r));
+		for (const auto& [at, id] : g_recentAt) {
+			a_i->WriteRecordData(&at, sizeof(at));
+			a_i->WriteRecordData(&id, sizeof(id));
+		}
 	}
 
 	void LoadRecord(SKSE::SerializationInterface* a_i, std::uint32_t a_version)
 	{
 		g_visitors.clear();
-		if (a_version != 1) {
+		if (a_version != 1 && a_version != 2) {
 			return;
 		}
 		std::uint32_t n = 0;
@@ -5285,6 +5295,22 @@ namespace Customers
 			a_i->ResolveFormID(m, v.marker);
 			v.interior = in != 0;
 			g_visitors.push_back(std::move(v));
+		}
+		if (a_version >= 2) {
+			std::uint32_t r = 0;
+			if (a_i->ReadRecordData(&r, sizeof(r)) == sizeof(r) && r <= 4096) {
+				for (std::uint32_t k = 0; k < r; ++k) {
+					double     at = 0.0;
+					RE::FormID id = 0, now = 0;
+					if (a_i->ReadRecordData(&at, sizeof(at)) != sizeof(at) || a_i->ReadRecordData(&id, sizeof(id)) != sizeof(id)) {
+						break;
+					}
+					if (a_i->ResolveFormID(id, now) && now) {
+						g_recent.insert(now);
+						g_recentAt.push_back({ at, now });
+					}
+				}
+			}
 		}
 		// everyone who was mid-visit goes home once the game is running
 		SKSE::GetTaskInterface()->AddTask([]() { SendAllHome(); });

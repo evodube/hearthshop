@@ -744,12 +744,14 @@ namespace Staff
 			if (Reclaim(a_w, a, spot, a_dt)) {
 				return true;
 			}
-			// Someone on the way to pay, or being served: stood (the serve package: where she is, not moved or
-			// turned). Nobody: leaning on the counter
+			// Customers in the shop: stood (the serve package: where she is, not moved or turned), the whole time
+			// they're in. The shop empty: leaning on the counter. (Stood for each one coming to pay and back on the
+			// lean after, one at a time, she went down onto the counter and up again for every customer, each time
+			// through the counter's way in and its idles)
 			if (a_w.serving > 0.0f) {
 				a_w.serving -= a_dt;
 			}
-			const bool someone = a_w.serving > 0.0f || Customers::ComingToCounter(a_w.shop);
+			const bool someone = a_w.serving > 0.0f || Customers::ComingToCounter(a_w.shop) || Customers::InShop() > 0;
 			SetRank(a_w, a, someone ? kServe : kLean);
 			// at the counter: leaning on it, or stood within reach of her spot (a little further to stop being there)
 			const bool  inFurniture = a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal;
