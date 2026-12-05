@@ -3376,14 +3376,29 @@ namespace Customers
 				}
 				// (one only looking on, waiting to be called to pay, holds no shelf: every shelf near the counter held by
 				// them, those coming in found nowhere to go, looked round by the door, and left)
-				return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+				// Two at a shelf, table or chest a metre and more along its face (one each side of its middle: the way
+				// there keeps off where the other stands); one at anything narrower
+				const auto at = std::count_if(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
 					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref && !(o.queueing && !o.called) &&
 					       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
 				});
+				sim::Vec2 c;
+				float     hx = 0.0f, hy = 0.0f, yaw = 0.0f;
+				auto*     r = World::ByID(a_ref);
+				const int room = r && Footprint(r, c, hx, hy, yaw) && 2.0f * (std::max)(hx, hy) >= 100.0f ? 2 : 1;
+				return at >= room;
 			};
 			if (a_v.planAt < a_v.plan.size()) {
 				std::stable_partition(a_v.plan.begin() + a_v.planAt, a_v.plan.end(), [&](RE::FormID id) { return !taken(id); });
-				if (taken(a_v.plan[a_v.planAt])) {
+				// (only upstairs ones left, and upstairs full: passed over at once, no waiting about for room up there)
+				const bool upOnly = std::all_of(a_v.plan.begin() + static_cast<std::ptrdiff_t>(a_v.planAt), a_v.plan.end(),
+					[&](RE::FormID id) { return upstairsFull(id) || !taken(id); });
+				if (taken(a_v.plan[a_v.planAt]) && upOnly) {
+					while (a_v.planAt < a_v.plan.size() && upstairsFull(a_v.plan[a_v.planAt])) {
+						++a_v.planAt;
+					}
+				}
+				if (a_v.planAt < a_v.plan.size() && taken(a_v.plan[a_v.planAt])) {
 					if (a_v.waitedFor++ < 4) {
 						a_v.wander = std::uniform_real_distribution<float>(2.0f, 4.0f)(g_rng);
 						a_v.phase = Phase::Wandering;
@@ -4028,34 +4043,10 @@ namespace Customers
 					break;
 				}
 				{
-					// a few steps to somewhere free nearby
-					const sim::Vec2 from = V2(pos);
-					for (int t = 0; t < 8; ++t) {
-						const float ang = std::uniform_real_distribution<float>(0.0f, 6.2832f)(g_rng);
-						const float d = std::uniform_real_distribution<float>(70.0f, 180.0f)(g_rng);
-						bool        ok = false;
-						const auto  spot = g_grid.NearestFree({ from.x + std::sin(ang) * d, from.y + std::cos(ang) * d, from.z }, ok, 6);
-						if (!ok) {
-							continue;
-						}
-						auto path = PathAround(a_v, from, spot);
-						// (on their own floor all the way: idle steps on to a stair were where people stuck, on its treads
-						// or under it)
-						if (std::any_of(path.begin(), path.end(), [&](const sim::Vec2& a_w) { return std::fabs(a_w.z - from.z) > 20.0f; })) {
-							continue;
-						}
-						if (!path.empty()) {
-							a_v.path = std::move(path);
-							NewWalk(a_v);
-							a_v.looking = 0;
-							a_v.phase = Phase::Walking;
-							a_v.after = Phase::Wandering;
-							break;
-						}
-					}
-					if (a_v.phase == Phase::Wandering) {
-						a_v.timer += a_dt;  // (nowhere to step to: they stand and look round)
-					}
+					// Stood where they are, looking round: no random steps about. A few steps to somewhere free nearby, each
+					// time they waited (for a shelf someone was at, for room upstairs), had them walk in circles round the
+					// shop, and by the door into its walls (Estel)
+					a_v.timer += a_dt;
 					break;
 				}
 			case Phase::Walking:
