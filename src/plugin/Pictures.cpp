@@ -494,6 +494,12 @@ namespace Pictures
 				++it;
 				continue;
 			}
+			// (only while they're on their feet: sat, leaning on a counter, lying down, at a workbench or mid-idle, their
+			// portrait came out in that pose, not standing. Asked again once they're up)
+			if (a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal || a->GetOccupiedFurniture()) {
+				++it;
+				continue;
+			}
 			bool has = false;
 			{
 				std::lock_guard lk(g_mtx);
