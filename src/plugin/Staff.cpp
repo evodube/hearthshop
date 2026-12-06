@@ -2,6 +2,7 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Staff.h"
 
+#include "Chatter.h"
 #include "Customers.h"
 #include "Display.h"
 #include "Goods.h"
@@ -1268,7 +1269,9 @@ namespace Staff
 			return false;
 		}
 		// (Say: the game picks a line of the topic's for them, by its own conditions: their voice, the hour...)
-		return Call(a_a, "Say", topic, static_cast<RE::Actor*>(nullptr), false);
+		const bool sent = Call(a_a, "Say", topic, static_cast<RE::Actor*>(nullptr), false);
+		Chatter::Said(a_a, a_topic, sent);  // (followed in the chatter log, to its subtitle going)
+		return sent;
 	}
 
 	bool AtCounter(int a_shopId)

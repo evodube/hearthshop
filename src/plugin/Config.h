@@ -81,6 +81,7 @@ namespace Config
 		bool debugGrid = false;          // show the customers' walk grid on the Furnish page
 		bool logInput = false;
 		bool logCustomers = true;
+		bool logChatter = true;          // every line Hearthshop has someone say, followed to its subtitle going (Hearthshop.log)
 	};
 
 	const Values& Get();

@@ -130,6 +130,7 @@ namespace Config
 		v.debugGrid = Bool("Debug", "WalkGrid", v.debugGrid);
 		v.logInput = Bool("Debug", "LogInput", v.logInput);
 		v.logCustomers = Bool("Debug", "LogCustomers", v.logCustomers);
+		v.logChatter = Bool("Debug", "LogChatter", v.logChatter);
 		g_values = v;
 		spdlog::info("Settings loaded: ledger {}, up to {} customers", KeyName(v.ledgerKey), v.maxCustomers);
 	}
@@ -198,6 +199,7 @@ namespace Config
 		PutB("Debug", "WalkGrid", v.debugGrid);
 		PutB("Debug", "LogInput", v.logInput);
 		PutB("Debug", "LogCustomers", v.logCustomers);
+		PutB("Debug", "LogChatter", v.logChatter);
 	}
 
 	namespace

@@ -12,6 +12,7 @@
 // You should have received a copy of the GNU General Public License along with this program (LICENSE.txt).
 // If not, see <https://www.gnu.org/licenses/>.
 
+#include "Chatter.h"
 #include "Config.h"
 #include "Customers.h"
 #include "Flyers.h"
@@ -143,6 +144,7 @@ namespace
 		Display::Tick(dt);
 		Display::KeepLids();
 		Staff::Tick(dt);
+		Chatter::Tick(dt);
 		Terrain::Tick(dt);
 		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
 		Ledger::Tick();
@@ -340,6 +342,7 @@ namespace
 			InstallUpdateHook();
 			Customers::InstallServeHooks();  // (talking to a customer waiting at the counter serves them)
 			Flyers::Install();               // (a flyer's text, and the line to give one)
+			Chatter::Install();              // (the chatter log: each line said, to its subtitle going)
 			if (auto* ui = RE::UI::GetSingleton()) {
 				static MenuSink s_menus;
 				ui->AddEventSink<RE::MenuOpenCloseEvent>(&s_menus);
