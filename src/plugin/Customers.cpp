@@ -641,6 +641,21 @@ namespace Customers
 			return true;
 		}
 
+		// a piece's catalog entry (what it's for: a shelf, decor, a light), or null
+		const EspIds::CatalogEntry* CatalogEntryOf(const RE::TESObjectREFR* a_ref)
+		{
+			const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return nullptr;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
+					return &e;
+				}
+			}
+			return nullptr;
+		}
+
 		// The floor a piece is on: by its bottom, not its origin. A rack hung on the wall downstairs has its origin up
 		// near the floor above; by that it was taken for upstairs, and customers went up the stairs to stand over it.
 		// Its bottom under 200 over the ground floor: the ground floor's (no floor above is that low)
@@ -2969,6 +2984,12 @@ namespace Customers
 				const RE::FormID at = g.on && !chest ? g.on : g.ref;
 				if (Shops::Private(a_s, g.ref) || Shops::Private(a_s, g.on)) {
 					continue;  // (the hands' own, past a Staff Door or on their furniture)
+				}
+				// (decor, a light, a seat: for show, never somewhere to shop. A good on a hung wall piece downstairs had
+				// customers walking to it to shop, up the stairs)
+				if (const auto* e = on ? CatalogEntryOf(on) : nullptr;
+					e && (e->cat == EspIds::Cat::Decor || e->cat == EspIds::Cat::Light || e->cat == EspIds::Cat::Seat)) {
+					continue;
 				}
 				if (World::ByID(at) && std::find(shelves.begin(), shelves.end(), at) == shelves.end()) {
 					shelves.push_back(at);
