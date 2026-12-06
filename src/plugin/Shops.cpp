@@ -179,37 +179,8 @@ namespace Shops
 						ours && s ? fmt::format("{}'s {} door", s->name, inside ? "inside" : "front") : std::string("not a shop's"));
 				}
 				if (ours && s && ref->extraList.GetByType<RE::ExtraTeleport>()) {
-					// a linked door: the game takes you through itself; the doors are shut behind you. Not taken through
-					// in a second and a half (still in the same cell: the game let the door be used, 20 times over half a
-					// minute, and never took you out of the Apothecary), Hearthshop takes you through itself
+					// a linked door: the game takes you through itself; the doors are shut behind you
 					ShutDoorsSoon(s->id);
-					if (a_e->actionRef && a_e->actionRef->IsPlayerRef()) {
-						auto*            cell = a_e->actionRef->GetParentCell();
-						const RE::FormID cid = cell ? cell->GetFormID() : 0;
-						const int        id = s->id;
-						const RE::FormID by = ref->GetFormID();
-						std::thread([id, inside, by, cid]() {
-							std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-							SKSE::GetTaskInterface()->AddTask([id, inside, by, cid]() {
-								auto* shop = ById(id);
-								auto* player = RE::PlayerCharacter::GetSingleton();
-								auto* now = player ? player->GetParentCell() : nullptr;
-								static auto s_last = std::chrono::steady_clock::time_point{};
-								const auto  t = std::chrono::steady_clock::now();
-								if (!shop || !player || !cid || !now || now->GetFormID() != cid || t - s_last < std::chrono::seconds(5)) {
-									return;  // (through, or somewhere else; or just taken through, the door used again meanwhile)
-								}
-								s_last = t;
-								spdlog::info("{}: the {} door was used, and the game didn't take you through: taken through by Hearthshop", shop->name,
-									inside ? "inside" : "front");
-								if (inside) {
-									GoOutside(*shop, player, by);
-								} else {
-									GoInside(*shop, player, by);
-								}
-							});
-						}).detach();
-					}
 					return RE::BSEventNotifyControl::kContinue;
 				}
 				if (ours && s) {
