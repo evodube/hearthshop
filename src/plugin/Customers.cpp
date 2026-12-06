@@ -3873,7 +3873,7 @@ namespace Customers
 		// a hand at work in the shop: someone at the counter to pay
 		bool HandIn(const Shops::Shop& a_s) { return !a_s.hires.empty(); }
 		// you're in the shop's room to serve them yourself (the setting on): they take what they chose to the counter
-		bool YouServe(const Shops::Shop& a_s) { return Config::Get().serveYourself && Shops::Current() == &a_s; }
+		bool YouServe(const Shops::Shop& a_s) { return a_s.serveYourself && Shops::Current() == &a_s; }
 
 		// ---- orders: now and then someone asks for something they came for that isn't out. Something the shop deals
 		// in, that merchants sell (a VendorItem keyword), within their means; a few of the small things
@@ -3924,7 +3924,7 @@ namespace Customers
 
 		void MaybeAsk(Visitor& a_v, Shops::Shop& a_s)
 		{
-			if (a_v.asked || !Config::Get().orders || Shops::Current() != &a_s || static_cast<int>(a_s.orders.size()) >= Shops::kMaxOrders) {
+			if (a_v.asked || !a_s.takeOrders || Shops::Current() != &a_s || static_cast<int>(a_s.orders.size()) >= Shops::kMaxOrders) {
 				return;
 			}
 			a_v.asked = true;
@@ -5160,7 +5160,7 @@ namespace Customers
 		// a customer at the counter with things to pay for, whom you could serve now (not the hand already at it)
 		Visitor* ToServe(const RE::TESObjectREFR* a_ref)
 		{
-			if (!a_ref || !Config::Get().serveYourself) {
+			if (!a_ref) {
 				return nullptr;
 			}
 			for (auto& v : g_visitors) {
@@ -5168,7 +5168,7 @@ namespace Customers
 					continue;
 				}
 				auto* s = Shops::ById(v.shop);
-				if (!s || Shops::Current() != s || (HandIn(*s) && v.timer > 0.0f)) {
+				if (!s || !s->serveYourself || Shops::Current() != s || (HandIn(*s) && v.timer > 0.0f)) {
 					return nullptr;
 				}
 				return &v;

@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 18;
+	constexpr std::uint32_t kShopsVersion = 19;
 
 	namespace
 	{
@@ -374,6 +374,8 @@ namespace Shops
 		s.id = g_nextId++;
 		s.kind = a_kind;
 		s.maxAtOnce = (std::min)(Config::Get().maxCustomers, MaxAtOnceCap(s.kind));  // (the ini's MaxAtOnce: a new shop's to start with)
+		s.serveYourself = Config::Get().serveYourself;  // (and its ServeYourself and Orders)
+		s.takeOrders = Config::Get().orders;
 		s.name = sim::IsStall(a_kind) ? Lang::F("{player}'s Stall", fmt::arg("player", PlayerName())) :
 		                                Lang::F("{player}'s {kind}", fmt::arg("player", PlayerName()), fmt::arg("kind", Lang::T(sim::KindName(a_kind))));
 		s.building = a_building->GetFormID();
@@ -2176,6 +2178,8 @@ namespace Shops
 			for (const auto& h : s.hires) {
 				W(a_i, h.lean);
 			}
+			// version 19: serve them yourself, take orders (each shop its own)
+			W(a_i, static_cast<std::uint8_t>((s.serveYourself ? 1 : 0) | (s.takeOrders ? 2 : 0)));
 		}
 	}
 
@@ -2416,6 +2420,12 @@ namespace Shops
 							s.hires[j].lean = now;
 						}
 					}
+				}
+				s.serveYourself = Config::Get().serveYourself;  // (saved before version 19: the ini's, for every shop)
+				s.takeOrders = Config::Get().orders;
+				if (std::uint8_t fl = 0; ok && a_version >= 19 && (ok = R(a_i, fl))) {
+					s.serveYourself = (fl & 1) != 0;
+					s.takeOrders = (fl & 2) != 0;
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

@@ -341,6 +341,12 @@ namespace Ledger
 				ImGui::GetContentRegionAvail().x);
 			Soft(sim::IsStall(s.kind) ? Lang::T("How many can be at the stall at the same time.") : Lang::T("How many people can be inside at the same time."));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
+			// ---- at the counter (this shop's own)
+			ImGui::Checkbox(Lang::T("Serve them yourself"), &s.serveYourself);
+			Soft(Lang::T("With you here and no hand at work, customers wait at the counter for you to serve them."));
+			ImGui::Checkbox(Lang::T("Take orders"), &s.takeOrders);
+			Soft(Lang::T("Now and then a customer asks for something you don't have out: bring it from your pack within a week for a good price."));
+			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- the ground round it (this shop's own)
 			if (!sim::IsStall(s.kind) && Terrain::Active() && Config::Get().shapeGround) {
 				Theme::SectionLabel(Lang::T("Ground Around It"));

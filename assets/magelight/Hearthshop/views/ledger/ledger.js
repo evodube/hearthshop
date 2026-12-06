@@ -283,6 +283,11 @@
 		h += '<div class="price"><div>' + priceScale(s) + '<input class="range" id="markup" type="range" min="50" max="300" step="1" value="' + Math.round(s.markup * 100) + '" style="--p:' + p(s.markup * 100, 50, 300) + '%"></div><div><div class="pctbig" id="pctbig">' + Math.round(s.markup * 100) + '<small>%</small></div><div class="verdict ' + v[1] + '" id="verdict">' + esc(v[0]) + "</div></div></div>";
 		h += '<div class="row mt"><span class="note grow">' + esc(tf("Of each good's value. The town's fair price is {percent}%.", { percent: Math.round(s.fair * 100) })) + '</span><button class="btn sm" data-act="fair">' + esc(t("Fair price")) + "</button></div></div>";
 		h += '<div class="sheet"><h2>' + esc(t("Customers at once")) + '</h2><div class="field"><div class="main"><div class="s">' + esc(s.stall ? t("How many can be at the stall at the same time.") : t("How many people can be inside at the same time.")) + '</div></div><div class="stepper"><button data-act="atOnce" data-v="-1" data-ml-sound="uiselectoff">−</button><b>' + s.maxAtOnce + '</b><button data-act="atOnce" data-v="1" data-ml-sound="uiselecton">+</button></div></div><div class="note">' + esc(s.maxAtOnce === 0 ? t("Nobody comes in") : s.maxAtOnce === 1 ? t("1 at a time") : tf("{count} at a time", { count: s.maxAtOnce })) + "</div></div>";
+		// (this shop's own: serving them yourself, and orders)
+		const shopSw = (key, act, title, sub) => '<div class="setting"><div class="main"><div class="t">' + esc(t(title)) + '</div><div class="s">' + esc(t(sub)) + '</div></div><div class="ctl"><button class="switch' + (s[key] ? " on" : "") + '" data-act="shopSw" data-key="' + key + '" data-call="' + act + '" aria-label="' + esc(t(title)) + '"></button></div></div>';
+		h += '<div class="sheet"><h2>' + esc(t("At the counter")) + "</h2>" +
+			shopSw("serveYourself", "SetServeYourself", "Serve them yourself", "With you here and no hand at work, customers wait at the counter for you to serve them.") +
+			shopSw("takeOrders", "SetTakeOrders", "Take orders", "Now and then a customer asks for something you don't have out: bring it from your pack within a week for a good price.") + "</div>";
 		if (!s.stall && s.ground.on) {
 			const m = s.ground.reach / 70;
 			h += '<div class="sheet"><h2>' + esc(t("Ground around it")) + '</h2><div class="field"><div class="main"><input class="range" id="ground" type="range" min="0" max="' + (s.ground.max / 70).toFixed(1) + '" step="0.1" value="' + m.toFixed(1) + '" style="--p:' + p(m, 0, s.ground.max / 70) + '%"></div><div class="v" id="groundv">' + esc(m < 0.05 ? t("Under it") : tf("{metres} m", { metres: m.toFixed(1) })) + '</div></div><div class="note">' + esc(t("Level with the door under the shop and 2.5 m all round it, then sloped back into the land by this far past its walls. Changes show the next time the area loads.")) + "</div></div>";
@@ -343,9 +348,9 @@
 			sl("arrivalScale", N("How often they come"), N("On top of the shop's own trade: its kind, reputation, prices and stock."), 0, 5, 0.05, "x") +
 			sl("browseSeconds", N("Time at each shelf"), N("How long a customer looks before deciding."), 1, 30, 1, "s") +
 			sw("chatter", N("Chatter"), N("Customers and your hand talk, in their own voices and the game's own lines.")) +
-			sw("serveYourself", N("Serve them yourself"), N("With no hand at work, customers wait at the counter for you: talk to them to ring it up. Quick service earns a tip.")) +
+			sw("serveYourself", N("Serve them yourself"), N("For new shops (each shop has its own, on its Business page): with no hand at work, customers wait at the counter for you. Talk to them to ring it up. Quick service earns a tip.")) +
 			sw("flyers", N("Flyers"), N("Print flyers on a shop's page and give them to people round the land (talk to them): customers come from where they went.")) +
-			sw("orders", N("Orders"), N("Now and then someone asks for something you don't have out. Bring it from your pack within a week for a good price.")) +
+			sw("orders", N("Orders"), N("For new shops (each shop has its own, on its Business page): now and then someone asks for something you don't have out. Bring it from your pack within a week for a good price.")) +
 			sl("searchRadius", N("Town radius"), N("How far from the shop's door people are taken from."), 1000, 200000, 1000, "n") +
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
 			sw("stallWalkers", N("People walk up to stalls"), N("Off: stalls only trade while you're away.")) + who + "</div>";
@@ -619,6 +624,7 @@
 		renamePiece: (el) => { const s = shop(); const p = [s.look].concat(s.furniture, s.yard).find((x) => x && x.id === +el.dataset.id); modal({ kind: "text", title: t("Name this piece"), text: t("Empty gives it back its own."), value: p ? p.custom || p.name : "", ok: t("Save"), run: (v) => { act("RenamePiece", { id: +el.dataset.id, t: v }); s.furniture.concat(s.yard, s.look ? [s.look] : []).forEach((x) => { if (x.id === +el.dataset.id) x.custom = v; }); render("keep"); } }); },
 		moveShop: () => act("MoveShop"),
 		fair: () => { const s = shop(); s.markup = s.fair; act("SetMarkup", { v: Math.round(s.fair * 100) }); sound("uiselecton"); render("keep"); },
+		shopSw: (el) => { const s = shop(); const k = el.dataset.key; s[k] = !s[k]; act(el.dataset.call, { v: s[k] ? 1 : 0 }); render("keep"); },
 		atOnce: (el) => { const s = shop(); const v = Math.max(0, Math.min(s.maxAtOnceCap || 12, s.maxAtOnce + +el.dataset.v)); if (v === s.maxAtOnce) return; s.maxAtOnce = v; act("SetAtOnce", { v }); render("keep"); },
 		buy: (el) => { act("Buy", { v: +el.dataset.v }); },
 		bind: (el) => { U.capture = U.capture === el.dataset.v ? null : el.dataset.v; escCapture(!!U.capture); render("keep"); },
