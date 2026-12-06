@@ -389,9 +389,21 @@ namespace Placement
 			// its own shape's lowest point: sat right on the board (a sane one: not far off its box)
 			float meshRel = 0.0f;
 			const bool mesh = MeshLow(a_b, a_ref, a_tilt, a_roll, root ? root->local.scale : 1.0f, meshRel);
-			if (mesh && std::fabs(meshRel - a_box) < 60.0f) {
-				g_lowHow = fmt::format("its model's points at scale {:.3f} (3D {}): {:.1f} (its box: {:.1f})", root ? root->local.scale : 1.0f,
-					root ? "in" : "not in yet", meshRel, a_box);
+			// (or its record's box nowhere near its model: the box's bottom off the model's own height by more than a
+			// hand's width. A mod's Fishing Boots' box goes 117 under them, their model 0.6: by the box they sat in
+			// the air over the shelf, its model's points "too far off" it)
+			bool boxWrong = false;
+			if (const auto* pts = mesh ? PointsOf(a_b, a_ref) : nullptr; pts && !pts->empty()) {
+				float zl = 1e9f, zh = -1e9f;
+				for (const auto& q : *pts) {
+					zl = (std::min)(zl, q.z), zh = (std::max)(zh, q.z);
+				}
+				const float bz = static_cast<float>(a_b->boundData.boundMin.z);
+				boxWrong = bz < zl - 30.0f || bz > zh + 30.0f;
+			}
+			if (mesh && (std::fabs(meshRel - a_box) < 60.0f || boxWrong)) {
+				g_lowHow = fmt::format("its model's points at scale {:.3f} (3D {}): {:.1f} (its box: {:.1f}{})", root ? root->local.scale : 1.0f,
+					root ? "in" : "not in yet", meshRel, a_box, boxWrong ? ", nowhere near its model" : "");
 				return meshRel;
 			}
 			if (root) {
