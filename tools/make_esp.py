@@ -1220,6 +1220,32 @@ def build(p, picks, out_esp, out_h):
         hand_h["slots"] = slots
         print(f"the hand's quest: {q['edid']} {quest_id & 0xFFFFFF:03X}, {slots} aliases, {len(packs)} packages each")
 
+    # ---- a customer sat at a table (the tavern: eating and drinking what they bought): a package of Hearthshop's own,
+    # handed them by the DLL (as the game's DoNothing is, to hold them): sat in their linked ref, a chair or bench by a
+    # table, any time. A copy of Skyrim.esm GuardRiftenExteriorTowerStay (the hand's lean is another), its schedule
+    # any day and hour, none of its conditions
+    sit_h = {}
+    cs = picks.get("customer_sit_package")
+    if cs:
+        src = find_raw(p, "PACK", int(cs["from"], 16))
+        if src is None:
+            print("!! the customers' sit package: Skyrim.esm's", cs["from"], "not found")
+        else:
+            r = src.copy(OWN | int(cs["id"], 16))
+            subs = []
+            for sb in r.subs:
+                if sb.tag == "EDID":
+                    sb.data = zstr(cs["edid"])
+                elif sb.tag == "PSDT":
+                    sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)  # (any day, any hour)
+                elif sb.tag in ("CTDA", "CITC", "CIS1", "CIS2"):
+                    continue  # (none of its conditions)
+                subs.append(sb)
+            r.subs = subs
+            tops["PACK"].append(r)
+            sit_h["package"] = r.formid
+            print(f"the customers' sit package: {cs['edid']} {r.formid & 0xFFFFFF:03X} (from {cs['from']})")
+
     # ---- flyers: the note (a copy of one of the game's, named; its text the DLL's, for the shop each was printed
     # for), and the line to hand one over: a quest of Hearthshop's own, its top-level branch, the topic "Give a flyer"
     # (shown with a flyer on you, to someone who hasn't one) and its one info (goodbye: the DLL hands it over then)
@@ -1357,6 +1383,7 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kHandServePackage = 0x{hand_h.get('serve_package', 0) & 0xFFFFFF:03X};  // PACK: stood where she is")
     L.append(f"\tinline constexpr std::uint32_t kHandOffPackage = 0x{hand_h.get('off_package', 0) & 0xFFFFFF:03X};  // PACK: about the shop while you're away (wander, sit, sleep)")
     L.append(f"\tinline constexpr std::uint32_t kHandSleepPackage = 0x{hand_h.get('sleep_package', 0) & 0xFFFFFF:03X};  // PACK: to bed in the shop at night (rank 3)")
+    L.append(f"\tinline constexpr std::uint32_t kCustomerSitPackage = 0x{sit_h.get('package', 0) & 0xFFFFFF:03X};  // PACK: sat in their linked ref (a seat by a table), any time")
     L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerInfo = 0x{flyer_h.get('info', 0) & 0xFFFFFF:03X};  // INFO: said, the flyer's handed over")

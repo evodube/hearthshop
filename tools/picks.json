@@ -2533,6 +2533,12 @@
     },
     {"fixture": "HS_SconceCandle", "model": "Hearthshop\\SkyBuild\\skybuildsconcecandle.nif", "bounds": [-14, -6, -24, 1, 6, 20], "name": "Candle Sconce (Plank)", "light": "DefaultCandleLight01NS", "id": "C97"}
   ],
+  "customer_sit_package": {
+    "from": "10DE37",
+    "id": "F10",
+    "edid": "HSCustomerSitPackage",
+    "_comment": "Skyrim.esm GuardRiftenExteriorTowerStay: sat in their linked ref (a chair or bench by a table, in the tavern), any time, no conditions. Handed a customer by the DLL. ID pinned."
+  },
   "flyers": {
     "_comment": "A shop's flyer (a note: BOOK, its text the DLL's, naming the shop each was printed for) and the line to give one: a quest of Hearthshop's own (start game enabled; the DLL starts it if a save doesn't have it running), its top-level branch and topic 'Give a flyer' (only with a flyer on you, to someone without one), and its one info (goodbye). The DLL hands the flyer over when that info is said. IDs pinned: saves refer to them.",
     "book": {

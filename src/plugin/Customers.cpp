@@ -33,6 +33,7 @@ namespace Customers
 			Leaving,   // back to the door (or off into the street)
 			Wandering, // just in: a few steps about, looking round, before heading anywhere
 			Taking,    // beside the thing they're buying: picking it up
+			Seated,    // the tavern: sat at a table, eating and drinking what they bought
 		};
 
 		// Papyrus' Actor.PathToReference, called from here: it walks them on the navmesh to a marker and reports when
@@ -81,6 +82,16 @@ namespace Customers
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
 			std::vector<RE::FormID>   visited;  // shelves they've been to this visit: never again
+			// the tavern: what they bought to eat and drink here, and their time at a table
+			int        food = 0, drinks = 0;
+			bool       ate = false;         // (at a table and done, or none free: on their way)
+			RE::FormID seat = 0;            // (the chair or bench they're making for, or sat in)
+			float      sitFor = 0.0f;       // (how long they'll sit, once sat)
+			float      sat = 0.0f;          // (how long they've sat so far)
+			float      seatedFor = 0.0f;    // (since they were given the seat: not sat in 20 s, given up)
+			float      seatWait = -1.0f;    // (waiting for a seat to come free: up to 20 s)
+			int        mouthful = 0;        // (0 not yet, 1 eating, 2 drinking)
+			float      standing = -1.0f;    // (getting up: how long)
 			bool                      paid = false;            // been to the counter: next, the way out
 			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
@@ -3109,6 +3120,110 @@ namespace Customers
 		bool HandIn(const Shops::Shop& a_s);
 		bool YouServe(const Shops::Shop& a_s);
 
+		// a catalog piece's kind, by its base (none: not one of the catalog's)
+		bool CatalogCat(const RE::TESObjectREFR* a_ref, EspIds::Cat& a_cat)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base) {
+				return false;
+			}
+			for (const auto& e : EspIds::kCatalog) {
+				if (e.id && base->GetFormID() == (e.vanilla ? e.id : World::Ours(e.id))) {
+					a_cat = e.cat;
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// The tavern: a seat to eat at. Of the shop's chairs and benches with a table beside them (a metre and a half),
+		// on their floor, free (nobody making for it or in it), the nearest they can walk to the front of: there,
+		// to sit. False: none
+		bool TakeSeat(Visitor& a_v, Shops::Shop& a_s, const sim::Vec2& a_from)
+		{
+			struct Cand
+			{
+				RE::FormID id;
+				float      d;
+			};
+			std::vector<Cand>               seats;
+			std::vector<RE::TESObjectREFR*> tables;
+			for (const auto id : a_s.furniture) {
+				auto*       r = World::ByID(id);
+				EspIds::Cat c{};
+				if (r && !r->IsDisabled() && CatalogCat(r, c) && c == EspIds::Cat::Table) {
+					tables.push_back(r);
+				}
+			}
+			for (const auto id : a_s.furniture) {
+				auto*       r = World::ByID(id);
+				EspIds::Cat c{};
+				if (!r || r->IsDisabled() || !CatalogCat(r, c) || c != EspIds::Cat::Seat || std::fabs(r->GetPosition().z - a_from.z) > 100.0f) {
+					continue;
+				}
+				const bool byTable = std::any_of(tables.begin(), tables.end(), [&](RE::TESObjectREFR* t) {
+					return World::Dist2D(t->GetPosition(), r->GetPosition()) < 150.0f && std::fabs(t->GetPosition().z - r->GetPosition().z) < 60.0f;
+				});
+				const bool taken = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) { return &o != &a_v && o.seat == id; });
+				if (byTable && !taken) {
+					seats.push_back({ id, std::hypot(r->GetPosition().x - a_from.x, r->GetPosition().y - a_from.y) });
+				}
+			}
+			std::sort(seats.begin(), seats.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });
+			auto* actor = ActorOf(a_v);
+			for (const auto& c : seats) {
+				auto*      r = World::ByID(c.id);
+				const auto rp = r->GetPosition();
+				const float yaw = r->GetAngleZ();
+				// (its front: the way one sat in it faces, half a metre and more out)
+				for (const float out : { 60.0f, 90.0f, 40.0f }) {
+					bool       ok = false;
+					const auto spot = g_grid.NearestFree({ rp.x + std::sin(yaw) * out, rp.y + std::cos(yaw) * out, rp.z }, ok, 2);
+					if (!ok || std::hypot(spot.x - rp.x, spot.y - rp.y) > 130.0f) {
+						continue;
+					}
+					auto way = FindWay(a_v, a_from, spot);
+					if (way.empty()) {
+						continue;
+					}
+					a_v.seat = c.id;
+					a_v.seatedFor = 0.0f;
+					a_v.sat = 0.0f;
+					a_v.mouthful = 0;
+					a_v.standing = -1.0f;
+					// (a drink a while, a meal longer, both longer still)
+					const float lo = a_v.food > 0 && a_v.drinks > 0 ? 90.0f : a_v.food > 0 ? 60.0f : 30.0f;
+					const float hi = a_v.food > 0 && a_v.drinks > 0 ? 120.0f : a_v.food > 0 ? 90.0f : 45.0f;
+					a_v.sitFor = std::uniform_real_distribution<float>(lo, hi)(g_rng);
+					a_v.path = std::move(way);
+					NewWalk(a_v);
+					a_v.looking = 0;
+					a_v.phase = Phase::Walking;
+					a_v.after = Phase::Seated;
+					Log(fmt::format("{}: {} to eat and {} to drink: to a seat at a table ({:08X}), {:.0f} s there",
+						actor && actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.food, a_v.drinks, c.id, a_v.sitFor));
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// up out of their seat (the sit package off, their linked ref cleared, held where they are again)
+		void Unseat(Visitor& a_v, RE::Actor* a_a)
+		{
+			if (a_a) {
+				if (a_v.mouthful) {
+					a_a->NotifyAnimationGraph("IdleStop");
+				}
+				if (a_a->extraList.GetLinkedRef(nullptr)) {
+					a_a->extraList.SetLinkedRef(nullptr, nullptr);
+				}
+				HoldStill(a_a);
+				a_a->EvaluatePackage(true, false);
+			}
+			a_v.mouthful = 0;
+		}
+
 		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
 		{
 			a_v.aside = false;  // (planned afresh: no stepping aside to come back from)
@@ -3606,6 +3721,29 @@ namespace Customers
 					}
 				}
 			}
+			// The tavern: what they bought to eat and drink, at a table. A chair or bench with a table beside it, free,
+			// on their floor, the nearest they can walk to; none free, they wait a little (20 s) for one, then go
+			if (a_v.interior && a_s.kind == sim::ShopKind::Tavern && (a_v.food + a_v.drinks) > 0 && !a_v.ate && (a_v.paid || a_v.bought == 0)) {
+				if (TakeSeat(a_v, a_s, from)) {
+					return;
+				}
+				if (a_v.seatWait < 0.0f) {
+					a_v.seatWait = 0.0f;
+					Log(fmt::format("{}: nowhere free to sit and eat: waits a little for a seat", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+				}
+				if (a_v.seatWait < 20.0f) {
+					a_v.seatWait += 2.0f;
+					a_v.wander = 2.0f;
+					a_v.phase = Phase::Wandering;
+					a_v.path.clear();
+					a_v.looking = 0;
+					a_v.timer = 0.0f;
+					Hold(actor, true);
+					return;
+				}
+				a_v.ate = true;
+				Log(fmt::format("{}: still nowhere to sit: takes it with them", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+			}
 			// out: back to the door (or, at a stall, off a little way and on with their day)
 			sim::Vec2 out = V2(EntryPoint(a_s));
 			if (!a_v.interior) {
@@ -3867,6 +4005,18 @@ namespace Customers
 			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
 			const bool  atCounter = a_v.interior && (HandIn(a_s) || YouServe(a_s));
 			for (const auto& p : a_v.picks) {
+				// (the tavern: something to eat or drink here, sat at a table after)
+				if (a_s.kind == sim::ShopKind::Tavern) {
+					if (auto* f = RE::TESForm::LookupByID(p.stack.item); f && f->Is(RE::FormType::AlchemyItem)) {
+						auto* al = static_cast<RE::AlchemyItem*>(f);
+						if (al->IsFood()) {
+							const std::string nm = al->GetName() ? al->GetName() : "";
+							static const char* kDrinks[] = { "Mead", "Wine", "Ale", "Beer", "Milk", "Juice", "Water", "Brandy", "Cider", "Rum", "Sujamma", "Flin", "Shein", "Matze", "Tea", "Mazte" };
+							const bool drink = std::any_of(std::begin(kDrinks), std::end(kDrinks), [&](const char* d) { return nm.find(d) != std::string::npos; });
+							(drink ? a_v.drinks : a_v.food) += 1;
+						}
+					}
+				}
 				if (atCounter) {
 					// off the shelf now, paid for at the counter
 					if (const int n = Shops::TakeOff(a_s, p.stack, p.sale.count); n > 0) {
@@ -4721,6 +4871,8 @@ namespace Customers
 							a_v.looking = 0;  // (looking over what's in reach from here)
 							a_v.phase = Phase::Browsing;
 							a_v.timer = 0.0f;
+						} else if (a_v.after == Phase::Seated) {
+							a_v.phase = Phase::Seated;  // (the sit package takes them the rest of the way, to the seat itself)
 						} else {
 							PlanNext(a_v, a_s);
 						}
@@ -4885,7 +5037,81 @@ namespace Customers
 					PlanNext(a_v, a_s);
 				}
 				break;
+			case Phase::Seated:
+				{
+					// Sat at a table in the tavern: the sit package (Hearthshop's own) seats them in their linked ref, the
+					// chair or bench; sat, a mouthful (the chair's eating idle, then its drinking one, food and drink both),
+					// a while, and up again and on their way. Not sat in 20 s (taken, no way in): up, and off
+					auto*      seat = World::ByID(a_v.seat);
+					static auto* s_sit = EspIds::kCustomerSitPackage ? RE::TESForm::LookupByID<RE::TESPackage>(World::Ours(EspIds::kCustomerSitPackage)) : nullptr;
+					const bool sitting = actor->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kIsSitting;
+					const char* nm = actor->GetDisplayFullName();
+					auto done = [&](const char* a_why) {
+						Unseat(a_v, actor);
+						a_v.ate = true;
+						a_v.seat = 0;
+						a_v.standing = -1.0f;
+						Log(fmt::format("{}: {}", nm ? nm : "?", a_why));
+						a_v.phase = Phase::Wandering;
+						a_v.wander = 0.0f;
+						a_v.path.clear();
+					};
+					if (a_v.standing >= 0.0f) {
+						// (getting up: given a few seconds, then out of it at once)
+						if ((a_v.standing += a_dt) > 4.0f && sitting) {
+							actor->StopInteractingQuick(true);
+						}
+						if (!sitting || a_v.standing > 4.5f) {
+							done("up from the table, on their way");
+						}
+						break;
+					}
+					if (!seat || !s_sit) {
+						done(!s_sit ? "no sit package in Hearthshop.esp: on their way" : "their seat's gone: on their way");
+						break;
+					}
+					if (actor->extraList.GetLinkedRef(nullptr) != seat) {
+						actor->extraList.SetLinkedRef(seat, nullptr);
+					}
+					if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc && proc->currentPackage.package != s_sit) {
+						actor->PutCreatedPackage(s_sit, true, false, true);
+						actor->EvaluatePackage(true, false);
+					}
+					a_v.seatedFor += a_dt;
+					if (!sitting) {
+						if (a_v.seatedFor > 20.0f) {
+							done("couldn't sit (in 20 s): on their way");
+						}
+						break;
+					}
+					a_v.sat += a_dt;
+					// (a moment to settle, then eating; food and drink both, the drink in the second half)
+					const bool drinkNow = a_v.food == 0 || (a_v.drinks > 0 && a_v.sat > a_v.sitFor * 0.5f);
+					if (a_v.sat > 2.0f && a_v.sat < a_v.sitFor - 3.0f) {
+						const int want = drinkNow ? 2 : 1;
+						if (a_v.mouthful != want) {
+							if (a_v.mouthful) {
+								actor->NotifyAnimationGraph("IdleStop");
+							}
+							actor->NotifyAnimationGraph(drinkNow ? "ChairDrinkingStart" : "ChairEatingStart");
+							a_v.mouthful = want;
+							Log(fmt::format("{}: sat at the table: {}", nm ? nm : "?", drinkNow ? "drinking" : "eating"));
+						}
+					} else if (a_v.sat >= a_v.sitFor - 3.0f && a_v.mouthful) {
+						actor->NotifyAnimationGraph("IdleStop");
+						a_v.mouthful = 0;
+					}
+					if (a_v.sat >= a_v.sitFor) {
+						Unseat(a_v, actor);
+						a_v.standing = 0.0f;
+					}
+				}
+				break;
 			case Phase::Leaving:
+				if (a_v.seat) {
+					Unseat(a_v, actor);  // (sat, and sent out: closing time)
+					a_v.seat = 0;
+				}
 				if (a_v.interior) {
 					if (auto* door = ExitDoor(a_s)) {
 						RE::BGSOpenCloseForm::SetOpenState(door, true, false);

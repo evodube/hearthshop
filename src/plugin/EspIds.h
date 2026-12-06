@@ -102,6 +102,7 @@ namespace EspIds
 	inline constexpr std::uint32_t kHandServePackage = 0xD34;  // PACK: stood where she is
 	inline constexpr std::uint32_t kHandOffPackage = 0xD36;  // PACK: about the shop while you're away (wander, sit, sleep)
 	inline constexpr std::uint32_t kHandSleepPackage = 0xD37;  // PACK: to bed in the shop at night (rank 3)
+	inline constexpr std::uint32_t kCustomerSitPackage = 0xF10;  // PACK: sat in their linked ref (a seat by a table), any time
 	inline constexpr std::uint32_t kFlyer = 0xF00;  // BOOK: a shop's flyer (its text the DLL's)
 	inline constexpr std::uint32_t kFlyerQuest = 0xF01;  // QUST: the line to give one (started if not running)
 	inline constexpr std::uint32_t kFlyerInfo = 0xF04;  // INFO: said, the flyer's handed over
@@ -587,7 +588,7 @@ namespace EspIds
 		{ 0x0006E9C2, true, Cat::Table, "Grindstone", "Workstations" },
 		{ 0x000727A1, true, Cat::Table, "Tanning Rack", "Workstations" },
 		{ 0x00068ADB, true, Cat::Table, "Cooking Spit", "Workstations" },
-		{ 0x0300283F, true, Cat::Table, "Oven", "Workstations" },  // (HearthFires.esm's CraftingOvenMarker: the baking oven, its model and its crafting; HearthFires always loads fourth, 03)
+		{ 0x0300283F, true, Cat::Table, "Oven", "Workstations" },
 		{ 0x00000C66, false, Cat::Decor, "Wood Railing", "Building" },
 		{ 0x00000C67, false, Cat::Decor, "Wood Beam", "Building" },
 		{ 0x00000C68, false, Cat::Decor, "Weapon Rack", "Training" },
