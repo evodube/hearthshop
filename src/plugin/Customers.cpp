@@ -93,7 +93,6 @@ namespace Customers
 			int        mouthful = 0;        // (0 not yet, 1 eating, 2 drinking)
 			float      standing = -1.0f;    // (getting up: how long)
 			bool                      paid = false;            // been to the counter: next, the way out
-			bool                      lookedFromHere = false;  // (couldn't walk to any goods: looked them over from where they stood)
 			RE::FormID                looking = 0;  // the shelf (or counter) being walked to / looked at
 			int                       payTries = 0;  // (no way to the counter's front: tried again this many times)
 			std::optional<float>      facing;        // (stood in front of a piece: the way to face it, square on)
@@ -3553,16 +3552,8 @@ namespace Customers
 				Log(fmt::format("{}: no way to walk to {:08X}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
 					a_v.plan[a_v.planAt - 1]));
 			}
-			// nowhere they could walk to: they look the goods over from where they are (and may still buy)
-			if (a_v.bought == 0 && !a_v.lookedFromHere && !a_v.plan.empty() && !a_v.paid) {
-				a_v.lookedFromHere = true;
-				a_v.looking = 0;
-				a_v.timer = 0.0f;
-				a_v.phase = Phase::Browsing;
-				a_v.path.clear();
-				Log("  looking the goods over from where they stand");
-				return;
-			}
+			// (nowhere left they could walk to: they go. No looking the goods over from wherever they'd got to: they
+			// stood about the room, metres off any shelf, looking at nothing)
 			// (looked round and bought nothing: they go. Nobody's sent back to a shelf to take something after all:
 			// what they didn't buy while they were at it, they don't)
 			// (nobody at the counter to pay, no hand and you not serving: paid as they took each thing, at the shelf.
@@ -4882,9 +4873,14 @@ namespace Customers
 							TakePicks(a_v, a_s);
 							PlanNext(a_v, a_s);
 						} else if (a_v.after == Phase::Browsing) {
-							a_v.looking = 0;  // (looking over what's in reach from here)
-							a_v.phase = Phase::Browsing;
-							a_v.timer = 0.0f;
+							// Their shelf, another way there (round where they stuck: stuckAt), up to 3 walks; then the next
+							// one. Never a look from where they stuck: they stood metres short of the shelf, looking at it
+							if (a_v.looking && a_v.stuckWalks < 3 && a_v.planAt > 0 && a_v.planAt <= a_v.plan.size() &&
+								a_v.plan[a_v.planAt - 1] == a_v.looking) {
+								--a_v.planAt;
+							}
+							a_v.looking = 0;
+							PlanNext(a_v, a_s);
 						} else if (a_v.after == Phase::Seated) {
 							a_v.phase = Phase::Seated;  // (the sit package takes them the rest of the way, to the seat itself)
 						} else {

@@ -231,6 +231,11 @@ namespace sim
 		Customer c;
 		c.kind = a_kind;
 		c.purse = static_cast<int>(Uniform(a_rng, t.purseMin, t.purseMax) * std::clamp(a_shop.wealth, 0.4f, 1.6f));
+		// (to the smith's for arms and armour: come with the coin for them. With an ordinary purse, 20 to 260 for most,
+		// nearly everything on the smith's shelves was beyond them: they looked, bought nothing, and ordered)
+		if (a_shop.kind == ShopKind::Blacksmith) {
+			c.purse *= 3;
+		}
 		c.tolerance = t.tolerance * Uniform(a_rng, 0.9f, 1.1f);
 		c.maxItems = 1 + static_cast<int>(a_rng() % static_cast<unsigned>(t.maxItems));
 		for (int k = 0; k < kItemCats; ++k) {
