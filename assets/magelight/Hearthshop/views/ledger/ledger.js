@@ -167,6 +167,7 @@
 		if (s.packed) {
 			return '<div class="bench">' + piece(5).replace("<svg", '<svg class="big" style="fill:rgba(211,171,85,.15);stroke:#d3ab55;stroke-width:1.2"') + '<div class="grow"><div class="t">' + esc(t("Packed away")) + '</div><div class="s">' + esc(t("Packed away: no trade and no rent until it's set up again. Everything in it is kept.")) + '</div></div><button class="btn gold" data-act="moveShop" data-ml-sound="uiquestactive">' + ico("move") + esc(t("Set it up here")) + "</button></div>" + accountSlip(s);
 		}
+		const a = appeal(s, s.markup);  // (the Gouging warning)
 		let h = '<div class="tiles">';
 		h += '<div class="tile till"><div class="l">' + ico("coin") + esc(t("The till")) + '</div><div class="v num" data-count="' + s.till + '" data-tw="till' + s.id + '">' + num(s.till) + '<small>' + esc(t("gold")) + '</small></div>' + COINS;
 		h += '<div class="acts">' + (s.here && s.till > 0 ? '<button class="btn gold sm" data-act="collect" data-v="' + s.till + '">' + esc(t("Collect all")) + '</button><button class="btn sm" data-act="collectSome">' + esc(t("Collect")) + "</button>" : '<span class="note">' + esc(s.here ? t("Nothing to collect yet") : t("Go to the shop to empty the till.")) + "</span>") + "</div></div>";
