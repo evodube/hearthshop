@@ -121,7 +121,7 @@ namespace Config
 		v.doorYard = std::clamp(Float("Placement", "DoorYard", v.doorYard), 0.0f, 1024.0f);
 		v.settleNow = Bool("Placement", "SettleNow", v.settleNow);
 		v.uiScale = std::clamp(Float("Interface", "UiScale", v.uiScale), 0.6f, 1.6f);
-		v.barScale = std::clamp(Float("Interface", "BarScale", v.uiScale), 0.6f, 1.6f);  // (none yet: the ledger's, as it was)
+		v.barScale = std::clamp(Float("Interface", "BarScale", v.barScale), 0.6f, 1.6f);
 		v.mouseSpeed = std::clamp(Float("Interface", "MouseSpeed", v.mouseSpeed), 0.2f, 3.0f);
 		v.toasts = Bool("Interface", "SaleToasts", v.toasts);
 		v.webLedger = Bool("Interface", "WebLedger", v.webLedger);

@@ -69,8 +69,8 @@ namespace Config
 		bool  settleNow = true;          // reshaping the ground right away: a hop into a small room and back
 
 		// Interface
-		float uiScale = 1.0f;
-		float barScale = 1.0f;           // the workshop bar's own size (its page; the ledger has uiScale)
+		float uiScale = 0.8f;
+		float barScale = 0.9f;           // the workshop bar's own size (its page; the ledger has uiScale)
 		float mouseSpeed = 1.0f;
 		bool  toasts = true;             // "Ulfberth bought 2 Iron Daggers"
 		bool  webLedger = true;          // the ledger as Magelight UI's HTML page, when it's installed (off: the classic one)

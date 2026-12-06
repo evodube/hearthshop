@@ -100,6 +100,7 @@ namespace Customers
 			int                       bought = 0;
 			float                     closeDoorIn = 0.0f;
 			bool                      toDoor = false;      // (leaving: the last steps, up to the door itself)
+			bool                      climbStopped = false;  // (stopped going up stairs that aren't theirs: till back down)
 			bool                      doorOpened = false;  // (it's opened for them as they came up to it)
 			struct Pick
 			{
@@ -3377,6 +3378,10 @@ namespace Customers
                 // stuck twice already on our way there: the next time, the game's own way, straight there on its navmesh;
                 // stuck that way too, ours again round every spot they've stuck at, and so on by turns
                 auto ownWay = [&](const sim::Vec2& a_spot) {
+                    // (never in a shop whose floor above isn't theirs: the game's own way took them up its stairs)
+                    if (GroundFloorOnly(a_s.kind)) {
+                        return;
+                    }
                     if (a_v.stuckWalks >= 2 && a_v.stuckWalks % 2 == 0 && a_v.stuckFor == a_ref && !a_v.path.empty()) {
                         Log(fmt::format("  {:08X}: stuck {} times on the way there: the game's own way there this time", a_ref, a_v.stuckWalks));
                         a_v.path = { a_spot };
@@ -4290,6 +4295,29 @@ namespace Customers
 			if (a_v.closeDoorIn > 0.0f && (a_v.closeDoorIn -= a_dt) <= 0.0f) {
 				if (auto* door = ExitDoor(a_s)) {
 					RE::BGSOpenCloseForm::SetOpenState(door, false, false);
+				}
+			}
+			// A shop whose floor above isn't theirs (the Blacksmith's, the Alchemy's): going up its stairs on the way
+			// somewhere downstairs, they're stopped at once, and on to somewhere else. The game walks each leg its own way,
+			// and where the ground floor's navmesh is in pieces it went round by the floor above: up the Alchemy's stairs
+			if (GroundFloorOnly(a_s.kind) && a_v.interior && a_v.phase == Phase::Walking && !a_v.path.empty() &&
+				a_v.path.back().z - g_floorZ < 60.0f) {
+				auto* me = ActorOf(a_v);
+				if (me && me->GetPosition().z - g_floorZ > 70.0f && !a_v.climbStopped) {
+					a_v.climbStopped = true;
+					Log(fmt::format("{}: going up the stairs on the way to somewhere downstairs: stopped, somewhere else",
+						me->GetDisplayFullName() ? me->GetDisplayFullName() : "?"));
+					Hold(me, true);
+					a_v.flag.reset();
+					a_v.path.clear();
+					if (a_v.after == Phase::Leaving) {
+						a_v.phase = Phase::Leaving;
+					} else {
+						a_v.looking = 0;
+						PlanNext(a_v, a_s);
+					}
+				} else if (me && me->GetPosition().z - g_floorZ < 30.0f) {
+					a_v.climbStopped = false;
 				}
 			}
 			// on their last steps out, up to the door: it opens as they come up to it
