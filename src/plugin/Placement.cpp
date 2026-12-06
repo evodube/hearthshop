@@ -1681,6 +1681,12 @@ namespace Placement
 				}
 			} else if (a_purpose == Purpose::Good) {
 				GoodRest(a_base, p.tilt, p.roll);  // (how it comes to hand the first time: some lie better turned)
+				// (a necklace: its pendant toward you, the chain away. Made the other way round, it lay pendant to the
+				// back of the case)
+				const auto* arm = a_base->As<RE::TESObjectARMO>();
+				if (IsJewelry(a_base) && arm && arm->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kAmulet)) {
+					p.turn = kPi;
+				}
 			} else if (CanFlip(p)) {
 				PieceRest(a_base, p.tilt, p.roll);
 			}
