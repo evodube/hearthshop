@@ -383,6 +383,8 @@ namespace Placement
 			return skinned;
 		}
 
+		void RecordOrModelBox(const RE::TESBoundObject* a_b, float a_mn[3], float a_mx[3], bool* a_model);
+
 		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box, float a_tilt = 0.0f, float a_roll = 0.0f)
 		{
 			auto* root = a_ref ? a_ref->Get3D() : nullptr;
@@ -393,13 +395,10 @@ namespace Placement
 			// hand's width. A mod's Fishing Boots' box goes 117 under them, their model 0.6: by the box they sat in
 			// the air over the shelf, its model's points "too far off" it)
 			bool boxWrong = false;
-			if (const auto* pts = mesh ? PointsOf(a_b, a_ref) : nullptr; pts && !pts->empty()) {
-				float zl = 1e9f, zh = -1e9f;
-				for (const auto& q : *pts) {
-					zl = (std::min)(zl, q.z), zh = (std::max)(zh, q.z);
-				}
-				const float bz = static_cast<float>(a_b->boundData.boundMin.z);
-				boxWrong = bz < zl - 30.0f || bz > zh + 30.0f;
+			if (mesh) {
+				PointsOf(a_b, a_ref);  // (read, if not yet)
+				float bmn[3], bmx[3];
+				RecordOrModelBox(a_b, bmn, bmx, &boxWrong);
 			}
 			if (mesh && (std::fabs(meshRel - a_box) < 60.0f || boxWrong)) {
 				g_lowHow = fmt::format("its model's points at scale {:.3f} (3D {}): {:.1f} (its box: {:.1f}{})", root ? root->local.scale : 1.0f,
@@ -463,9 +462,53 @@ namespace Placement
 		// (10 m), on the ground there. Furniture: where you look, on what's there. Both flat (only ever turned about the
 		// vertical), raised or lowered by the player, pushed nearer or further with the wheel.
 		// a thing's box, turned as it would stand on a board (tipped over by a_tilt, turned a_turn from the furniture)
+		// A good's box: its record's, or (that box nowhere near its model, its model's points read) its model's own.
+		// The Miner's Boots' record box sits 190 to one side of them and 37 up: fitted by it to a board, they found
+		// none (never snapped); the Fishing Boots' reaches 117 under them
+		void RecordOrModelBox(const RE::TESBoundObject* a_b, float a_mn[3], float a_mx[3], bool* a_model)
+		{
+			const auto& bd = a_b->boundData;
+			a_mn[0] = bd.boundMin.x, a_mn[1] = bd.boundMin.y, a_mn[2] = bd.boundMin.z;
+			a_mx[0] = bd.boundMax.x, a_mx[1] = bd.boundMax.y, a_mx[2] = bd.boundMax.z;
+			if (a_model) {
+				*a_model = false;
+			}
+			const auto* pts = PointsOf(a_b, nullptr);
+			if (!pts || pts->empty()) {
+				return;
+			}
+			float pl[3] = { 1e9f, 1e9f, 1e9f }, ph[3] = { -1e9f, -1e9f, -1e9f };
+			for (const auto& q : *pts) {
+				const float v[3] = { q.x, q.y, q.z };
+				for (int r = 0; r < 3; ++r) {
+					pl[r] = (std::min)(pl[r], v[r]), ph[r] = (std::max)(ph[r], v[r]);
+				}
+			}
+			bool off = false;
+			for (int r = 0; r < 3; ++r) {
+				off = off || a_mn[r] > ph[r] + 30.0f || a_mx[r] < pl[r] - 30.0f || a_mn[r] < pl[r] - 60.0f || a_mx[r] > ph[r] + 60.0f;
+			}
+			if (off) {
+				for (int r = 0; r < 3; ++r) {
+					a_mn[r] = pl[r], a_mx[r] = ph[r];
+				}
+				if (a_model) {
+					*a_model = true;
+				}
+			}
+		}
+
 		void ItemBox(const RE::TESBoundObject* a_b, float a_tilt, float a_turn, float a_lo[3], float a_hi[3], float a_roll)
 		{
-			const auto&   bd = a_b->boundData;
+			float bmn[3], bmx[3];
+			RecordOrModelBox(a_b, bmn, bmx, nullptr);
+			struct
+			{
+				struct
+				{
+					float x, y, z;
+				} boundMin, boundMax;
+			} bd{ { bmn[0], bmn[1], bmn[2] }, { bmx[0], bmx[1], bmx[2] } };
 			RE::NiMatrix3 m;
 			m.EulerAnglesToAxesZXY(a_tilt, a_roll, a_turn);
 			for (int r = 0; r < 3; ++r) {
