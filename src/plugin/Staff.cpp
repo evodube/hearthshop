@@ -1095,7 +1095,7 @@ namespace Staff
 				for (const auto& [k, n] : why) {
 					sum += fmt::format(" {} {},", n, k);
 				}
-				spdlog::info("[staff] {}: nobody nearby to take on: {} nearby you (in your cell or 25 m), all ruled out:{}{}", a_shop.name, nearby, sum, who);
+				spdlog::info("[staff] {}: nobody near to take on: {} near you (in your cell or 25 m), all ruled out:{}{}", a_shop.name, nearby, sum, who);
 			}
 		}
 		std::sort(close.begin(), close.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
