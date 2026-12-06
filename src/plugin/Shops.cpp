@@ -1442,7 +1442,14 @@ namespace Shops
 		}
 	}
 
-	bool NothingOut(const Shop& a_shop) { return a_shop.goods.empty(); }
+	bool ServesFromChest(const Shop& a_shop)
+	{
+		std::vector<Stack> st;
+		return a_shop.kind == sim::ShopKind::Tavern && (!a_shop.hires.empty() || a_shop.serveYourself) && !StorageStock(a_shop, st).empty();
+	}
+
+	// (the tavern, a hand at its counter or you serving: what's in its Shop Chest is asked for there, out or not)
+	bool NothingOut(const Shop& a_shop) { return a_shop.goods.empty() && !ServesFromChest(a_shop); }
 
 	void SetOpen(Shop& a_shop, bool a_open)
 	{

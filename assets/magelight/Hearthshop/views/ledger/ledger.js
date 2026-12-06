@@ -177,7 +177,7 @@
 		h += '<div class="tile"><div class="l">' + ico("star") + esc(t("Reputation")) + '</div><div class="v" style="font-size:30px;line-height:1.15;white-space:normal">' + esc(repWord(s.reputation)) + '</div><div class="rep">' + Array.from({ length: 10 }, (_, i) => '<i style="--i:' + i + '" class="' + (i < pips ? "on" : "") + '"></i>').join("") + "</div></div>";
 		h += "</div>";
 		const warn = [];
-		if (!s.items.length) warn.push([s.off.length ? t("Nothing this shop sells!") : t("Nothing! Nobody stops at bare shelves."), true]);
+		if (!s.items.length && !s.fromChest) warn.push([s.off.length ? t("Nothing this shop sells!") : t("Nothing! Nobody stops at bare shelves."), true]);
 		if (!s.stall && !s.hasChest) warn.push([t("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours."), false]);
 		if (s.hires.some((x) => x.unpaid)) warn.push([tf("{name} is owed a day's pay: keep gold in the till", { name: s.hires[0].name }), true]);
 		if (a <= 0.5) warn.push([t("Gouging: hardly anyone will buy"), true]);

@@ -112,6 +112,7 @@ namespace Customers
 				int                       count = 0;
 				int                       gold = 0;
 				sim::CustomerKind         who{};
+				RE::FormID                chest = 0;  // (asked for at the tavern's counter: brought from this chest when paid)
 			};
 			std::vector<Owed> owed;
 			float             waitPay = 0.0f;  // at the counter, waiting for the hand
@@ -538,6 +539,11 @@ namespace Customers
 			const sim::Vec2 y = V2(yp), g = V2(gp);
 			if (NearWay(a_goer, g, y) > 70.0f) {
 				return false;  // (not in their way: standing still does)
+			}
+			// (where the goer's going is where they stand: at a shelf, still looking. They stay; the goer waits its turn.
+			// Stepped aside, Vigdis was bumped off the shelf she was at by Katla, come to the same one)
+			if (const auto& end = a_goer.path.back(); std::hypot(end.x - y.x, end.y - y.y) < 110.0f) {
+				return false;
 			}
 			const float awayX = y.x - g.x, awayY = y.y - g.y, awayL = (std::max)(1.0f, std::hypot(awayX, awayY));
 			std::vector<sim::Vec2> bestWay;
@@ -2278,6 +2284,50 @@ namespace Customers
 		}
 
 		// ---- the walk grid: one ray down per cell; floor is free, anything standing on it isn't
+		// A fire (a hearth's, a fire pit's, a brazier's: its flames, its embers, its burn hazard). The flames have no
+		// collision: the rays down went through them to the hearth's floor, and customers stood in the Alchemy's fire
+		bool IsFire(const RE::TESObjectREFR* a_ref)
+		{
+			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!base || a_ref->IsDisabled()) {
+				return false;
+			}
+			if (base->Is(RE::FormType::Hazard)) {
+				return true;
+			}
+			const auto* model = base->As<RE::TESModel>();
+			const char* path = model ? model->GetModel() : nullptr;
+			if (!path || !*path) {
+				return false;
+			}
+			std::string m(path);
+			std::transform(m.begin(), m.end(), m.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return m.find("fire") != std::string::npos || m.find("brazier") != std::string::npos || m.find("ember") != std::string::npos;
+		}
+
+		// the room's fires off the floor plan, and a body's width round them
+		void BlockFires(const Shops::Shop& a_s)
+		{
+			const auto* f = Shops::Forms(a_s.kind);
+			auto*       cell = f ? RE::TESForm::LookupByID<RE::TESObjectCELL>(World::Ours(f->cell)) : nullptr;
+			if (!cell) {
+				return;
+			}
+			int n = 0;
+			cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (IsFire(a_ref) && Footprint(a_ref, c, hx, hy, yaw)) {
+					g_grid.BlockBox(c, (std::max)(hx, 24.0f) + 30.0f, (std::max)(hy, 24.0f) + 30.0f, yaw);
+					++n;
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+			if (n) {
+				Log(fmt::format("  {} fire(s) in the room: off the floor plan, and round them", n));
+			}
+		}
+
 		void BuildGrid(Shops::Shop& a_s)
 		{
 			if (g_gridShop != a_s.id) {
@@ -2401,6 +2451,9 @@ namespace Customers
 			}
 			for (const auto& p : g_learned) {
 				g_grid.BlockAround(p, 1);
+			}
+			if (!outdoors) {
+				BlockFires(a_s);  // (last: nothing frees them again)
 			}
 
 			const auto from = V2(EntryPoint(a_s));
@@ -2909,6 +2962,9 @@ namespace Customers
 		}
 
 		void PayUp(Visitor& a_v, Shops::Shop& a_s);
+		bool HandIn(const Shops::Shop& a_s);
+		bool YouServe(const Shops::Shop& a_s);
+		bool TavernOrder(Visitor& a_v, Shops::Shop& a_s);
 
 		void SendHome(Visitor& a_v)
 		{
@@ -3022,6 +3078,11 @@ namespace Customers
 			// a browse, not an errand: two to five shelves (as many as there are), each once
 			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(2 + g_rng() % 4)));
 			v.plan = shelves;
+			// The tavern, a hand at its counter (or you, serving): no shelves. Up to the counter to ask for what they'll
+			// have, brought from the Shop Chest; paid for there, then sat at a table with it
+			if (v.interior && a_s.kind == sim::ShopKind::Tavern && (HandIn(a_s) || YouServe(a_s)) && TavernOrder(v, a_s)) {
+				v.plan.clear();
+			}
 			// straight to the first shelf (a few seconds' looking round first had them stand at the door, turned back to it)
 			v.phase = Phase::Walking;
 			v.wander = 0.0f;
@@ -3549,9 +3610,28 @@ namespace Customers
 				// One at a shelf, table or chest at a time (two, one each side, crowded it), whoever they are: one only
 				// looking on while they wait to be called to pay holds it as much as one shopping (let off, a second
 				// came and stood at the shelf with them)
+				if (std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+						return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref &&
+						       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
+					})) {
+					return true;
+				}
+				// and anyone stood at it, whatever they're about (looking round, waiting to be called): till they're done
+				// and gone, it's theirs. (Sent to a shelf someone stood at, Katla came and bumped Vigdis off it)
+				auto*     r = World::ByID(a_ref);
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (!r || !Footprint(r, c, hx, hy, yaw)) {
+					return false;
+				}
+				const float reach = (std::max)(hx, hy) + 80.0f;
 				return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
-					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref &&
-					       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
+					auto* oa = &o != &a_v && o.shop == a_v.shop && o.phase != Phase::Walking && o.phase != Phase::Leaving ? ActorOf(o) : nullptr;
+					if (!oa) {
+						return false;
+					}
+					const auto op = oa->GetPosition();
+					return std::hypot(op.x - c.x, op.y - c.y) < reach && std::fabs(op.z - PieceFloorZ(r)) < 120.0f;
 				});
 			};
 			if (a_v.planAt < a_v.plan.size()) {
@@ -4038,9 +4118,89 @@ namespace Customers
 			auto*       actor = ActorOf(a_v);
 			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
 			for (const auto& o : a_v.owed) {
-				Shops::Paid(a_s, o.item, o.count, o.gold, o.who, name, true);
+				int n = o.count, gold = o.gold;
+				if (o.chest) {
+					// (asked for at the tavern's counter: brought from its chest now, as many as are left)
+					auto* ch = World::ByID(o.chest);
+					int   have = 0;
+					if (ch) {
+						auto inv = ch->GetInventory([&](RE::TESBoundObject& a_o) { return &a_o == o.item; });
+						for (const auto& [item, data] : inv) {
+							have += data.first;
+						}
+					}
+					n = (std::min)(n, have);
+					if (n <= 0) {
+						Log(fmt::format("  {}: none of {} left in the chest: not sold", name ? name : "?", o.item && o.item->GetName() ? o.item->GetName() : "?"));
+						continue;
+					}
+					ch->RemoveItem(const_cast<RE::TESBoundObject*>(o.item), n, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+					gold = o.gold * n / (std::max)(1, o.count);
+				}
+				Shops::Paid(a_s, o.item, n, gold, o.who, name, true);
 			}
 			a_v.owed.clear();
+		}
+
+		// the tavern: food or drink, had here, sat at a table after
+		void Fare(Visitor& a_v, const RE::TESBoundObject* a_item)
+		{
+			if (!a_item || !a_item->Is(RE::FormType::AlchemyItem)) {
+				return;
+			}
+			const auto* al = static_cast<const RE::AlchemyItem*>(a_item);
+			if (!al->IsFood()) {
+				return;
+			}
+			const std::string nm = al->GetName() ? al->GetName() : "";
+			static const char* kDrinks[] = { "Mead", "Wine", "Ale", "Beer", "Milk", "Juice", "Water", "Brandy", "Cider", "Rum", "Sujamma", "Flin", "Shein", "Matze", "Tea", "Mazte" };
+			const bool drink = std::any_of(std::begin(kDrinks), std::end(kDrinks), [&](const char* d) { return nm.find(d) != std::string::npos; });
+			(drink ? a_v.drinks : a_v.food) += 1;
+		}
+
+		// At the tavern's counter: what they'll have, of what's in its chests (less what others have asked for and not
+		// had yet), as at a shelf; owed, brought from the chest when they pay. False: nothing they'd have
+		bool TavernOrder(Visitor& a_v, Shops::Shop& a_s)
+		{
+			std::vector<Shops::Stack> stacks;
+			auto                      all = Shops::StorageStock(a_s, stacks);
+			for (auto& it : all) {
+				const auto& st = stacks[it.key];
+				for (const auto& o : g_visitors) {
+					if (o.shop != a_s.id) {
+						continue;
+					}
+					for (const auto& ow : o.owed) {
+						if (ow.chest == st.shelf && ow.item == st.item) {
+							it.count -= ow.count;
+						}
+					}
+				}
+			}
+			std::erase_if(all, [](const sim::StockItem& a_i) { return a_i.count <= 0; });
+			if (all.empty()) {
+				return false;
+			}
+			float      d = 0.0f;
+			const auto sales = sim::Visit(a_s.state, a_v.wants, all, g_rng, d);
+			a_s.state.reputation = sim::ClampRep(a_s.state.reputation + d * 0.5f);
+			std::string what;
+			for (const auto& sale : sales) {
+				if (sale.key >= stacks.size() || sale.count <= 0) {
+					continue;
+				}
+				const auto& st = stacks[sale.key];
+				a_v.owed.push_back({ st.item, sale.count, sale.gold, sale.who, st.shelf });
+				Fare(a_v, st.item);
+				a_v.wants.purse -= sale.gold;
+				a_v.bought += 1;
+				what += fmt::format("{}{} x{}", what.empty() ? "" : ", ", st.item->GetName() ? st.item->GetName() : "?", sale.count);
+			}
+			if (a_v.owed.empty()) {
+				return false;
+			}
+			Log(fmt::format("  at the tavern: up to the counter for {} (from the Shop Chest)", what));
+			return true;
 		}
 
 		void TakePicks(Visitor& a_v, Shops::Shop& a_s)
@@ -4051,15 +4211,7 @@ namespace Customers
 			for (const auto& p : a_v.picks) {
 				// (the tavern: something to eat or drink here, sat at a table after)
 				if (a_s.kind == sim::ShopKind::Tavern) {
-					if (auto* f = p.stack.item; f && f->Is(RE::FormType::AlchemyItem)) {
-						auto* al = static_cast<RE::AlchemyItem*>(f);
-						if (al->IsFood()) {
-							const std::string nm = al->GetName() ? al->GetName() : "";
-							static const char* kDrinks[] = { "Mead", "Wine", "Ale", "Beer", "Milk", "Juice", "Water", "Brandy", "Cider", "Rum", "Sujamma", "Flin", "Shein", "Matze", "Tea", "Mazte" };
-							const bool drink = std::any_of(std::begin(kDrinks), std::end(kDrinks), [&](const char* d) { return nm.find(d) != std::string::npos; });
-							(drink ? a_v.drinks : a_v.food) += 1;
-						}
-					}
+					Fare(a_v, p.stack.item);
 				}
 				if (atCounter) {
 					// off the shelf now, paid for at the counter
@@ -5478,7 +5630,10 @@ namespace Customers
 			if (s_whyAge > 5.0f) {
 				s_whyAge = 0.0f;
 				std::vector<Shops::Stack> stacks;
-				const auto                stock = Shops::Stock(*shop, stacks);
+				auto                      stock = Shops::Stock(*shop, stacks);
+				if (stock.empty() && Shops::ServesFromChest(*shop)) {
+					stock = Shops::StorageStock(*shop, stacks);  // (the tavern: asked for at its counter)
+				}
 				std::string               why;
 				if (!shop->state.open) {
 					why = "closed (open it in the ledger)";
@@ -5508,16 +5663,35 @@ namespace Customers
 			if (s_rateAge > 3.0f || s_rateShop != sid) {
 				std::vector<Shops::Stack> stacks;
 				auto                      stock = Shops::Stock(*shop, stacks);
-				s_rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale;
-				if (s_rate > 0.0f && !stock.empty()) {
-					s_rate = (std::max)(s_rate, 3.0f * Config::Get().arrivalScale);  // one thing out is enough: someone stops by
+				// How much is out, on how many shelves: a few things on a shelf or two draw a few; full shelves, all of
+				// them. (One thing out had been as good as a full shop: three an hour at the least, whatever was out)
+				std::vector<RE::FormID> shelvesOut;
+				for (const auto& st : stacks) {
+					if (const RE::FormID at = st.shelf ? st.shelf : st.good; at && std::find(shelvesOut.begin(), shelvesOut.end(), at) == shelvesOut.end()) {
+						shelvesOut.push_back(at);
+					}
 				}
+				float shelfF = std::clamp(static_cast<float>(shelvesOut.size()) / 6.0f, 0.2f, 1.0f);
+				if (stock.empty() && Shops::ServesFromChest(*shop)) {
+					stock = Shops::StorageStock(*shop, stacks);  // (the tavern: asked for at its counter, no shelves)
+					shelfF = 1.0f;
+				}
+				s_rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * shelfF * Config::Get().arrivalScale;
 				s_rateAge = 0.0f;
 				s_rateShop = sid;
 			}
 			const float rate = s_rate;
 			g_arrival += rate * static_cast<float>(dh);
-			if (g_arrival >= 1.0f && g_sinceArrival > 8.0f && static_cast<int>(g_visitors.size()) < (std::min)(shop->maxAtOnce, Shops::MaxAtOnceCap(shop->kind))) {  // (each shop's own; its kind's most)
+			// (the door shut, all the way, and none about to swing to: the last one's door closed before the next one's in)
+			bool doorShut = true;
+			if (!sim::IsStall(shop->kind)) {
+				if (auto* door = ExitDoor(*shop)) {
+					const auto st = RE::BGSOpenCloseForm::GetOpenState(door);
+					doorShut = st == RE::BGSOpenCloseForm::OPEN_STATE::kClosed || st == RE::BGSOpenCloseForm::OPEN_STATE::kNone;
+				}
+				doorShut = doorShut && std::none_of(g_visitors.begin(), g_visitors.end(), [](const Visitor& o) { return o.closeDoorIn > 0.0f; });
+			}
+			if (g_arrival >= 1.0f && g_sinceArrival > 8.0f && doorShut && static_cast<int>(g_visitors.size()) < (std::min)(shop->maxAtOnce, Shops::MaxAtOnceCap(shop->kind))) {  // (each shop's own; its kind's most)
 				g_arrival -= 1.0f;
 				g_sinceArrival = 0.0f;
 				if (auto* a = PickSomeone(*shop)) {

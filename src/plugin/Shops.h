@@ -184,7 +184,9 @@ namespace Shops
 		std::vector<RE::FormID> goods;    // (all of that kind put out on that furniture: a sale of several takes from them)
 	};
 	std::vector<sim::StockItem> Stock(const Shop& a_shop, std::vector<Stack>& a_stacks);
-	bool                        NothingOut(const Shop& a_shop);  // no goods put out: it can't open (and shuts)
+	bool                        NothingOut(const Shop& a_shop);
+	// the tavern with a hand at its counter (or you serving): its customers ask there for what's in its Shop Chest
+	bool                        ServesFromChest(const Shop& a_shop);  // no goods put out: it can't open (and shuts)
 	// what's in its chests and barrels, as stock: sold while you're away, once nothing's left out
 	std::vector<sim::StockItem> StorageStock(const Shop& a_shop, std::vector<Stack>& a_stacks);
 	bool                        SomethingToSell(const Shop& a_shop);  // goods out; or, away, in storage

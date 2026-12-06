@@ -423,7 +423,7 @@ namespace WebUi
 				j.KS("trade", Lang::T(sim::TradeName(s.kind))).KB("stall", sim::IsStall(s.kind)).KB("packed", s.packed).KB("open", s.state.open);
 				j.KB("here", here).KB("canFurnish", canFurnish).KB("outside", furnishing == &s && outside).KS("why", why);
 				j.K("hours").Arr().I(pf.openHour).I(pf.closeHour).EndArr().KB("inHours", sim::InHours(s.kind, World::HourOfDay()));
-				j.KI("till", s.till).KI("upkeep", pf.upkeepPerDay).KF("markup", s.state.markup).KF("fair", pf.suggestedMarkup).KI("maxAtOnce", (std::min)(s.maxAtOnce, Shops::MaxAtOnceCap(s.kind))).KI("maxAtOnceCap", Shops::MaxAtOnceCap(s.kind)).KB("serveYourself", s.serveYourself).KB("takeOrders", s.takeOrders);
+				j.KI("till", s.till).KI("upkeep", pf.upkeepPerDay).KF("markup", s.state.markup).KF("fair", pf.suggestedMarkup).KI("maxAtOnce", (std::min)(s.maxAtOnce, Shops::MaxAtOnceCap(s.kind))).KI("maxAtOnceCap", Shops::MaxAtOnceCap(s.kind)).KB("fromChest", Shops::ServesFromChest(s)).KB("serveYourself", s.serveYourself).KB("takeOrders", s.takeOrders);
 				j.K("ground").Obj().KB("on", !sim::IsStall(s.kind) && Terrain::Active() && c.shapeGround).KF("reach", s.groundReach).KF("max", Shops::kMaxGroundReach).EndObj();
 				j.KF("reputation", s.state.reputation).KI("soldToday", s.soldToday).KI("goldToday", s.goldToday).KI("soldTotal", s.soldTotal);
 				j.KI("goldTotal", s.goldTotal).KI("visitors", s.visitorsTotal).KI("inNow", here ? Customers::InShop() : 0);
