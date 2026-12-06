@@ -2521,6 +2521,25 @@ namespace Customers
 			if (!outdoors) {
 				BlockFires(a_s);  // (last: nothing frees them again)
 			}
+			// The Blacksmith's, the Alchemy's: the stairs and the floor above are none of the customers'. Every floor a
+			// step or more over the ground floor is off their plan: their ways go round the foot of the stairs, never
+			// over its first steps (they'd walked up the Alchemy's on their way across)
+			if (!outdoors && GroundFloorOnly(a_s.kind)) {
+				int n = 0;
+				for (int y = 0; y < g_grid.Height(); ++y) {
+					for (int x = 0; x < g_grid.Width(); ++x) {
+						for (int k = 0; k < sim::WalkGrid::kLevels; ++k) {
+							float fz = 0.0f;
+							bool  free = false;
+							if (g_grid.FloorAt(x, y, k, fz, free) && free && fz - g_floorZ > 12.0f) {
+								g_grid.Block(x, y, k, 6);
+								++n;
+							}
+						}
+					}
+				}
+				Log(fmt::format("  the stairs and the floor above: off the customers' floor plan ({} square(s))", n));
+			}
 
 			const auto from = V2(EntryPoint(a_s));
 			// Staff Doors: off the floor plan for customers (the doorway and a little either side: a body won't fit by it).

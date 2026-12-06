@@ -74,6 +74,18 @@ namespace sim
 		}
 	}
 
+	void WalkGrid::Block(int a_x, int a_y, int a_level, int a_why)
+	{
+		if (!In(a_x, a_y) || a_level < 0 || a_level >= kLevels) {
+			return;
+		}
+		auto& f = f_[static_cast<std::size_t>(Col(a_x, a_y)) * kLevels + a_level];
+		if (f.state != 0) {
+			f.state = 2;
+			f.why = static_cast<decltype(f.why)>(a_why);
+		}
+	}
+
 	void WalkGrid::Free(int a_x, int a_y, int a_level)
 	{
 		if (!In(a_x, a_y) || a_level < 0 || a_level >= kLevels) {
@@ -771,6 +783,8 @@ namespace sim
 			return "off the room's navmesh";
 		case 5:
 			return "the game can't walk anyone there from the door (its navmesh)";
+		case 6:
+			return "not the customers' (the stairs and the floor above)";
 		default:
 			return "something standing there";
 		}
