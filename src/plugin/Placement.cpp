@@ -385,6 +385,19 @@ namespace Placement
 
 		void RecordOrModelBox(const RE::TESBoundObject* a_b, float a_mn[3], float a_mx[3], bool* a_model);
 
+		// a body's own shape, where it stands now, tight round it. (GetAabbWorldspace is the broadphase's box: grown
+		// round the shape for its motion. A spell tome's came 12 under it, and on that every tome sat high)
+		void TightAabb(RE::bhkRigidBody* a_body, RE::hkAabb& a_box)
+		{
+			auto* hk = a_body ? static_cast<RE::hkpEntity*>(a_body->referencedObject.get()) : nullptr;
+			const auto* shape = hk ? hk->GetShape() : nullptr;
+			if (shape) {
+				shape->GetAabbImpl(hk->motion.motionState.transform, 0.0f, a_box);
+			} else {
+				a_body->GetAabbWorldspace(a_box);
+			}
+		}
+
 		float GoodLow(const RE::TESBoundObject* a_b, RE::TESObjectREFR* a_ref, float a_box, float a_tilt = 0.0f, float a_roll = 0.0f)
 		{
 			auto* root = a_ref ? a_ref->Get3D() : nullptr;
@@ -412,7 +425,7 @@ namespace Placement
 					auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkRigidBody*>(a_c->body.get()) : nullptr;
 					if (body) {
 						RE::hkAabb box;
-						body->GetAabbWorldspace(box);
+						TightAabb(body, box);
 						alignas(16) float mn[4]{}, mx[4]{};
 						_mm_store_ps(mn, box.min.quad);
 						_mm_store_ps(mx, box.max.quad);
@@ -1434,7 +1447,15 @@ namespace Placement
 				}
 				return;
 			}
-			Put(p, ref, p.last, World::OurAngles(ref->GetAngle()).z);  // (kept in the game's angles: it loads again turned as it's shown now)
+			// Turned over (flipped, on its side): just as it's drawn now, its whole turn. Its yaw read back from its angles
+			// and tilt and roll put on again turned it twice: stood up on its end (tilt a quarter turn), its roll is the
+			// same turn as a yaw, and comes back folded into the yaw (1.57, 1.57, y read back as 1.57, 0, y - 1.57): with
+			// the roll put on again, a tome flipped on its side came down on its other edge
+			if (auto* n3 = ref->Get3D(); n3 && (std::fabs(p.tilt + p.slopeX) > 0.01f || std::fabs(p.roll + p.slopeY) > 0.01f)) {
+				World::MoveRefAngled(ref, p.last, World::OurAnglesOf(n3->world.rotate));
+			} else {
+				Put(p, ref, p.last, World::OurAngles(ref->GetAngle()).z);  // (kept in the game's angles: it loads again turned as it's shown now)
+			}
 			if (ref->As<RE::Actor>()) {
 				World::Settle(ref);       // (a mannequin: its collision moves with it)
 				Workshop::Anchor(ref);    // (and its package keeps it here, not where it was made)
@@ -1661,7 +1682,7 @@ namespace Placement
 			auto* body = a_c && a_c->body ? ::netimmerse_cast<RE::bhkRigidBody*>(a_c->body.get()) : nullptr;
 			if (body) {
 				RE::hkAabb box;
-				body->GetAabbWorldspace(box);
+				TightAabb(body, box);
 				alignas(16) float mn[4]{};
 				_mm_store_ps(mn, box.min.quad);
 				low = (std::min)(low, mn[2] * inv);
