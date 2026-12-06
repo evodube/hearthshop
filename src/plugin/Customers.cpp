@@ -4007,7 +4007,7 @@ namespace Customers
 			for (const auto& p : a_v.picks) {
 				// (the tavern: something to eat or drink here, sat at a table after)
 				if (a_s.kind == sim::ShopKind::Tavern) {
-					if (auto* f = RE::TESForm::LookupByID(p.stack.item); f && f->Is(RE::FormType::AlchemyItem)) {
+					if (auto* f = p.stack.item; f && f->Is(RE::FormType::AlchemyItem)) {
 						auto* al = static_cast<RE::AlchemyItem*>(f);
 						if (al->IsFood()) {
 							const std::string nm = al->GetName() ? al->GetName() : "";
