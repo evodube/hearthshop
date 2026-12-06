@@ -417,6 +417,14 @@ namespace Ledger
 				               Lang::F("{name}  -  {gold} gold a day", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.wage))).c_str());
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(h.actor));
+				if (h.unpaid > 0) {
+					if (Theme::Button(Lang::F("Pay {gold} owed", fmt::arg("gold", h.unpaid * h.wage)).c_str(), ImVec2(0, S(30.0f)))) {
+						if (std::string why; !Staff::PayOwed(s, h.actor, why)) {
+							World::Notify(why);
+						}
+					}
+					ImGui::SameLine();
+				}
 				static RE::FormID s_confirmGo = 0;
 				const bool        sure = s_confirmGo == h.actor;
 				if (Theme::Button(sure ? Lang::T("Sure? Let go") : Lang::T("Let go"), ImVec2(0, S(30.0f)), sure)) {

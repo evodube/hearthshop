@@ -815,6 +815,10 @@ namespace WebUi
 				}
 			} else if (k == "DropOrder") {
 				Shops::DropOrder(*s, static_cast<int>(v));
+			} else if (k == "PayHand") {
+				if (!Staff::PayOwed(*s, id, why)) {
+					Toast(why, "warn");
+				}
 			} else if (k == "LetGo") {
 				Staff::LetGo(*s, id);
 				g_candsAt = {};

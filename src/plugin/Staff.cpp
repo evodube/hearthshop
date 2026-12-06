@@ -1143,6 +1143,32 @@ namespace Staff
 		return true;
 	}
 
+	bool PayOwed(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why)
+	{
+		auto it = std::find_if(a_shop.hires.begin(), a_shop.hires.end(), [&](const Shops::Shop::Hire& h) { return h.actor == a_actor; });
+		if (it == a_shop.hires.end() || it->unpaid <= 0) {
+			a_why = Lang::T("Nothing's owed");
+			return false;
+		}
+		auto*     player = RE::PlayerCharacter::GetSingleton();
+		const int owed = it->unpaid * it->wage;
+		const int fromTill = (std::min)(a_shop.till, owed);
+		const int fromYou = owed - fromTill;
+		if (fromYou > 0 && (!player || player->GetGoldAmount() < fromYou)) {
+			a_why = Lang::F("{gold} gold owed: not enough in the till and your purse", fmt::arg("gold", owed));
+			return false;
+		}
+		a_shop.till -= fromTill;
+		if (fromYou > 0) {
+			player->RemoveItem(World::Gold(), fromYou, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		}
+		it->unpaid = 0;
+		Shops::AddLog(a_shop, Lang::F("{name} paid what was owed", fmt::arg("name", NameOf(a_actor))), -owed);
+		World::Notify(Lang::F("{name} paid: {gold} gold", fmt::arg("name", NameOf(a_actor)), fmt::arg("gold", owed)));
+		spdlog::info("Staff: {} paid {} owed ({} from the till, {} from your purse)", NameOf(a_actor), owed, fromTill, fromYou);
+		return true;
+	}
+
 	void LetGo(Shops::Shop& a_shop, RE::FormID a_actor)
 	{
 		for (auto w = g_work.begin(); w != g_work.end();) {
