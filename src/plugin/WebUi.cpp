@@ -536,7 +536,7 @@ namespace WebUi
 				// the hand, and who'd take the work
 				j.K("hires").Arr();
 				for (const auto& h : s.hires) {
-					j.Obj().KI("id", h.actor).KS("name", Staff::NameOf(h.actor)).KI("wage", h.wage).KI("unpaid", h.unpaid).KB("female", Female(h.actor)).EndObj();
+					j.Obj().KI("id", h.actor).KS("name", Staff::NameOf(h.actor)).KI("wage", static_cast<int>(std::lround(s.wageTakings * 0.10))).KI("unpaid", h.owed > 0 ? h.unpaid : 0).KI("owed", h.owed).KB("female", Female(h.actor)).EndObj();
 					people[h.actor] = true;
 				}
 				j.EndArr();

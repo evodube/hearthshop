@@ -52,6 +52,7 @@ namespace Shops
 		std::map<std::string, int> bestSellers;  // item name -> how many
 		std::deque<LogLine> log;                 // the latest first, at most 60
 		int            lastUpkeepDay = -1;
+		int            wageTakings = 0;  // gold taken since the hands were last paid: theirs is a tenth of it each, a day
 		int            awayVisitors = 0, awayGold = 0;  // since the player was last here (told when they come back)
 		bool           present = false;
 		// a hired hand (one): paid from the till each day, keep the hours, serve and restock
@@ -61,6 +62,7 @@ namespace Shops
 			int        wage = 10;     // gold a day
 			int        lastPaidDay = -1;
 			int        unpaid = 0;    // days in a row they weren't paid (2: they quit)
+			int        owed = 0;      // the gold of those days, not paid them yet
 			RE::FormID lean = 0;      // her lean marker (persistent), the middle of where she goes about the shop: her
 			                          // link to it isn't kept by the save, so it's made again from this as a game loads
 		};

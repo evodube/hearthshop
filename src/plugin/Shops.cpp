@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 19;
+	constexpr std::uint32_t kShopsVersion = 20;
 
 	namespace
 	{
@@ -1383,6 +1383,9 @@ namespace Shops
 		}
 		const int gold = (std::max)(1, static_cast<int>(std::round(a_gold * Config::Get().sellScale)));
 		a_shop.till += gold;
+		if (!a_shop.hires.empty()) {
+			a_shop.wageTakings += gold;  // (the hands' tenth of it, at the day's end)
+		}
 		RollDay(a_shop, World::Hours());
 		a_shop.soldToday += a_count;
 		a_shop.goldToday += gold;
@@ -2222,6 +2225,12 @@ namespace Shops
 			}
 			// version 19: serve them yourself, take orders (each shop its own)
 			W(a_i, static_cast<std::uint8_t>((s.serveYourself ? 1 : 0) | (s.takeOrders ? 2 : 0)));
+			// version 20: the takings since the hands were paid, each hand's gold owed (as the hires go)
+			W(a_i, static_cast<std::int32_t>(s.wageTakings));
+			W(a_i, static_cast<std::uint32_t>(s.hires.size()));
+			for (const auto& h : s.hires) {
+				W(a_i, static_cast<std::int32_t>(h.owed));
+			}
 		}
 	}
 
@@ -2468,6 +2477,20 @@ namespace Shops
 				if (std::uint8_t fl = 0; ok && a_version >= 19 && (ok = R(a_i, fl))) {
 					s.serveYourself = (fl & 1) != 0;
 					s.takeOrders = (fl & 2) != 0;
+				}
+				for (auto& h : s.hires) {
+					h.owed = a_version < 20 ? h.unpaid * h.wage : 0;  // (before version 20: so many days at their old wage)
+				}
+				if (std::int32_t wt = 0; ok && a_version >= 20 && (ok = R(a_i, wt))) {
+					s.wageTakings = wt;
+					std::uint32_t nh = 0;
+					ok = R(a_i, nh);
+					for (std::uint32_t i = 0; ok && i < nh; ++i) {
+						std::int32_t o = 0;
+						if ((ok = R(a_i, o)) && i < s.hires.size()) {
+							s.hires[i].owed = o;
+						}
+					}
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

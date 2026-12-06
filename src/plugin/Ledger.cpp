@@ -413,12 +413,12 @@ namespace Ledger
 			}
 			for (const auto& h : std::vector<Shops::Shop::Hire>(s.hires)) {
 				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted((h.unpaid ? Lang::F("{name}  -  {gold} gold a day  (owed a day's pay)", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.wage)) :
-				               Lang::F("{name}  -  {gold} gold a day", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.wage))).c_str());
+				ImGui::TextUnformatted((h.owed > 0 ? Lang::F("{name}  -  a tenth of the day's takings  (owed {gold})", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.owed)) :
+				               Lang::F("{name}  -  a tenth of the day's takings", fmt::arg("name", Staff::NameOf(h.actor)))).c_str());
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(h.actor));
-				if (h.unpaid > 0) {
-					if (Theme::Button(Lang::F("Pay {gold} owed", fmt::arg("gold", h.unpaid * h.wage)).c_str(), ImVec2(0, S(30.0f)))) {
+				if (h.owed > 0) {
+					if (Theme::Button(Lang::F("Pay {gold} owed", fmt::arg("gold", h.owed)).c_str(), ImVec2(0, S(30.0f)))) {
 						if (std::string why; !Staff::PayOwed(s, h.actor, why)) {
 							World::Notify(why);
 						}
@@ -456,7 +456,7 @@ namespace Ledger
 					for (const auto& c : s_list) {
 						ImGui::PushID(static_cast<int>(c.actor) + 7);
 						ImGui::AlignTextToFramePadding();
-						ImGui::TextUnformatted(Lang::F("{name}  -  {gold} gold a day", fmt::arg("name", c.name), fmt::arg("gold", c.wage)).c_str());
+						ImGui::TextUnformatted(c.name.c_str());
 						ImGui::SameLine();
 						if (Theme::Button(Lang::T("Hire"), ImVec2(0, S(30.0f)), true)) {
 							std::string why;

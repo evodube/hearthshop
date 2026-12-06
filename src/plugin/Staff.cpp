@@ -957,27 +957,38 @@ namespace Staff
 				}
 				// the wages, from the till; two days unpaid and they're gone
 				const int today = Day(now);
+				bool      dayEnded = false;
 				for (auto it = s.hires.begin(); it != s.hires.end();) {
 					if (it->lastPaidDay < 0) {
 						it->lastPaidDay = today;
 					}
-					bool quit = false;
-					while (it->lastPaidDay < today && !quit) {
-						++it->lastPaidDay;
-						if (s.till >= it->wage) {
-							s.till -= it->wage;
+					// A day's pay: a tenth of what the shop took that day (since they were last paid). Nothing taken,
+					// nothing owed
+					bool      quit = false;
+					const int pay = static_cast<int>(std::lround(s.wageTakings * 0.10));
+					bool      paidDay = false;
+					if (it->lastPaidDay < today) {
+						it->lastPaidDay = today;  // (days away: the takings of them all, paid once)
+						paidDay = true;
+						dayEnded = true;
+					}
+					if (paidDay && pay > 0) {
+						if (s.till >= pay) {
+							s.till -= pay;
 							it->unpaid = 0;
-							Shops::AddLog(s, Lang::F("{name}'s wage", fmt::arg("name", NameOf(it->actor))), -it->wage);
+							Shops::AddLog(s, Lang::F("{name}'s pay, a tenth of the takings", fmt::arg("name", NameOf(it->actor))), -pay);
 						} else {
 							++it->unpaid;
+							it->owed += pay;
 							Shops::AddLog(s, Lang::F("{name} went unpaid (the till was short)", fmt::arg("name", NameOf(it->actor))), 0);
 							quit = it->unpaid >= 2;
 						}
 					}
 					// what's owed, paid from the till as soon as there's enough in it, wherever you are
-					if (!quit && it->unpaid > 0 && s.till >= it->unpaid * it->wage) {
-						const int owed = it->unpaid * it->wage;
+					if (!quit && it->unpaid > 0 && it->owed > 0 && s.till >= it->owed) {
+						const int owed = it->owed;
 						s.till -= owed;
+						it->owed = 0;
 						it->unpaid = 0;
 						Shops::AddLog(s, Lang::F("{name} paid what was owed", fmt::arg("name", NameOf(it->actor))), -owed);
 						World::Notify(Lang::F("{name} paid: {gold} gold", fmt::arg("name", NameOf(it->actor)), fmt::arg("gold", owed)));
@@ -998,6 +1009,9 @@ namespace Staff
 					} else {
 						++it;
 					}
+				}
+				if (dayEnded || s.hires.empty()) {
+					s.wageTakings = 0;  // (paid out of: the next day's takings start from nothing)
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 			}
@@ -1146,20 +1160,20 @@ namespace Staff
 		h.lastPaidDay = Day(World::Hours());
 		a_shop.hires.push_back(h);
 		a_shop.state.staff = static_cast<int>(a_shop.hires.size());
-		Shops::AddLog(a_shop, Lang::F("Took on {name} at {gold} gold a day", fmt::arg("name", NameOf(a_actor)), fmt::arg("gold", h.wage)), 0);
-		World::Notify(Lang::F("{name} works for {shop} now ({gold} gold a day)", fmt::arg("name", NameOf(a_actor)), fmt::arg("shop", a_shop.name), fmt::arg("gold", h.wage)));
+		Shops::AddLog(a_shop, Lang::F("Took on {name} for a tenth of each day's takings", fmt::arg("name", NameOf(a_actor))), 0);
+		World::Notify(Lang::F("{name} works for {shop} now (a tenth of each day's takings)", fmt::arg("name", NameOf(a_actor)), fmt::arg("shop", a_shop.name)));
 		return true;
 	}
 
 	bool PayOwed(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why)
 	{
 		auto it = std::find_if(a_shop.hires.begin(), a_shop.hires.end(), [&](const Shops::Shop::Hire& h) { return h.actor == a_actor; });
-		if (it == a_shop.hires.end() || it->unpaid <= 0) {
+		if (it == a_shop.hires.end() || it->owed <= 0) {
 			a_why = Lang::T("Nothing's owed");
 			return false;
 		}
 		auto*     player = RE::PlayerCharacter::GetSingleton();
-		const int owed = it->unpaid * it->wage;
+		const int owed = it->owed;
 		const int fromTill = (std::min)(a_shop.till, owed);
 		const int fromYou = owed - fromTill;
 		if (fromYou > 0 && (!player || player->GetGoldAmount() < fromYou)) {
@@ -1171,6 +1185,7 @@ namespace Staff
 			player->RemoveItem(World::Gold(), fromYou, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
 		}
 		it->unpaid = 0;
+		it->owed = 0;
 		Shops::AddLog(a_shop, Lang::F("{name} paid what was owed", fmt::arg("name", NameOf(a_actor))), -owed);
 		World::Notify(Lang::F("{name} paid: {gold} gold", fmt::arg("name", NameOf(a_actor)), fmt::arg("gold", owed)));
 		spdlog::info("Staff: {} paid {} owed ({} from the till, {} from your purse)", NameOf(a_actor), owed, fromTill, fromYou);
