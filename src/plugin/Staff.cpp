@@ -1045,7 +1045,11 @@ namespace Staff
 		std::vector<Candidate> out;
 		auto*                  player = RE::PlayerCharacter::GetSingleton();
 		auto*                  pl = RE::ProcessLists::GetSingleton();
-		if (!player || !pl || static_cast<int>(a_shop.hires.size()) >= kMaxHires) {
+		// (who's near and would take the work, whichever shop's asking: whether that shop has room for another is its own
+		// page's to say. The ledger looked them up for the shop you were in, or the first: Kin's General Goods had its
+		// hand, and nobody was found for the Tavern or the Alchemy)
+		(void)a_shop;
+		if (!player || !pl) {
 			return out;
 		}
 		std::vector<std::pair<float, RE::Actor*>> close;
