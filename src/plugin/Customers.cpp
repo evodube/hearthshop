@@ -3368,18 +3368,20 @@ namespace Customers
                         sides.push_back(o.second);
                     }
                 }
+                // At the middle of its face only, never slid along it to one end (one customer a piece: nobody else
+                // there to make room for, and off to one side they looked at the end of it, or at the wall beside it)
                 for (const int sd : sides) {
                     {
                         AvoidOthers avoid(&a_v, a_v.shop, at);  // (not where someone else stands or is making for)
                         AvoidStuck  stuck(a_v, at);             // (nor by way of where they got stuck coming here)
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd, true);
                     }
                     if (!ok) {
                         AvoidStuck stuck(a_v, at);
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd, true);
                     }
                     if (!ok) {
-                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd);
+                        spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd, true);
                     }
                     a_v.path = ok ? FindWay(a_v, at, spot) : std::vector<sim::Vec2>{};
                     if (ok && !a_v.path.empty()) {
@@ -3494,11 +3496,11 @@ namespace Customers
 				if (upstairsFull(a_ref)) {
 					return true;
 				}
-				// (one only looking on, waiting to be called to pay, holds no shelf: every shelf near the counter held by
-				// them, those coming in found nowhere to go, looked round by the door, and left)
-				// One at a shelf, table or chest at a time (two, one each side, crowded it)
+				// One at a shelf, table or chest at a time (two, one each side, crowded it), whoever they are: one only
+				// looking on while they wait to be called to pay holds it as much as one shopping (let off, a second
+				// came and stood at the shelf with them)
 				return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
-					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref && !(o.queueing && !o.called) &&
+					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref &&
 					       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
 				});
 			};

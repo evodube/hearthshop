@@ -210,6 +210,25 @@ static void TestGrid()
 		CHECK(ok2);
 		CHECK(at2.y > 300);
 	}
+	// a long shelf (+Y its front) with its middle's front blocked off: slid along it, there's a spot off to one end;
+	// centre only, none (never stood at its end)
+	{
+		WalkGrid w;
+		w.Reset(0.0f, 0.0f, 30, 30, 32.0f);
+		w.BlockBox({ 480, 480 }, 200, 20, 0.0f);
+		w.BlockBox({ 480, 560 }, 60, 40, 0.0f);  // (something stood right in front of its middle)
+		bool ok3 = false;
+		const auto slid = w.SideSpot({ 480, 480 }, 200, 20, 0.0f, 30, { 50, 50 }, ok3, 0);
+		CHECK(ok3 && std::fabs(slid.x - 480) > 40);
+		w.SideSpot({ 480, 480 }, 200, 20, 0.0f, 30, { 50, 50 }, ok3, 0, true);
+		CHECK(!ok3);
+		// nothing in front of it: centre only, at its middle
+		WalkGrid v;
+		v.Reset(0.0f, 0.0f, 30, 30, 32.0f);
+		v.BlockBox({ 480, 480 }, 200, 20, 0.0f);
+		const auto mid = v.SideSpot({ 480, 480 }, 200, 20, 0.0f, 30, { 50, 50 }, ok3, 0, true);
+		CHECK(ok3 && std::fabs(mid.x - 480) <= 48 && mid.y > 500);
+	}
 	// nearest free cell out of a blocked spot
 	auto nf = h.NearestFree({ 480, 480 }, ok);
 	CHECK(ok);

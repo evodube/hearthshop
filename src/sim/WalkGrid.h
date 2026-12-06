@@ -89,7 +89,8 @@ namespace sim
 		// Where a customer stands on one side of a piece (a_side as above) and no other: a_gap off that face, along it
 		// from its middle out to its ends, on a free floor that is itself out past that face (never one round the end or
 		// behind it, the nearest free floor to a point being anywhere), reachable from a_from. a_ok false if none.
-		Vec2 SideSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok, int a_side) const;
+		// a_centre: at the middle of that face only (out past it a little further if need be), never slid along it
+		Vec2 SideSpot(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, Vec2 a_from, bool& a_ok, int a_side, bool a_centre = false) const;
 		// How much free floor opens out from the middle of that side (0 up to about 2 m); -1 if there's no free floor
 		// out past it at all (against a wall, or another piece)
 		float SideOpen(Vec2 a_c, float a_hx, float a_hy, float a_yaw, float a_gap, int a_side) const;
