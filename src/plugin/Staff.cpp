@@ -974,6 +974,14 @@ namespace Staff
 							quit = it->unpaid >= 2;
 						}
 					}
+					// what's owed, paid from the till as soon as there's enough in it, wherever you are
+					if (!quit && it->unpaid > 0 && s.till >= it->unpaid * it->wage) {
+						const int owed = it->unpaid * it->wage;
+						s.till -= owed;
+						it->unpaid = 0;
+						Shops::AddLog(s, Lang::F("{name} paid what was owed", fmt::arg("name", NameOf(it->actor))), -owed);
+						World::Notify(Lang::F("{name} paid: {gold} gold", fmt::arg("name", NameOf(it->actor)), fmt::arg("gold", owed)));
+					}
 					if (quit) {
 						World::Notify(Lang::F("{name} quit {shop}: two days without pay", fmt::arg("name", NameOf(it->actor)), fmt::arg("shop", s.name)));
 						Shops::AddLog(s, Lang::F("{name} quit, unpaid", fmt::arg("name", NameOf(it->actor))), 0);

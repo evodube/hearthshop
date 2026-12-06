@@ -157,7 +157,7 @@
 			if (id === "goods") tail = '<span class="cnt">' + s.items.reduce((a, x) => a + x.n, 0) + "</span>";
 			if (id === "hand" && s.hires.some((x) => x.unpaid)) tail = '<span class="badge">!</span>';
 			if (id === "overview" && s.log.some((x) => x.fresh)) tail = '<span class="badge">' + s.log.filter((x) => x.fresh).length + "</span>";
-			return '<button class="leaf' + (U.leaf === id ? " on" : "") + '" data-act="leaf" data-v="' + id + '" data-ml-sound="uijournaltabssd" title="' + (i + 1) + '">' + ico(ic) + esc(t(label)) + tail + "</button>";
+			return '<button class="leaf' + (U.leaf === id ? " on" : "") + '" data-act="leaf" data-v="' + id + '" data-ml-sound="uijournaltabssd">' + ico(ic) + esc(t(label)) + tail + "</button>";
 		}).join("") + '<span class="ink" id="ink"></span>';
 		moveInk();
 	}
@@ -179,9 +179,10 @@
 		const warn = [];
 		if (!s.items.length && !s.fromChest) warn.push([s.off.length ? t("Nothing this shop sells!") : t("Nothing! Nobody stops at bare shelves."), true]);
 		if (!s.stall && !s.hasChest) warn.push([t("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours."), false]);
-		if (s.hires.some((x) => x.unpaid)) warn.push([tf("{name} is owed a day's pay: keep gold in the till", { name: s.hires[0].name }), true]);
+		const owedHand = s.hires.find((x) => x.unpaid);
+		if (owedHand) warn.push([tf("{name} is owed a day's pay: keep gold in the till", { name: owedHand.name }), true, '<button class="btn gold sm" data-ml-sound="itmgolddownsd" data-act="payHand" data-id="' + owedHand.id + '">' + esc(tf("Pay {gold} owed", { gold: owedHand.unpaid * owedHand.wage })) + "</button>"]);
 		if (a <= 0.5) warn.push([t("Gouging: hardly anyone will buy"), true]);
-		h += warn.map(([w, bad]) => '<div class="alert' + (bad ? "" : " soft") + '" style="margin-bottom:12px">' + ico("warn") + "<div>" + esc(w) + "</div></div>").join("");
+		h += warn.map(([w, bad, btn]) => '<div class="alert' + (bad ? "" : " soft") + '" style="margin-bottom:12px">' + ico("warn") + '<div class="grow">' + esc(w) + "</div>" + (btn || "") + "</div>").join("");
 		h += '<div class="grid g3"><div class="col">' + accountSlip(s) + '</div><div class="col">';
 		h += ordersSheet(s);
 		h += '<div class="sheet"><h2>' + esc(t("Best sellers")) + '<span class="aside">' + esc(tf("{gold} gold in all", { gold: num(s.goldTotal) })) + "</span></h2>";

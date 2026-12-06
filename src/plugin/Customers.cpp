@@ -99,6 +99,8 @@ namespace Customers
 			sim::Customer             wants;
 			int                       bought = 0;
 			float                     closeDoorIn = 0.0f;
+			bool                      toDoor = false;      // (leaving: the last steps, up to the door itself)
+			bool                      doorOpened = false;  // (it's opened for them as they came up to it)
 			struct Pick
 			{
 				Shops::Stack stack;
@@ -4290,6 +4292,15 @@ namespace Customers
 					RE::BGSOpenCloseForm::SetOpenState(door, false, false);
 				}
 			}
+			// on their last steps out, up to the door: it opens as they come up to it
+			if (a_v.toDoor && !a_v.doorOpened && a_v.phase == Phase::Walking) {
+				auto* door = ExitDoor(a_s);
+				auto* me = ActorOf(a_v);
+				if (door && me && World::Dist2D(me->GetPosition(), door->GetPosition()) < 170.0f) {
+					RE::BGSOpenCloseForm::SetOpenState(door, true, false);
+					a_v.doorOpened = true;
+				}
+			}
 			// no torches in the shop (their AI lights one in a dim room): put away whenever one's in hand
 			{
 				a_v.torchCheck -= a_dt;
@@ -5313,12 +5324,35 @@ namespace Customers
 					Unseat(a_v, actor);  // (sat, and sent out: closing time)
 					a_v.seat = 0;
 				}
+				if (a_v.interior && !a_v.toDoor) {
+					// Out through the door: up to it first, the last steps (from where the way out ended, or where they
+					// stuck on it), and it opens as they come up. (Gone where the way out ended, a way off it, and the
+					// door opened after: they'd vanished into thin air)
+					a_v.toDoor = true;
+					auto* door = ExitDoor(a_s);
+					if (door && actor) {
+						const auto  dp = door->GetPosition(), ap = actor->GetPosition();
+						const float d = World::Dist2D(ap, dp);
+						if (d > 80.0f && d < 700.0f) {
+							const float k = 40.0f / d;
+							a_v.path = { sim::Vec2{ dp.x + (ap.x - dp.x) * k, dp.y + (ap.y - dp.y) * k, ap.z } };
+							NewWalk(a_v);
+							a_v.looking = 0;
+							a_v.phase = Phase::Walking;
+							a_v.after = Phase::Leaving;
+							break;
+						}
+					}
+				}
 				if (a_v.interior) {
 					if (auto* door = ExitDoor(a_s)) {
-						RE::BGSOpenCloseForm::SetOpenState(door, true, false);
+						if (!a_v.doorOpened) {
+							RE::BGSOpenCloseForm::SetOpenState(door, true, false);
+						}
 						const RE::FormID did = door->GetFormID();
-						std::thread([did]() {
-							std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+						const int        ms = a_v.doorOpened ? 1500 : 2500;  // (opened as they came up: shut soon after they're through)
+						std::thread([did, ms]() {
+							std::this_thread::sleep_for(std::chrono::milliseconds(ms));
 							SKSE::GetTaskInterface()->AddTask([did]() {
 								if (auto* d = World::ByID(did)) {
 									RE::BGSOpenCloseForm::SetOpenState(d, false, false);
