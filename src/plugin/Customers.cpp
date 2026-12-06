@@ -716,7 +716,9 @@ namespace Customers
 			const float s = std::sin(yaw), co = std::cos(yaw);
 			const float dx = a_p.x - cc.x, dy = a_p.y - cc.y;
 			const float px = dx * co - dy * s, py = dx * s + dy * co;
-			return std::fabs(py) >= std::fabs(px) ? (py > 0.0f ? 0 : 3) : (px > 0.0f ? 1 : 2);
+			// (by how far out past each half its size: a hand stood behind a long counter near one end had been taken
+			// for at its end, and customers sent round to pay at its side, by her)
+			return std::fabs(py) / (std::max)(hy, 1.0f) >= std::fabs(px) / (std::max)(hx, 1.0f) ? (py > 0.0f ? 0 : 3) : (px > 0.0f ? 1 : 2);
 		}
 		int Opposite(int a_side) { return a_side == 0 ? 3 : a_side == 3 ? 0 : a_side == 1 ? 2 : a_side == 2 ? 1 : -1; }
 		// the way a body stands facing a piece from that side: toward it, square on
@@ -1048,6 +1050,67 @@ namespace Customers
 				for (std::uint32_t i = 0; i < nm->triangles.size(); ++i) {
 					const auto& t = nm->triangles[i];
 					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || (RawFlags(t) & sim::kNavDeleted)) {
+						continue;
+					}
+					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
+					const float mz = (a.z + b.z + c.z) / 3.0f;
+					if (std::fabs(mz - a_p.z) > 60.0f) {
+						continue;
+					}
+					if (InTri(p, a, b, c)) {
+						return true;
+					}
+					const float mx = (a.x + b.x + c.x) / 3.0f, my = (a.y + b.y + c.y) / 3.0f;
+					const float d = (mx - a_p.x) * (mx - a_p.x) + (my - a_p.y) * (my - a_p.y);
+					if (d < best) {
+						best = d;
+						to = { mx, my, mz };
+						found = true;
+					}
+				}
+			}
+			if (found) {
+				a_p = to;
+			}
+			return found;
+		}
+
+		// Somewhere to stand the game can walk them to: on a triangle of the room's navmesh reached from the door by its
+		// joins, and joined on two sides or more (not a sliver along a wall). The game couldn't walk them onto the cut's
+		// triangles that weren't (the Alchemy's back room, upstairs at the General Goods): they stood stuck, and went.
+		// Moved to the nearest such within a_max; false if none
+		bool OntoWalkable(sim::Vec2& a_p, float a_max)
+		{
+			auto* cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(g_navCell);
+			auto* arr = cell ? cell->GetRuntimeData().navMeshes : nullptr;
+			if (!arr || g_navReached.empty()) {
+				return true;  // (nothing to go by: as it was)
+			}
+			const RE::NiPoint3 p(a_p.x, a_p.y, a_p.z);
+			float              best = a_max * a_max;
+			bool               found = false;
+			sim::Vec2          to = a_p;
+			for (auto& sp : arr->navMeshes) {
+				auto* nm = sp.get();
+				if (!nm) {
+					continue;
+				}
+				const auto  r = g_navReached.find(nm->GetFormID());
+				const auto& vs = nm->vertices;
+				for (std::uint32_t i = 0; i < nm->triangles.size(); ++i) {
+					const auto&         t = nm->triangles[i];
+					const std::uint16_t fl = RawFlags(t);
+					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || (fl & sim::kNavDeleted)) {
+						continue;
+					}
+					if (r == g_navReached.end() || i >= r->second.size() || !r->second[i]) {
+						continue;  // (not reached from the door)
+					}
+					int joined = 0;
+					for (int k = 0; k < 3; ++k) {
+						joined += ((fl & (1 << k)) || t.triangles[k] != sim::kNavNone) ? 1 : 0;
+					}
+					if (joined < 2) {
 						continue;
 					}
 					const auto &a = vs[t.vertices[0]].location, &b = vs[t.vertices[1]].location, &c = vs[t.vertices[2]].location;
@@ -3573,6 +3636,20 @@ namespace Customers
                 if (a_v.path.empty()) {
                     return false;
                 }
+                // where they'll stand: on navmesh the game can walk them to (else the nearest that is, close by; none,
+                // passed over)
+                if (a_v.interior) {
+                    auto end = a_v.path.back();
+                    if (!OntoWalkable(end, 70.0f)) {
+                        Log(fmt::format("  {:08X}: where they'd stand by it ({:.0f},{:.0f}) the game can't walk them to: passed over", a_ref, end.x, end.y));
+                        a_v.path.clear();
+                        return false;
+                    }
+                    if (std::hypot(end.x - a_v.path.back().x, end.y - a_v.path.back().y) > 1.0f) {
+                        a_v.path.back() = end;
+                        spot = end;
+                    }
+                }
                 Log(fmt::format("  {} to {:08X} ({}): {:.0f},{:.0f}, {} leg(s)", actor && actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_ref,
                     r->GetDisplayFullName() ? r->GetDisplayFullName() : "?", spot.x, spot.y, a_v.path.size()));
                 ownWay(spot);
@@ -3831,6 +3908,13 @@ namespace Customers
 						// nearest free floor to the front could be round it)
 						const int handSide = sideOf(hc, handAt);
 						const int front = Opposite(handSide);
+						if (a_v.payTries == 0) {
+							const float s2 = std::sin(yaw), c2 = std::cos(yaw);
+							const float dx = handAt.x - c.x, dy = handAt.y - c.y;
+							Log(fmt::format("  paying at {:08X} ({}): at {:.0f},{:.0f}, {:.0f} x {:.0f}, turned {:.0f} deg; the hand's spot {:.0f},{:.0f} ({:.0f},{:.0f} in its own axes): her side {}, theirs {}",
+								hc->GetFormID(), hc->GetDisplayFullName() ? hc->GetDisplayFullName() : "?", c.x, c.y, hx * 2.0f, hy * 2.0f, yaw * 57.2958f, handAt.x, handAt.y,
+								dx * c2 - dy * s2, dx * s2 + dy * c2, handSide, front));
+						}
 						if (front >= 0 && goTo(hc->GetFormID(), Phase::Paying, handSide, front)) {
 							a_v.payTries = 0;
 							if (!a_v.owed.empty()) {
