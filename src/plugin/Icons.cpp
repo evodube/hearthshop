@@ -250,7 +250,10 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			}
 			std::string s(n);
 			std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return s.find("marker") != std::string::npos || s.find("collision") != std::string::npos;
+			// (an editor's marker, a collision shape: not drawn. By name: one starting "marker", or "editormarker" in it.
+			// Any name with "marker" in it had been left out, and the crafting stations' models are named for their
+			// furniture markers (SmelterMarker, BlacksmithForgeMarker, TanningRackMarker, OvenMarker): nothing was drawn)
+			return s.rfind("marker", 0) == 0 || s.find("editormarker") != std::string::npos || s.find("collision") != std::string::npos;
 		}
 
 		// A skinned shape's vertices posed by its bones as they rest in the model: for each vertex (its index in the
@@ -325,7 +328,7 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 		void Collect(ID3D11Device* a_dev, ID3D11DeviceContext* a_ctx, RE::NiAVObject* a_o, const RE::NiTransform& a_parent, std::vector<Raw>& a_out,
 			int a_depth)
 		{
-			if (!a_o || a_depth > 24 || a_o->GetFlags().all(RE::NiAVObject::Flag::kHidden) || Skip(a_o)) {
+			if (!a_o || a_depth > 24 || a_o->GetFlags().all(RE::NiAVObject::Flag::kHidden) || (a_depth > 0 && Skip(a_o))) {
 				return;
 			}
 			const RE::NiTransform w = a_o == g_dropRoot ? a_parent : a_parent * a_o->local;
