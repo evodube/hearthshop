@@ -3378,17 +3378,11 @@ namespace Customers
 				}
 				// (one only looking on, waiting to be called to pay, holds no shelf: every shelf near the counter held by
 				// them, those coming in found nowhere to go, looked round by the door, and left)
-				// Two at a shelf, table or chest a metre and more along its face (one each side of its middle: the way
-				// there keeps off where the other stands); one at anything narrower
-				const auto at = std::count_if(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+				// One at a shelf, table or chest at a time (two, one each side, crowded it)
+				return std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
 					return &o != &a_v && o.shop == a_v.shop && o.looking == a_ref && !(o.queueing && !o.called) &&
 					       (o.phase == Phase::Browsing || o.phase == Phase::Taking || (o.phase == Phase::Walking && o.after == Phase::Browsing));
 				});
-				sim::Vec2 c;
-				float     hx = 0.0f, hy = 0.0f, yaw = 0.0f;
-				auto*     r = World::ByID(a_ref);
-				const int room = r && Footprint(r, c, hx, hy, yaw) && 2.0f * (std::max)(hx, hy) >= 100.0f ? 2 : 1;
-				return at >= room;
 			};
 			if (a_v.planAt < a_v.plan.size()) {
 				std::stable_partition(a_v.plan.begin() + a_v.planAt, a_v.plan.end(), [&](RE::FormID id) { return !taken(id); });
