@@ -3106,6 +3106,9 @@ namespace Customers
 			}
 		}
 
+		bool HandIn(const Shops::Shop& a_s);
+		bool YouServe(const Shops::Shop& a_s);
+
 		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
 		{
 			a_v.aside = false;  // (planned afresh: no stepping aside to come back from)
@@ -3433,6 +3436,11 @@ namespace Customers
 			}
 			// (looked round and bought nothing: they go. Nobody's sent back to a shelf to take something after all:
 			// what they didn't buy while they were at it, they don't)
+			// (nobody at the counter to pay, no hand and you not serving: paid as they took each thing, at the shelf.
+			// Nothing owed, they don't go to the counter on their way out)
+			if (a_v.bought > 0 && !a_v.paid && a_v.owed.empty() && !(a_v.interior && (HandIn(a_s) || YouServe(a_s)))) {
+				a_v.paid = true;
+			}
 			if (a_v.bought > 0 && !a_v.paid) {
 				// The counter's area: where one pays, across the Hired Counter from the hand (her spot mirrored over it)
 				RE::NiPoint3 handRef;
