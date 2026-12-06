@@ -641,6 +641,20 @@ namespace Customers
 			return true;
 		}
 
+		// The floor a piece is on: by its bottom, not its origin. A rack hung on the wall downstairs has its origin up
+		// near the floor above; by that it was taken for upstairs, and customers went up the stairs to stand over it.
+		// Its bottom under 200 over the ground floor: the ground floor's (no floor above is that low)
+		float PieceFloorZ(const RE::TESObjectREFR* a_ref)
+		{
+			auto*       base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			const float z = a_ref ? a_ref->GetPosition().z : 0.0f;
+			if (!base) {
+				return z;
+			}
+			const float bottom = z + static_cast<float>(base->boundData.boundMin.z) * a_ref->GetScale();
+			return bottom - g_floorZ < 200.0f ? g_floorZ : (std::min)(z, bottom);
+		}
+
 		// Which side of a piece is its back, in its own axes (0 +Y, 1 +X, 2 -X, 3 -Y), as WalkGrid::BrowseSpot takes
 		// it: the side its model starts right at its origin (a shelf's, a case's back edge), as Placement hangs it on a
 		// wall; -1 if none is
@@ -2977,7 +2991,7 @@ namespace Customers
 			if (a_s.kind == sim::ShopKind::Blacksmith) {
 				std::erase_if(shelves, [](RE::FormID a_id) {
 					auto* r = World::ByID(a_id);
-					return r && r->GetPosition().z - g_floorZ > 120.0f;
+					return r && PieceFloorZ(r) - g_floorZ > 120.0f;
 				});
 			}
 			std::shuffle(shelves.begin(), shelves.end(), g_rng);
@@ -3246,6 +3260,7 @@ namespace Customers
                 if (!r || !Footprint(r, c, hx, hy, yaw)) {
                     return false;
                 }
+                c.z = PieceFloorZ(r);  // (the floor it's on, for which floor to stand on by it)
                 // where the way there is worked out from: where they stand; on another floor from it (upstairs, our floor
                 // plan's floors aren't joined by the stairs, and every side of everything downstairs had seemed out of
                 // reach from up there: a counter's front given up, paid at its end), from the door if it's the ground
@@ -3482,7 +3497,7 @@ namespace Customers
 			auto upstairsZ = [&](float a_z) { return a_z - g_floorZ > 120.0f; };
 			auto upstairsRef = [&](RE::FormID a_ref) {
 				auto* r = a_ref ? World::ByID(a_ref) : nullptr;
-				return r && upstairsZ(r->GetPosition().z);
+				return r && upstairsZ(PieceFloorZ(r));
 			};
 			auto upstairsFull = [&](RE::FormID a_ref) {
 				// (the Blacksmith's floor above is never theirs: none of its shelves are on their way, nobody goes up its
