@@ -1049,10 +1049,10 @@ namespace Staff
 			return out;
 		}
 		std::vector<std::pair<float, RE::Actor*>> close;
-		// (who's near and not taken on, and why: in the log when nobody is. "Nobody near you" with twenty about)
+		// (who's nearby and not taken on, and why: in the log when nobody is. "Nobody nearby you" with twenty about)
 		std::map<std::string, int> why;
 		std::string                who;
-		int                        near = 0;
+		int                        nearby = 0;
 		for (auto& h : pl->highActorHandles) {
 			auto  ptr = h.get();
 			auto* a = ptr.get();
@@ -1076,7 +1076,7 @@ namespace Staff
 			                 Customers::BusyWithQuest(a)                            ? "on a quest" :
 			                 Workshop::IsMannequin(a)                               ? "a mannequin" :
 			                                                                          nullptr;
-			++near;
+			++nearby;
 			if (no) {
 				++why[no];
 				if (who.size() < 600) {
@@ -1095,7 +1095,7 @@ namespace Staff
 				for (const auto& [k, n] : why) {
 					sum += fmt::format(" {} {},", n, k);
 				}
-				spdlog::info("[staff] {}: nobody near to take on: {} near you (in your cell or 25 m), all ruled out:{}{}", a_shop.name, near, sum, who);
+				spdlog::info("[staff] {}: nobody nearby to take on: {} nearby you (in your cell or 25 m), all ruled out:{}{}", a_shop.name, nearby, sum, who);
 			}
 		}
 		std::sort(close.begin(), close.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
