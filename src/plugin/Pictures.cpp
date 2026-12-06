@@ -286,7 +286,10 @@ namespace Pictures
 			std::uint32_t req = 0;
 			PA::Result    r;
 			if (a_job->person) {
-				r = g_ph->RequestStillHinted(g_client, a_form, 640, 1280, PA::Framing::Cutout, "turn=14;pitch=4;lighting=hearth;weapons=off", &OnStill, a_job, &req);
+				// (the studio's light, and stood: whatever they're doing just then, sat, leaning, at a bench. Phantasm's Cutout
+				// draws them in their standing idle; "pose" and "idle" ask for that by name, for a build that takes them)
+				r = g_ph->RequestStillHinted(g_client, a_form, 640, 1280, PA::Framing::Cutout,
+					"turn=14;pitch=4;lighting=studio;weapons=off;pose=standing;idle=stand", &OnStill, a_job, &req);
 			} else {
 				r = g_ph->RequestItemStill(g_client, a_form, 384, 384, "turn=28;pitch=18", &OnStill, a_job, &req);
 			}
@@ -491,12 +494,6 @@ namespace Pictures
 				continue;
 			}
 			if (const auto r = g_retryAt.find(id); (r != g_retryAt.end() && now < r->second) || !a->Is3DLoaded()) {
-				++it;
-				continue;
-			}
-			// (only while they're on their feet: sat, leaning on a counter, lying down, at a workbench or mid-idle, their
-			// portrait came out in that pose, not standing. Asked again once they're up)
-			if (a->AsActorState()->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal || a->GetOccupiedFurniture()) {
 				++it;
 				continue;
 			}
