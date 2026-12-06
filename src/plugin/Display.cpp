@@ -225,12 +225,23 @@ namespace Display
 	namespace
 	{
 		std::set<RE::FormID> s_open;      // cases whose lid is up
+		// (put up by a customer browsing it, not by you: theirs to put down again. Opened by you, or one of theirs
+		// touched by you, it's yours: a customer done at it had shut it on you, and one at it had put up again the lid
+		// you'd just shut, and the next press of yours seemed to do the opposite)
+		std::set<RE::FormID>                                                   s_forCustomer;
+		std::unordered_map<RE::FormID, std::chrono::steady_clock::time_point> s_shutByYou;
+		std::unordered_map<RE::FormID, const RE::NiAVObject*>                 s_lidRoot;  // (the 3D its lid was put up on)
 	}
 
 	bool IsLidOpen(const RE::TESObjectREFR* a_case) { return a_case && s_open.count(a_case->GetFormID()) != 0; }
+	bool LidUpForCustomer(const RE::TESObjectREFR* a_case) { return a_case && s_forCustomer.count(a_case->GetFormID()) != 0; }
+	bool LidShutByYouLately(const RE::TESObjectREFR* a_case)
+	{
+		const auto it = a_case ? s_shutByYou.find(a_case->GetFormID()) : s_shutByYou.end();
+		return it != s_shutByYou.end() && std::chrono::steady_clock::now() - it->second < std::chrono::seconds(15);
+	}
 
-
-	bool ToggleLid(RE::TESObjectREFR* a_case)
+	bool ToggleLid(RE::TESObjectREFR* a_case, bool a_byYou)
 	{
 		if (!HasLid(a_case)) {
 			return false;
@@ -239,11 +250,44 @@ namespace Display
 		if (s_open.count(id)) {
 			a_case->PlayAnimation("Open", "Close");
 			s_open.erase(id);
+			s_lidRoot.erase(id);
+			if (a_byYou) {
+				s_shutByYou[id] = std::chrono::steady_clock::now();
+			}
 		} else {
 			a_case->PlayAnimation("Close", "Open");
 			s_open.insert(id);
+			s_lidRoot[id] = a_case->Get3D();
+			if (a_byYou) {
+				s_shutByYou.erase(id);
+			}
+		}
+		if (a_byYou || !s_open.count(id)) {
+			s_forCustomer.erase(id);
+		} else {
+			s_forCustomer.insert(id);
 		}
 		return true;
+	}
+
+	void KeepLids()
+	{
+		// (its 3D loaded again, the cell left and come back to, or a save loaded: drawn closed, and taken to be up. The
+		// next press put it "down", and nothing moved)
+		for (const auto id : s_open) {
+			auto* r = World::ByID(id);
+			if (!r || !r->Is3DLoaded()) {
+				continue;
+			}
+			auto* root = r->Get3D();
+			auto  it = s_lidRoot.find(id);
+			if (it == s_lidRoot.end()) {
+				s_lidRoot[id] = root;
+			} else if (it->second != root) {
+				r->PlayAnimation("Close", "Open");
+				it->second = root;
+			}
+		}
 	}
 
 	bool BoardAt(RE::TESObjectREFR* a_shelf, const RE::NiPoint3& a_point, Board& a_out)

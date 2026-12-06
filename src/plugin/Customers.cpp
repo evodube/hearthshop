@@ -5327,7 +5327,7 @@ namespace Customers
 				}
 			}
 			for (const auto id : want) {
-				if (auto* c = World::ByID(id); c && !Display::IsLidOpen(c) && Display::ToggleLid(c)) {
+				if (auto* c = World::ByID(id); c && !Display::IsLidOpen(c) && !Display::LidShutByYouLately(c) && Display::ToggleLid(c, false)) {
 					g_lidsUp.insert(id);
 				}
 			}
@@ -5336,8 +5336,8 @@ namespace Customers
 					++it;
 					continue;
 				}
-				if (auto* c = World::ByID(*it); c && Display::IsLidOpen(c)) {
-					Display::ToggleLid(c);
+				if (auto* c = World::ByID(*it); c && Display::IsLidOpen(c) && Display::LidUpForCustomer(c)) {
+					Display::ToggleLid(c, false);  // (theirs to put down: one you've opened, or touched since, is left)
 				}
 				it = g_lidsUp.erase(it);
 			}

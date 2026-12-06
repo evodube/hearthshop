@@ -141,6 +141,7 @@ namespace
 		Goods::TickTaken(dt);
 		Customers::Tick(dt);
 		Display::Tick(dt);
+		Display::KeepLids();
 		Staff::Tick(dt);
 		Terrain::Tick(dt);
 		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)

@@ -43,8 +43,12 @@ namespace Display
 	void RefreshCell(RE::TESObjectCELL* a_cell);  // every shelf of ours in it (on arriving)
 	bool IsCopy(const RE::TESObjectREFR* a_ref, RE::FormID* a_shelf = nullptr);
 	bool HasLid(const RE::TESObjectREFR* a_ref);  // a glass display case (its lid opens; goods go inside, under it)
-	bool ToggleLid(RE::TESObjectREFR* a_case);    // its lid up, or down again (it has no inventory: just the lid)
+	// its lid up, or down again (it has no inventory: just the lid); by you (the Activate key) or a customer browsing it
+	bool ToggleLid(RE::TESObjectREFR* a_case, bool a_byYou = true);
 	bool IsLidOpen(const RE::TESObjectREFR* a_case);
+	bool LidUpForCustomer(const RE::TESObjectREFR* a_case);  // up because a customer put it up (you've not touched it since)
+	bool LidShutByYouLately(const RE::TESObjectREFR* a_case);  // you put it down in the last 15 s: customers leave it down
+	void KeepLids();  // each frame: a lid that's up, its 3D loaded again (shown closed), put up again
 	void Install();                           // (kDataLoaded) shelves laid out again whenever their contents change
 	void Tick(float a_dt);                    // settle new copies (their physics, once their 3D is in); changed shelves
 
