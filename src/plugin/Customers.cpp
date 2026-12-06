@@ -5834,20 +5834,13 @@ namespace Customers
 			if (s_rateAge > 3.0f || s_rateShop != sid) {
 				std::vector<Shops::Stack> stacks;
 				auto                      stock = Shops::Stock(*shop, stacks);
-				// How much is out, on how many shelves: a few things on a shelf or two draw a few; full shelves, all of
-				// them. (One thing out had been as good as a full shop: three an hour at the least, whatever was out)
-				std::vector<RE::FormID> shelvesOut;
-				for (const auto& st : stacks) {
-					if (const RE::FormID at = st.shelf ? st.shelf : st.good; at && std::find(shelvesOut.begin(), shelvesOut.end(), at) == shelvesOut.end()) {
-						shelvesOut.push_back(at);
-					}
-				}
-				float shelfF = std::clamp(static_cast<float>(shelvesOut.size()) / 6.0f, 0.2f, 1.0f);
 				if (stock.empty() && Shops::ServesFromChest(*shop)) {
 					stock = Shops::StorageStock(*shop, stacks);  // (the tavern: asked for at its counter, no shelves)
-					shelfF = 1.0f;
 				}
-				s_rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * shelfF * Config::Get().arrivalScale;
+				s_rate = sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()) * Config::Get().arrivalScale;
+				if (s_rate > 0.0f && !stock.empty()) {
+					s_rate = (std::max)(s_rate, 3.0f * Config::Get().arrivalScale);  // one thing out is enough: someone stops by
+				}
 				s_rateAge = 0.0f;
 				s_rateShop = sid;
 			}

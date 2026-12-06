@@ -198,9 +198,7 @@ namespace sim
 		}
 		const float rep = 0.35f + 1.3f * ClampRep(a_shop.reputation) / 100.0f;  // 0.35 .. 1.65
 		const float variety = 0.4f + 0.6f * Variety(a_shop.kind, a_stock);
-		// (how much is out: a handful draws a handful, about 40 things a full shop. Half the trade for one thing out had
-		// been as busy as a stocked shop)
-		const float fullness = std::clamp(static_cast<float>(total) / 40.0f, 0.15f, 1.0f);
+		const float fullness = (std::min)(1.0f, 0.5f + total / 60.0f);
 		const float price = std::sqrt(PriceAppeal(a_shop));  // the price is half word of mouth, half what's in the window
 		const float staff = 1.0f + 0.35f * std::clamp(a_shop.staff, 0, 2);
 		return p.trafficPerHour * time * rep * variety * fullness * price * std::clamp(a_shop.wealth, 0.4f, 1.6f) * staff * std::clamp(a_shop.word, 1.0f, 1.6f);
