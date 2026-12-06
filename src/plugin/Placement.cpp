@@ -459,6 +459,26 @@ namespace Placement
 
 		void ItemBox(const RE::TESBoundObject* a_b, float a_tilt, float a_turn, float a_lo[3], float a_hi[3], float a_roll = 0.0f);
 
+		float Bottom(const Preview& a_p);
+
+		// A piece of furniture's lowest point, from its origin: its model's own (once read), where its record's box is off
+		// it. (The workstations' records, a forge, an oven, a tanning rack, are boxes round more or less than the thing:
+		// stood on their box's bottom, they floated or sank into the floor)
+		float FurnitureLow(const Preview& a_p, RE::TESObjectREFR* a_ref)
+		{
+			const float box = Bottom(a_p);
+			float       mesh = 0.0f;
+			if (!MeshLow(a_p.base, a_ref, a_p.tilt, a_p.roll, a_p.scale, mesh) || std::fabs(mesh - box) < 1.0f || std::fabs(mesh - box) > 200.0f) {
+				return box;
+			}
+			static std::set<RE::FormID> s_said;
+			if (s_said.insert(a_p.base->GetFormID()).second) {
+				spdlog::info("Placing: {} stands on its model's lowest point, {:.1f} from its origin (its record's box says {:.1f})",
+					a_p.base->GetName() ? a_p.base->GetName() : "?", mesh, box);
+			}
+			return mesh;
+		}
+
 		float Bottom(const Preview& a_p)
 		{
 			const auto& bd = a_p.base->boundData;
@@ -1326,7 +1346,7 @@ namespace Placement
 			}
 			// furniture stands on its model's bottom, not its origin (a display case's is half a metre above its own)
 			if (!building && a_p.base) {
-				a_out.z -= a_p.good ? GoodLow(a_p.base, a_ref, Bottom(a_p), a_p.tilt + a_p.slopeX, a_p.roll + a_p.slopeY) : Bottom(a_p);
+				a_out.z -= a_p.good ? GoodLow(a_p.base, a_ref, Bottom(a_p), a_p.tilt + a_p.slopeX, a_p.roll + a_p.slopeY) : FurnitureLow(a_p, a_ref);
 			}
 			a_out.z += a_p.raise;
 			if (!building && GridSnap()) {
