@@ -94,7 +94,7 @@ namespace sim
 		const std::size_t base = static_cast<std::size_t>(Col(a_x, a_y)) * kLevels;
 		std::uint32_t     v = 0;
 		for (int k = 0; k < kLevels; ++k) {
-			v |= static_cast<std::uint32_t>(f_[base + k].state & 0xFF) << (8 * k);
+			v |= static_cast<std::uint32_t>(f_[base + k].state & 0xF) << (4 * k);  // (a state is 0..2: 4 bits each, 8 floors)
 		}
 		return v;
 	}
@@ -106,7 +106,7 @@ namespace sim
 		}
 		const std::size_t base = static_cast<std::size_t>(Col(a_x, a_y)) * kLevels;
 		for (int k = 0; k < kLevels; ++k) {
-			f_[base + k].state = static_cast<decltype(f_[base + k].state)>((a_state >> (8 * k)) & 0xFF);
+			f_[base + k].state = static_cast<decltype(f_[base + k].state)>((a_state >> (4 * k)) & 0xF);
 		}
 	}
 

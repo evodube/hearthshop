@@ -3057,6 +3057,16 @@ namespace Customers
 					shelves.push_back(at);
 				}
 			}
+			// the shop's barrels and chests with something in them (its Shop Chest not among them): looked in too
+			{
+				std::vector<Shops::Stack> stacks;
+				Shops::Stock(a_s, stacks);
+				for (const auto& st : stacks) {
+					if (!st.good && st.shelf && World::ByID(st.shelf) && std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
+						shelves.push_back(st.shelf);
+					}
+				}
+			}
 			if (Display::kLayout) {
 				for (const auto id : a_s.furniture) {
 					auto* r = World::ByID(id);
@@ -3667,9 +3677,24 @@ namespace Customers
 				}
 			}
 			a_v.waitedFor = 0;
+			// what's left out where (sold out since they came in: nothing there, nobody goes)
+			std::vector<RE::FormID> stocked;
+			{
+				std::vector<Shops::Stack> stacks;
+				Shops::Stock(a_s, stacks);
+				for (const auto& st : stacks) {
+					stocked.push_back(st.shelf);
+					stocked.insert(stocked.end(), st.goods.begin(), st.goods.end());
+				}
+			}
 			while (a_v.planAt < a_v.plan.size()) {
 				if (taken(a_v.plan[a_v.planAt])) {
 					++a_v.planAt;  // (taken since: passed over)
+					continue;
+				}
+				if (std::find(stocked.begin(), stocked.end(), a_v.plan[a_v.planAt]) == stocked.end()) {
+					Log(fmt::format("  {:08X}: nothing left on it: passed over", a_v.plan[a_v.planAt]));
+					++a_v.planAt;
 					continue;
 				}
 				if (goTo(a_v.plan[a_v.planAt++], Phase::Browsing)) {
@@ -5744,14 +5769,31 @@ namespace Customers
 			}
 			const float rate = s_rate;
 			g_arrival += rate * static_cast<float>(dh);
-			// (the door shut, all the way, and none about to swing to: the last one's door closed before the next one's in)
+			// (the door shut, all the way, and none about to swing to: the last one's door closed before the next one's in.
+			// A door left open with nobody coming or going (the game's doors stick open now and then) is shut; still open
+			// 6 s on, it's taken as shut all the same: a stuck door never keeps everyone out)
 			bool doorShut = true;
 			if (!sim::IsStall(shop->kind)) {
+				static float s_openFor = 0.0f;
 				if (auto* door = ExitDoor(*shop)) {
 					const auto st = RE::BGSOpenCloseForm::GetOpenState(door);
 					doorShut = st == RE::BGSOpenCloseForm::OPEN_STATE::kClosed || st == RE::BGSOpenCloseForm::OPEN_STATE::kNone;
 				}
-				doorShut = doorShut && std::none_of(g_visitors.begin(), g_visitors.end(), [](const Visitor& o) { return o.closeDoorIn > 0.0f; });
+				const bool using_ = std::any_of(g_visitors.begin(), g_visitors.end(), [](const Visitor& o) {
+					return o.closeDoorIn > 0.0f || (o.toDoor && o.phase == Phase::Walking);
+				});
+				if (doorShut && !using_) {
+					s_openFor = 0.0f;
+				} else if (!using_) {
+					s_openFor += a_dt;
+					if (s_openFor > 2.0f && s_openFor - a_dt <= 2.0f) {
+						if (auto* door = ExitDoor(*shop)) {
+							RE::BGSOpenCloseForm::SetOpenState(door, false, false);  // (left open, nobody at it: shut)
+						}
+					}
+					doorShut = s_openFor > 6.0f;
+				}
+				doorShut = doorShut && !using_;
 			}
 			if (g_arrival >= 1.0f && g_sinceArrival > 8.0f && doorShut && static_cast<int>(g_visitors.size()) < (std::min)(shop->maxAtOnce, Shops::MaxAtOnceCap(shop->kind))) {  // (each shop's own; its kind's most)
 				g_arrival -= 1.0f;

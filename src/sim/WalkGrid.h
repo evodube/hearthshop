@@ -25,7 +25,9 @@ namespace sim
 	class WalkGrid
 	{
 	public:
-		static constexpr int   kLevels = 4;
+		// (8: four had been too few. A column under an attic's roof and beams over a gallery and its floor, five
+		// surfaces down, had the ground floor, found last, dropped: the Alchemy's way to its back room was no floor)
+		static constexpr int   kLevels = 8;
 		static constexpr float kStep = 40.0f;  // the most a body steps up or down from one cell to the next (a steep stair)
 
 		// a_originX/Y: the world position of cell (0,0)'s corner; a_cell: its size in game units. a_flat: every column

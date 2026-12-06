@@ -1019,6 +1019,34 @@ namespace Shops
 			st.goods.push_back(g.ref);
 			a_stacks.push_back(std::move(st));
 		}
+		// and what's in the shop's barrels and chests, but its Shop Chest (where goods come from: the hand's, and at
+		// the tavern what's asked for at the counter). Customers come to them, look in, and take what they buy
+		if (a_shop.kind != sim::ShopKind::Tavern) {
+			auto* gold = World::Gold();
+			for (const auto id : a_shop.furniture) {
+				auto*       ref = World::ByID(id);
+				auto*       base = ref ? ref->GetBaseObject() : nullptr;
+				const char* nm = base ? base->GetName() : nullptr;
+				if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled() || !nm || !*nm || id == a_shop.stock || Goods::IsShopChest(ref) ||
+					Private(a_shop, id)) {
+					continue;  // (a shelf or a case has no name: no storage)
+				}
+				for (auto& [item, data] : ref->GetInventory()) {
+					const auto count = data.first;
+					if (!item || item == gold || count <= 0 || (data.second && data.second->IsQuestObject()) || !item->GetPlayable() ||
+						!sim::Sells(a_shop.kind, CatOf(item))) {
+						continue;
+					}
+					sim::StockItem s;
+					s.key = static_cast<std::uint32_t>(a_stacks.size());
+					s.cat = CatOf(item);
+					s.value = (std::max)(1, item->GetGoldValue());
+					s.count = count;
+					out.push_back(s);
+					a_stacks.push_back({ id, item, count });
+				}
+			}
+		}
 		if (!Display::kLayout) {
 			return out;
 		}
@@ -1449,7 +1477,14 @@ namespace Shops
 	}
 
 	// (the tavern, a hand at its counter or you serving: what's in its Shop Chest is asked for there, out or not)
-	bool NothingOut(const Shop& a_shop) { return a_shop.goods.empty() && !ServesFromChest(a_shop); }
+	bool NothingOut(const Shop& a_shop)
+	{
+		if (!a_shop.goods.empty() || ServesFromChest(a_shop)) {
+			return false;
+		}
+		std::vector<Stack> st;
+		return Stock(a_shop, st).empty();  // (none put out: something in its barrels and chests, then)
+	}
 
 	void SetOpen(Shop& a_shop, bool a_open)
 	{
