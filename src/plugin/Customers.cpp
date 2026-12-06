@@ -641,6 +641,9 @@ namespace Customers
 			return true;
 		}
 
+		// Shops whose floor above is never the customers' (their hands go up): the Blacksmith's, the Alchemy's
+		bool GroundFloorOnly(sim::ShopKind a_k) { return a_k == sim::ShopKind::Blacksmith || a_k == sim::ShopKind::Alchemy; }
+
 		// a piece's catalog entry (what it's for: a shelf, decor, a light), or null
 		const EspIds::CatalogEntry* CatalogEntryOf(const RE::TESObjectREFR* a_ref)
 		{
@@ -3008,8 +3011,8 @@ namespace Customers
 					shelves.push_back(a_s.stock);
 				}
 			}
-			// (the Blacksmith: customers keep to its ground floor, its shelves upstairs none of theirs; its hand goes up)
-			if (a_s.kind == sim::ShopKind::Blacksmith) {
+			// (the Blacksmith, the Alchemy: customers keep to the ground floor, the shelves upstairs none of theirs; the hand goes up)
+			if (GroundFloorOnly(a_s.kind)) {
 				std::erase_if(shelves, [](RE::FormID a_id) {
 					auto* r = World::ByID(a_id);
 					return r && PieceFloorZ(r) - g_floorZ > 120.0f;
@@ -3521,9 +3524,9 @@ namespace Customers
 				return r && upstairsZ(PieceFloorZ(r));
 			};
 			auto upstairsFull = [&](RE::FormID a_ref) {
-				// (the Blacksmith's floor above is never theirs: none of its shelves are on their way, nobody goes up its
-				// stairs. They tried, and searched about on them)
-				if (a_s.kind == sim::ShopKind::Blacksmith) {
+				// (the Blacksmith's and the Alchemy's floor above is never theirs: none of its shelves are on their way,
+				// nobody goes up its stairs. They tried, and searched about on them)
+				if (GroundFloorOnly(a_s.kind)) {
 					return !upstairsZ(from.z) && upstairsRef(a_ref);
 				}
 				const int cap = Config::Get().maxUpstairs;
