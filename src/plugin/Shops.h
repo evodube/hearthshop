@@ -134,12 +134,12 @@ namespace Shops
 	std::vector<Shop>& All();
 
 	bool InteriorTaken(sim::ShopKind a_kind);  // the one room of that kind is in use
-	// the most customers in at once a shop of that kind takes, for its room (General Goods 6, the Apothecary 3; else 12)
+	// the most customers in at once a shop of that kind takes, for its room (General Goods 5, the Apothecary 3; else 12)
 	inline int MaxAtOnceCap(sim::ShopKind a_kind)
 	{
 		switch (a_kind) {
 		case sim::ShopKind::GeneralGoods:
-			return 6;
+			return 5;
 		case sim::ShopKind::Alchemy:
 			return 3;
 		default:
