@@ -587,6 +587,7 @@ namespace EspIds
 		{ 0x0006E9C2, true, Cat::Table, "Grindstone", "Workstations" },
 		{ 0x000727A1, true, Cat::Table, "Tanning Rack", "Workstations" },
 		{ 0x00068ADB, true, Cat::Table, "Cooking Spit", "Workstations" },
+		{ 0x0300283F, true, Cat::Table, "Oven", "Workstations" },  // (HearthFires.esm's CraftingOvenMarker: the baking oven, its model and its crafting; HearthFires always loads fourth, 03)
 		{ 0x00000C66, false, Cat::Decor, "Wood Railing", "Building" },
 		{ 0x00000C67, false, Cat::Decor, "Wood Beam", "Building" },
 		{ 0x00000C68, false, Cat::Decor, "Weapon Rack", "Training" },
