@@ -2974,6 +2974,13 @@ namespace Customers
 					shelves.push_back(a_s.stock);
 				}
 			}
+			// (the Blacksmith: customers keep to its ground floor, its shelves upstairs none of theirs; its hand goes up)
+			if (a_s.kind == sim::ShopKind::Blacksmith) {
+				std::erase_if(shelves, [](RE::FormID a_id) {
+					auto* r = World::ByID(a_id);
+					return r && r->GetPosition().z - g_floorZ > 120.0f;
+				});
+			}
 			std::shuffle(shelves.begin(), shelves.end(), g_rng);
 			// a browse, not an errand: two to five shelves (as many as there are), each once
 			shelves.resize((std::min)(shelves.size(), static_cast<std::size_t>(2 + g_rng() % 4)));
@@ -3479,6 +3486,11 @@ namespace Customers
 				return r && upstairsZ(r->GetPosition().z);
 			};
 			auto upstairsFull = [&](RE::FormID a_ref) {
+				// (the Blacksmith's floor above is never theirs: none of its shelves are on their way, nobody goes up its
+				// stairs. They tried, and searched about on them)
+				if (a_s.kind == sim::ShopKind::Blacksmith) {
+					return !upstairsZ(from.z) && upstairsRef(a_ref);
+				}
 				const int cap = Config::Get().maxUpstairs;
 				if (cap <= 0 || upstairsZ(from.z) || !upstairsRef(a_ref)) {
 					return false;
