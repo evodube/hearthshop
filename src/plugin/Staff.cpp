@@ -1049,21 +1049,53 @@ namespace Staff
 			return out;
 		}
 		std::vector<std::pair<float, RE::Actor*>> close;
+		// (who's near and not taken on, and why: in the log when nobody is. "Nobody near you" with twenty about)
+		std::map<std::string, int> why;
+		std::string                who;
+		int                        near = 0;
 		for (auto& h : pl->highActorHandles) {
 			auto  ptr = h.get();
 			auto* a = ptr.get();
-			if (!a || a->IsPlayerRef() || a->IsDead() || a->IsChild() || a->IsPlayerTeammate() || a->IsCommandedActor() || a->IsInCombat() ||
-				a->IsGuard() || a->IsDisabled() || a->IsHostileToActor(player) || IsHired(a) || Customers::IsCustomer(a) || Customers::BusyWithQuest(a) ||
-				Workshop::IsMannequin(a)) {
-				continue;
-			}
-			auto* race = a->GetRace();
-			if (!race || !race->HasKeywordString("ActorTypeNPC")) {
+			if (!a || a->IsPlayerRef() || a->IsDisabled()) {
 				continue;
 			}
 			const float d = a->GetPosition().GetDistance(player->GetPosition());
-			if (a->GetParentCell() == player->GetParentCell() || d < 2500.0f) {
-				close.push_back({ d, a });
+			if (a->GetParentCell() != player->GetParentCell() && d >= 2500.0f) {
+				continue;
+			}
+			auto*       race = a->GetRace();
+			const char* no = a->IsDead()                                            ? "dead" :
+			                 a->IsChild()                                           ? "a child" :
+			                 !race || !race->HasKeywordString("ActorTypeNPC")       ? "not a person" :
+			                 a->IsPlayerTeammate() || a->IsCommandedActor()         ? "with you" :
+			                 a->IsInCombat()                                        ? "fighting" :
+			                 a->IsGuard()                                           ? "a guard" :
+			                 a->IsHostileToActor(player)                            ? "hostile to you" :
+			                 IsHired(a)                                             ? "works for you already" :
+			                 Customers::IsCustomer(a)                               ? "shopping" :
+			                 Customers::BusyWithQuest(a)                            ? "on a quest" :
+			                 Workshop::IsMannequin(a)                               ? "a mannequin" :
+			                                                                          nullptr;
+			++near;
+			if (no) {
+				++why[no];
+				if (who.size() < 600) {
+					const char* n = a->GetDisplayFullName();
+					who += fmt::format(" {} ({:08X}): {};", n && *n ? n : "?", a->GetFormID(), no);
+				}
+				continue;
+			}
+			close.push_back({ d, a });
+		}
+		if (close.empty()) {
+			static auto s_said = std::chrono::steady_clock::time_point{};
+			if (std::chrono::steady_clock::now() - s_said > std::chrono::seconds(10)) {
+				s_said = std::chrono::steady_clock::now();
+				std::string sum;
+				for (const auto& [k, n] : why) {
+					sum += fmt::format(" {} {},", n, k);
+				}
+				spdlog::info("[staff] {}: nobody near to take on: {} near you (in your cell or 25 m), all ruled out:{}{}", a_shop.name, near, sum, who);
 			}
 		}
 		std::sort(close.begin(), close.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
