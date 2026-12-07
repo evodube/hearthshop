@@ -837,6 +837,32 @@ namespace Shops
 			World::MoveRef(b, b->GetPosition(), b->GetAngleZ());  // flat
 			World::Settle(b);
 			Moved(s);
+			// Chairs put down before 0.35.26 as the catalog had them, swapped for the ones it has now: Chair 1 was the
+			// game's writing chair, nameless (nobody, you or a customer, could sit in it), Fine Chair 1 and the Orcish
+			// one in from their right only
+			static const std::pair<RE::FormID, RE::FormID> kSwaps[] = { { 0x00105829, 0x0002EC1C }, { 0x0003B4B5, 0x00021375 }, { 0x00042D2F, 0x00042B7F } };
+			for (auto* list : { &s.furniture, &s.yard }) {
+				for (auto& id : *list) {
+					auto* r = World::ByID(id);
+					auto* base = r ? r->GetBaseObject() : nullptr;
+					if (!base) {
+						continue;
+					}
+					for (const auto& [from, to] : kSwaps) {
+						auto* nb = base->GetFormID() == from ? RE::TESForm::LookupByID<RE::TESBoundObject>(to) : nullptr;
+						if (!nb) {
+							continue;
+						}
+						if (auto* n = World::Place(r, nb, true)) {
+							World::MoveRefAngled(n, r->GetPosition(), r->GetAngle());
+							spdlog::info("Shops: {} chair {:08X} ({:08X}) swapped for {:08X} ({:08X}), where it stood", s.name, id, from, n->GetFormID(), to);
+							World::Remove(r);
+							id = n->GetFormID();
+						}
+						break;
+					}
+				}
+			}
 			for (const auto id : s.furniture) {
 				if (auto* r = World::ByID(id); Workshop::IsMannequin(r)) {
 					Workshop::Anchor(r);  // (one put down before 0.24: its place where it stands)
@@ -966,6 +992,22 @@ namespace Shops
 		return false;
 	}
 
+	// decor (crates, sacks, urns), a light, a seat: for show, nothing on them for sale, nobody shops at them
+	bool ShowPiece(RE::FormID a_id)
+	{
+		const auto* r = a_id ? World::ByID(a_id) : nullptr;
+		const auto* base = r ? r->GetBaseObject() : nullptr;
+		if (!base) {
+			return false;
+		}
+		for (const auto& e : EspIds::kCatalog) {
+			if (e.id && (e.vanilla ? e.id : World::Ours(e.id)) == base->GetFormID()) {
+				return e.cat == EspIds::Cat::Decor || e.cat == EspIds::Cat::Light || e.cat == EspIds::Cat::Seat;
+			}
+		}
+		return false;
+	}
+
 	bool StaffPiece(const RE::TESObjectREFR* a_ref)
 	{
 		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
@@ -1008,6 +1050,9 @@ namespace Shops
 			}
 			if (Private(a_shop, g.ref) || Private(a_shop, g.on)) {
 				continue;  // (the hands' own: in their room, on their dresser)
+			}
+			if (ShowPiece(g.on)) {
+				continue;  // (on a crate or other decor, a light, a seat: for show. Customers went looking at crates)
 			}
 			auto* ref = World::ByID(g.ref);
 			auto* item = ref ? (!ref->IsDisabled() ? ref->GetBaseObject() : nullptr) :

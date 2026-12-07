@@ -807,6 +807,31 @@ namespace Customers
 			const auto mask = g_grid.ReachMask(a_from);
 			const int  w = g_grid.Width(), h = g_grid.Height(), K = sim::WalkGrid::kLevels;
 			std::vector<std::string> ground(h, std::string(w, ' ')), above(h, std::string(w, ' ')), heights(h, std::string(w, ' '));
+			{
+				// the stairs, step by step (floors 30 to 230 over the ground floor): each square's height, and whether it's
+				// free and reached, or why not (where a way up stops, there it shows)
+				std::string steps;
+				int         n = 0;
+				for (int y = 0; y < h && n < 120; ++y) {
+					for (int x = 0; x < w && n < 120; ++x) {
+						for (int k = 0; k < K; ++k) {
+							float z = 0.0f;
+							bool  free = false;
+							if (!g_grid.FloorAt(x, y, k, z, free) || z < a_floorZ + 30.0f || z > a_floorZ + 230.0f) {
+								continue;
+							}
+							const auto wp = g_grid.ToWorld(x, y);
+							const bool reached = mask[static_cast<std::size_t>((y * w + x) * K + k)] != 0;
+							steps += fmt::format(" {:.0f},{:.0f} at {:.0f} {};", wp.x, wp.y, z,
+								free ? (reached ? "free, reached" : "free, NOT reached") : sim::WalkGrid::WhyWord(g_grid.Why(x, y, k)));
+							++n;
+						}
+					}
+				}
+				if (n) {
+					Log(fmt::format("  the stairs' squares ({}{}):{}", n, n >= 120 ? ", the first 120" : "", steps));
+				}
+			}
 			for (int y = 0; y < h; ++y) {
 				for (int x = 0; x < w; ++x) {
 					for (int k = 0; k < K; ++k) {
@@ -2165,12 +2190,7 @@ namespace Customers
 					continue;
 				}
 				const auto& vs = nm->vertices;
-				// (only the game's own triangles say there's room for a body: ours, filled in over the open floor the rays
-				// found, go right up to a wall and through a gap beside a pillar too narrow to pass. Freed by our own fill,
-				// the Jewelry's way into its side room by its pillar was walked into, and they stuck there, circling)
-				const auto        own = g_navOrig.find(nm->GetFormID());
-				const std::size_t ownTris = own != g_navOrig.end() ? own->second.nTris : nm->triangles.size();
-				for (std::size_t ti = 0; ti < nm->triangles.size() && ti < ownTris; ++ti) {
+				for (std::size_t ti = 0; ti < nm->triangles.size(); ++ti) {
 					const auto& t = nm->triangles[ti];
 					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || t.triangleFlags.all(TF::kDeleted)) {
 						continue;
@@ -2196,7 +2216,11 @@ namespace Customers
 									break;
 								}
 							}
-							if (!in) {
+							// (only where the game's own navmesh lay, not where ours was filled in over the open floor the
+							// rays found: that goes right up to a wall, and through a gap by a pillar too narrow to pass
+							// (the Jewelry's side room: walked into, stuck, circling). Its own triangles only, by index,
+							// had left out the ones the cut made again: the Clothing's stairs, and its whole floor upstairs)
+							if (!in || (g_navFill.size() == static_cast<std::size_t>(w) * h && g_navFill[static_cast<std::size_t>(y) * w + x])) {
 								continue;
 							}
 							// (the triangle's height there, against each floor of the column: a stair's slope, a floor above)
@@ -4020,11 +4044,28 @@ namespace Customers
 					}
 					// no shelf to look on at (the tavern's, asking at its counter): into the room, by the counter, to wait
 					// there, not stood in the doorway
-					if (shelves.empty() && std::hypot(from.x - waitAt.x, from.y - waitAt.y) > 220.0f) {
-						std::uniform_real_distribution<float> jit(-90.0f, 90.0f);
+					// (somewhere apart: 2 to 4 m from the counter's front, a body and more from anyone else there. By the
+					// counter, they'd stood shoulder to shoulder in the way of the one paying)
+					auto clearOfOthers = [&](const sim::Vec2& a_p) {
+						return std::none_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+							auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
+							const auto op = oa ? oa->GetPosition() : RE::NiPoint3();
+							const bool goingThere = &o != &a_v && !o.path.empty() && std::hypot(o.path.back().x - a_p.x, o.path.back().y - a_p.y) < 110.0f;
+							return (oa && std::hypot(op.x - a_p.x, op.y - a_p.y) < 110.0f) || goingThere;
+						});
+					};
+					const float fromCounter = std::hypot(from.x - waitAt.x, from.y - waitAt.y);
+					if (shelves.empty() && (fromCounter > 420.0f || fromCounter < 150.0f || !clearOfOthers(V2(actor->GetPosition())))) {
+						std::uniform_real_distribution<float> ang(0.0f, 6.2832f), dist(200.0f, 400.0f);
+						sim::Vec2                             nf{};
 						bool                                  okd = false;
-						const auto nf = g_grid.NearestFree({ waitAt.x + jit(g_rng), waitAt.y + jit(g_rng), waitAt.z }, okd, 6);
-						if (okd && std::fabs(nf.z - from.z) < 60.0f) {
+						for (int t = 0; t < 24 && !okd; ++t) {
+							const float a = ang(g_rng), d = dist(g_rng);
+							nf = g_grid.NearestFree({ waitAt.x + std::cos(a) * d, waitAt.y + std::sin(a) * d, waitAt.z }, okd, 2);
+							okd = okd && std::fabs(nf.z - from.z) < 60.0f && std::hypot(nf.x - waitAt.x, nf.y - waitAt.y) > 150.0f && clearOfOthers(nf) &&
+							      OntoWalkable(nf, 40.0f);
+						}
+						if (okd) {
 							if (auto way = FindWay(a_v, from, nf); !way.empty()) {
 								a_v.path = std::move(way);
 								NewWalk(a_v);
@@ -4032,7 +4073,7 @@ namespace Customers
 								a_v.phase = Phase::Walking;
 								a_v.after = Phase::Wandering;
 								a_v.wander = 0.0f;
-								Log(fmt::format("{}: wants to pay, not their turn yet: into the room by the counter to wait",
+								Log(fmt::format("{}: wants to pay, not their turn yet: to wait somewhere apart, off the counter",
 									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
 								return;
 							}

@@ -198,9 +198,9 @@ namespace EspIds
 		{ 0x000B9E04, true, Cat::Seat, "Chair 2", "Common" },
 		{ 0x00021374, true, Cat::Seat, "Fine Bench 1", "Fine" },
 		{ 0x00077078, true, Cat::Seat, "Fine Bench 2", "Fine" },
-		{ 0x0003B4B5, true, Cat::Seat, "Fine Chair 1", "Fine" },
+		{ 0x00021375, true, Cat::Seat, "Fine Chair 1", "Fine" },  // (UpperChair01: in from any side; was UpperChair01R, the right only)
 		{ 0x0002E6CF, true, Cat::Seat, "Bench 1", "Common" },
-		{ 0x00105829, true, Cat::Seat, "Chair 1", "Common" },
+		{ 0x0002EC1C, true, Cat::Seat, "Chair 1", "Common" },  // (CommonChair01: was CommonWritingChair01R, nameless: nobody could sit in it)
 		{ 0x000A4AD6, true, Cat::Seat, "Farmhouse Bench 1", "Rustic" },
 		{ 0x001098A2, true, Cat::Seat, "Noble Bench 1", "Noble" },
 		{ 0x000C2A00, true, Cat::Seat, "Noble Bench 2", "Noble" },
@@ -320,7 +320,7 @@ namespace EspIds
 		{ 0x000D5501, true, Cat::Table, "Arcane Enchanter (Tabletop)", "Workstations" },
 		{ 0x00036340, true, Cat::Seat, "Wooden Chair", "Rustic" },
 		{ 0x00074EC6, true, Cat::Seat, "Bar Stool", "Common" },
-		{ 0x00042D2F, true, Cat::Seat, "Orcish Chair", "Orcish" },
+		{ 0x00042B7F, true, Cat::Seat, "Orcish Chair", "Orcish" },  // (OrcChair01: in from any side; was OrcChair01R)
 		{ 0x00102733, true, Cat::Seat, "Carved Chair 1", "Rustic" },
 		{ 0x000EFFDA, true, Cat::Seat, "Carved Chair 2", "Rustic" },
 		{ 0x0002FCBB, true, Cat::Seat, "Carved Bench", "Rustic" },
