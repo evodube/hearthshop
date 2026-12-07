@@ -361,9 +361,10 @@ namespace Staff
 			return false;
 		}
 
-		// The spot behind a counter: off its long side away from the door you come in by (the customers' side is the
-		// door's), a little past its back edge, facing the door. If a wall is that side, the other.
-		bool BehindCounter(RE::TESObjectREFR* a_counter, RE::TESObjectREFR* a_entry, RE::NiPoint3& a_pos, float& a_yaw)
+		// The spot behind a counter: off its long side inside the counter's other pieces (an L's, a U's: the side they
+		// close in), else away from the door you come in by (the customers' side is the door's); a little past its back
+		// edge, facing out. If a wall is that side, the other.
+		bool BehindCounter(RE::TESObjectREFR* a_counter, RE::TESObjectREFR* a_entry, RE::NiPoint3& a_pos, float& a_yaw, const Shops::Shop* a_s)
 		{
 			auto* base = a_counter ? a_counter->GetBaseObject() : nullptr;
 			if (!base) {
@@ -382,7 +383,32 @@ namespace Staff
 			const float  half = 0.5f * scale * (thinY ? ey : ex);
 			RE::NiPoint3 dir = thinY ? RE::NiPoint3(s, c, 0.0f) : RE::NiPoint3(c, -s, 0.0f);
 			const auto   door = a_entry ? a_entry->GetPosition() : mid;
-			if ((door.x - mid.x) * dir.x + (door.y - mid.y) * dir.y > 0.0f) {
+			// The shop's other counter pieces close by, past one long side or the other: an L's other arm, a U's. That
+			// side is behind it, the hand's; the customers' the open one. (By the door alone, the hand stood outside an
+			// L, and customers were sent round into its corner)
+			int closedIn = 0;
+			if (a_s) {
+				const float halfLong = 0.5f * scale * (thinY ? ex : ey);
+				for (const auto id : a_s->furniture) {
+					auto*       r = World::ByID(id);
+					const auto* e = r && r != a_counter ? EntryOf(r) : nullptr;
+					if (!e || e->cat != EspIds::Cat::Counter || r->IsDisabled()) {
+						continue;
+					}
+					const auto  q = r->GetPosition();
+					const float across = (q.x - mid.x) * dir.x + (q.y - mid.y) * dir.y;
+					const float along = (q.x - mid.x) * dir.y - (q.y - mid.y) * dir.x;
+					if (std::fabs(along) < halfLong + 120.0f && std::fabs(across) > half + 5.0f && std::fabs(across) < 220.0f &&
+						std::fabs(q.z - mid.z) < 80.0f) {
+						closedIn += across > 0.0f ? 1 : -1;
+					}
+				}
+			}
+			if (closedIn != 0) {
+				if (closedIn < 0) {
+					dir = RE::NiPoint3(-dir.x, -dir.y, 0.0f);  // (towards the other pieces: inside them)
+				}
+			} else if ((door.x - mid.x) * dir.x + (door.y - mid.y) * dir.y > 0.0f) {
 				dir = RE::NiPoint3(-dir.x, -dir.y, 0.0f);  // (away from the door)
 			}
 			const float out = half + 45.0f;
@@ -440,7 +466,7 @@ namespace Staff
 			const auto*  f = Shops::Forms(a_s.kind);
 			RE::NiPoint3 at;
 			float        yaw = 0.0f;
-			if (!BehindCounter(post, f ? World::ByID(World::Ours(f->entry)) : nullptr, at, yaw)) {
+			if (!BehindCounter(post, f ? World::ByID(World::Ours(f->entry)) : nullptr, at, yaw, &a_s)) {
 				return post;
 			}
 			auto* mark = World::ByID(a_w.behind);
@@ -1278,7 +1304,7 @@ namespace Staff
 	{
 		const auto* f = Shops::Forms(a_s.kind);
 		float       yaw = 0.0f;
-		return BehindCounter(a_counter, f ? World::ByID(World::Ours(f->entry)) : nullptr, a_at, yaw);
+		return BehindCounter(a_counter, f ? World::ByID(World::Ours(f->entry)) : nullptr, a_at, yaw, &a_s);
 	}
 
 	RE::Actor* HandAtCounter(int a_shopId)
@@ -1404,7 +1430,7 @@ namespace Staff
 			if (!hc) {
 				cur->counterRoom = false;
 			} else if (hc->Get3D()) {
-				cur->counterRoom = BehindCounter(hc, f ? World::ByID(World::Ours(f->entry)) : nullptr, at, yaw);
+				cur->counterRoom = BehindCounter(hc, f ? World::ByID(World::Ours(f->entry)) : nullptr, at, yaw, cur);
 			}
 		}
 		for (auto w = g_work.begin(); w != g_work.end();) {
