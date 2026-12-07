@@ -333,7 +333,7 @@ namespace WebUi
 				(*g_picsOut)[base] = true;
 			}
 			if (a_from) {
-				j.KF("m", r->GetPosition().GetDistance(*a_from) / 70.0f);  // (about 70 units a metre)
+				j.KI("m", std::lround(r->GetPosition().GetDistance(*a_from) / 70.0f));  // (about 70 units a metre; whole ones, as shown: the page not sent again for every step)
 			}
 			j.EndObj();
 		}

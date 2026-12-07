@@ -660,6 +660,12 @@
 		const f = H[el.dataset.act];
 		if (f) { e.preventDefault(); f(el, e); }
 	});
+	// (capture: before anything else hears of it, and let go of wherever it's let go)
+	document.addEventListener("mousedown", () => { U.pressing = true; U.pressAt = Date.now(); }, true);
+	window.addEventListener("mouseup", () => {
+		U.pressing = false;
+		if (U.drawAfter) { U.drawAfter = false; setTimeout(() => { if (!U.pressing && S) render("keep"); }, 0); }  // (after the click's own)
+	}, true);
 	let holdT = null, holdEl = null;
 	document.addEventListener("mousedown", (e) => {
 		const el = e.target.closest("[data-hold]");
@@ -800,6 +806,9 @@
 		if (typeof U.where === "number" && !shop()) U.where = S.shops.length ? S.shops[0].id : "buy";
 		if (U.where == null) U.where = S.shops.length ? S.shops[0].id : "buy";
 		if (U.editName || U.capture || U.modal || (document.activeElement && /INPUT/.test(document.activeElement.tagName) && document.activeElement.type !== "range")) { renderSpine(); return; }
+		// A press under way: the page isn't drawn again under it (a click is down and up on the same button: the button
+		// drawn anew between, and the click was lost). Drawn once it's let go
+		if (!first && U.pressing && Date.now() - U.pressAt < 2000) { U.drawAfter = true; return; }  // (a let-go never heard: not held up for ever)
 		render(first ? undefined : "keep");
 	};
 	window.hsLang = function (json) { try { LANG = JSON.parse(json) || {}; } catch (e) { LANG = {}; } if (S) render("keep"); };
