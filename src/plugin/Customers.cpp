@@ -3459,6 +3459,19 @@ namespace Customers
 			if (busy || justPaid) {
 				return;
 			}
+			// The one before done with the counter: paid, and stepped away from it (2.5 m off), before the next is called
+			// up (else the next came up while they still stood there, the two of them at the counter at once). Up to 15 s
+			// after paying: one who stays put there doesn't hold the counter for good
+			if (haveRef && paidAt != g_paidAt.end() && g_chatClock - paidAt->second < 15.0f) {
+				for (const auto& o : g_visitors) {
+					if (o.shop != a_s.id || !o.paid || o.phase == Phase::Seated) {
+						continue;
+					}
+					if (toCounter(o) < 250.0f) {
+						return;
+					}
+				}
+			}
 			Visitor* next = nullptr;
 			float    best = 0.0f;
 			for (auto& o : g_visitors) {
