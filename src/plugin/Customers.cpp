@@ -2910,15 +2910,18 @@ namespace Customers
 				if (!a_f) {
 					return false;
 				}
-				for (std::int32_t i = 0;; ++i) {
-					auto* file = a_f->GetFile(i);
-					if (!file) {
-						return false;
-					}
-					if (lower(file->GetFilename()).find("wench") != std::string::npos) {
+				// (each plugin it's in, by the list itself: GetFile(i) past the end gives the last again, never none: walked
+				// with it till none, the game froze for good)
+				const auto* files = a_f->sourceFiles.array;
+				if (!files) {
+					return false;
+				}
+				for (auto* file : *files) {
+					if (file && lower(file->GetFilename()).find("wench") != std::string::npos) {
 						return true;
 					}
 				}
+				return false;
 			};
 			bool        is = fromWenches(a_a);
 			auto*       npc = a_a->GetActorBase();
