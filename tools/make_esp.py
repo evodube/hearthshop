@@ -519,7 +519,7 @@ def build(p, picks, out_esp, out_h):
     for key, v in picks.get("flyers", {}).items():
         if not key.startswith("_"):
             ids.pinned.add(int(v["id"], 16))
-    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
+    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "FURN": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
     dials = []  # (DIAL record, its INFOs)
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
@@ -589,7 +589,33 @@ def build(p, picks, out_esp, out_h):
                 if not hidden:
                     catalog_h.append((rid, False, cat, name, style_sub(cat, r.model)))
             else:
-                catalog_h.append((r.formid, True, cat, name, style_sub(cat, r.model)))
+                fid = r.formid
+                sw = picks.get("seat_swap", {}).get(f"{fid:06X}") if cat == "Seat" else None
+                if sw:
+                    fid = int(sw, 16)  # (the same chair, one anyone can sit in from any side)
+                fix = picks.get("seat_entries", {}).get(f"{fid:06X}") if cat == "Seat" else None
+                if fix:
+                    # a bench with no entry points in its record: ours, each marker given its way in from the front
+                    raw = find_raw(p, "FURN", fid)
+                    n = raw.copy(OWN | int(fix["id"], 16))
+                    subs = []
+                    mnam = 0
+                    for sb in n.subs:
+                        if sb.tag == "EDID":
+                            sb.data = zstr(fix["edid"])
+                        if sb.tag == "MNAM":
+                            mnam = struct.unpack_from("<I", sb.data, 0)[0]
+                        subs.append(sb)
+                        if sb.tag == "WBDT":
+                            for bit in range(24):
+                                if mnam & (1 << bit):
+                                    subs.append(Sub("FNPR", struct.pack("<HH", 1, 1)))  # (sit, in from the front)
+                    n.subs = subs
+                    tops["FURN"].append(n)
+                    catalog_h.append((n.formid, False, cat, name, style_sub(cat, r.model)))
+                    print(f"catalog: {name}: our own {fix['edid']} {n.formid & 0xFFFFFF:03X} (Skyrim.esm {fid:06X} given entry points)")
+                else:
+                    catalog_h.append((fid, True, cat, name, style_sub(cat, r.model)))
 
     # ---- stalls
     crate = next((r for r in p.by_type.get("CONT", []) if any(k in r.model.lower() for k in picks["stock_chest_model_has"]) and not r.formid >> 24), None)
@@ -1310,7 +1336,7 @@ def build(p, picks, out_esp, out_h):
     # ---- write
     recs = []
     payload = b""
-    for tag in ("STAT", "DOOR", "CONT", "ACTI", "BOOK", "LIGH", "FACT", "PACK", "QUST", "DLBR"):
+    for tag in ("STAT", "DOOR", "CONT", "ACTI", "FURN", "BOOK", "LIGH", "FACT", "PACK", "QUST", "DLBR"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]

@@ -837,10 +837,11 @@ namespace Shops
 			World::MoveRef(b, b->GetPosition(), b->GetAngleZ());  // flat
 			World::Settle(b);
 			Moved(s);
-			// Chairs put down before 0.35.26 as the catalog had them, swapped for the ones it has now: Chair 1 was the
+			// Seats put down before 0.35.26 as the catalog had them, swapped for the ones it has now: Chair 1 was the
 			// game's writing chair, nameless (nobody, you or a customer, could sit in it), Fine Chair 1 and the Orcish
-			// one in from their right only
-			static const std::pair<RE::FormID, RE::FormID> kSwaps[] = { { 0x00105829, 0x0002EC1C }, { 0x0003B4B5, 0x00021375 }, { 0x00042D2F, 0x00042B7F } };
+			// one in from their right only, the Fine Benches with no way in at all (ours now, given theirs)
+			static const std::pair<RE::FormID, RE::FormID> kSwaps[] = { { 0x00105829, 0x0002EC1C }, { 0x0003B4B5, 0x00021375 }, { 0x00042D2F, 0x00042B7F },
+				{ 0x00021374, World::Ours(0xF11) }, { 0x00077078, World::Ours(0xF12) } };
 			for (auto* list : { &s.furniture, &s.yard }) {
 				for (auto& id : *list) {
 					auto* r = World::ByID(id);

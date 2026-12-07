@@ -497,6 +497,16 @@
       "door": "C54"
     }
   },
+  "seat_swap": {
+    "_comment": "Seats the catalog's rules picked, swapped for the game's form of the same chair that anyone can sit in from any side: CommonWritingChair01R is nameless (nobody can sit in it), UpperChair01R in from its right only",
+    "105829": "02EC1C",
+    "03B4B5": "021375"
+  },
+  "seat_entries": {
+    "_comment": "The game's benches with no entry points in their records (nobody can sit on them): Hearthshop's own copies, each marker given its way in from the front. IDs pinned",
+    "021374": {"id": "F11", "edid": "HSUpperBench01"},
+    "077078": {"id": "F12", "edid": "HSUpperBench02"}
+  },
   "late_catalog": [
     {
       "edid": "DisplayCaseLgAngled01",
@@ -804,7 +814,7 @@
       "sub": "Common"
     },
     {
-      "vanilla_id": "042D2F",
+      "vanilla_id": "042B7F",
       "name": "Orcish Chair",
       "cat": "Seat",
       "sub": "Orcish"
