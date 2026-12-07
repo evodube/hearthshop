@@ -2888,6 +2888,60 @@ namespace Customers
 			return a_who != 0 && npc && race && race->HasKeywordString("ActorTypeNPC") && (a_who == 1) != (npc->GetSex() == RE::SEX::kFemale);
 		}
 
+		// One of the Immersive Wenches' (or another wench mod's): by the plugin they or their base, the leveled list's
+		// base, the face they wear, or one of their factions come from ("Immersive Wenches.esp"), or by name. They keep to
+		// taverns by their own plans: never customers, and never let in (they'd come, and stay)
+		bool Wench(RE::Actor* a_a)
+		{
+			if (!a_a) {
+				return false;
+			}
+			static std::unordered_map<RE::FormID, bool> s_seen;
+			if (const auto it = s_seen.find(a_a->GetFormID()); it != s_seen.end()) {
+				return it->second;
+			}
+			auto lower = [](std::string_view a_s) {
+				std::string s(a_s);
+				std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				return s;
+			};
+			auto fromWenches = [&](const RE::TESForm* a_f) {
+				if (!a_f) {
+					return false;
+				}
+				for (std::int32_t i = 0;; ++i) {
+					auto* file = a_f->GetFile(i);
+					if (!file) {
+						return false;
+					}
+					if (lower(file->GetFilename()).find("wench") != std::string::npos) {
+						return true;
+					}
+				}
+			};
+			bool        is = fromWenches(a_a);
+			auto*       npc = a_a->GetActorBase();
+			const char* nm = a_a->GetDisplayFullName();
+			is = is || (nm && lower(nm).find("wench") != std::string::npos);
+			if (!is && npc) {
+				is = fromWenches(npc) || fromWenches(npc->faceNPC);
+				if (auto* lvl = a_a->extraList.GetByType<RE::ExtraLeveledCreature>(); !is && lvl) {
+					is = fromWenches(lvl->originalBase) || fromWenches(lvl->templateBase);
+				}
+				for (const auto& fr : static_cast<RE::TESActorBaseData*>(npc)->factions) {
+					if (is) {
+						break;
+					}
+					is = fromWenches(fr.faction);
+				}
+			}
+			s_seen[a_a->GetFormID()] = is;
+			if (is) {
+				Log(fmt::format("{} ({:08X}) is a wench (a wench mod's): never a customer, never let in", nm ? nm : "?", a_a->GetFormID()));
+			}
+			return is;
+		}
+
 		// an animal (a customer's dog): no people's race (yours are let in: your teammates aren't checked)
 		bool Animal(RE::Actor* a_a)
 		{
@@ -2930,7 +2984,7 @@ namespace Customers
 				const bool again = std::find(g_keptOut.begin(), g_keptOut.end(), a->GetFormID()) != g_keptOut.end();
 				Log(fmt::format("{} ({:08X}) came in{}, but {}: put back outside and held there",
 					a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", a->GetFormID(), again ? " again" : "",
-					Animal(a) ? "no animals in the shop" : WrongSex(a, who) ? (who == 1 ? "it's women only" : "it's men only") : "only customers come in"));
+					Animal(a) ? "no animals in the shop" : Wench(a) ? "no wenches" : WrongSex(a, who) ? (who == 1 ? "it's women only" : "it's men only") : "only customers come in"));
 				Shops::GoOutside(a_s, a);
 				if (!again) {
 					g_keptOut.push_back(a->GetFormID());
@@ -2955,6 +3009,9 @@ namespace Customers
 			}
 			if (Workshop::IsMannequin(a_a)) {
 				return false;
+			}
+			if (Wench(a_a)) {
+				return false;  // (the Immersive Wenches': they keep to taverns, and stayed in yours)
 			}
 			if (Guarding(a_a)) {
 				return false;  // (someone's bodyguard: they stay with them)
@@ -3646,6 +3703,13 @@ namespace Customers
 		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
 		{
 			a_v.aside = false;  // (planned afresh: no stepping aside to come back from)
+			// (planned afresh on the way to a seat: it's given up, free for others. Kept, a seat by the door they'd been
+			// turned back from was theirs for good, and sat at to eat later, the sitting-a-while-first still on them,
+			// they'd have eaten nothing)
+			if (a_v.seat && a_v.phase != Phase::Seated) {
+				a_v.seat = 0;
+				a_v.idleSit = false;
+			}
 			auto* actor = ActorOf(a_v);
 			if (!actor) {
 				a_v.phase = Phase::Leaving;
@@ -4912,7 +4976,7 @@ namespace Customers
 			// (not paying, or on the way to: a counter by the door had them taken for heading out, and they went with the
 			// gold paid but never at the counter)
 			if (a_v.interior && a_v.age > 3.0f && a_v.phase != Phase::Leaving && a_v.phase != Phase::Seated && a_v.phase != Phase::Paying &&
-				!(a_v.phase == Phase::Walking && (a_v.after == Phase::Leaving || a_v.after == Phase::Paying)) && !a_v.called &&
+				!(a_v.phase == Phase::Walking && (a_v.after == Phase::Leaving || a_v.after == Phase::Paying || a_v.after == Phase::Seated)) && !a_v.called &&
 				(a_v.doorCheck += a_dt) > 0.25f) {
 				a_v.doorCheck = 0.0f;
 				auto*       door = ExitDoor(a_s);
