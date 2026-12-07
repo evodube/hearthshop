@@ -2838,25 +2838,31 @@ namespace Customers
 			auto*     player = RE::PlayerCharacter::GetSingleton();
 			auto*     pl = RE::ProcessLists::GetSingleton();
 			auto*     room = player ? player->GetParentCell() : nullptr;
-			if (sim::IsStall(a_s.kind) || !pl || !room || !room->IsInteriorCell() || g_visitors.empty()) {
-				LetBackIn();  // (nobody's left in the shop for them to follow)
+			if (sim::IsStall(a_s.kind) || !pl || !room || !room->IsInteriorCell()) {
+				LetBackIn();  // (you've left the shop)
 				return;
 			}
 			std::vector<RE::Actor*> out;
 			for (auto& h : pl->highActorHandles) {
 				auto  ptr = h.get();
 				auto* a = ptr.get();
+				// (and anyone else: nobody but customers, your hands and your own is in the shop's room. Someone come in on
+				// their own, or back in after their visit by their own plans (the Immersive Wenches' wenches, who keep to
+				// any tavern they're in, stayed in yours for good), is put back outside)
 				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || a->IsPlayerTeammate() || IsCustomer(a) ||
-					Staff::IsHired(a) || Workshop::IsMannequin(a) || !(WrongSex(a, who) || Animal(a))) {
+					Staff::IsHired(a) || Workshop::IsMannequin(a)) {
 					continue;
+				}
+				if (auto* f = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E); f && a->IsInFaction(f)) {
+					continue;  // (a follower of yours)
 				}
 				out.push_back(a);
 			}
 			for (auto* a : out) {
 				const bool again = std::find(g_keptOut.begin(), g_keptOut.end(), a->GetFormID()) != g_keptOut.end();
-				Log(fmt::format("{} ({:08X}) came in{} with someone, but {}: put back outside and held there",
+				Log(fmt::format("{} ({:08X}) came in{}, but {}: put back outside and held there",
 					a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", a->GetFormID(), again ? " again" : "",
-					Animal(a) ? "no animals in the shop" : (who == 1 ? "it's women only" : "it's men only")));
+					Animal(a) ? "no animals in the shop" : WrongSex(a, who) ? (who == 1 ? "it's women only" : "it's men only") : "only customers come in"));
 				Shops::GoOutside(a_s, a);
 				if (!again) {
 					g_keptOut.push_back(a->GetFormID());
