@@ -3394,6 +3394,29 @@ namespace Customers
 			}
 			std::sort(seats.begin(), seats.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });
 			auto* actor = ActorOf(a_v);
+			{
+				// (for the log: every seat, and why it's one or not)
+				std::string all;
+				int         nSeats = 0;
+				for (const auto id : a_s.furniture) {
+					auto*       r = World::ByID(id);
+					EspIds::Cat c{};
+					if (!r || !CatalogCat(r, c) || c != EspIds::Cat::Seat) {
+						continue;
+					}
+					++nSeats;
+					const auto rp = r->GetPosition();
+					float      nearT = 1e9f;
+					for (auto* t : tables) {
+						nearT = (std::min)(nearT, World::Dist2D(t->GetPosition(), rp));
+					}
+					const bool listed = std::any_of(seats.begin(), seats.end(), [&](const Cand& k) { return k.id == id; });
+					all += fmt::format(" {:08X} ({}) at {:.0f},{:.0f},{:.0f} facing {:.0f} deg, a table {:.0f} off{};", id,
+						r->GetBaseObject() && r->GetBaseObject()->GetName() ? r->GetBaseObject()->GetName() : "?", rp.x, rp.y, rp.z, r->GetAngleZ() * 57.2958f,
+						nearT, listed ? "" : r->IsDisabled() ? ": disabled" : std::fabs(rp.z - a_from.z) > 100.0f ? ": another floor" : nearT >= 150.0f ? ": no table by it" : ": taken");
+				}
+				Log(fmt::format("  seats: {} chair(s) and bench(es), {} table(s), {} free by a table:{}", nSeats, tables.size(), seats.size(), all));
+			}
 			for (const auto& c : seats) {
 				auto*      r = World::ByID(c.id);
 				const auto rp = r->GetPosition();
@@ -3409,8 +3432,11 @@ namespace Customers
 					}
 					auto way = FindWay(a_v, a_from, spot);
 					if (way.empty()) {
+						Log(fmt::format("    {:08X}: from {:.0f} deg round it ({:.0f},{:.0f}): no way there", c.id, turn * 57.2958f, spot.x, spot.y));
 						continue;
 					}
+					Log(fmt::format("    {:08X}: to it from {:.0f} deg round it, {:.0f},{:.0f} ({:.0f} off it), {} leg(s)", c.id, turn * 57.2958f, spot.x, spot.y,
+						std::hypot(spot.x - rp.x, spot.y - rp.y), way.size()));
 					a_v.seat = c.id;
 					a_v.seatedFor = 0.0f;
 					a_v.sat = 0.0f;
@@ -4595,7 +4621,7 @@ namespace Customers
 			// Heading out of the door mid-visit: their own plans taking over between one walk and the next (come the
 			// evening, home: they came in, stood by the door and went). Turned back to what they were doing; the third
 			// time, they go: paid up on the way out, as anyone leaving
-			if (a_v.interior && a_v.age > 3.0f && a_v.phase != Phase::Leaving && !(a_v.phase == Phase::Walking && a_v.after == Phase::Leaving) &&
+			if (a_v.interior && a_v.age > 3.0f && a_v.phase != Phase::Leaving && a_v.phase != Phase::Seated && !(a_v.phase == Phase::Walking && a_v.after == Phase::Leaving) &&
 				(a_v.doorCheck += a_dt) > 0.25f) {
 				a_v.doorCheck = 0.0f;
 				auto*       door = ExitDoor(a_s);
@@ -5508,10 +5534,24 @@ namespace Customers
 					}
 					a_v.seatedFor += a_dt;
 					if (!sitting) {
+						// (for the log, every 2 s: how far from the seat, what they're about)
+						if (static_cast<int>(a_v.seatedFor / 2.0f) != static_cast<int>((a_v.seatedFor - a_dt) / 2.0f)) {
+							auto*       proc = actor->GetActorRuntimeData().currentProcess;
+							auto*       pk = proc ? proc->currentPackage.package : nullptr;
+							const auto  sp = seat->GetPosition(), ap = actor->GetPosition();
+							Log(fmt::format("{}: making for their seat {:08X} ({:.0f}s): {:.0f} off it at {:.0f},{:.0f},{:.0f}; package {:08X}{}; sit state {}; linked to {:08X}{}",
+								nm ? nm : "?", a_v.seat, a_v.seatedFor, World::Dist2D(ap, sp), ap.x, ap.y, ap.z, pk ? pk->GetFormID() : 0,
+								pk == s_sit ? " (ours, to sit)" : " (not ours)", static_cast<int>(actor->AsActorState()->GetSitSleepState()),
+								actor->extraList.GetLinkedRef(nullptr) ? actor->extraList.GetLinkedRef(nullptr)->GetFormID() : 0,
+								actor->IsAIEnabled() ? "" : ", AI off"));
+						}
 						if (a_v.seatedFor > 20.0f) {
 							done("couldn't sit (in 20 s): on their way");
 						}
 						break;
+					}
+					if (a_v.sat == 0.0f) {
+						Log(fmt::format("{}: sat down in {:08X} ({:.0f} s after making for it)", nm ? nm : "?", a_v.seat, a_v.seatedFor));
 					}
 					a_v.sat += a_dt;
 					// (a moment to settle, then eating; food and drink both, the drink in the second half)
