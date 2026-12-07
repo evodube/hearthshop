@@ -2148,7 +2148,13 @@ namespace Customers
 					continue;
 				}
 				const auto& vs = nm->vertices;
-				for (const auto& t : nm->triangles) {
+				// (only the game's own triangles say there's room for a body: ours, filled in over the open floor the rays
+				// found, go right up to a wall and through a gap beside a pillar too narrow to pass. Freed by our own fill,
+				// the Jewelry's way into its side room by its pillar was walked into, and they stuck there, circling)
+				const auto        own = g_navOrig.find(nm->GetFormID());
+				const std::size_t ownTris = own != g_navOrig.end() ? own->second.nTris : nm->triangles.size();
+				for (std::size_t ti = 0; ti < nm->triangles.size() && ti < ownTris; ++ti) {
+					const auto& t = nm->triangles[ti];
 					if (t.vertices[0] >= vs.size() || t.vertices[1] >= vs.size() || t.vertices[2] >= vs.size() || t.triangleFlags.all(TF::kDeleted)) {
 						continue;
 					}
