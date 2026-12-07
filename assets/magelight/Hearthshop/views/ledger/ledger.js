@@ -228,7 +228,22 @@
 		return h;
 	}
 
+	// The tavern's bard: four to choose from (each their own voice, and the songs it has); one plays at a time
+	function bardSheet(s) {
+		if (!s.bards || !s.bards.length) return "";
+		let h = '<div class="groupt" style="margin-top:28px">' + esc(t("The bard")) + "<span>" + esc(tf("{gold} gold to take one on: they play and sing by the fire while you're in", { gold: s.bardFee })) + "</span></div>";
+		h += '<div class="people">' + s.bards.map((b) => {
+			const on = s.bard === b.i;
+			const btn = on ? '<button class="btn sm ghost" data-act="letBardGo">' + esc(t("Let go")) + "</button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
+			return '<div class="person' + (on ? " on" : "") + '"><div class="ph">' + SIL[b.female ? "f" : "m"] + '</div><div class="bd"><div class="nm">' + esc(b.name) + '</div><div class="wg">' + esc(b.people + " \u00b7 " + b.voice) + (on ? " \u00b7 " + esc(t("Playing here")) : "") + '</div><div class="wg" style="font-size:13px">' + b.songs.map((x) => esc(t(x))).join(", ") + "</div>" + btn + "</div></div>";
+		}).join("") + "</div>";
+		return h;
+	}
+
 	function pageHand(s) {
+		return pageHandOnly(s) + bardSheet(s);
+	}
+	function pageHandOnly(s) {
 		let h = "";
 		const hand = s.hires[0];
 		if (hand) {
@@ -637,6 +652,8 @@
 	};
 	const HOLD = {
 		payHand: (el) => { act("PayHand", { id: +el.dataset.id }); },
+		hireBard: (el) => { act("HireBard", { v: +el.dataset.v }); },
+		letBardGo: () => { act("LetBardGo"); },
 		letGo: (el) => { const s = shop(); const h = s.hires[0]; act("LetGo", { id: +el.dataset.id }); toast(tf("Let {name} go", { name: h ? h.name : "" })); },
 		removePiece: (el) => { const s = shop(); act("RemovePiece", { id: +el.dataset.id }); s.furniture = s.furniture.filter((x) => x.id !== +el.dataset.id); s.yard = s.yard.filter((x) => x.id !== +el.dataset.id); if (s.look && s.look.id === +el.dataset.id) s.look = null; toast(t("Put away: what was in it is in your pack")); },
 		pack: () => { const s = shop(); act("Pack"); toast(tf("{shop} is packed away. Set it up again from the ledger.", { shop: s.name })); },

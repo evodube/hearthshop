@@ -105,6 +105,19 @@ namespace EspIds
 	inline constexpr std::uint32_t kCustomerSitPackage = 0xF10;  // PACK: sat in their linked ref (a seat by a table), any time
 	inline constexpr std::uint32_t kFlyer = 0xF00;  // BOOK: a shop's flyer (its text the DLL's)
 	inline constexpr std::uint32_t kFlyerQuest = 0xF01;  // QUST: the line to give one (started if not running)
+	struct Bard
+	{
+		std::uint32_t npc;  // NPC_ (local form ID)
+		bool          female;
+		const char*   name;
+		const char*   people;
+	};
+	inline constexpr Bard kBards[4] = {
+		{ 0xF3A, true, "Sigrid Larksong", "Nord" },
+		{ 0xF3B, true, "Aurelia Varo", "Imperial" },
+		{ 0xF3C, false, "Tahir Sandsinger", "Redguard" },
+		{ 0xF3D, false, "Gaston Merrel", "Breton" },
+	};
 	inline constexpr std::uint32_t kChatterQuest = 0xF13;  // QUST: the shops' chatter (started if not running)
 	inline constexpr std::uint32_t kChatterLine = 0xF14;  // GLOB: which of kChatter is said
 	inline constexpr std::uint32_t kChatterTopic = 0xF15;  // DIAL: said (Say) with kChatterLine set

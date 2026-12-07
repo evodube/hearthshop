@@ -5,6 +5,8 @@
 // title, tabs along the top (each shop, Buy a Shop, Settings at the right), the page on a panel below, key hints at the
 // foot.
 #include "Ledger.h"
+
+#include "Bard.h"
 #include "WebUi.h"
 
 #include "Config.h"
@@ -463,6 +465,36 @@ namespace Ledger
 						}
 						ImGui::PopID();
 					}
+				}
+			}
+			// ---- the tavern's bard
+			if (s.kind == sim::ShopKind::Tavern) {
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
+				Theme::SectionLabel(Lang::T("The bard"));
+				Soft(Lang::F("{gold} gold to take one on: they play and sing by the fire while you're in", fmt::arg("gold", Bard::kFee)).c_str());
+				for (int i = 0; i < static_cast<int>(std::size(EspIds::kBards)); ++i) {
+					const auto& b = EspIds::kBards[i];
+					if (!b.npc) {
+						continue;
+					}
+					ImGui::PushID(1000 + i);
+					ImGui::AlignTextToFramePadding();
+					std::string songs;
+					for (const auto& x : Bard::SongsOf(i)) {
+						songs += (songs.empty() ? "" : ", ") + std::string(Lang::T(x.c_str()));
+					}
+					ImGui::TextUnformatted(fmt::format("{}  -  {}, {}{}", b.name, Lang::T(b.people), songs, s.bard == i ? std::string("  (") + Lang::T("Playing here") + ")" : std::string()).c_str());
+					ImGui::SameLine();
+					if (s.bard == i) {
+						if (Theme::Button(Lang::T("Let go"), ImVec2(0, S(30.0f)))) {
+							Bard::LetGo(s);
+						}
+					} else if (Theme::Button(Lang::T("Hire"), ImVec2(0, S(30.0f)), true)) {
+						if (std::string why; !Bard::Hire(s, i, why)) {
+							Flash(why);
+						}
+					}
+					ImGui::PopID();
 				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));

@@ -13,6 +13,7 @@
 #include "Shops.h"
 #include "Staff.h"
 #include "Talk.h"
+#include "Bard.h"
 #include "Perf.h"
 #include "World.h"
 #include "Workshop.h"
@@ -2972,7 +2973,7 @@ namespace Customers
 				// their own, or back in after their visit by their own plans (the Immersive Wenches' wenches, who keep to
 				// any tavern they're in, stayed in yours for good), is put back outside)
 				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || a->IsPlayerTeammate() || IsCustomer(a) ||
-					Staff::IsHired(a) || Workshop::IsMannequin(a)) {
+					Staff::IsHired(a) || Workshop::IsMannequin(a) || Bard::Is(a)) {
 					continue;
 				}
 				if (auto* f = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E); f && a->IsInFaction(f)) {
@@ -3012,6 +3013,9 @@ namespace Customers
 			}
 			if (Wench(a_a)) {
 				return false;  // (the Immersive Wenches': they keep to taverns, and stayed in yours)
+			}
+			if (Bard::Is(a_a)) {
+				return false;  // (the tavern's bard: playing)
 			}
 			if (Guarding(a_a)) {
 				return false;  // (someone's bodyguard: they stay with them)
@@ -6196,6 +6200,59 @@ namespace Customers
 	bool        LayoutBlocked() { return g_blocked; }
 	std::string LayoutBlockedWhy() { return g_blockedWhy; }
 	const sim::WalkGrid* Grid() { return g_gridShop ? &g_grid : nullptr; }
+
+	bool StageSpot(const Shops::Shop& a_s, RE::NiPoint3& a_at, float& a_yaw)
+	{
+		if (g_gridShop != a_s.id) {
+			return false;
+		}
+		const auto* f = Shops::Forms(a_s.kind);
+		auto*       cell = f ? RE::TESForm::LookupByID<RE::TESObjectCELL>(World::Ours(f->cell)) : nullptr;
+		if (!f || !cell) {
+			return false;
+		}
+		RE::NiPoint3 handAt;
+		auto*        counter = Staff::PayCounter(a_s.id, handAt);
+		auto*        door = ExitDoor(a_s);
+		const auto   entry = EntryPoint(a_s);
+		const RE::NiPoint3 mid((f->minX + f->maxX) * 0.5f, (f->minY + f->maxY) * 0.5f, g_floorZ);
+		auto clear = [&](const sim::Vec2& a_p) {
+			const RE::NiPoint3 p(a_p.x, a_p.y, a_p.z);
+			return std::fabs(a_p.z - g_floorZ) < 40.0f && (!counter || World::Dist2D(counter->GetPosition(), p) > 260.0f) &&
+			       (!door || World::Dist2D(door->GetPosition(), p) > 300.0f) && World::Dist2D(entry, p) > 260.0f;
+		};
+		// By the fire (a step or three off it, on the ground floor): the room's heart. Else the middle of the room
+		std::vector<RE::TESObjectREFR*> fires;
+		cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+			if (IsFire(a_ref) && !a_ref->IsDisabled() && std::fabs(a_ref->GetPosition().z - g_floorZ) < 80.0f) {
+				fires.push_back(a_ref);
+			}
+			return RE::BSContainer::ForEachResult::kContinue;
+		});
+		for (auto* fire : fires) {
+			const auto fp = fire->GetPosition();
+			for (int i = 0; i < 16; ++i) {
+				const float a = 6.2832f * static_cast<float>(i) / 16.0f;
+				for (const float d : { 180.0f, 240.0f, 300.0f }) {
+					bool       ok = false;
+					const auto p = g_grid.NearestFree({ fp.x + std::cos(a) * d, fp.y + std::sin(a) * d, g_floorZ }, ok, 2);
+					if (ok && clear(p) && std::hypot(p.x - fp.x, p.y - fp.y) > 150.0f) {
+						a_at = RE::NiPoint3(p.x, p.y, p.z);
+						a_yaw = World::Yaw(a_at, mid);  // (facing into the room)
+						return true;
+					}
+				}
+			}
+		}
+		bool       ok = false;
+		const auto p = g_grid.NearestFree({ mid.x, mid.y, g_floorZ }, ok, 24);
+		if (!ok) {
+			return false;
+		}
+		a_at = RE::NiPoint3(p.x, p.y, p.z);
+		a_yaw = counter ? World::Yaw(a_at, counter->GetPosition()) : 0.0f;
+		return true;
+	}
 
 	void LayoutChanged()
 	{

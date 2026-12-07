@@ -98,6 +98,8 @@ namespace Shops
 		int            maxAtOnce = 4;        // customers in it at the same time (its Business page; 0: nobody comes in)
 		bool           serveYourself = true;  // with you in it and no hand at work, customers wait at the counter for you (its Business page)
 		bool           takeOrders = true;     // now and then a customer orders something it hasn't out (its Business page)
+		int            bard = -1;             // the tavern's bard (EspIds::kBards), hired in its ledger; -1: none
+		RE::FormID     bardRef = 0;           // where they are (made the first time you're in with them hired)
 		float          groundReach = 350.0f;  // how far past its walls the ground is eased back into the land (350: 5 m, the most)
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 		// what customers asked for that wasn't out (Config orders): brought from your pack (the ledger) by the day it's

@@ -2620,5 +2620,14 @@
       {"pool": "agree_price", "info": "000E0CC2", "id": "F38"},
       {"pool": "patron", "info": "00035891", "id": "F39"}
     ]
+  },
+  "bards": {
+    "_comment": "The tavern's bards, one hired at a time in its ledger: two women, two men, each a different people and each a voice the game's bards sing in (the women FemaleYoungEager and FemaleEvenToned, the men MaleNord and MaleYoungEager: the songs are recorded in those). Each a copy of one of the game's bards (from: their outfit, class, bard factions; no packages, scripts or home), its looks and voice from another of the game's people (face: Use Traits, so the game's own face for them is used). IDs pinned: saves refer to them.",
+    "list": [
+      {"id": "F3A", "edid": "HSBardSigrid", "name": "Sigrid Larksong", "people": "Nord", "from": "01361A", "face": "0C083B"},
+      {"id": "F3B", "edid": "HSBardAurelia", "name": "Aurelia Varo", "people": "Imperial", "from": "013297", "face": "103501"},
+      {"id": "F3C", "edid": "HSBardTahir", "name": "Tahir Sandsinger", "people": "Redguard", "from": "01328F", "face": "06762E"},
+      {"id": "F3D", "edid": "HSBardGaston", "name": "Gaston Merrel", "people": "Breton", "from": "01A670", "face": "017146"}
+    ]
   }
 }

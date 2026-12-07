@@ -2,6 +2,8 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "WebUi.h"
 
+#include "Bard.h"
+
 #include "Config.h"
 #include "Customers.h"
 #include "Flyers.h"
@@ -540,6 +542,24 @@ namespace WebUi
 					people[h.actor] = true;
 				}
 				j.EndArr();
+				// the tavern's bard: who's playing, and the four to choose from
+				if (s.kind == sim::ShopKind::Tavern) {
+					j.KI("bard", s.bard).KI("bardFee", Bard::kFee);
+					j.K("bards").Arr();
+					for (int i = 0; i < static_cast<int>(std::size(EspIds::kBards)); ++i) {
+						const auto& b = EspIds::kBards[i];
+						if (!b.npc) {
+							continue;
+						}
+						j.Obj().KI("i", i).KS("name", b.name).KS("people", Lang::T(b.people)).KS("voice", Bard::VoiceOf(i)).KB("female", b.female);
+						j.K("songs").Arr();
+						for (const auto& song : Bard::SongsOf(i)) {
+							j.S(song);
+						}
+						j.EndArr().EndObj();
+					}
+					j.EndArr();
+				}
 				std::string notReady;
 				const bool  ready = s.hires.empty() && !s.packed ? Staff::ReadyForHand(s, notReady) : true;
 				j.KS("handWhy", ready ? "" : notReady);
@@ -815,6 +835,12 @@ namespace WebUi
 				}
 			} else if (k == "DropOrder") {
 				Shops::DropOrder(*s, static_cast<int>(v));
+			} else if (k == "HireBard") {
+				if (!Bard::Hire(*s, v, why)) {
+					Toast(why, "warn");
+				}
+			} else if (k == "LetBardGo") {
+				Bard::LetGo(*s);
 			} else if (k == "PayHand") {
 				spdlog::info("Ledger page: pay {:08X} what's owed, at {} (you {})", id, s->name, Shops::Current() == s ? "there" : "away");
 				if (!Staff::PayOwed(*s, id, why)) {

@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 20;
+	constexpr std::uint32_t kShopsVersion = 21;
 
 	namespace
 	{
@@ -2292,6 +2292,9 @@ namespace Shops
 			for (const auto& h : s.hires) {
 				W(a_i, static_cast<std::int32_t>(h.owed));
 			}
+			// version 21: the tavern's bard, and where they are
+			W(a_i, static_cast<std::int32_t>(s.bard));
+			W(a_i, s.bardRef);
 		}
 	}
 
@@ -2551,6 +2554,13 @@ namespace Shops
 						if ((ok = R(a_i, o)) && i < s.hires.size()) {
 							s.hires[i].owed = o;
 						}
+					}
+				}
+				if (std::int32_t b = -1; ok && a_version >= 21 && (ok = R(a_i, b))) {
+					s.bard = b >= 0 && b < static_cast<int>(std::size(EspIds::kBards)) ? b : -1;
+					RE::FormID id = 0, now = 0;
+					if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
+						s.bardRef = now;
 					}
 				}
 				s.state.staff = static_cast<int>(s.hires.size());

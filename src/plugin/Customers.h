@@ -28,6 +28,9 @@ namespace Customers
 	std::vector<RE::NiPoint3> GridRoute(const RE::NiPoint3& a_from, const RE::NiPoint3& a_to);  // moved off somewhere: their 3D looked at again in a moment (no one left invisible)
 	bool LayoutBlocked();             // no way from the door to the counter (or the shelves) on the last sampling
 	const sim::WalkGrid* Grid();      // the current shop's (for the Furnish page's check and the debug view)
+	// somewhere for the tavern's bard to stand and play (by its fire, clear of the counter and the door; else the middle
+	// of the room), and which way to face. False: the room's floor plan isn't in yet
+	bool                 StageSpot(const Shops::Shop& a_s, RE::NiPoint3& a_at, float& a_yaw);
 	bool                 IsCustomer(const RE::Actor* a_actor);
 	// the game's own do-nothing package, given them in place of their own plans (which walk them back out)
 	void                 HoldStill(RE::Actor* a_actor);

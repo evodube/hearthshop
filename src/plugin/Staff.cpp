@@ -1,6 +1,7 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Staff.h"
+#include "Bard.h"
 
 #include "Chatter.h"
 #include "Customers.h"
@@ -1119,6 +1120,7 @@ namespace Staff
 			auto*       race = a->GetRace();
 			const char* no = a->IsDead()                                            ? "dead" :
 			                 a->IsChild()                                           ? "a child" :
+			                 Bard::Is(a)                                            ? "the tavern's bard" :
 			                 !race || !race->HasKeywordString("ActorTypeNPC")       ? "not a person" :
 			                 a->IsPlayerTeammate() || a->IsCommandedActor()         ? "with you" :
 			                 a->IsInCombat()                                        ? "fighting" :

@@ -27,6 +27,7 @@
 #include "Shops.h"
 #include "World.h"
 #include "Staff.h"
+#include "Bard.h"
 #include "Talk.h"
 #include "Terrain.h"
 #include "WebUi.h"
@@ -145,6 +146,7 @@ namespace
 		Display::Tick(dt);
 		Display::KeepLids();
 		Staff::Tick(dt);
+		Bard::Tick(dt);
 		Chatter::Tick(dt);
 		Terrain::Tick(dt);
 		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
@@ -320,6 +322,7 @@ namespace
 		Workshop::Close();
 		Placement::Cancel();
 		Staff::Forget();
+		Bard::Forget();
 		Shops::Revert(a_i);
 		Terrain::Clear();
 		Display::Revert();

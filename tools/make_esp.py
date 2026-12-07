@@ -525,7 +525,9 @@ def build(p, picks, out_esp, out_h):
             ids.pinned.add(int(ch[key]["id"], 16))
     for ln in ch.get("lines", []):
         ids.pinned.add(int(ln["id"], 16))
-    tops = {"GLOB": [], "STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "FURN": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
+    for b in (picks.get("bards") or {}).get("list", []):
+        ids.pinned.add(int(b["id"], 16))
+    tops = {"NPC_": [], "GLOB": [], "STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "FURN": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
     dials = []  # (DIAL record, its INFOs)
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
@@ -1371,10 +1373,53 @@ def build(p, picks, out_esp, out_h):
         chat_h = dict(quest=quest_id, glob=glob_id, topic=topic_id)
         print(f"chatter: quest {quest_id & 0xFFFFFF:03X}, global {glob_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, {len(lines)} lines")
 
+    # ---- the tavern's bards: each a copy of one of the game's bards (their outfit, class, and the bards' factions: the
+    # game's bard songs are for those in BardSingerFaction), its looks, people and voice from another of the game's
+    # people (Use Traits: the game's own face for them), unique and protected, no packages (the DLL has them stand and
+    # play), no scripts, no home, no crime faction
+    bards_h = []
+    for b in (picks.get("bards") or {}).get("list", []):
+        src = find_raw(p, "NPC_", int(b["from"], 16))
+        face = find_raw(p, "NPC_", int(b["face"], 16))
+        if src is None or face is None:
+            print("!! bard", b["name"], ": Skyrim.esm's", b["from"] if src is None else b["face"], "not found")
+            continue
+        r = src.copy(OWN | int(b["id"], 16))
+        female = bool(struct.unpack_from("<I", face.get("ACBS"), 0)[0] & 0x1)
+        subs = []
+        for sb in r.subs:
+            if sb.tag in ("VMAD", "SNAM", "CNTO", "COCT", "PKID", "CRIF", "INAM", "SPCT", "SPLO", "PRKR", "PRKZ", "KSIZ", "KWDA", "TPLT"):
+                continue
+            if sb.tag == "EDID":
+                sb.data = zstr(b["edid"])
+            elif sb.tag == "FULL":
+                sb.data = zstr(b["name"])
+            elif sb.tag == "ACBS":
+                d = bytearray(sb.data)
+                fl = struct.unpack_from("<I", d, 0)[0]
+                fl = (fl & ~0x1 & ~0x8) | (0x1 if female else 0) | 0x20 | 0x800  # (her or his sex; no respawn; unique, protected)
+                struct.pack_into("<I", d, 0, fl)
+                struct.pack_into("<H", d, 18, 0x0001)  # (template: Use Traits)
+                sb.data = bytes(d)
+            elif sb.tag == "VTCK":
+                sb.data = face.get("VTCK")
+            elif sb.tag == "RNAM":
+                sb.data = face.get("RNAM")
+            subs.append(sb)
+            if sb.tag == "ACBS":
+                # BardSingerFaction, JobBardFaction (rank 0)
+                subs += [Sub("SNAM", struct.pack("<Ib3s", 0x000CF8F9, 0, b"\0\0\0")), Sub("SNAM", struct.pack("<Ib3s", 0x00053514, 0, b"\0\0\0"))]
+            if sb.tag == "VTCK":
+                subs.append(Sub("TPLT", struct.pack("<I", int(b["face"], 16))))
+        r.subs = subs
+        tops["NPC_"].append(r)
+        bards_h.append((r.formid, female, b["name"], b["people"]))
+        print(f"bard: {b['name']} {r.formid & 0xFFFFFF:03X} ({b['people']}, from {b['from']}, looks {b['face']})")
+
     # ---- write
     recs = []
     payload = b""
-    for tag in ("GLOB", "STAT", "DOOR", "CONT", "ACTI", "FURN", "BOOK", "LIGH", "FACT", "PACK", "QUST", "DLBR"):
+    for tag in ("GLOB", "STAT", "DOOR", "CONT", "ACTI", "FURN", "BOOK", "LIGH", "FACT", "NPC_", "PACK", "QUST", "DLBR"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]
@@ -1450,6 +1495,19 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kCustomerSitPackage = 0x{sit_h.get('package', 0) & 0xFFFFFF:03X};  // PACK: sat in their linked ref (a seat by a table), any time")
     L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
+    L.append("\tstruct Bard")
+    L.append("\t{")
+    L.append("\t\tstd::uint32_t npc;  // NPC_ (local form ID)")
+    L.append("\t\tbool          female;")
+    L.append("\t\tconst char*   name;")
+    L.append("\t\tconst char*   people;")
+    L.append("\t};")
+    L.append(f"\tinline constexpr Bard kBards[{max(1, len(bards_h))}] = {{")
+    for fid, fem, nm, people in bards_h:
+        L.append(f'\t\t{{ 0x{fid & 0xFFFFFF:03X}, {"true" if fem else "false"}, "{nm}", "{people}" }},')
+    if not bards_h:
+        L.append("\t\t{},")
+    L.append("\t};")
     L.append(f"\tinline constexpr std::uint32_t kChatterQuest = 0x{chat_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the shops' chatter (started if not running)")
     L.append(f"\tinline constexpr std::uint32_t kChatterLine = 0x{chat_h.get('glob', 0) & 0xFFFFFF:03X};  // GLOB: which of kChatter is said")
     L.append(f"\tinline constexpr std::uint32_t kChatterTopic = 0x{chat_h.get('topic', 0) & 0xFFFFFF:03X};  // DIAL: said (Say) with kChatterLine set")
