@@ -764,7 +764,7 @@ namespace WebUi
 				return;
 			}
 			if (!s) {
-				spdlog::warn("Ledger page: {} for a shop that isn't there", k);
+				spdlog::warn("Ledger page: {} for a shop that isn't there (shop {})", k, Num(m, "shop"));
 				return;
 			}
 			if (k == "SetOpen") {
@@ -816,7 +816,9 @@ namespace WebUi
 			} else if (k == "DropOrder") {
 				Shops::DropOrder(*s, static_cast<int>(v));
 			} else if (k == "PayHand") {
+				spdlog::info("Ledger page: pay {:08X} what's owed, at {} (you {})", id, s->name, Shops::Current() == s ? "there" : "away");
 				if (!Staff::PayOwed(*s, id, why)) {
+					spdlog::info("Ledger page: not paid: {}", why);
 					Toast(why, "warn");
 				}
 			} else if (k == "LetGo") {
