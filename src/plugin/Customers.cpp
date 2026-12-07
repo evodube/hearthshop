@@ -1497,10 +1497,25 @@ namespace Customers
 			// sit or sleep on or work at, nor the counter (stood at right up close, the hand behind it, customers before
 			// it: the floor there kept, or the game won't walk them to it); not a mannequin
 			std::vector<sim::NavBox> boxes;
+			// (nor a table with a chair or bench by it: the way into a seat is from its front, under the table's edge.
+			// Cut round the table, the game couldn't walk anyone into the tavern's chairs: they stood by them, and went)
+			std::vector<RE::TESObjectREFR*> seats;
+			for (auto* r : a_pieces) {
+				if (const auto* e = r && !r->IsDisabled() ? CatalogEntryOf(r) : nullptr; e && e->cat == EspIds::Cat::Seat) {
+					seats.push_back(r);
+				}
+			}
 			for (auto* r : a_pieces) {
 				sim::Vec2 c;
 				float     hx, hy, yaw;
 				if (!CutsRound(r) || !Footprint(r, c, hx, hy, yaw)) {
+					continue;
+				}
+				if (const auto* e = CatalogEntryOf(r); e && e->cat == EspIds::Cat::Table &&
+					std::any_of(seats.begin(), seats.end(), [&](RE::TESObjectREFR* s) {
+						return std::hypot(s->GetPosition().x - c.x, s->GetPosition().y - c.y) < (std::max)(hx, hy) + 110.0f &&
+						       std::fabs(s->GetPosition().z - r->GetPosition().z) < 60.0f;
+					})) {
 					continue;
 				}
 				const float bottom = r->GetPosition().z + r->GetBaseObject()->boundData.boundMin.z * r->GetScale();
@@ -3383,10 +3398,12 @@ namespace Customers
 				auto*      r = World::ByID(c.id);
 				const auto rp = r->GetPosition();
 				const float yaw = r->GetAngleZ();
-				// (its front: the way one sat in it faces, half a metre and more out)
-				for (const float out : { 60.0f, 90.0f, 40.0f }) {
-					bool       ok = false;
-					const auto spot = g_grid.NearestFree({ rp.x + std::sin(yaw) * out, rp.y + std::cos(yaw) * out, rp.z }, ok, 2);
+				// (by it: its front first, the way one sat in it faces; else its sides, its back. Near enough, the sit
+				// package takes them the rest of the way. Its front only, a chair drawn up to a table had no way to it)
+				for (const float turn : { 0.0f, 1.5708f, -1.5708f, 0.7854f, -0.7854f, 3.1416f }) {
+					const float a = yaw + turn, out = turn == 0.0f ? 60.0f : 75.0f;
+					bool        ok = false;
+					const auto  spot = g_grid.NearestFree({ rp.x + std::sin(a) * out, rp.y + std::cos(a) * out, rp.z }, ok, 2);
 					if (!ok || std::hypot(spot.x - rp.x, spot.y - rp.y) > 130.0f) {
 						continue;
 					}
@@ -3897,6 +3914,26 @@ namespace Customers
 								a_v.after = Phase::Wandering;
 								a_v.wander = 0.0f;
 								Log(fmt::format("{}: wants to pay, on another floor from the counter: down to wait near it",
+									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+								return;
+							}
+						}
+					}
+					// no shelf to look on at (the tavern's, asking at its counter): into the room, by the counter, to wait
+					// there, not stood in the doorway
+					if (shelves.empty() && std::hypot(from.x - waitAt.x, from.y - waitAt.y) > 220.0f) {
+						std::uniform_real_distribution<float> jit(-90.0f, 90.0f);
+						bool                                  okd = false;
+						const auto nf = g_grid.NearestFree({ waitAt.x + jit(g_rng), waitAt.y + jit(g_rng), waitAt.z }, okd, 6);
+						if (okd && std::fabs(nf.z - from.z) < 60.0f) {
+							if (auto way = FindWay(a_v, from, nf); !way.empty()) {
+								a_v.path = std::move(way);
+								NewWalk(a_v);
+								a_v.looking = 0;
+								a_v.phase = Phase::Walking;
+								a_v.after = Phase::Wandering;
+								a_v.wander = 0.0f;
+								Log(fmt::format("{}: wants to pay, not their turn yet: into the room by the counter to wait",
 									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
 								return;
 							}
