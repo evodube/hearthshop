@@ -147,6 +147,7 @@ namespace Customers
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 			bool              toOrder = false;    // (up to the hand at the counter, to ask for something)
+			bool              seatNudged = false;  // (making for their seat: used by them once, as the game uses furniture)
 			int               slides = 0;         // (side steps along whatever they walked into, this walk)
 			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
 			// Stuck on the way somewhere and carried on from where they stood: where it was (just ahead of them), so the
@@ -3439,6 +3440,7 @@ namespace Customers
 						std::hypot(spot.x - rp.x, spot.y - rp.y), way.size()));
 					a_v.seat = c.id;
 					a_v.seatedFor = 0.0f;
+					a_v.seatNudged = false;
 					a_v.sat = 0.0f;
 					a_v.mouthful = 0;
 					a_v.standing = -1.0f;
@@ -5545,6 +5547,13 @@ namespace Customers
 								actor->extraList.GetLinkedRef(nullptr) ? actor->extraList.GetLinkedRef(nullptr)->GetFormID() : 0,
 								actor->IsAIEnabled() ? "" : ", AI off"));
 						}
+						// Near it a few seconds and not sat: the seat used, as the game uses furniture for anyone (activated by
+						// them: they walk round to its way in and sit). The sit package alone had left them stood by it
+						if (a_v.seatedFor > 4.0f && !a_v.seatNudged && World::Dist2D(actor->GetPosition(), seat->GetPosition()) < 250.0f) {
+							a_v.seatNudged = true;
+							seat->ActivateRef(actor, 0, nullptr, 1, false);
+							Log(fmt::format("{}: not sat in 4 s, by it: the seat {:08X} used by them (as the game does)", nm ? nm : "?", a_v.seat));
+						}
 						if (a_v.seatedFor > 20.0f) {
 							done("couldn't sit (in 20 s): on their way");
 						}
@@ -5562,7 +5571,14 @@ namespace Customers
 							if (a_v.mouthful) {
 								actor->NotifyAnimationGraph("IdleStop");
 							}
-							actor->NotifyAnimationGraph(drinkNow ? "ChairDrinkingStart" : "ChairEatingStart");
+							// (the game's own idles, sat: its tankard or bread in hand by the animation's own; else the bare event)
+							static auto* s_eat = RE::TESForm::LookupByID<RE::TESIdleForm>(0x00065D06);    // Skyrim.esm: ChairEatingStart
+							static auto* s_drink = RE::TESForm::LookupByID<RE::TESIdleForm>(0x00065D07);  // Skyrim.esm: ChairDrinkingStart
+							auto*        idle = drinkNow ? s_drink : s_eat;
+							auto*        proc = actor->GetActorRuntimeData().currentProcess;
+							if (!idle || !proc || !proc->PlayIdle(actor, idle, nullptr)) {
+								actor->NotifyAnimationGraph(drinkNow ? "ChairDrinkingStart" : "ChairEatingStart");
+							}
 							a_v.mouthful = want;
 							Log(fmt::format("{}: sat at the table: {}", nm ? nm : "?", drinkNow ? "drinking" : "eating"));
 						}
