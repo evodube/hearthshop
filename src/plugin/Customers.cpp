@@ -146,6 +146,7 @@ namespace Customers
 			bool              servedByYou = false;  // (you talked to them at the counter: the sale's yours)
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
+			bool              toOrder = false;    // (up to the hand at the counter, to ask for something)
 			int               slides = 0;         // (side steps along whatever they walked into, this walk)
 			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
 			// Stuck on the way somewhere and carried on from where they stood: where it was (just ahead of them), so the
@@ -3050,6 +3051,7 @@ namespace Customers
 		bool HandIn(const Shops::Shop& a_s);
 		bool YouServe(const Shops::Shop& a_s);
 		bool TavernOrder(Visitor& a_v, Shops::Shop& a_s);
+		bool WillOrder(Visitor& a_v, Shops::Shop& a_s);
 
 		void SendHome(Visitor& a_v)
 		{
@@ -3808,7 +3810,12 @@ namespace Customers
 			if (a_v.bought > 0 && !a_v.paid && a_v.owed.empty() && !(a_v.interior && (HandIn(a_s) || YouServe(a_s)))) {
 				a_v.paid = true;
 			}
-			if (a_v.bought > 0 && !a_v.paid) {
+			// Something to ask for (only of a hand at work): up to her at the counter to ask, bought something or not
+			if (!a_v.paid && WillOrder(a_v, a_s)) {
+				a_v.toOrder = true;
+				Log("  to the counter, to ask the hand for something");
+			}
+			if ((a_v.bought > 0 || a_v.toOrder) && !a_v.paid) {
 				// The counter's area: where one pays, across the Hired Counter from the hand (her spot mirrored over it)
 				RE::NiPoint3 handRef;
 				sim::Vec2    cc{}, payRef{};
@@ -4167,13 +4174,22 @@ namespace Customers
 			Log(fmt::format("orders: {} things people may ask for", n));
 		}
 
-		void MaybeAsk(Visitor& a_v, Shops::Shop& a_s)
+		// Whether they'll ask for something, done shopping: only of a hand at work there (up to the counter to ask her;
+		// nobody asks you, nor an empty counter), now and then (more if they found nothing). Asked once a visit
+		bool WillOrder(Visitor& a_v, Shops::Shop& a_s)
 		{
-			if (a_v.asked || !a_s.takeOrders || Shops::Current() != &a_s || static_cast<int>(a_s.orders.size()) >= Shops::kMaxOrders) {
-				return;
+			if (a_v.asked || !a_v.interior || !a_s.takeOrders || Shops::Current() != &a_s || !HandIn(a_s) ||
+				static_cast<int>(a_s.orders.size()) >= Shops::kMaxOrders) {
+				return false;
 			}
 			a_v.asked = true;
-			if (std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) > (a_v.bought == 0 ? 0.4f : 0.2f)) {
+			return std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) <= (a_v.bought == 0 ? 0.4f : 0.2f);
+		}
+
+		// what they ask the hand for, at the counter
+		void PlaceOrder(Visitor& a_v, Shops::Shop& a_s)
+		{
+			if (!a_s.takeOrders || static_cast<int>(a_s.orders.size()) >= Shops::kMaxOrders) {
 				return;
 			}
 			Pool();
@@ -5342,7 +5358,6 @@ namespace Customers
 						a_s.state.reputation = sim::ClampRep(a_s.state.reputation - 0.5f);
 					}
 					PayUp(a_v, a_s);
-					MaybeAsk(a_v, a_s);
 					a_v.planAt = a_v.plan.size();
 					a_v.paid = true;
 					g_paidAt[a_v.shop] = g_chatClock;  // (the next one up in a couple of seconds: this one out of the way first)
@@ -5352,13 +5367,13 @@ namespace Customers
 				}
 				// things to pay for: the hand behind the counter first. Called back if they're about the shop; kept waiting
 				// long (sat down, stuck, the long way round), the hand's put there. Nobody pays to an empty counter
-				if (!a_v.owed.empty() && !a_v.servedByYou && !Staff::AtCounter(a_s.id)) {
+				if ((!a_v.owed.empty() || a_v.toOrder) && !a_v.servedByYou && !Staff::AtCounter(a_s.id)) {
 					a_v.waitPay += a_dt;
 					Staff::ToCounter(a_s.id, a_v.waitPay > 12.0f);
 					a_v.timer = 0.0f;
 					break;
 				}
-				if (a_v.timer == 0.0f && !a_v.owed.empty() && !a_v.servedByYou) {
+				if (a_v.timer == 0.0f && (!a_v.owed.empty() || a_v.toOrder) && !a_v.servedByYou) {
 					// the hand turns to them across the counter, and greets them ("What can I do for you?")
 					// (once a customer: a wait for her put the sale back to its start, and she'd greeted them again and again)
 					// Now and then only: the game's hellos are mostly "Hmm?" and "What?" (she's no merchant of its own to
@@ -5386,8 +5401,8 @@ namespace Customers
 					}
 				}
 				a_v.timer += a_dt;
-				if (a_v.timer >= (a_v.owed.empty() ? 2.5f : 4.0f)) {
-					if (!a_v.owed.empty()) {
+				if (a_v.timer >= (a_v.owed.empty() && !a_v.toOrder ? 2.5f : 4.0f)) {
+					if (!a_v.owed.empty() || a_v.toOrder) {
 						Staff::DoneServing(a_s.id);
 					}
 					if (!a_v.owed.empty()) {
@@ -5397,7 +5412,10 @@ namespace Customers
 						ServedByYou(a_v, a_s);
 					}
 					PayUp(a_v, a_s);  // (to the hand, or you, at the counter)
-					MaybeAsk(a_v, a_s);
+					if (a_v.toOrder) {
+						a_v.toOrder = false;
+						PlaceOrder(a_v, a_s);  // (asked of the hand, across the counter)
+					}
 					a_v.planAt = a_v.plan.size();
 					a_v.paid = true;
 					g_paidAt[a_v.shop] = g_chatClock;  // (the next one up in a couple of seconds: this one out of the way first)
@@ -5520,9 +5538,6 @@ namespace Customers
 				PayUp(a_v, a_s);  // (never got to the counter: paid all the same)
 				if (a_v.bought == 0) {
 					Chat(a_v, Staff::kTopicGoodbye, 0.5f);  // (nothing for them today: a word on the way out)
-				}
-				if (a_v.interior) {
-					MaybeAsk(a_v, a_s);  // (found nothing they wanted, most likely: asked on the way out)
 				}
 				a_done = true;
 				break;
