@@ -113,10 +113,10 @@ namespace EspIds
 		const char*   people;
 	};
 	inline constexpr Bard kBards[4] = {
-		{ 0xF3A, true, "Sigrid Larksong", "Nord" },
-		{ 0xF3B, true, "Aurelia Varo", "Imperial" },
-		{ 0xF3C, false, "Tahir Sandsinger", "Redguard" },
-		{ 0xF3D, false, "Gaston Merrel", "Breton" },
+		{ 0xF3A, true, "Sigrid", "Nord" },
+		{ 0xF3B, true, "Aurelia", "Imperial" },
+		{ 0xF3C, false, "Tahir", "Redguard" },
+		{ 0xF3D, false, "Gaston", "Breton" },
 	};
 	inline constexpr std::uint32_t kChatterQuest = 0xF13;  // QUST: the shops' chatter (started if not running)
 	inline constexpr std::uint32_t kChatterLine = 0xF14;  // GLOB: which of kChatter is said
