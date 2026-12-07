@@ -519,7 +519,13 @@ def build(p, picks, out_esp, out_h):
     for key, v in picks.get("flyers", {}).items():
         if not key.startswith("_"):
             ids.pinned.add(int(v["id"], 16))
-    tops = {"STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "FURN": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
+    ch = picks.get("chatter") or {}
+    for key in ("quest", "global", "topic"):
+        if key in ch:
+            ids.pinned.add(int(ch[key]["id"], 16))
+    for ln in ch.get("lines", []):
+        ids.pinned.add(int(ln["id"], 16))
+    tops = {"GLOB": [], "STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "FURN": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
     dials = []  # (DIAL record, its INFOs)
     cells = []  # (cell record, persistent refs, temporary refs)
     shops_h, stalls_h, catalog_h = [], [], []
@@ -1333,10 +1339,42 @@ def build(p, picks, out_esp, out_h):
             flyer_h.update(quest=quest_id, topic=topic_id, info=info_id)
             print(f"flyers: note {book_id & 0xFFFFFF:03X}, quest {quest_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, info {info_id & 0xFFFFFF:03X}")
 
+    # ---- chatter: the game's own lines, said in shops (a customer asking the price, the hand greeting them). A quest
+    # of Hearthshop's own (start game enabled), a global, and one topic (no branch: never in the dialogue menu), its
+    # infos each sharing one of Skyrim.esm's (DNAM: its words and its voice files), said when the global is the info's
+    # place in the list (GetGlobalValue, 74). The DLL sets the global, and has them Say the topic
+    chat_h = {}
+    if ch.get("lines"):
+        quest_id = OWN | int(ch["quest"]["id"], 16)
+        glob_id = OWN | int(ch["global"]["id"], 16)
+        topic_id = OWN | int(ch["topic"]["id"], 16)
+        tops["GLOB"].append(Record("GLOB", 0, glob_id, [Sub("EDID", zstr(ch["global"]["edid"])), Sub("FNAM", b"s"), Sub("FLTV", struct.pack("<f", -1.0))]))
+        tops["QUST"].append(Record("QUST", 0, quest_id, [
+            Sub("EDID", zstr(ch["quest"]["edid"])),
+            Sub("DNAM", struct.pack("<HBB4sI", 0x0011, int(ch["quest"]["priority"]), 0, b"\0\0\0\0", 0)),  # (start game enabled)
+            Sub("NEXT", b""), Sub("ANAM", struct.pack("<I", 0))]))
+        lines = ch["lines"]
+        dial = Record("DIAL", 0, topic_id, [
+            Sub("EDID", zstr(ch["topic"]["edid"])),
+            Sub("PNAM", struct.pack("<f", 50.0)), Sub("QNAM", struct.pack("<I", quest_id)),
+            Sub("DATA", struct.pack("<BBH", 0, 0, 0)),  # (a topic; custom)
+            Sub("SNAM", b"CUST"), Sub("TIFC", struct.pack("<I", len(lines)))])
+        infos = []
+        for i, ln in enumerate(lines):
+            shared = int(ln["info"], 16)
+            infos.append(Record("INFO", 0, OWN | int(ln["id"], 16), [
+                Sub("ENAM", struct.pack("<HH", 0, 0)), Sub("CNAM", struct.pack("<B", 0)),
+                Sub("DNAM", struct.pack("<I", shared)),
+                # GetGlobalValue (74) of ours == its place
+                Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0, b"\0\0\0", float(i), 74, 0, glob_id, 0, 0, 0, -1))]))
+        dials.append((dial, infos))
+        chat_h = dict(quest=quest_id, glob=glob_id, topic=topic_id)
+        print(f"chatter: quest {quest_id & 0xFFFFFF:03X}, global {glob_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, {len(lines)} lines")
+
     # ---- write
     recs = []
     payload = b""
-    for tag in ("STAT", "DOOR", "CONT", "ACTI", "FURN", "BOOK", "LIGH", "FACT", "PACK", "QUST", "DLBR"):
+    for tag in ("GLOB", "STAT", "DOOR", "CONT", "ACTI", "FURN", "BOOK", "LIGH", "FACT", "PACK", "QUST", "DLBR"):
         if tops[tag]:
             payload += esm.group(tag, b"".join(esm.record_bytes(r) for r in tops[tag]))
             recs += tops[tag]
@@ -1412,6 +1450,26 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kCustomerSitPackage = 0x{sit_h.get('package', 0) & 0xFFFFFF:03X};  // PACK: sat in their linked ref (a seat by a table), any time")
     L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
+    L.append(f"\tinline constexpr std::uint32_t kChatterQuest = 0x{chat_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the shops' chatter (started if not running)")
+    L.append(f"\tinline constexpr std::uint32_t kChatterLine = 0x{chat_h.get('glob', 0) & 0xFFFFFF:03X};  // GLOB: which of kChatter is said")
+    L.append(f"\tinline constexpr std::uint32_t kChatterTopic = 0x{chat_h.get('topic', 0) & 0xFFFFFF:03X};  // DIAL: said (Say) with kChatterLine set")
+    pools = ch.get("pools", [])
+    L.append("\tenum class ChatPool : std::uint8_t")
+    L.append("\t{")
+    L += [f"\t\t{''.join(w.capitalize() for w in pl.split('_'))}," for pl in pools]
+    L.append("\t};")
+    L.append("\tstruct ChatLine")
+    L.append("\t{")
+    L.append("\t\tChatPool      pool;")
+    L.append("\t\tstd::uint32_t info;  // Skyrim.esm's INFO it shares (its words and voice files)")
+    L.append("\t};")
+    L.append(f"\tinline constexpr ChatLine kChatter[{max(1, len(ch.get('lines', [])))}] = {{")
+    for ln in ch.get("lines", []):
+        pn = "".join(w.capitalize() for w in ln["pool"].split("_"))
+        L.append(f"\t\t{{ ChatPool::{pn}, 0x{int(ln['info'], 16):08X} }},")
+    if not ch.get("lines"):
+        L.append("\t\t{},")
+    L.append("\t};")
     L.append(f"\tinline constexpr std::uint32_t kFlyerInfo = 0x{flyer_h.get('info', 0) & 0xFFFFFF:03X};  // INFO: said, the flyer's handed over")
     L.append(f"\tinline constexpr std::uint32_t kSettleMarker = 0x{settle_marker & 0xFFFFFF:03X};  // REFR: the waiting room's spot")
     L.append("\tinline constexpr MoreDoor kMoreDoors[] = {")

@@ -105,6 +105,67 @@ namespace EspIds
 	inline constexpr std::uint32_t kCustomerSitPackage = 0xF10;  // PACK: sat in their linked ref (a seat by a table), any time
 	inline constexpr std::uint32_t kFlyer = 0xF00;  // BOOK: a shop's flyer (its text the DLL's)
 	inline constexpr std::uint32_t kFlyerQuest = 0xF01;  // QUST: the line to give one (started if not running)
+	inline constexpr std::uint32_t kChatterQuest = 0xF13;  // QUST: the shops' chatter (started if not running)
+	inline constexpr std::uint32_t kChatterLine = 0xF14;  // GLOB: which of kChatter is said
+	inline constexpr std::uint32_t kChatterTopic = 0xF15;  // DIAL: said (Say) with kChatterLine set
+	enum class ChatPool : std::uint8_t
+	{
+		Welcome,
+		WelcomeTavern,
+		ServeGeneral,
+		ServeAlchemy,
+		ServeJewelry,
+		ServeClothing,
+		ServeBlacksmith,
+		ServeTavern,
+		Browse,
+		AskPrice,
+		AgreePrice,
+		Patron,
+	};
+	struct ChatLine
+	{
+		ChatPool      pool;
+		std::uint32_t info;  // Skyrim.esm's INFO it shares (its words and voice files)
+	};
+	inline constexpr ChatLine kChatter[36] = {
+		{ ChatPool::Welcome, 0x0005536B },
+		{ ChatPool::Welcome, 0x000C7B05 },
+		{ ChatPool::Welcome, 0x000C7B06 },
+		{ ChatPool::Welcome, 0x000C7917 },
+		{ ChatPool::Welcome, 0x000CB264 },
+		{ ChatPool::Welcome, 0x000C7B09 },
+		{ ChatPool::WelcomeTavern, 0x000DEE89 },
+		{ ChatPool::WelcomeTavern, 0x000C7916 },
+		{ ChatPool::WelcomeTavern, 0x000C7B0D },
+		{ ChatPool::WelcomeTavern, 0x000C7B0E },
+		{ ChatPool::ServeGeneral, 0x000806A4 },
+		{ ChatPool::ServeGeneral, 0x000A963D },
+		{ ChatPool::ServeGeneral, 0x000A963E },
+		{ ChatPool::ServeGeneral, 0x000806A5 },
+		{ ChatPool::ServeGeneral, 0x000A963F },
+		{ ChatPool::ServeGeneral, 0x000A9640 },
+		{ ChatPool::ServeGeneral, 0x0007F6BC },
+		{ ChatPool::ServeAlchemy, 0x0008069D },
+		{ ChatPool::ServeAlchemy, 0x000A9634 },
+		{ ChatPool::ServeJewelry, 0x000806A3 },
+		{ ChatPool::ServeJewelry, 0x000A963B },
+		{ ChatPool::ServeJewelry, 0x000A963C },
+		{ ChatPool::ServeClothing, 0x000806A7 },
+		{ ChatPool::ServeClothing, 0x000A9643 },
+		{ ChatPool::ServeClothing, 0x000A9687 },
+		{ ChatPool::ServeBlacksmith, 0x0008069E },
+		{ ChatPool::ServeBlacksmith, 0x000A9636 },
+		{ ChatPool::ServeBlacksmith, 0x000A9637 },
+		{ ChatPool::ServeTavern, 0x000806A2 },
+		{ ChatPool::ServeTavern, 0x000A963A },
+		{ ChatPool::ServeTavern, 0x000DEE85 },
+		{ ChatPool::Browse, 0x000D06F1 },
+		{ ChatPool::AskPrice, 0x000DBA23 },
+		{ ChatPool::AskPrice, 0x00020AD8 },
+		{ ChatPool::AgreePrice, 0x000E0CC2 },
+		{ ChatPool::Patron, 0x00035891 },
+	};
 	inline constexpr std::uint32_t kFlyerInfo = 0xF04;  // INFO: said, the flyer's handed over
 	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
 	inline constexpr MoreDoor kMoreDoors[] = {

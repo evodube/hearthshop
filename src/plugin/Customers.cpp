@@ -12,6 +12,7 @@
 #include "EspIds.h"
 #include "Shops.h"
 #include "Staff.h"
+#include "Talk.h"
 #include "Perf.h"
 #include "World.h"
 #include "Workshop.h"
@@ -128,6 +129,8 @@ namespace Customers
 			float             lastSaid = -99.0f;  // (their age when they last said anything)
 			bool              tookIt = false;     // (taking: in their hands now)
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
+			bool              greetedYou = false;   // (a word to you as they passed you, once a visit)
+			bool              toasted = false;      // (the tavern: a word over their drink, once)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
 			float             lineSince = -1.0f;  // (when they joined the line: their place in it, kept as others move about)
@@ -265,6 +268,41 @@ namespace Customers
 			a_v.lastSaid = a_v.age;
 			return true;
 		}
+
+		// One of the shops' own lines (Talk: the game's, in the speaker's voice), now and then: one voice at a time in a
+		// shop, and (a customer's) not on and on. a_v: the customer saying it, if it's a customer
+		bool ChatLine(RE::Actor* a_who, EspIds::ChatPool a_pool, float a_chance, Visitor* a_v = nullptr, bool a_important = false)
+		{
+			if (!a_who || !Config::Get().customerChatter || std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) > a_chance) {
+				return false;
+			}
+			if (!a_important && (g_chatClock - g_lastChat < 3.0f || (a_v && a_v->age - a_v->lastSaid < 12.0f))) {
+				return false;
+			}
+			if (!Talk::Say(a_who, a_pool)) {
+				return false;
+			}
+			g_lastChat = g_chatClock;
+			if (a_v) {
+				a_v->lastSaid = a_v->age;
+			}
+			return true;
+		}
+
+		// the hand's words: what's for sale here, by the shop
+		EspIds::ChatPool ServePool(sim::ShopKind a_k)
+		{
+			using P = EspIds::ChatPool;
+			switch (a_k) {
+			case sim::ShopKind::Alchemy: return P::ServeAlchemy;
+			case sim::ShopKind::Jewelry: return P::ServeJewelry;
+			case sim::ShopKind::Clothing: return P::ServeClothing;
+			case sim::ShopKind::Blacksmith: return P::ServeBlacksmith;
+			case sim::ShopKind::Tavern: return P::ServeTavern;
+			default: return P::ServeGeneral;
+			}
+		}
+		float g_handSaid = -100.0f;  // (the hand's last word: not one after another, to everyone who comes in)
 
 
 		// held where they are (their own AI would take them straight back out to whatever they were doing), or let go
@@ -3254,7 +3292,16 @@ namespace Customers
 			g_recentAt.push_back({ World::Hours(), v.actor });
 			const char* n = a_a->GetDisplayFullName();
 			Log(fmt::format("{} ({}) comes in, {} gold, {} shelves to look at", n ? n : "?", sim::CustomerName(v.wants.kind), v.wants.purse, v.plan.size()));
+			const bool inside = v.interior;
 			g_visitors.push_back(std::move(v));
+			// the hand at the counter, a word to them as they come in ("Let me know if you see anything you like."; the
+			// tavern's: "Come on in. Just stoked the fire...")
+			if (inside && HandIn(a_s) && g_chatClock - g_handSaid > 20.0f) {
+				if (auto* hand = Staff::HandAtCounter(a_s.id);
+					hand && ChatLine(hand, a_s.kind == sim::ShopKind::Tavern ? EspIds::ChatPool::WelcomeTavern : EspIds::ChatPool::Welcome, 0.45f)) {
+					g_handSaid = g_chatClock;
+				}
+			}
 		}
 
 		// Next stop: a shelf, the counter, or the way out
@@ -4905,6 +4952,16 @@ namespace Customers
 					}
 				}
 			}
+			// Passing you: a word to you (the game's own hellos, in their voice: "Need something?", "Good evening."), once a
+			// visit, now and then
+			if (!a_v.greetedYou && a_v.interior && a_v.age > 4.0f &&
+				(a_v.phase == Phase::Walking || a_v.phase == Phase::Browsing || a_v.phase == Phase::Wandering)) {
+				if (auto* player = RE::PlayerCharacter::GetSingleton();
+					player && World::Dist2D(player->GetPosition(), pos) < 220.0f && std::fabs(player->GetPosition().z - pos.z) < 100.0f) {
+					a_v.greetedYou = true;
+					Chat(a_v, Staff::kTopicHello, 0.35f);
+				}
+			}
 			// (the tavern: lingering before asking. Stood a while where they went: then somewhere else, or up to ask)
 			if (a_v.lingerFor > 0.0f) {
 				a_v.lingerFor -= a_dt;
@@ -5597,7 +5654,9 @@ namespace Customers
 					// how long at this one: half again either way of the setting (rolled once; rolled each frame it was
 					// always about the shortest)
 					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
-					Chat(a_v, Staff::kTopicIdle, 0.45f);  // (a hum over what's there, now and then)
+					if (!ChatLine(actor, EspIds::ChatPool::Browse, 0.15f, &a_v)) {  // ("Hmm. What's this?")
+						Chat(a_v, Staff::kTopicIdle, 0.45f);  // (a hum over what's there, now and then)
+					}
 					a_v.examine = g_rng() % 3 == 0;
 					if (a_v.examine) {
 						actor->NotifyAnimationGraph("IdleExamine");  // (a closer look)
@@ -5703,10 +5762,16 @@ namespace Customers
 					// Now and then only: the game's hellos are mostly "Hmm?" and "What?" (she's no merchant of its own to
 					// say "What can I do for you?"), and said to every customer one after another it was all she said.
 					// One in three, and not within 40 s of her last
+					// Better: what's for sale here, in her voice ("The finest weapons and armor."; "Drink for the thirsty, food
+					// for the hungry."), every other customer or so, and not within 12 s of her last word. Or, now and
+					// then, the customer first: "How much?"
 					static float s_handHello = -100.0f;
 					if (auto* hand = Staff::Serve(a_s.id, ActorOf(a_v)); hand && Config::Get().customerChatter && !a_v.servedHello) {
 						a_v.servedHello = true;
-						if (g_chatClock - s_handHello > 40.0f && std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.34f) {
+						if (g_chatClock - g_handSaid > 12.0f && ChatLine(hand, ServePool(a_s.kind), 0.55f, nullptr, true)) {
+							g_handSaid = g_chatClock;
+						} else if (!ChatLine(actor, EspIds::ChatPool::AskPrice, 0.3f, &a_v, true) && g_chatClock - s_handHello > 40.0f &&
+								   std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.34f) {
 							s_handHello = g_chatClock;
 							Staff::Speak(hand, Staff::kTopicHello);
 							g_lastChat = g_chatClock;
@@ -5729,8 +5794,8 @@ namespace Customers
 					if (!a_v.owed.empty() || a_v.toOrder) {
 						Staff::DoneServing(a_s.id);
 					}
-					if (!a_v.owed.empty()) {
-						Chat(a_v, Staff::kTopicGoodbye, 0.75f, true);  // (paid: "Safe travels.", "Farewell.")
+					if (!a_v.owed.empty() && !ChatLine(actor, EspIds::ChatPool::AgreePrice, 0.2f, &a_v, true)) {
+						Chat(a_v, Staff::kTopicGoodbye, 0.75f, true);  // (paid: "Safe travels.", "Farewell."; or "For that price? Sure.")
 					}
 					if (a_v.servedByYou) {
 						ServedByYou(a_v, a_s);
@@ -5827,6 +5892,11 @@ namespace Customers
 					a_v.sat += a_dt;
 					// (a moment to settle, then eating; food and drink both, the drink in the second half)
 					const bool drinkNow = a_v.food == 0 || (a_v.drinks > 0 && a_v.sat > a_v.sitFor * 0.5f);
+					// (sat with their drink a while: now and then, a word over it. "Another round, on me!")
+					if (!a_v.toasted && !a_v.idleSit && a_v.sat > 6.0f) {
+						a_v.toasted = true;
+						ChatLine(actor, EspIds::ChatPool::Patron, 0.3f, &a_v);
+					}
 					if (a_v.idleSit) {
 						// (nothing to eat or drink yet: sat, a while, then up to ask at the counter)
 					} else if (a_v.sat > 2.0f && a_v.sat < a_v.sitFor - 3.0f) {

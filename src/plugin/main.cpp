@@ -27,6 +27,7 @@
 #include "Shops.h"
 #include "World.h"
 #include "Staff.h"
+#include "Talk.h"
 #include "Terrain.h"
 #include "WebUi.h"
 
@@ -343,6 +344,7 @@ namespace
 			Customers::InstallServeHooks();  // (talking to a customer waiting at the counter serves them)
 			Flyers::Install();               // (a flyer's text, and the line to give one)
 			Chatter::Install();              // (the chatter log: each line said, to its subtitle going)
+			Talk::Index();                   // (which of the shops' lines each voice has: from the voice archives)
 			if (auto* ui = RE::UI::GetSingleton()) {
 				static MenuSink s_menus;
 				ui->AddEventSink<RE::MenuOpenCloseEvent>(&s_menus);
@@ -359,6 +361,7 @@ namespace
 			[[fallthrough]];
 		case SKSE::MessagingInterface::kNewGame:
 			Flyers::GameLoaded();
+			Talk::GameLoaded();
 			{
 				static bool s_input = false;
 				if (!s_input) {
