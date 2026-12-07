@@ -147,6 +147,7 @@ namespace Customers
 			float             tipShare = 0.0f;    // (served by you: a little over, the sooner the more)
 			bool              asked = false;      // (asked for something you hadn't out: an order, once a visit)
 			bool              toOrder = false;    // (up to the hand at the counter, to ask for something)
+			int               sweeps = 0;         // (looks round the shop for somewhere free, nothing bought yet: so many)
 			bool              seatNudged = false;  // (making for their seat: used by them once, as the game uses furniture)
 			int               slides = 0;         // (side steps along whatever they walked into, this walk)
 			int               reroutes = 0;       // (ways found round whatever stopped them, this walk)
@@ -3827,13 +3828,16 @@ namespace Customers
 			}
 			a_v.waitedFor = 0;
 			// what's left out where (sold out since they came in: nothing there, nobody goes)
-			std::vector<RE::FormID> stocked;
+			std::vector<RE::FormID> stocked, places;
 			{
 				std::vector<Shops::Stack> stacks;
 				Shops::Stock(a_s, stacks);
 				for (const auto& st : stacks) {
 					stocked.push_back(st.shelf);
 					stocked.insert(stocked.end(), st.goods.begin(), st.goods.end());
+					if (st.shelf && std::find(places.begin(), places.end(), st.shelf) == places.end()) {
+						places.push_back(st.shelf);
+					}
 				}
 			}
 			while (a_v.planAt < a_v.plan.size()) {
@@ -3851,6 +3855,55 @@ namespace Customers
 				}
 				Log(fmt::format("{}: no way to walk to {:08X}", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
 					a_v.plan[a_v.planAt - 1]));
+			}
+			// Nothing bought yet, and their shelves done or taken: a look round the whole shop for somewhere with goods
+			// and nobody at it (every shelf, table, barrel and chest with something on or in it they've not been to),
+			// nearest first; all of them taken, a few seconds' wait for one, a few times, before they give up and go.
+			// (With two shelves planned, both taken, one came in, stood three seconds and left)
+			if (a_v.interior && a_v.bought == 0 && !a_v.paid && a_v.sweeps < 6) {
+				const auto here = actor->GetPosition();
+				std::vector<std::pair<float, RE::FormID>> freeAt, busyAt;
+				for (const auto id : places) {
+					auto* r = World::ByID(id);
+					if (!r || std::find(a_v.visited.begin(), a_v.visited.end(), id) != a_v.visited.end() || Shops::Private(a_s, id)) {
+						continue;
+					}
+					if (const auto* e = CatalogEntryOf(r); e && (e->cat == EspIds::Cat::Decor || e->cat == EspIds::Cat::Light || e->cat == EspIds::Cat::Seat)) {
+						continue;
+					}
+					if ((GroundFloorOnly(a_s.kind) && PieceFloorZ(r) - g_floorZ > 120.0f) || upstairsFull(id)) {
+						continue;
+					}
+					(taken(id) ? busyAt : freeAt).push_back({ World::Dist2D(here, r->GetPosition()), id });
+				}
+				if (!freeAt.empty()) {
+					std::sort(freeAt.begin(), freeAt.end());
+					a_v.plan.clear();
+					for (const auto& fa : freeAt) {
+						a_v.plan.push_back(fa.second);
+					}
+					a_v.planAt = 0;
+					++a_v.sweeps;
+					Log(fmt::format("{}: a look round the shop: {} place(s) with goods and nobody at them", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
+						freeAt.size()));
+					for (const auto id : a_v.plan) {
+						if (goTo(id, Phase::Browsing)) {
+							++a_v.planAt;
+							return;
+						}
+						++a_v.planAt;
+					}
+				} else if (!busyAt.empty()) {
+					++a_v.sweeps;
+					a_v.wander = std::uniform_real_distribution<float>(3.0f, 5.0f)(g_rng);
+					a_v.phase = Phase::Wandering;
+					a_v.path.clear();
+					a_v.looking = 0;
+					a_v.timer = 0.0f;
+					Log(fmt::format("{}: every place with goods has someone at it ({}): waits for one", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?",
+						busyAt.size()));
+					return;
+				}
 			}
 			// (nowhere left they could walk to: they go. No looking the goods over from wherever they'd got to: they
 			// stood about the room, metres off any shelf, looking at nothing)
