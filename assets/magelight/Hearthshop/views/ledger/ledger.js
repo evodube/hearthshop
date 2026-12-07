@@ -234,7 +234,7 @@
 		let h = '<div class="groupt" style="margin-top:28px">' + esc(t("The bard")) + "<span>" + esc(tf("{gold} gold to take one on: they play and sing by the fire while you're in", { gold: s.bardFee })) + "</span></div>";
 		h += '<div class="people">' + s.bards.map((b) => {
 			const on = s.bard === b.i;
-			const btn = on ? '<button class="btn sm ghost" data-act="letBardGo">' + esc(t("Let go")) + "</button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
+			const btn = on ? '<button class="btn sm danger hold" data-hold="letBardGo" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
 			return '<div class="person' + (on ? " on" : "") + '"><div class="ph">' + SIL[b.female ? "f" : "m"] + '</div><div class="bd"><div class="nm">' + esc(b.name) + '</div><div class="wg">' + esc(b.people + " \u00b7 " + b.voice) + (on ? " \u00b7 " + esc(t("Playing here")) : "") + '</div><div class="wg" style="font-size:13px">' + b.songs.map((x) => esc(t(x))).join(", ") + "</div>" + btn + "</div></div>";
 		}).join("") + "</div>";
 		return h;
@@ -649,16 +649,17 @@
 		cfgPick: (el) => { const k = el.dataset.key; S.cfg[k] = +el.dataset.v; sound("uimenufocus"); send("ui", { cfg: k, v: S.cfg[k] }); render("keep"); },
 		modalOk: () => { const M = U.modal; const i = $("modalIn"); U.modal = null; renderModal(); escCapture(!!(U.inspect || U.editName)); if (M && M.run) M.run(M.kind === "amount" ? +i.value : i ? i.value.trim() : ""); },
 		modalNo: () => { U.modal = null; renderModal(); escCapture(!!(U.inspect || U.editName)); },
-	};
-	const HOLD = {
+		// (clicks, these: they'd been put with the held buttons' (HOLD), where a click never finds them)
 		payHand: (el) => { act("PayHand", { id: +el.dataset.id }); },
 		hireBard: (el) => { act("HireBard", { v: +el.dataset.v }); },
-		letBardGo: () => { act("LetBardGo"); },
+	};
+	const HOLD = {
+		letBardGo: () => { const s = shop(); const b = s.bards && s.bards.find((x) => x.i === s.bard); act("LetBardGo"); if (b) toast(tf("Let {name} go", { name: b.name })); },
 		letGo: (el) => { const s = shop(); const h = s.hires[0]; act("LetGo", { id: +el.dataset.id }); toast(tf("Let {name} go", { name: h ? h.name : "" })); },
 		removePiece: (el) => { const s = shop(); act("RemovePiece", { id: +el.dataset.id }); s.furniture = s.furniture.filter((x) => x.id !== +el.dataset.id); s.yard = s.yard.filter((x) => x.id !== +el.dataset.id); if (s.look && s.look.id === +el.dataset.id) s.look = null; toast(t("Put away: what was in it is in your pack")); },
 		pack: () => { const s = shop(); act("Pack"); toast(tf("{shop} is packed away. Set it up again from the ledger.", { shop: s.name })); },
 	};
-	const HOLD_SOUND = { letGo: "itmnoteclose", removePiece: "itmclothingdownsd", pack: "itmbookclosesd" };
+	const HOLD_SOUND = { letGo: "itmnoteclose", letBardGo: "itmnoteclose", removePiece: "itmclothingdownsd", pack: "itmbookclosesd" };
 
 	// hover sounds, played here and not by Magelight's data-ml-sound-hover: the page is drawn again as the game sends
 	// it (and after every click), which put a new element under a still mouse, and Magelight played the hover sound
