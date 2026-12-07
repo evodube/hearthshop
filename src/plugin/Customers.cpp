@@ -90,6 +90,12 @@ namespace Customers
 			float      sat = 0.0f;          // (how long they've sat so far)
 			float      seatedFor = 0.0f;    // (since they were given the seat: not sat in 20 s, given up)
 			float      seatWait = -1.0f;    // (waiting for a seat to come free: up to 20 s)
+			// (the tavern: not always straight up to the counter. A while about the room first, stood here and there, or
+			// sat at a table, then up to ask for what they'll have)
+			float      lingerFor = 0.0f;    // (seconds left of it)
+			float      idleAt = 0.0f;       // (stood where they are, lingering: then somewhere else, or up to ask)
+			bool       sitFirst = false;    // (to pass it sat at a table, if one's free)
+			bool       idleSit = false;     // (sat passing the time: nothing to eat or drink yet, up after to ask)
 			int        mouthful = 0;        // (0 not yet, 1 eating, 2 drinking)
 			float      standing = -1.0f;    // (getting up: how long)
 			bool                      paid = false;            // been to the counter: next, the way out
@@ -3232,6 +3238,12 @@ namespace Customers
 			// have, brought from the Shop Chest; paid for there, then sat at a table with it
 			if (v.interior && a_s.kind == sim::ShopKind::Tavern && (HandIn(a_s) || YouServe(a_s)) && TavernOrder(v, a_s)) {
 				v.plan.clear();
+				// (not always straight up to ask: a third do; the rest about the room a while first, stood here and
+				// there, or sat at a table, 20 s to a minute, then up to the counter)
+				if (const auto roll = g_rng() % 100; roll >= 35) {
+					v.lingerFor = std::uniform_real_distribution<float>(20.0f, 60.0f)(g_rng);
+					v.sitFirst = roll >= 70;
+				}
 			}
 			// straight to the first shelf (a few seconds' looking round first had them stand at the door, turned back to it)
 			v.phase = Phase::Walking;
@@ -3501,6 +3513,70 @@ namespace Customers
 					return true;
 				}
 			}
+			return false;
+		}
+
+		// The tavern, in no hurry: a while about the room before asking at the counter. Sat at a table, if they'd sit
+		// and one's free (up after, to ask); else somewhere on their floor to stand a while, away from the counter (not in
+		// the way of whoever's asking), the door, and anyone else. False: nowhere (up to the counter now)
+		bool Linger(Visitor& a_v, Shops::Shop& a_s, const sim::Vec2& a_from)
+		{
+			auto*       actor = ActorOf(a_v);
+			const char* nm = actor && actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?";
+			if (a_v.sitFirst) {
+				a_v.sitFirst = false;  // (once: up from it, they ask)
+				if (TakeSeat(a_v, a_s, a_from)) {
+					a_v.idleSit = true;
+					a_v.sitFor = (std::max)(a_v.lingerFor, 15.0f);
+					Log(fmt::format("{}: in no hurry: sits a while first ({:.0f} s), then up to ask at the counter", nm, a_v.sitFor));
+					return true;
+				}
+			}
+			RE::NiPoint3                          handAt;
+			auto*                                 counter = Staff::PayCounter(a_s.id, handAt);
+			auto*                                 door = ExitDoor(a_s);
+			const auto                            entry = EntryPoint(a_s);
+			std::uniform_real_distribution<float> ang(0.0f, 6.2832f), dist(250.0f, 700.0f);
+			for (int t = 0; t < 30; ++t) {
+				const float a = ang(g_rng), d = dist(g_rng);
+				bool        ok = false;
+				const auto  spot = g_grid.NearestFree({ a_from.x + std::cos(a) * d, a_from.y + std::sin(a) * d, a_from.z }, ok, 2);
+				if (!ok || std::fabs(spot.z - a_from.z) > 60.0f) {
+					continue;
+				}
+				const RE::NiPoint3 sp(spot.x, spot.y, spot.z);
+				if ((counter && World::Dist2D(counter->GetPosition(), sp) < 300.0f) || (door && World::Dist2D(door->GetPosition(), sp) < 350.0f) ||
+					World::Dist2D(entry, sp) < 300.0f) {
+					continue;
+				}
+				const bool crowded = std::any_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
+					auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
+					if (!oa) {
+						return false;
+					}
+					const auto op = oa->GetPosition();
+					return std::hypot(op.x - sp.x, op.y - sp.y) < 130.0f || (!o.path.empty() && std::hypot(o.path.back().x - sp.x, o.path.back().y - sp.y) < 130.0f);
+				});
+				if (crowded) {
+					continue;
+				}
+				auto way = FindWay(a_v, a_from, spot);
+				if (way.empty()) {
+					continue;
+				}
+				a_v.path = std::move(way);
+				NewWalk(a_v);
+				a_v.looking = 0;
+				a_v.facing.reset();
+				a_v.phase = Phase::Walking;
+				a_v.after = Phase::Wandering;
+				a_v.wander = 0.0f;
+				a_v.idleAt = (std::min)(std::uniform_real_distribution<float>(8.0f, 18.0f)(g_rng), a_v.lingerFor + 4.0f);
+				Log(fmt::format("{}: in no hurry: about the room a while ({:.0f} s more), stood at {:.0f},{:.0f} for {:.0f} s", nm, a_v.lingerFor,
+					spot.x, spot.y, a_v.idleAt));
+				return true;
+			}
+			Log(fmt::format("{}: in no hurry, but nowhere free to stand about: up to the counter", nm));
 			return false;
 		}
 
@@ -3961,6 +4037,13 @@ namespace Customers
 				a_v.toOrder = true;
 				Log("  to the counter, to ask the hand for something");
 			}
+			// The tavern, in no hurry: about the room a while before asking at the counter (Lingered: a seat at a table
+			// to sit at meanwhile, or somewhere on the floor to stand, away from the counter and the door)
+			if (a_v.interior && a_s.kind == sim::ShopKind::Tavern && a_v.lingerFor > 0.0f && !a_v.paid && !a_v.called && !a_v.owed.empty() &&
+				Linger(a_v, a_s, from)) {
+				return;
+			}
+			a_v.lingerFor = 0.0f;
 			if ((a_v.bought > 0 || a_v.toOrder) && !a_v.paid) {
 				// The counter's area: where one pays, across the Hired Counter from the hand (her spot mirrored over it)
 				RE::NiPoint3 handRef;
@@ -4477,19 +4560,27 @@ namespace Customers
 		}
 
 		// the tavern: food or drink, had here, sat at a table after
-		void Fare(Visitor& a_v, const RE::TESBoundObject* a_item)
+		// What it is at a table: 0 neither (not food), 1 something to eat, 2 something to drink
+		int FareKind(const RE::TESBoundObject* a_item)
 		{
 			if (!a_item || !a_item->Is(RE::FormType::AlchemyItem)) {
-				return;
+				return 0;
 			}
 			const auto* al = static_cast<const RE::AlchemyItem*>(a_item);
 			if (!al->IsFood()) {
-				return;
+				return 0;
 			}
 			const std::string nm = al->GetName() ? al->GetName() : "";
 			static const char* kDrinks[] = { "Mead", "Wine", "Ale", "Beer", "Milk", "Juice", "Water", "Brandy", "Cider", "Rum", "Sujamma", "Flin", "Shein", "Matze", "Tea", "Mazte" };
 			const bool drink = std::any_of(std::begin(kDrinks), std::end(kDrinks), [&](const char* d) { return nm.find(d) != std::string::npos; });
-			(drink ? a_v.drinks : a_v.food) += 1;
+			return drink ? 2 : 1;
+		}
+
+		void Fare(Visitor& a_v, const RE::TESBoundObject* a_item)
+		{
+			if (const int k = FareKind(a_item); k) {
+				(k == 2 ? a_v.drinks : a_v.food) += 1;
+			}
 		}
 
 		// At the tavern's counter: what they'll have, of what's in its chests (less what others have asked for and not
@@ -4511,12 +4602,30 @@ namespace Customers
 					}
 				}
 			}
-			std::erase_if(all, [](const sim::StockItem& a_i) { return a_i.count <= 0; });
+			// (only what's had at a table: food and drink)
+			std::erase_if(all, [&](const sim::StockItem& a_i) { return a_i.count <= 0 || a_i.key >= stacks.size() || !FareKind(stacks[a_i.key].item); });
 			if (all.empty()) {
 				return false;
 			}
-			float      d = 0.0f;
-			const auto sales = sim::Visit(a_s.state, a_v.wants, all, g_rng, d);
+			float d = 0.0f;
+			auto  sales = sim::Visit(a_s.state, a_v.wants, all, g_rng, d);
+			// One thing to eat and one to drink, at most: one of each (what they paid for the rest, back in their purse)
+			{
+				bool hadFood = false, hadDrink = false;
+				for (auto& sale : sales) {
+					const int k = sale.key < stacks.size() && sale.count > 0 ? FareKind(stacks[sale.key].item) : 0;
+					bool&     had = k == 2 ? hadDrink : hadFood;
+					if (!k || had) {
+						sale.count = 0;
+						continue;
+					}
+					had = true;
+					if (sale.count > 1) {
+						sale.gold = (std::max)(1, static_cast<int>(std::lround(static_cast<double>(sale.gold) / sale.count)));
+						sale.count = 1;
+					}
+				}
+			}
 			a_s.state.reputation = sim::ClampRep(a_s.state.reputation + d * 0.5f);
 			std::string what;
 			for (const auto& sale : sales) {
@@ -4542,6 +4651,24 @@ namespace Customers
 			auto*       actor = ActorOf(a_v);
 			const char* name = actor ? actor->GetDisplayFullName() : nullptr;
 			const bool  atCounter = a_v.interior && (HandIn(a_s) || YouServe(a_s));
+			// (the tavern: one thing to eat and one to drink, at most, of one each; nothing else)
+			if (a_s.kind == sim::ShopKind::Tavern) {
+				bool hadFood = a_v.food > 0, hadDrink = a_v.drinks > 0;
+				for (auto& p : a_v.picks) {
+					const int k = FareKind(p.stack.item);
+					bool&     had = k == 2 ? hadDrink : hadFood;
+					if (!k || had) {
+						p.sale.count = 0;
+						continue;
+					}
+					had = true;
+					if (p.sale.count > 1) {
+						p.sale.gold = (std::max)(1, static_cast<int>(std::lround(static_cast<double>(p.sale.gold) / p.sale.count)));
+						p.sale.count = 1;
+					}
+				}
+				std::erase_if(a_v.picks, [](const Visitor::Pick& a_p) { return a_p.sale.count <= 0; });
+			}
 			for (const auto& p : a_v.picks) {
 				// (the tavern: something to eat or drink here, sat at a table after)
 				if (a_s.kind == sim::ShopKind::Tavern) {
@@ -4777,6 +4904,17 @@ namespace Customers
 						break;
 					}
 				}
+			}
+			// (the tavern: lingering before asking. Stood a while where they went: then somewhere else, or up to ask)
+			if (a_v.lingerFor > 0.0f) {
+				a_v.lingerFor -= a_dt;
+			}
+			if (a_v.idleAt > 0.0f && a_v.phase == Phase::Wandering && !a_v.queueing && a_v.path.empty() && (a_v.idleAt -= a_dt) <= 0.0f) {
+				a_v.idleAt = 0.0f;
+				a_v.flag.reset();
+				a_v.looking = 0;
+				a_v.after = Phase::Browsing;
+				a_v.phase = Phase::Walking;  // (no path: the next stop is planned)
 			}
 			if (a_v.wander > 0.0f && (a_v.wander -= a_dt) <= 0.0f) {
 				a_v.flag.reset();
@@ -5620,12 +5758,20 @@ namespace Customers
 					const char* nm = actor->GetDisplayFullName();
 					auto done = [&](const char* a_why) {
 						Unseat(a_v, actor);
-						a_v.ate = true;
+						if (a_v.idleSit) {
+							// (sat passing the time: up now to ask for what they'll have, and back to a table with it after)
+							a_v.idleSit = false;
+							a_v.lingerFor = 0.0f;
+							a_v.seatWait = -1.0f;
+						} else {
+							a_v.ate = true;
+						}
 						a_v.seat = 0;
 						a_v.standing = -1.0f;
 						Log(fmt::format("{}: {}", nm ? nm : "?", a_why));
+						// (a moment, then on: what's next planned. Left at none, they'd stood there for good)
 						a_v.phase = Phase::Wandering;
-						a_v.wander = 0.0f;
+						a_v.wander = 1.0f;
 						a_v.path.clear();
 					};
 					if (a_v.standing >= 0.0f) {
@@ -5634,7 +5780,7 @@ namespace Customers
 							actor->StopInteractingQuick(true);
 						}
 						if (!sitting || a_v.standing > 4.5f) {
-							done("up from the table, on their way");
+							done(a_v.idleSit ? "up from the table, to ask at the counter" : "up from the table, on their way");
 						}
 						break;
 					}
@@ -5681,7 +5827,9 @@ namespace Customers
 					a_v.sat += a_dt;
 					// (a moment to settle, then eating; food and drink both, the drink in the second half)
 					const bool drinkNow = a_v.food == 0 || (a_v.drinks > 0 && a_v.sat > a_v.sitFor * 0.5f);
-					if (a_v.sat > 2.0f && a_v.sat < a_v.sitFor - 3.0f) {
+					if (a_v.idleSit) {
+						// (nothing to eat or drink yet: sat, a while, then up to ask at the counter)
+					} else if (a_v.sat > 2.0f && a_v.sat < a_v.sitFor - 3.0f) {
 						const int want = drinkNow ? 2 : 1;
 						if (a_v.mouthful != want) {
 							if (a_v.mouthful) {
