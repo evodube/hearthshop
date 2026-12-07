@@ -1654,9 +1654,19 @@ namespace Ledger
 
 	void Toggle()
 	{
+		// (a second press within a moment of opening it is the same press come round again: after trading with
+		// someone, the ledger opened and shut at once on each press)
+		static auto s_openedAt = std::chrono::steady_clock::time_point{};
+		const auto  now = std::chrono::steady_clock::now();
 		if (IsOpen()) {
+			if (now - s_openedAt < std::chrono::milliseconds(400)) {
+				spdlog::info("Ledger: its key again {} ms after it opened: the same press, left open",
+					std::chrono::duration_cast<std::chrono::milliseconds>(now - s_openedAt).count());
+				return;
+			}
 			Close();
 		} else {
+			s_openedAt = now;
 			Open();
 		}
 	}

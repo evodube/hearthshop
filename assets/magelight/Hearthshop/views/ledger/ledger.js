@@ -727,7 +727,9 @@
 		}
 		if (e.key === "Enter") { if (U.editName) { commitName(); return; } if (U.modal) { H.modalOk(); return; } if (inField) { e.target.blur(); return; } }
 		if (inField || U.modal) return;
-		if (IN_GAME && !e.repeat && S) { const lk = S.cfg.keys.find((x) => x.id === "ledgerKey"); if (lk && lk.code && DIK[e.code] === lk.code) { send("ui", { close: 1 }); return; } }
+		// (the ledger's key closes it: only a press since it opened. The press that opened it, still down, or come in late
+		// with the page's focus (after trading with someone, each time), had shut it again the moment it opened)
+		if (IN_GAME && !e.repeat && S) { const lk = S.cfg.keys.find((x) => x.id === "ledgerKey"); if (lk && lk.code && DIK[e.code] === lk.code) { if (U.keyArmed || Date.now() - (U.openedAt || 0) > 600) send("ui", { close: 1 }); return; } }
 		if (e.code === "KeyQ" || e.code === "KeyE") {
 			const order = S.shops.map((s) => s.id).concat(["buy", "controls", "settings"]);
 			const i = Math.max(0, order.indexOf(U.where));
@@ -803,6 +805,7 @@
 	window.hsLang = function (json) { try { LANG = JSON.parse(json) || {}; } catch (e) { LANG = {}; } if (S) render("keep"); };
 	window.hsOpen = function (on) {
 		U.open = on === "1" || on === 1 || on === true;
+		U.openedAt = Date.now(); U.keyArmed = false;
 		document.body.classList.toggle("open", U.open);
 		if (U.open) { fit(); if (S) render(); }
 		else { U.modal = null; U.capture = null; U.editName = false; if (U.inspect) closeInspect(); escCapture(false); }
@@ -812,6 +815,8 @@
 
 	fit();
 	requestAnimationFrame(motes);
+	// (the ledger's key let go since it opened: a press of it now is to close it)
+	window.addEventListener("keyup", (e) => { if (!S || !IN_GAME) return; const lk = S.cfg.keys.find((x) => x.id === "ledgerKey"); if (lk && lk.code && DIK[e.code] === lk.code) U.keyArmed = true; });
 	if (ML && ML.on) { ML.on("hsState", window.hsState); ML.on("hsLang", window.hsLang); ML.on("hsOpen", window.hsOpen); ML.on("hsView", window.hsView); ML.on("hsToast", window.hsToast); }
 	if (IN_GAME) send("ui", { ready: 1 });
 	else if (window.hsMockState) { window.hsState(window.hsMockState()); window.hsOpen("1"); }
