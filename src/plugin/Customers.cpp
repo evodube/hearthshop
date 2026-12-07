@@ -4623,7 +4623,10 @@ namespace Customers
 			// Heading out of the door mid-visit: their own plans taking over between one walk and the next (come the
 			// evening, home: they came in, stood by the door and went). Turned back to what they were doing; the third
 			// time, they go: paid up on the way out, as anyone leaving
-			if (a_v.interior && a_v.age > 3.0f && a_v.phase != Phase::Leaving && a_v.phase != Phase::Seated && !(a_v.phase == Phase::Walking && a_v.after == Phase::Leaving) &&
+			// (not paying, or on the way to: a counter by the door had them taken for heading out, and they went with the
+			// gold paid but never at the counter)
+			if (a_v.interior && a_v.age > 3.0f && a_v.phase != Phase::Leaving && a_v.phase != Phase::Seated && a_v.phase != Phase::Paying &&
+				!(a_v.phase == Phase::Walking && (a_v.after == Phase::Leaving || a_v.after == Phase::Paying)) && !a_v.called &&
 				(a_v.doorCheck += a_dt) > 0.25f) {
 				a_v.doorCheck = 0.0f;
 				auto*       door = ExitDoor(a_s);

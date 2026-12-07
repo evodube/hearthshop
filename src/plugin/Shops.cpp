@@ -951,6 +951,21 @@ namespace Shops
 		return true;  // (a stall's goods chest)
 	}
 
+	// a barrel, a chest, a crate: the catalog's Storage (not decor's urns and sacks, clutter however much is in them)
+	bool StoragePiece(const RE::TESObjectREFR* a_ref)
+	{
+		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+		if (!base) {
+			return false;
+		}
+		for (const auto& e : EspIds::kCatalog) {
+			if (e.id && e.cat == EspIds::Cat::Storage && (e.vanilla ? e.id : World::Ours(e.id)) == base->GetFormID()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	bool StaffPiece(const RE::TESObjectREFR* a_ref)
 	{
 		const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
@@ -1028,8 +1043,8 @@ namespace Shops
 				auto*       base = ref ? ref->GetBaseObject() : nullptr;
 				const char* nm = base ? base->GetName() : nullptr;
 				if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled() || !nm || !*nm || id == a_shop.stock || Goods::IsShopChest(ref) ||
-					Private(a_shop, id)) {
-					continue;  // (a shelf or a case has no name: no storage)
+					Private(a_shop, id) || !StoragePiece(ref)) {
+					continue;  // (only storage: decor's clutter that's a container, an urn, a sack, isn't for sale)
 				}
 				for (auto& [item, data] : ref->GetInventory()) {
 					const auto count = data.first;

@@ -149,6 +149,7 @@ namespace Shops
 		case sim::ShopKind::Blacksmith:
 			return 2;
 		case sim::ShopKind::Jewelry:
+		case sim::ShopKind::Clothing:
 			return 4;
 		default:
 			return 12;

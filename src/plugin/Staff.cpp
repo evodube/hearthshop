@@ -1198,12 +1198,14 @@ namespace Staff
 			a_why = Lang::T("Nothing's owed");
 			return false;
 		}
+		// from your own purse, wherever you are; what it's short, from the till
 		auto*     player = RE::PlayerCharacter::GetSingleton();
 		const int owed = it->owed;
-		const int fromTill = (std::min)(a_shop.till, owed);
-		const int fromYou = owed - fromTill;
-		if (fromYou > 0 && (!player || player->GetGoldAmount() < fromYou)) {
-			a_why = Lang::F("{gold} gold owed: not enough in the till and your purse", fmt::arg("gold", owed));
+		const int purse = player ? static_cast<int>(player->GetGoldAmount()) : 0;
+		const int fromYou = (std::min)(purse, owed);
+		const int fromTill = owed - fromYou;
+		if (fromTill > a_shop.till) {
+			a_why = Lang::F("{gold} gold owed: not enough in your purse and the till", fmt::arg("gold", owed));
 			return false;
 		}
 		a_shop.till -= fromTill;

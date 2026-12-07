@@ -28,7 +28,7 @@ namespace Staff
 	// a hand needs somewhere to stand: a Hired Counter, with room behind it (a stall needs nothing)
 	bool                   ReadyForHand(const Shops::Shop& a_shop, std::string& a_why);
 	void                   LetGo(Shops::Shop& a_shop, RE::FormID a_actor);
-	// what a hand is owed (the days they went unpaid), paid now: from the till, the rest from your purse
+	// what a hand is owed (the days they went unpaid), paid now: from your purse, what it's short from the till
 	bool                   PayOwed(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why);
 	bool                   IsHired(const RE::Actor* a_actor);
 	// a customer on the way to pay: the hand back behind the counter (from a walk round the shop), and whether one's there

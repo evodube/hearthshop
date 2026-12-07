@@ -492,7 +492,7 @@
  "Took on {name} for a tenth of each day's takings": "Took on {name} for a tenth of each day's takings",
  "{name} works for {shop} now (a tenth of each day's takings)": "{name} works for {shop} now (a tenth of each day's takings)",
  "Nothing's owed": "Nothing's owed",
- "{gold} gold owed: not enough in the till and your purse": "{gold} gold owed: not enough in the till and your purse",
+ "{gold} gold owed: not enough in your purse and the till": "{gold} gold owed: not enough in your purse and the till",
  "Let {name} go": "Let {name} go",
  "Your hands put 1 thing out on the shelves": "Your hands put 1 thing out on the shelves",
  "Your hands put {count} things out on the shelves": "Your hands put {count} things out on the shelves",

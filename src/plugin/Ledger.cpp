@@ -397,7 +397,7 @@ namespace Ledger
 			ImGui::TextUnformatted(Lang::F("Today: {count} sold for {gold} gold", fmt::arg("count", s.soldToday), fmt::arg("gold", Gold(s.goldToday))).c_str());
 			ImGui::TextUnformatted(Lang::F("In all: {count} sold for {gold} gold", fmt::arg("count", s.soldTotal), fmt::arg("gold", Gold(s.goldTotal))).c_str());
 			ImGui::TextUnformatted(Lang::F("Customers: {count}", fmt::arg("count", s.visitorsTotal)).c_str());
-			if (here) {
+			if (Shops::Current() == &s) {
 				ImGui::TextUnformatted(Lang::F("In the shop now: {count}", fmt::arg("count", Customers::InShop())).c_str());
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
