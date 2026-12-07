@@ -3346,6 +3346,18 @@ namespace Customers
 		bool YouServe(const Shops::Shop& a_s);
 
 		// a catalog piece's kind, by its base (none: not one of the catalog's)
+		// A seat no one can be sat in: no way in to it (the game's Upperclass benches: their records have no entry points,
+		// and nobody walked into them)
+		bool Unsittable(const RE::TESObjectREFR* a_ref)
+		{
+			const auto* b = a_ref ? a_ref->GetBaseObject() : nullptr;
+			if (!b || !b->Is(RE::FormType::Furniture)) {
+				return true;  // (not furniture at all: nothing to sit in)
+			}
+			const auto id = b->GetFormID();
+			return id == 0x00021374 || id == 0x00077078;  // Skyrim.esm UpperBench01, UpperBench02
+		}
+
 		bool CatalogCat(const RE::TESObjectREFR* a_ref, EspIds::Cat& a_cat)
 		{
 			auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
@@ -3383,7 +3395,7 @@ namespace Customers
 			for (const auto id : a_s.furniture) {
 				auto*       r = World::ByID(id);
 				EspIds::Cat c{};
-				if (!r || r->IsDisabled() || !CatalogCat(r, c) || c != EspIds::Cat::Seat || std::fabs(r->GetPosition().z - a_from.z) > 100.0f) {
+				if (!r || r->IsDisabled() || !CatalogCat(r, c) || c != EspIds::Cat::Seat || std::fabs(r->GetPosition().z - a_from.z) > 100.0f || Unsittable(r)) {
 					continue;
 				}
 				const bool byTable = std::any_of(tables.begin(), tables.end(), [&](RE::TESObjectREFR* t) {
@@ -3415,7 +3427,7 @@ namespace Customers
 					const bool listed = std::any_of(seats.begin(), seats.end(), [&](const Cand& k) { return k.id == id; });
 					all += fmt::format(" {:08X} ({}) at {:.0f},{:.0f},{:.0f} facing {:.0f} deg, a table {:.0f} off{};", id,
 						r->GetBaseObject() && r->GetBaseObject()->GetName() ? r->GetBaseObject()->GetName() : "?", rp.x, rp.y, rp.z, r->GetAngleZ() * 57.2958f,
-						nearT, listed ? "" : r->IsDisabled() ? ": disabled" : std::fabs(rp.z - a_from.z) > 100.0f ? ": another floor" : nearT >= 150.0f ? ": no table by it" : ": taken");
+						nearT, listed ? "" : r->IsDisabled() ? ": disabled" : Unsittable(r) ? ": no way in to sit (not one to sit in)" : std::fabs(rp.z - a_from.z) > 100.0f ? ": another floor" : nearT >= 150.0f ? ": no table by it" : ": taken");
 				}
 				Log(fmt::format("  seats: {} chair(s) and bench(es), {} table(s), {} free by a table:{}", nSeats, tables.size(), seats.size(), all));
 			}
@@ -5586,9 +5598,10 @@ namespace Customers
 					if (actor->extraList.GetLinkedRef(nullptr) != seat) {
 						actor->extraList.SetLinkedRef(seat, nullptr);
 					}
+					// (put on them, and left: no re-evaluating after. The game's evaluation takes them back to their own
+					// packages, and threw the sit package straight off again: never once on them, nobody ever sat)
 					if (auto* proc = actor->GetActorRuntimeData().currentProcess; proc && proc->currentPackage.package != s_sit) {
 						actor->PutCreatedPackage(s_sit, true, false, true);
-						actor->EvaluatePackage(true, false);
 					}
 					a_v.seatedFor += a_dt;
 					if (!sitting) {
