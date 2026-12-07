@@ -270,7 +270,6 @@ namespace Ledger
 
 		void DrawBusiness(Shops::Shop& s)
 		{
-			const bool here = Shops::Current() == &s;
 			if (!ImGui::BeginTable("##biz", 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX)) {
 				return;
 			}
@@ -374,7 +373,7 @@ namespace Ledger
 			static std::map<int, int> s_take;  // shop -> gold chosen (all of it till you move the slider)
 			auto       it = s_take.find(s.id);
 			int        take = it == s_take.end() ? s.till : (std::min)(it->second, s.till);
-			const bool can = here && s.till > 0;
+			const bool can = s.till > 0;  // (from anywhere)
 			if (RightButton(Lang::T("Collect"), S(36.0f), true, can && take > 0)) {
 				Shops::Collect(s, take);
 				s_take.erase(s.id);  // (next time: all of it again)
@@ -389,9 +388,6 @@ namespace Ledger
 					s_take.erase(s.id);
 				}
 				Soft(Lang::T("Ctrl+click the slider to type an amount."));
-			}
-			if (!here) {
-				Soft(Lang::T("Go to the shop to empty the till."));
 			}
 			Soft(Lang::F("Rent and taxes: {gold} gold a day, taken from the till.", fmt::arg("gold", sim::Profile(s.kind).upkeepPerDay)));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));

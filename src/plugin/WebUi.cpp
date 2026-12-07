@@ -771,7 +771,7 @@ namespace WebUi
 				Shops::SetOpen(*s, v != 0);
 				s->heldShut = !s->state.open;  // (shut by you: your hand leaves it shut)
 			} else if (k == "Collect") {
-				if (Shops::Current() == s && s->till > 0) {
+				if (s->till > 0) {  // (from anywhere: the ledger's the shop's books, and the takings yours)
 					Shops::Collect(*s, std::clamp(v, 0, s->till), false);  // (the page has its own toast and coins, and their sound: the corner's note was a second)
 				}
 			} else if (k == "Rename") {
