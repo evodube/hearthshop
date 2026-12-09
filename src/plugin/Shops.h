@@ -154,6 +154,8 @@ namespace Shops
 		case sim::ShopKind::Jewelry:
 		case sim::ShopKind::Clothing:
 			return 4;
+		case sim::ShopKind::Tavern:
+			return 6;
 		default:
 			return 12;
 		}

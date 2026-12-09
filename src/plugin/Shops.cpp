@@ -302,11 +302,9 @@ namespace Shops
 		return nullptr;
 	}
 
+	// one of each: each shop, and each of the three market stalls
 	bool InteriorTaken(sim::ShopKind a_kind)
 	{
-		if (sim::IsStall(a_kind)) {
-			return false;
-		}
 		return std::any_of(g_shops.begin(), g_shops.end(), [&](const Shop& s) { return s.kind == a_kind; });
 	}
 

@@ -5,6 +5,7 @@
 #include "Customers.h"
 #include "EspIds.h"
 #include "Lang.h"
+#include "Pictures.h"
 #include "Shops.h"
 #include "World.h"
 
@@ -267,6 +268,7 @@ namespace Bard
 				a->MoveTo(player);
 			}
 			World::MoveRef(a, at, yaw);
+			Pictures::PortraitUrl(a->GetFormID());  // (their portrait, stood in the studio's light, drawn once they're in: for the ledger)
 			g_playingShop = 0;
 			spdlog::info("Bard: {} to their place in {} ({:.0f},{:.0f},{:.0f})", EspIds::kBards[s->bard].name, s->name, at.x, at.y, at.z);
 		}

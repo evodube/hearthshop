@@ -552,6 +552,11 @@ namespace WebUi
 							continue;
 						}
 						j.Obj().KI("i", i).KS("name", b.name).KS("people", Lang::T(b.people)).KS("voice", Bard::VoiceOf(i)).KB("female", b.female);
+						// (the one playing here: their portrait, drawn in the studio once they're in the room)
+						if (s.bard == i && s.bardRef) {
+							j.KI("id", s.bardRef);
+							people[s.bardRef] = true;
+						}
 						j.K("songs").Arr();
 						for (const auto& song : Bard::SongsOf(i)) {
 							j.S(song);
