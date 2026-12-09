@@ -431,7 +431,8 @@ namespace Terrain
 				}
 				RE::TESBoundObject* base = nullptr;
 				float               z = s.pos.z;
-				if (const auto* f = Shops::Forms(s.kind)) {
+				const auto*         f = Shops::Forms(s.kind);
+				if (f) {
 					base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->building));
 					z = s.pos.z + Shops::GroundLevel(s.kind);  // level with the doorstep (or the foot of its stairs)
 				}
