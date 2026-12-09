@@ -4260,26 +4260,30 @@ namespace Customers
 					}
 					// no shelf to look on at (the tavern's, asking at its counter): into the room, by the counter, to wait
 					// there, not stood in the doorway
-					// (somewhere apart: 2 to 4 m from the counter's front, a body and more from anyone else there. By the
-					// counter, they'd stood shoulder to shoulder in the way of the one paying)
+					// (somewhere apart: 4 to 8 m off where one pays, two bodies and more from anyone else. At 2 to 4 m from
+					// a point a step in front of the counter, the ring came round its ends: they'd stood all about it,
+					// shoulder to shoulder, in the way of the one paying and the hand)
 					auto clearOfOthers = [&](const sim::Vec2& a_p) {
 						return std::none_of(g_visitors.begin(), g_visitors.end(), [&](const Visitor& o) {
 							auto* oa = &o != &a_v && o.shop == a_v.shop ? ActorOf(o) : nullptr;
 							const auto op = oa ? oa->GetPosition() : RE::NiPoint3();
-							const bool goingThere = &o != &a_v && !o.path.empty() && std::hypot(o.path.back().x - a_p.x, o.path.back().y - a_p.y) < 110.0f;
-							return (oa && std::hypot(op.x - a_p.x, op.y - a_p.y) < 110.0f) || goingThere;
+							const bool goingThere = &o != &a_v && !o.path.empty() && std::hypot(o.path.back().x - a_p.x, o.path.back().y - a_p.y) < 160.0f;
+							return (oa && std::hypot(op.x - a_p.x, op.y - a_p.y) < 160.0f) || goingThere;
 						});
 					};
-					const float fromCounter = std::hypot(from.x - waitAt.x, from.y - waitAt.y);
-					if (shelves.empty() && (fromCounter > 420.0f || fromCounter < 150.0f || !clearOfOthers(V2(actor->GetPosition())))) {
-						std::uniform_real_distribution<float> ang(0.0f, 6.2832f), dist(200.0f, 400.0f);
+					const sim::Vec2 payAt = haveRef ? sim::Vec2{ payRef.x, payRef.y, payRef.z } : waitAt;
+					auto            offCounter = [&](const sim::Vec2& a_p) {
+                        const float d = std::hypot(a_p.x - payAt.x, a_p.y - payAt.y);
+                        return d >= 280.0f && d <= 600.0f && std::hypot(a_p.x - waitAt.x, a_p.y - waitAt.y) >= 250.0f;
+					};
+					if (shelves.empty() && (!offCounter(from) || !clearOfOthers(V2(actor->GetPosition())))) {
+						std::uniform_real_distribution<float> ang(0.0f, 6.2832f), dist(300.0f, 550.0f);
 						sim::Vec2                             nf{};
 						bool                                  okd = false;
-						for (int t = 0; t < 24 && !okd; ++t) {
+						for (int t = 0; t < 40 && !okd; ++t) {
 							const float a = ang(g_rng), d = dist(g_rng);
 							nf = g_grid.NearestFree({ waitAt.x + std::cos(a) * d, waitAt.y + std::sin(a) * d, waitAt.z }, okd, 2);
-							okd = okd && std::fabs(nf.z - from.z) < 60.0f && std::hypot(nf.x - waitAt.x, nf.y - waitAt.y) > 150.0f && clearOfOthers(nf) &&
-							      OntoWalkable(nf, 40.0f);
+							okd = okd && std::fabs(nf.z - from.z) < 60.0f && offCounter(nf) && clearOfOthers(nf) && OntoWalkable(nf, 40.0f);
 						}
 						if (okd) {
 							if (auto way = FindWay(a_v, from, nf); !way.empty()) {
