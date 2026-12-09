@@ -235,7 +235,7 @@
 		h += '<div class="people">' + s.bards.map((b) => {
 			const on = s.bard === b.i;
 			const btn = on ? '<button class="btn sm danger hold" data-hold="letBardGo" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
-			return '<div class="person' + (on ? " on" : "") + '"><div class="ph">' + SIL[b.female ? "f" : "m"] + '</div><div class="bd"><div class="nm">' + esc(b.name) + '</div><div class="wg">' + esc(b.people + " \u00b7 " + b.voice) + (on ? " \u00b7 " + esc(t("Playing here")) : "") + '</div><div class="wg" style="font-size:13px">' + b.songs.map((x) => esc(t(x))).join(", ") + "</div>" + btn + "</div></div>";
+			return '<div class="person' + (on ? " on" : "") + '"><div class="ph">' + SIL[b.female ? "f" : "m"] + '</div><div class="bd"><div class="nm">' + esc(b.name) + '</div><div class="wg">' + esc(b.people + " \u00b7 " + (b.female ? t("Female") : t("Male"))) + (on ? " \u00b7 " + esc(t("Playing here")) : "") + "</div>" + btn + "</div></div>";
 		}).join("") + "</div>";
 		return h;
 	}

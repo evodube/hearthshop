@@ -479,11 +479,9 @@ namespace Ledger
 					}
 					ImGui::PushID(1000 + i);
 					ImGui::AlignTextToFramePadding();
-					std::string songs;
-					for (const auto& x : Bard::SongsOf(i)) {
-						songs += (songs.empty() ? "" : ", ") + std::string(Lang::T(x.c_str()));
-					}
-					ImGui::TextUnformatted(fmt::format("{}  -  {}, {}{}", b.name, Lang::T(b.people), songs, s.bard == i ? std::string("  (") + Lang::T("Playing here") + ")" : std::string()).c_str());
+					ImGui::TextUnformatted(fmt::format("{}  -  {}, {}{}", b.name, Lang::T(b.people), b.female ? Lang::T("Female") : Lang::T("Male"),
+						s.bard == i ? std::string("  (") + Lang::T("Playing here") + ")" : std::string())
+											   .c_str());
 					ImGui::SameLine();
 					if (s.bard == i) {
 						if (Theme::Button(Lang::T("Let go"), ImVec2(0, S(30.0f)))) {
