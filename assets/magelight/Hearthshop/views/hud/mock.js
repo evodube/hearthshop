@@ -16,7 +16,7 @@
 		const keys = V.placing ?
 			[["Click", "Put it down"], ["Wheel", "Turn (hold Left Shift: finely)"], ["Page Up / Page Down", "Up / down"], ["Up / Down", "Nearer / further"], ["Middle-click", "Look around it"], ["Left / Right", "Pick another"], ["Right-click", "Back"], ["B", "Close"]] :
 			[["Left / Right", "Pick"], ["Up / Click", V.level === 0 || (V.group === 0 && V.level === 1) ? "Open" : "Take it out"]].concat(V.level ? [["Down / Right-click", "Back"]] : []).concat([["B", "Close"]]);
-		return { bar: true, level: V.level, crumbs, pos: sel + 1 + " / " + cards.length, cards, sel, keys, keysTitle: V.placing ? "Placing" : "",
+		return { bar: true, style: 1, level: V.level, crumbs, pos: sel + 1 + " / " + cards.length, cards, sel, keys, keysTitle: V.placing ? "Placing" : "",
 			target: V.placing ? null : { name: "Bread shelf", keys: [["E", "pick up"], ["Delete", "put away"]] } };
 	}
 	const push = () => window.hsBar(JSON.stringify(state()));

@@ -165,11 +165,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$p/Fonts" | Out-Null
           Copy-Item build/Release/Hearthshop.dll "$out/Data/SKSE/Plugins/"
           Copy-Item Hearthshop.ini "$out/Data/SKSE/Plugins/"
-          Copy-Item assets/fonts/* "$p/Fonts/" -Exclude "Cormorant*","OFL-Cormorant*"
-          # the Magelight UI pages (used when Magelight UI is installed): the ledger and the workshop bar, their fonts
+          Copy-Item assets/fonts/* "$p/Fonts/" -Exclude "Cormorant*","OFL-Cormorant*","Barlow*","OFL-Barlow*"
+          # the Magelight UI pages (used when Magelight UI is installed): the ledger and the workshop bar, their fonts (Barlow Condensed: the Dear Diary look)
           Copy-Item -Recurse assets/magelight "$out/Data/Magelight"
           New-Item -ItemType Directory -Force -Path "$out/Data/Magelight/Hearthshop/fonts" | Out-Null
-          foreach ($f in "CormorantGaramond-SemiBold.ttf","CormorantGaramond-MediumItalic.ttf","OFL-CormorantGaramond.txt","Inter-Regular.ttf","Inter-SemiBold.ttf","Inter-Italic.ttf","OFL-Inter.txt") { Copy-Item "assets/fonts/$f" "$out/Data/Magelight/Hearthshop/fonts/" }
+          foreach ($f in "CormorantGaramond-SemiBold.ttf","CormorantGaramond-MediumItalic.ttf","OFL-CormorantGaramond.txt","Inter-Regular.ttf","Inter-SemiBold.ttf","Inter-Italic.ttf","OFL-Inter.txt","BarlowCondensed-Light.ttf","BarlowCondensed-Regular.ttf","BarlowCondensed-Medium.ttf","BarlowCondensed-SemiBold.ttf","OFL-BarlowCondensed.txt") { Copy-Item "assets/fonts/$f" "$out/Data/Magelight/Hearthshop/fonts/" }
           New-Item -ItemType Directory -Force -Path "$p/Lang" | Out-Null
           Copy-Item assets/lang/* "$p/Lang/"
           Copy-Item TRANSLATING.md "$p/Lang/"

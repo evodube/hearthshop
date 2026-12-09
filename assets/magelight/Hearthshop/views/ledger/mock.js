@@ -54,10 +54,11 @@
 				hasChest: true, variety: 0, stock: [], items: [], off: [], best: [{ name: "Nord Mead", n: 88, id: 0x3133b }],
 				log: [[6, 20, "Packed away", 0, false]].map(([ago, hour, text, gold, fresh]) => ({ ago, hour, text, gold, fresh })),
 				hires: [], handWhy: "", candidates: [], furniture: [], yard: [], look: null, blocked: false,
+				bard: 0, bardWage: 100, bards: [["Sigrid", "Nord", true], ["Aurelia", "Imperial", true], ["Tahir", "Redguard", false], ["Gaston", "Breton", false]].map(([name, people, female], i) => ({ i, name, people, female, voice: "" })),
 			},
 		],
 		cfg: {
-			webLedger: true, pictures: true, uiScale: 1, barScale: 1, motion: true, arrivalScale: 1, browseSeconds: 8, chatter: true, serveYourself: true, orders: true, flyers: true, flyerPrice: 2, searchRadius: 40000, allowEssential: false,
+			webLedger: true, pictures: true, uiScale: 1, barScale: 1, motion: true, webStyle: 1, arrivalScale: 1, browseSeconds: 8, chatter: true, serveYourself: true, orders: true, flyers: true, flyerPrice: 2, searchRadius: 40000, allowEssential: false,
 			customerSex: 0, sellScale: 1, upkeep: true, toasts: true, rotateStep: 15, placeDistance: 300, buildDistance: 1400, snap: true, yardSize: 900,
 			showYard: true, shapeGround: true, groundOk: true, settleNow: false, logCustomers: false,
 			keys: [

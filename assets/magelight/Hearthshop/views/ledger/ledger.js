@@ -354,7 +354,8 @@
 		const C = S.cfg;
 		const sw = (key, title, sub) => '<div class="setting"><div class="main"><div class="t">' + esc(t(title)) + '</div><div class="s">' + esc(t(sub)) + '</div></div><div class="ctl"><button class="switch' + (C[key] ? " on" : "") + '" data-act="cfg" data-key="' + key + '" aria-label="' + esc(t(title)) + '"></button></div></div>';
 		const sl = (key, title, sub, lo, hi, step, fmt) => '<div class="setting"><div class="main"><div class="t">' + esc(t(title)) + '</div><div class="s">' + esc(t(sub)) + '</div></div><div class="ctl"><input class="range" type="range" data-cfg="' + key + '" data-fmt="' + fmt + '" min="' + lo + '" max="' + hi + '" step="' + step + '" value="' + C[key] + '" style="--p:' + ((C[key] - lo) / (hi - lo)) * 100 + '%"><span class="val">' + fmtVal(fmt, C[key]) + "</span></div></div>";
-		const who = '<div class="setting"><div class="main"><div class="t">' + esc(t("Who comes in")) + '</div><div class="s">' + esc(t("Everyone, only women, or only men (the trade while you're away is the same).")) + '</div></div><div class="ctl"><div class="seg">' + [t("Everyone"), t("Women"), t("Men")].map((l, i) => '<button class="' + (C.customerSex === i ? "on" : "") + '" data-act="cfgPick" data-key="customerSex" data-v="' + i + '">' + esc(l) + "</button>").join("") + "</div></div></div>";
+		const pick = (key, title, sub, labels) => '<div class="setting"><div class="main"><div class="t">' + esc(t(title)) + '</div><div class="s">' + esc(t(sub)) + '</div></div><div class="ctl"><div class="seg">' + labels.map((l, i) => '<button class="' + (C[key] === i ? "on" : "") + '" data-act="cfgPick" data-key="' + key + '" data-v="' + i + '">' + esc(t(l)) + "</button>").join("") + "</div></div></div>";
+		const who = pick("customerSex", N("Who comes in"), N("Everyone, only women, or only men (the trade while you're away is the same)."), [N("Everyone"), N("Women"), N("Men")]);
 		let h = '<div class="setcols"><div class="col"><div class="sheet"><h2>' + esc(t("Customers")) + "</h2>" +
 			sl("arrivalScale", N("How often they come"), N("On top of the shop's own trade: its kind, reputation, prices and stock."), 0, 5, 0.05, "x") +
 			sl("browseSeconds", N("Time at each shelf"), N("How long a customer looks before deciding."), 1, 30, 1, "s") +
@@ -378,6 +379,7 @@
 			(C.groundOk ? sw("shapeGround", N("Shape the ground to shops"), N("Under a shop the ground is level with its door, and blends into the land around it.")) : '<div class="setting"><div class="main"><div class="t">' + esc(t("Shape the ground to shops")) + '</div><div class="s warn">' + esc(t("Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) + "</div></div></div>") +
 			sw("settleNow", N("Settle the ground right away"), N("After placing, moving or packing a shop: two short loading screens and it's done.")) + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("The ledger")) + "</h2>" + sw("webLedger", N("This ledger"), N("Off: the classic ledger, as before (it opens next time).")) +
+			pick("webStyle", N("Look"), N("The merchant's ledger: brass and walnut. Dear Diary: near-black pages in a bronze frame, warm text, dark-red accents. The workshop bar follows."), [N("Merchant's ledger"), N("Dear Diary")]) +
 			sl("uiScale", N("Ledger size"), N("This ledger, bigger or smaller."), 0.7, 1.3, 0.05, "pct") +
 			sl("barScale", N("Workshop bar size"), N("The bar along the bottom while you build, bigger or smaller."), 0.7, 1.3, 0.05, "pct") +
 			sw("motion", N("Animations"), N("Pages slide in, figures roll, coins fly to your purse. Off: everything shows at once.")) +
@@ -419,6 +421,14 @@
 	}
 	// ------------------------------------------------------------ motion
 	const calm = () => !!(S && S.cfg && S.cfg.motion === false);
+	// Settings > Look: 1 Dear Diary (body.dd, the end of ledger.css), 0 the merchant's ledger. Its lettering is wider or
+	// narrower than the other's: the leaf's underline measured again once the font is in
+	function look() {
+		const dd = !!(S && S.cfg && S.cfg.webStyle === 1);
+		if (document.body.classList.contains("dd") === dd) return;
+		document.body.classList.toggle("dd", dd);
+		if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => requestAnimationFrame(() => { INK = null; moveInk(); }));
+	}
 	// figures that change roll to their new value (gold up glows, down dims); kept by name, so a redraw mid-roll
 	// carries on with the new element
 	const NUMS = {}, TWEENS = {};
@@ -642,7 +652,7 @@
 		bind: (el) => { U.capture = U.capture === el.dataset.v ? null : el.dataset.v; escCapture(!!U.capture); render("keep"); },
 		unbind: (el) => { const k = S.cfg.keys.find((x) => x.id === el.dataset.v); k.code = 0; k.name = ""; send("ui", { key: k.id, v: 0 }); sound("uiselectoff"); render("keep"); },
 		cfg: (el) => { const k = el.dataset.key; S.cfg[k] = !S.cfg[k]; sound(S.cfg[k] ? "uiselecton" : "uiselectoff"); send("ui", { cfg: k, v: S.cfg[k] ? 1 : 0 }); render("keep"); },
-		cfgPick: (el) => { const k = el.dataset.key; S.cfg[k] = +el.dataset.v; sound("uimenufocus"); send("ui", { cfg: k, v: S.cfg[k] }); render("keep"); },
+		cfgPick: (el) => { const k = el.dataset.key; S.cfg[k] = +el.dataset.v; sound("uimenufocus"); send("ui", { cfg: k, v: S.cfg[k] }); look(); render("keep"); },
 		modalOk: () => { const M = U.modal; const i = $("modalIn"); U.modal = null; renderModal(); escCapture(!!(U.inspect || U.editName)); if (M && M.run) M.run(M.kind === "amount" ? +i.value : M.kind === "number" ? Math.max(M.min, Math.min(M.max, Math.round((+i.value || M.value) / M.step) * M.step)) : i ? i.value.trim() : ""); },
 		modalStep: (el) => { const M = U.modal, i = $("modalIn"); if (!M || !i) return; i.value = Math.max(M.min, Math.min(M.max, (+i.value || M.value) + +el.dataset.v)); sound("uimenufocus"); },
 		// a hand's day's pay: the amount clicked, typed or stepped, 100 to 500
@@ -818,6 +828,7 @@
 		const first = !S;
 		S = n;
 		document.body.classList.toggle("calm", calm());
+		look();
 		if (uiSize() !== fitted) fit();
 		if (S.focus && S.focus.shop) { U.where = S.focus.shop; if (S.focus.leaf) U.leaf = S.focus.leaf; S.focus = null; }
 		if (typeof U.where === "number" && !shop()) U.where = S.shops.length ? S.shops[0].id : "buy";

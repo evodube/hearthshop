@@ -27,6 +27,7 @@
 	function render() {
 		const bar = $("bar"), keys = $("keys");
 		document.body.classList.toggle("calm", !!(B && B.motion === false));
+		document.body.classList.toggle("dd", !!(B && B.style === 1));  // the ledger's look (Settings: Look)
 		if (!B || !B.bar) { bar.className = ""; }
 		else {
 			bar.className = "on";
