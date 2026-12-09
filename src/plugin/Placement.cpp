@@ -1510,6 +1510,9 @@ namespace Placement
 				}
 				if (auto* s = Shops::Furnishing()) {
 					PlaceParts(*s, ref);  // (its light, its fire: where it stands now)
+					if (s->stock && s->stock == ref->GetFormID()) {
+						Shops::StockMoved(*s);  // (a stall's chest: where it is now, by the stall, kept)
+					}
 				}
 				Workshop::Placed(ref);
 				Display::Refresh(ref);
@@ -1549,6 +1552,7 @@ namespace Placement
 			auto* s = Shops::Furnishing();
 			Shops::Shop* gs = nullptr;
 			return s && a_ref && (std::find(s->furniture.begin(), s->furniture.end(), a_ref->GetFormID()) != s->furniture.end() ||
+									 (s->stock && s->stock == a_ref->GetFormID()) ||  // (a stall's stock chest: moved on its own too)
 									 std::find(s->yard.begin(), s->yard.end(), a_ref->GetFormID()) != s->yard.end() ||
 									 (Goods::IsGood(a_ref, &gs) && gs == s));
 		}
@@ -1983,6 +1987,10 @@ namespace Placement
 		if (!s || !a_ref || !player || !OwnedPiece(a_ref)) {
 			return;
 		}
+		if (a_id == s->stock) {
+			World::Notify(Lang::T("The stall's stock chest stays with it: move it, don't take it away"));
+			return;
+		}
 		// what's in it comes back to you
 		if (auto* base = a_ref->GetBaseObject(); base && (base->Is(RE::FormType::Container) || a_ref->As<RE::Actor>())) {  // (a mannequin's clothes too)
 			int moved = 0;
@@ -2238,6 +2246,11 @@ namespace Placement
 		if (g_preview->outside && furniture) {
 			auto* s = Shops::Furnishing();
 			g_preview->valid = g_preview->valid && s && Shops::InYard(*s, pos);  // (in its yard, off the building)
+		} else if (furniture) {
+			// (a stall's: within 3 m of it)
+			if (auto* s = Shops::Furnishing(); s && sim::IsStall(s->kind)) {
+				g_preview->valid = g_preview->valid && Shops::NearStall(*s, pos);
+			}
 		}
 		if (!g_preview->ghost && !ref->As<RE::Actor>()) {
 			// (its model not in yet: kept well under you till it is, and touches nothing)
@@ -2366,6 +2379,11 @@ namespace Placement
 				std::string why;
 				auto*       s = g_preview->outside ? Shops::Furnishing() : nullptr;
 				auto*       ref = World::ByID(g_preview->ref);
+				auto* fs = Shops::Furnishing();
+				if (fs && ref && sim::IsStall(fs->kind) && !Shops::NearStall(*fs, ref->GetPosition(), &why)) {
+					World::Notify(why);
+					return;
+				}
 				World::Notify(s && ref && !Shops::InYard(*s, ref->GetPosition(), &why) ? why : std::string(Lang::T("It won't stand there")));
 				return;
 			}
@@ -2381,8 +2399,8 @@ namespace Placement
 					World::Notify(why);
 					return;
 				}
-				if (sim::IsStall(s->kind) && World::Dist2D(ref->GetPosition(), s->pos) > 900.0f) {
-					World::Notify(Lang::T("Keep it by your stall"));
+				if (std::string why; sim::IsStall(s->kind) && !Shops::NearStall(*s, ref->GetPosition(), &why)) {
+					World::Notify(why);
 					return;
 				}
 			}

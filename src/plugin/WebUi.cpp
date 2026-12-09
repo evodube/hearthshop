@@ -929,10 +929,20 @@ namespace WebUi
 			Call(g_view, "hsView", j.out);
 		}
 
+		std::chrono::steady_clock::time_point g_openAskedAt{};  // (when it was last asked open: Open)
+
 		void DoUi(const Flat& m)
 		{
 			if (m.count("close")) {
-				Close();
+				// (its key, heard by the page. Within a moment of opening, that's the press that opened it, come to the
+				// page too (as UI mode came on, before the page knew it was open): left open. It had shut at once, and
+				// the next press opened it, the one after shut it, ...)
+				const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - g_openAskedAt).count();
+				if (ms < 700) {
+					spdlog::info("Ledger page: its key heard {} ms after it was opened: the opening press, left open", ms);
+				} else {
+					Close();
+				}
 			}
 			if (m.count("ready")) {
 				g_needLang = true;
@@ -1199,6 +1209,7 @@ namespace WebUi
 			flags |= ML::kUIModeFlagReclaim;
 		}
 		g_wantOpen = true;
+		g_openAskedAt = std::chrono::steady_clock::now();
 		if (const auto r = g_api->RequestUIMode(g_view, flags); r != ML::Result::Ok) {
 			g_wantOpen = false;
 			spdlog::info("Ledger page: UI mode refused ({}: {})", static_cast<int>(r), g_api->GetLastErrorMessage(g_mod));

@@ -637,8 +637,10 @@ def build(p, picks, out_esp, out_h):
         r = c[0]
         sid = copy_base(r, f"HS_{key}")
         x0, y0, z0, x1, y1, z1 = r.obnd()
-        # the stock chest behind the counter: the back half of the footprint
-        stalls_h.append((sid, stock_id, 0.0, y0 * 0.6, 0.0, 0.0, (x1 - x0) / 2, (y1 - y0) / 2))
+        # the stock chest behind the stall, clear of it (under its counter, the counter's collision stood between it and
+        # you: it couldn't be opened or picked up to move)
+        cy0, cy1 = (crate.obnd()[1], crate.obnd()[4]) if crate else (-30, 30)
+        stalls_h.append((sid, stock_id, 0.0, y0 - (cy1 - cy0) / 2 - 20.0, 0.0, 0.0, (x1 - x0) / 2, (y1 - y0) / 2))
         print(f"stall {key}: {r.edid} {r.model}")
 
     # ---- interiors

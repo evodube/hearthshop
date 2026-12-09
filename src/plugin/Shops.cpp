@@ -668,8 +668,30 @@ namespace Shops
 				put(a_s.extras[k], ex[k]->x, ex[k]->y, DoorSill(a_s.kind) - 3.0f + ex[k]->z, ex[k]->yaw);
 			}
 		} else if (const auto* st = StallFormsOf(a_s.kind)) {
-			put(a_s.stock, st->stockX, st->stockY, st->stockZ, st->stockYaw);
+			if (a_s.stockMoved) {
+				put(a_s.stock, a_s.stockAt[0], a_s.stockAt[1], a_s.stockAt[2], a_s.stockAt[3]);
+			} else {
+				put(a_s.stock, st->stockX, st->stockY, st->stockZ, st->stockYaw);
+			}
 		}
+	}
+
+	void StockMoved(Shop& a_s)
+	{
+		auto* r = World::ByID(a_s.stock);
+		if (!r) {
+			return;
+		}
+		// (Offset's other way: into the stall's own axes)
+		const auto  p = r->GetPosition();
+		const float dx = p.x - a_s.pos.x, dy = p.y - a_s.pos.y;
+		const float s = std::sin(a_s.yaw), c = std::cos(a_s.yaw);
+		a_s.stockAt[0] = dx * c - dy * s;
+		a_s.stockAt[1] = dx * s + dy * c;
+		a_s.stockAt[2] = p.z - a_s.pos.z;
+		a_s.stockAt[3] = r->GetAngleZ() - a_s.yaw;
+		a_s.stockMoved = true;
+		spdlog::info("{}: its stock chest moved, kept at {:.0f},{:.0f},{:.0f} from it", a_s.name, a_s.stockAt[0], a_s.stockAt[1], a_s.stockAt[2]);
 	}
 
 	void HideParts(Shop& a_s)
@@ -1180,6 +1202,30 @@ namespace Shops
 			a_x1 = (std::max)(a_x1, bd.boundMax.x * sc + kPast);
 			a_y1 = (std::max)(a_y1, bd.boundMax.y * sc + kPast);
 		}
+	}
+
+	bool NearStall(const Shop& a_s, const RE::NiPoint3& a_pos, std::string* a_why)
+	{
+		constexpr float kReach = 210.0f;  // (3 m)
+		auto*           b = World::ByID(a_s.building);
+		auto*           base = b ? b->GetBaseObject() : nullptr;
+		float           x0 = -150.0f, y0 = -150.0f, x1 = 150.0f, y1 = 150.0f;
+		if (base) {
+			const auto& bd = base->boundData;
+			const float sc = b->GetScale();
+			x0 = bd.boundMin.x * sc;
+			y0 = bd.boundMin.y * sc;
+			x1 = bd.boundMax.x * sc;
+			y1 = bd.boundMax.y * sc;
+		}
+		const float dx = a_pos.x - a_s.pos.x, dy = a_pos.y - a_s.pos.y;
+		const float c = std::cos(a_s.yaw), sn = std::sin(a_s.yaw);
+		const float lx = dx * c - dy * sn, ly = dx * sn + dy * c;  // (into the stall's own axes)
+		const bool  ok = lx >= x0 - kReach && lx <= x1 + kReach && ly >= y0 - kReach && ly <= y1 + kReach && std::fabs(a_pos.z - a_s.pos.z) < 400.0f;
+		if (!ok && a_why) {
+			*a_why = Lang::T("Keep it by your stall (3 m round it)");
+		}
+		return ok;
 	}
 
 	Shop* YardAt(const RE::NiPoint3& a_pos, RE::FormID a_worldspace)
@@ -2294,6 +2340,10 @@ namespace Shops
 			W(a_i, static_cast<std::int32_t>(s.bard));
 			W(a_i, s.bardRef);
 			W(a_i, static_cast<std::int32_t>(s.bardPaidDay));  // (version 22)
+			W(a_i, static_cast<std::uint8_t>(s.stockMoved ? 1 : 0));  // (version 22: a stall's chest, where you moved it)
+			for (const float f : s.stockAt) {
+				W(a_i, f);
+			}
 		}
 	}
 
@@ -2567,6 +2617,12 @@ namespace Shops
 				}
 				if (std::int32_t d = -1; ok && a_version >= 22 && (ok = R(a_i, d))) {
 					s.bardPaidDay = d;
+					std::uint8_t moved = 0;
+					ok = R(a_i, moved);
+					for (auto& f : s.stockAt) {
+						ok = ok && R(a_i, f);
+					}
+					s.stockMoved = ok && moved != 0;
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

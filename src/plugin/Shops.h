@@ -28,6 +28,8 @@ namespace Shops
 		RE::FormID door = 0;       // the front door (interior shops)
 		RE::FormID outside = 0;    // a marker on the street in front of the door, facing out: where you come out
 		RE::FormID stock = 0;      // a stall's stock chest
+		bool       stockMoved = false;  // (moved by you: where it stands by the stall, in the stall's own axes)
+		float      stockAt[4]{};        // (x, y, z, turn)
 		std::vector<RE::FormID> moreDoors;    // the building's other doorways' doors (they take you in too)
 		std::vector<RE::FormID> moreOutside;  // a marker in front of each of those: where you come out by the room's
 		                                      // matching door
@@ -206,6 +208,9 @@ namespace Shops
 	// the yard's edges, in the building's own axes: YardSize out each way, and always 4 m past its walls (a big building)
 	void  YardBox(const Shop& a_shop, float& a_x0, float& a_y0, float& a_x1, float& a_y1);
 	bool  InYard(const Shop& a_shop, const RE::NiPoint3& a_pos, std::string* a_why = nullptr);
+	// a market stall's pieces: within 3 m of the stall itself (its footprint, turned with it)
+	bool  NearStall(const Shop& a_shop, const RE::NiPoint3& a_pos, std::string* a_why = nullptr);
+	void  StockMoved(Shop& a_shop);  // a stall's chest moved by you: kept there, by the stall, as it goes with it
 	// where you're furnishing: your shop's room or stall (Current), else the yard you stand in outside (a_outside)
 	Shop* Furnishing(bool* a_outside = nullptr);
 	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);

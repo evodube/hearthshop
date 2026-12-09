@@ -207,9 +207,9 @@ namespace EspIds
 		{ 5, 0xB79, 0xC5D },  // Tavern
 	};
 	inline constexpr StallForms kStalls[3] = {
-		{ 0x836, 0x835, 0.0f, -64.2f, 0.0f, 0.0000f, 117.5f, 105.0f },  // StallWhiterun
-		{ 0x837, 0x835, 0.0f, -45.6f, 0.0f, 0.0000f, 72.0f, 77.5f },  // StallRiften
-		{ 0x838, 0x835, 0.0f, -51.0f, 0.0f, 0.0000f, 110.0f, 85.0f },  // StallWinterhold
+		{ 0x836, 0x835, 0.0f, -151.5f, 0.0f, 0.0000f, 117.5f, 105.0f },  // StallWhiterun
+		{ 0x837, 0x835, 0.0f, -120.5f, 0.0f, 0.0000f, 72.0f, 77.5f },  // StallRiften
+		{ 0x838, 0x835, 0.0f, -129.5f, 0.0f, 0.0000f, 110.0f, 85.0f },  // StallWinterhold
 	};
 	// the shops' map markers (REFRs in Tamriel's persistent cell), by kind of shop: hidden till the DLL shows one
 	inline constexpr std::uint32_t kMapMarkers[9] = { 0xC76, 0xC77, 0xC78, 0xC79, 0xC7B, 0xC7C, 0xC7D, 0xC7E, 0xC7F };

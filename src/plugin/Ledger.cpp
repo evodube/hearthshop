@@ -1697,10 +1697,12 @@ namespace Ledger
 					std::chrono::duration_cast<std::chrono::milliseconds>(now - s_openedAt).count());
 				return;
 			}
+			spdlog::info("Ledger: its key: closed");
 			Close();
 		} else {
 			s_openedAt = now;
 			Open();
+			spdlog::info("Ledger: its key: {}", IsOpen() ? "opened" : Placement::Active() ? "not opened (placing something)" : "not opened (another menu up, or the game paused)");
 		}
 	}
 
