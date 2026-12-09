@@ -27,10 +27,6 @@ namespace sim
 			{ 2.0f, { 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 0.0f, 0.0f, 0.4f, 0.3f }, 10, 19, 1.15f, 4000, 30 },
 			// Tavern: food and drink, all evening
 			{ 4.5f, { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, 10, 26, 1.25f, 5000, 40 },
-			// the stalls: small, cheap, busy in daylight
-			{ 2.5f, { 0.3f, 0.3f, 0.5f, 0.5f, 0.5f, 0.1f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.2f, 0.3f, 0.8f, 0.3f, 0.6f, 0.5f }, 7, 19, 1.05f, 600, 5 },
-			{ 2.5f, { 0.4f, 0.3f, 0.5f, 0.6f, 0.5f, 0.4f, 0.8f, 1.0f, 0.7f, 0.3f, 0.2f, 0.3f, 0.3f, 0.8f, 0.3f, 0.6f, 0.5f }, 7, 19, 1.05f, 600, 5 },
-			{ 1.5f, { 0.3f, 0.4f, 0.6f, 0.3f, 0.7f, 0.1f, 0.6f, 1.0f, 0.9f, 0.6f, 0.6f, 0.6f, 0.2f, 0.6f, 0.4f, 0.5f, 0.6f }, 8, 18, 1.05f, 600, 5 },
 		};
 
 		struct KindTraits
@@ -72,12 +68,9 @@ namespace sim
 		}
 	}
 
-	bool IsStall(ShopKind a_k) { return a_k == ShopKind::StallWhiterun || a_k == ShopKind::StallRiften || a_k == ShopKind::StallWinterhold; }
-
 	const char* KindName(ShopKind a_k)
 	{
-		static const char* names[kShopKinds] = { LANG_N("General Goods"), LANG_N("Alchemy"), LANG_N("Jewelry"), LANG_N("Clothing"), LANG_N("Blacksmith"), LANG_N("Tavern"),
-			LANG_N("Whiterun Market Stall"), LANG_N("Riften Market Stall"), LANG_N("Winterhold Market Stall") };
+		static const char* names[kShopKinds] = { LANG_N("General Goods"), LANG_N("Alchemy"), LANG_N("Jewelry"), LANG_N("Clothing"), LANG_N("Blacksmith"), LANG_N("Tavern") };
 		const int i = static_cast<int>(a_k);
 		return i >= 0 && i < kShopKinds ? names[i] : LANG_N("Shop");
 	}
@@ -97,7 +90,7 @@ namespace sim
 		case ShopKind::Tavern:
 			return a_c == C::Food || a_c == C::Drink;
 		default:
-			return true;  // a general store, the market stalls
+			return true;  // a general store
 		}
 	}
 
@@ -206,14 +199,9 @@ namespace sim
 
 	CustomerKind RollKind(const ShopState& a_shop, std::mt19937& a_rng)
 	{
-		// richer towns and better shops draw nobles; stalls draw locals and Khajiit
+		// richer towns and better shops draw nobles
 		const float rep = ClampRep(a_shop.reputation) / 100.0f;
 		float w[kCustomerKinds] = { 5.0f, 2.5f, 0.3f + 1.5f * rep * a_shop.wealth, 1.2f + rep, 0.5f };
-		if (IsStall(a_shop.kind)) {
-			w[0] += 2.0f;
-			w[2] *= 0.3f;
-			w[4] += 0.8f;
-		}
 		if (a_shop.kind == ShopKind::Jewelry || a_shop.kind == ShopKind::Clothing) {
 			w[2] *= 2.0f;
 		}

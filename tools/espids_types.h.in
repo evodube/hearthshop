@@ -33,15 +33,6 @@
 		std::uint32_t entry = 0;  // REFR: where you arrive coming in by it (an XMarkerHeading just inside)
 	};
 
-	// One market stall: the stall itself and the stock chest that goes with it
-	struct StallForms
-	{
-		std::uint32_t stall = 0;        // STAT (a vanilla stall mesh)
-		std::uint32_t stock = 0;        // CONT: the goods it sells, laid out on the stall's counter
-		float         stockX = 0, stockY = 0, stockZ = 0, stockYaw = 0;  // the chest, relative to the stall
-		float         halfX = 0, halfY = 0;                               // the stall's footprint
-	};
-
 	// Furniture for arranging a shop. Displays are Hearthshop's own containers wearing vanilla meshes; the rest are
 	// the game's own forms.
 	enum class Cat : std::uint8_t

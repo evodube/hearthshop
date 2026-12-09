@@ -43,15 +43,6 @@ namespace EspIds
 		std::uint32_t entry = 0;  // REFR: where you arrive coming in by it (an XMarkerHeading just inside)
 	};
 
-	// One market stall: the stall itself and the stock chest that goes with it
-	struct StallForms
-	{
-		std::uint32_t stall = 0;        // STAT (a vanilla stall mesh)
-		std::uint32_t stock = 0;        // CONT: the goods it sells, laid out on the stall's counter
-		float         stockX = 0, stockY = 0, stockZ = 0, stockYaw = 0;  // the chest, relative to the stall
-		float         halfX = 0, halfY = 0;                               // the stall's footprint
-	};
-
 	// Furniture for arranging a shop. Displays are Hearthshop's own containers wearing vanilla meshes; the rest are
 	// the game's own forms.
 	enum class Cat : std::uint8_t
@@ -206,13 +197,8 @@ namespace EspIds
 		{ 4, 0xB05, 0xC5C },  // Blacksmith
 		{ 5, 0xB79, 0xC5D },  // Tavern
 	};
-	inline constexpr StallForms kStalls[3] = {
-		{ 0x836, 0x835, 0.0f, -151.5f, 0.0f, 0.0000f, 117.5f, 105.0f },  // StallWhiterun
-		{ 0x837, 0x835, 0.0f, -120.5f, 0.0f, 0.0000f, 72.0f, 77.5f },  // StallRiften
-		{ 0x838, 0x835, 0.0f, -129.5f, 0.0f, 0.0000f, 110.0f, 85.0f },  // StallWinterhold
-	};
 	// the shops' map markers (REFRs in Tamriel's persistent cell), by kind of shop: hidden till the DLL shows one
-	inline constexpr std::uint32_t kMapMarkers[9] = { 0xC76, 0xC77, 0xC78, 0xC79, 0xC7B, 0xC7C, 0xC7D, 0xC7E, 0xC7F };
+	inline constexpr std::uint32_t kMapMarkers[6] = { 0xC76, 0xC77, 0xC78, 0xC79, 0xC7B, 0xC7C };
 	// parts placed with a catalog piece (a lamp post's light, a fire pit's flames and light), in its own frame
 	inline constexpr Companion kCompanions[] = {
 		{ 0x001097E7, true, 0x0008278A, 0.0f, -92.0f, 225.0f },
@@ -461,12 +447,6 @@ namespace EspIds
 		{ 0x000C6CB5, true, Cat::Decor, "Noble Rack", "Clutter" },
 		{ 0x000C49EE, true, Cat::Decor, "Skull", "Clutter" },
 		{ 0x00073CBE, true, Cat::Decor, "Deer Skull", "Clutter" },
-		{ 0x00064B87, true, Cat::Decor, "Market Stall", "Market" },
-		{ 0x000FA23B, true, Cat::Decor, "Market Stall Medium", "Market" },
-		{ 0x000FA23D, true, Cat::Decor, "Market Stall Small", "Market" },
-		{ 0x00064BE8, true, Cat::Decor, "Stall Awning", "Market" },
-		{ 0x000F3C72, true, Cat::Decor, "Covered Stall", "Market" },
-		{ 0x000F3C73, true, Cat::Decor, "Covered Stall 2", "Market" },
 		{ 0x000FE1F1, true, Cat::Decor, "Cart Canopy", "Market" },
 		{ 0x0001C0C5, true, Cat::Decor, "Hand Cart 2", "Market" },
 		{ 0x0007A615, true, Cat::Decor, "Wagon Wheel", "Market" },

@@ -97,7 +97,6 @@ namespace Menu
 			c |= UI::SliderFloat(Lang::T("Town radius"), &v.searchRadius, 1000.0f, 200000.0f, Lang::T("%.0f units"));
 			c |= UI::Checkbox(Lang::T("Essential people shop too"), &v.allowEssential);
 			Hint(Lang::T("Anyone on a quest never does."));
-			c |= UI::Checkbox(Lang::T("People walk up to stalls"), &v.stallWalkers);
 			{
 				const char* whoNames[] = { Lang::T("Everyone"), Lang::T("Women only"), Lang::T("Men only") };
 				c |= UI::Combo(Lang::T("Who comes in"), &v.customerSex, whoNames, 3);

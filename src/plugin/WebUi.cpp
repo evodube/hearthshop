@@ -394,11 +394,8 @@ namespace WebUi
 			for (int k = 0; k < sim::kShopKinds; ++k) {
 				const auto  kind = static_cast<sim::ShopKind>(k);
 				const auto& p = sim::Profile(kind);
-				if (sim::IsStall(kind)) {
-					continue;  // (market stalls: no more)
-				}
 				j.Obj().KI("kind", k).KS("name", Lang::T(sim::KindName(kind))).KS("blurb", Ledger::Blurb(kind)).KI("price", Shops::Price(kind));
-				j.KI("upkeep", p.upkeepPerDay).KB("taken", Shops::InteriorTaken(kind)).KB("stall", sim::IsStall(kind)).EndObj();
+				j.KI("upkeep", p.upkeepPerDay).KB("taken", Shops::InteriorTaken(kind)).EndObj();
 			}
 			j.EndArr();
 
@@ -422,17 +419,17 @@ namespace WebUi
 				std::string why;
 				const bool  canFurnish = furnishing == &s && Placement::CanFurnish(&why);
 				if (furnishing != &s) {
-					why = Lang::T("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.");
+					why = Lang::T("Go to the shop (inside it, or in its yard outside) to furnish it.");
 				}
 				j.Obj().KI("id", s.id).KS("name", s.name).KI("kind", static_cast<int>(s.kind)).KS("kindName", Lang::T(sim::KindName(s.kind)));
-				j.KS("trade", Lang::T(sim::TradeName(s.kind))).KB("stall", sim::IsStall(s.kind)).KB("packed", s.packed).KB("open", s.state.open);
+				j.KS("trade", Lang::T(sim::TradeName(s.kind))).KB("packed", s.packed).KB("open", s.state.open);
 				j.KB("here", here).KB("canFurnish", canFurnish).KB("outside", furnishing == &s && outside).KS("why", why);
 				j.K("hours").Arr().I(pf.openHour).I(pf.closeHour).EndArr().KB("inHours", sim::InHours(s.kind, World::HourOfDay()));
 				j.KI("till", s.till).KI("upkeep", pf.upkeepPerDay).KF("markup", s.state.markup).KF("fair", pf.suggestedMarkup).KI("maxAtOnce", (std::min)(s.maxAtOnce, Shops::MaxAtOnceCap(s.kind))).KI("maxAtOnceCap", Shops::MaxAtOnceCap(s.kind)).KB("fromChest", Shops::ServesFromChest(s)).KB("serveYourself", s.serveYourself).KB("takeOrders", s.takeOrders);
-				j.K("ground").Obj().KB("on", !sim::IsStall(s.kind) && Terrain::Active() && c.shapeGround).KF("reach", s.groundReach).KF("max", Shops::kMaxGroundReach).EndObj();
+				j.K("ground").Obj().KB("on", Terrain::Active() && c.shapeGround).KF("reach", s.groundReach).KF("max", Shops::kMaxGroundReach).EndObj();
 				j.KF("reputation", s.state.reputation).KI("soldToday", s.soldToday).KI("goldToday", s.goldToday).KI("soldTotal", s.soldTotal);
 				j.KI("goldTotal", s.goldTotal).KI("visitors", s.visitorsTotal).KI("inNow", here ? Customers::InShop() : 0);
-				j.KB("hasChest", sim::IsStall(s.kind) || Goods::HasShopChest(s));
+				j.KB("hasChest", Goods::HasShopChest(s));
 
 				// what's out on the shelves: by kind, and each thing
 				std::vector<Shops::Stack> stacks;
@@ -621,7 +618,7 @@ namespace WebUi
 			// settings and keys
 			j.K("cfg").Obj();
 			j.KB("webLedger", c.webLedger).KB("pictures", c.pictures).KF("uiScale", c.uiScale).KF("barScale", c.barScale).KB("motion", c.motion).KF("arrivalScale", c.arrivalScale).KF("browseSeconds", c.browseSeconds);
-			j.KB("chatter", c.customerChatter).KB("serveYourself", c.serveYourself).KB("orders", c.orders).KB("flyers", c.flyers).KI("flyerPrice", c.flyerPrice).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential).KB("stallWalkers", c.stallWalkers);
+			j.KB("chatter", c.customerChatter).KB("serveYourself", c.serveYourself).KB("orders", c.orders).KB("flyers", c.flyers).KI("flyerPrice", c.flyerPrice).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential);
 			j.KI("customerSex", c.customerSex).KF("sellScale", c.sellScale).KB("upkeep", c.upkeep).KB("toasts", c.toasts).KF("rotateStep", c.rotateStep);
 			j.KF("placeDistance", c.placeDistance).KF("buildDistance", c.buildDistance).KB("snap", c.snap).KF("yardSize", c.yardSize).KB("showYard", c.showYard);
 			j.KB("shapeGround", c.shapeGround).KB("groundOk", Terrain::Active()).KB("settleNow", c.settleNow).KB("logCustomers", c.logCustomers);
@@ -901,7 +898,6 @@ namespace WebUi
 			else if (a_key == "flyers") c.flyers = on;
 			else if (a_key == "searchRadius") c.searchRadius = std::clamp(f, 1000.0f, 200000.0f);
 			else if (a_key == "allowEssential") c.allowEssential = on;
-			else if (a_key == "stallWalkers") c.stallWalkers = on;
 			else if (a_key == "customerSex") c.customerSex = std::clamp(static_cast<int>(a_v), 0, 2);
 			else if (a_key == "sellScale") c.sellScale = std::clamp(f, 0.25f, 10.0f);
 			else if (a_key == "upkeep") c.upkeep = on;

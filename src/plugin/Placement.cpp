@@ -491,7 +491,7 @@ namespace Placement
 		}
 
 		// Where the preview goes this frame: along the camera's line, then down to the ground
-		// Where the preview goes this frame. A shop or stall: straight ahead of you, its near side Config's distance away
+		// Where the preview goes this frame. A shop: straight ahead of you, its near side Config's distance away
 		// (10 m), on the ground there. Furniture: where you look, on what's there. Both flat (only ever turned about the
 		// vertical), raised or lowered by the player, pushed nearer or further with the wheel.
 		// a thing's box, turned as it would stand on a board (tipped over by a_tilt, turned a_turn from the furniture)
@@ -850,9 +850,7 @@ namespace Placement
 				}
 				a_hit = World::ByID(on);  // (aimed at a good: the board it's on)
 			}
-			// (a piece of the shop's; or a market stall's own counter, its table top)
-			const bool stallTop = a_hit && sim::IsStall(s->kind) && a_hit->GetFormID() == s->building;
-			if (!a_hit || (!stallTop && std::find(s->furniture.begin(), s->furniture.end(), a_hit->GetFormID()) == s->furniture.end())) {
+			if (!a_hit || std::find(s->furniture.begin(), s->furniture.end(), a_hit->GetFormID()) == s->furniture.end()) {
 				return false;
 			}
 			if (RackSlot(a_p, a_hit, a_point, a_self, a_out, a_yaw)) {
@@ -1154,17 +1152,15 @@ namespace Placement
 			return true;
 		}
 
-		// A ray down to the ground under a shop being moved, past its own parts (its doors, a stall's chest, a smithy's
+		// A ray down to the ground under a shop being moved, past its own parts (its doors, a smithy's
 		// forge: they go along with it, so the ray found them, set it on them, they rose with it, the ray then found the
 		// ground: up and down, every frame)
 		bool GroundRay(const Preview& a_p, RE::NiPoint3 a_from, const RE::NiPoint3& a_to, World::Hit& a_hit, RE::TESObjectREFR* a_ref)
 		{
 			std::vector<RE::TESObjectREFR*> parts;
 			if (auto* s = a_p.purpose == Purpose::MoveShop ? Shops::ById(a_p.shopId) : nullptr) {
-				for (const auto id : { s->door, s->stock }) {
-					if (auto* r = World::ByID(id)) {
-						parts.push_back(r);
-					}
+				if (auto* r = World::ByID(s->door)) {
+					parts.push_back(r);
 				}
 				for (const auto& list : { s->moreDoors, s->extras }) {
 					for (const auto id : list) {
@@ -1377,7 +1373,7 @@ namespace Placement
 			(void)a_purpose;  // (it used to open the Furnish page again: you open the ledger when you want it)
 		}
 
-		// a shop being moved: its doors (a stall's chest) go with it
+		// a shop being moved: its doors go with it
 		void FollowParts(const Preview& a_p, const RE::NiPoint3& a_pos, float a_yaw)
 		{
 			if (a_p.purpose != Purpose::MoveShop) {
@@ -1521,9 +1517,6 @@ namespace Placement
 				}
 				if (auto* s = Shops::Furnishing()) {
 					PlaceParts(*s, ref);  // (its light, its fire: where it stands now)
-					if (s->stock && s->stock == ref->GetFormID()) {
-						Shops::StockMoved(*s);  // (a stall's chest: where it is now, by the stall, kept)
-					}
 				}
 				Workshop::Placed(ref);
 				Display::Refresh(ref);
@@ -1563,7 +1556,6 @@ namespace Placement
 			auto* s = Shops::Furnishing();
 			Shops::Shop* gs = nullptr;
 			return s && a_ref && (std::find(s->furniture.begin(), s->furniture.end(), a_ref->GetFormID()) != s->furniture.end() ||
-									 (s->stock && s->stock == a_ref->GetFormID()) ||  // (a stall's stock chest: moved on its own too)
 									 std::find(s->yard.begin(), s->yard.end(), a_ref->GetFormID()) != s->yard.end() ||
 									 (Goods::IsGood(a_ref, &gs) && gs == s));
 		}
@@ -1915,7 +1907,7 @@ namespace Placement
 			return fail(Lang::T("Hearthshop.esp hasn't been built for this version yet"));
 		}
 		if (!Shops::Furnishing()) {
-			return fail(Lang::T("Stand in your shop (or at your stall, or in a shop's yard outside) to furnish it"));
+			return fail(Lang::T("Stand in your shop (or in its yard outside) to furnish it"));
 		}
 		if (g_preview) {
 			return fail(Lang::T("You're already placing something"));
@@ -1996,10 +1988,6 @@ namespace Placement
 		auto* a_ref = World::ByID(a_id);
 		auto* player = RE::PlayerCharacter::GetSingleton();
 		if (!s || !a_ref || !player || !OwnedPiece(a_ref)) {
-			return;
-		}
-		if (a_id == s->stock) {
-			World::Notify(Lang::T("The stall's stock chest stays with it: move it, don't take it away"));
 			return;
 		}
 		// what's in it comes back to you
@@ -2257,11 +2245,6 @@ namespace Placement
 		if (g_preview->outside && furniture) {
 			auto* s = Shops::Furnishing();
 			g_preview->valid = g_preview->valid && s && Shops::InYard(*s, pos);  // (in its yard, off the building)
-		} else if (furniture) {
-			// (a stall's: within 3 m of it)
-			if (auto* s = Shops::Furnishing(); s && sim::IsStall(s->kind)) {
-				g_preview->valid = g_preview->valid && Shops::NearStall(*s, pos);
-			}
 		}
 		if (!g_preview->ghost && !ref->As<RE::Actor>()) {
 			// (its model not in yet: kept well under you till it is, and touches nothing)
@@ -2390,16 +2373,11 @@ namespace Placement
 				std::string why;
 				auto*       s = g_preview->outside ? Shops::Furnishing() : nullptr;
 				auto*       ref = World::ByID(g_preview->ref);
-				auto* fs = Shops::Furnishing();
-				if (fs && ref && sim::IsStall(fs->kind) && !Shops::NearStall(*fs, ref->GetPosition(), &why)) {
-					World::Notify(why);
-					return;
-				}
 				World::Notify(s && ref && !Shops::InYard(*s, ref->GetPosition(), &why) ? why : std::string(Lang::T("It won't stand there")));
 				return;
 			}
 			if (g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move || g_preview->purpose == Purpose::Good) {
-				// furniture stays inside the shop: in its room, or near the stall, or in its yard
+				// furniture stays inside the shop: in its room, or in its yard
 				auto* s = Shops::Furnishing();
 				auto* ref = World::ByID(g_preview->ref);
 				if (!s || !ref) {
@@ -2407,10 +2385,6 @@ namespace Placement
 					return;
 				}
 				if (std::string why; g_preview->outside && !Shops::InYard(*s, ref->GetPosition(), &why)) {
-					World::Notify(why);
-					return;
-				}
-				if (std::string why; sim::IsStall(s->kind) && !Shops::NearStall(*s, ref->GetPosition(), &why)) {
 					World::Notify(why);
 					return;
 				}

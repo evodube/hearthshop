@@ -9,10 +9,7 @@
 		["Clothing", "Fine clothes and shoes. The well-to-do of the town are your trade.", 3000, 25, false, false],
 		["Blacksmith", "Arms and armour, ore and ingots. Guards, sellswords and adventurers.", 4000, 30, false, false],
 		["Tavern", "Food and drink, from late morning to the small hours. The busiest of all.", 5000, 40, false, false],
-		["Whiterun Market Stall", "An open plains-market stall. Cheap to set up, busy in daylight.", 600, 5, false, true],
-		["Riften Market Stall", "A canal-market stall under a canopy. Locals and Khajiit traders.", 600, 5, false, true],
-		["Winterhold Market Stall", "A cold-country stall. Few passers-by, but they need what you sell.", 600, 5, false, true],
-	].map((k, i) => ({ kind: i, name: k[0], blurb: k[1], price: k[2], upkeep: k[3], taken: k[4], stall: k[5] }));
+	].map((k, i) => ({ kind: i, name: k[0], blurb: k[1], price: k[2], upkeep: k[3], taken: k[4] }));
 
 	const it = (id, name, n, cat) => ({ id, name, n, cat });
 	const S = {
@@ -20,7 +17,7 @@
 		kinds,
 		shops: [
 			{
-				id: 1, name: "The Gilded Ladle", kind: 0, kindName: "General Goods", trade: "anything", stall: false, packed: false, open: true, here: true,
+				id: 1, name: "The Gilded Ladle", kind: 0, kindName: "General Goods", trade: "anything", packed: false, open: true, here: true,
 				canFurnish: true, outside: false, why: "", hours: [10, 19], inHours: true, till: 1284, upkeep: 20, markup: 1.15, fair: 1.1, appeal: 1.02,
 				maxAtOnce: 4, ground: { on: true, reach: 350, max: 350 }, reputation: 58, soldToday: 23, goldToday: 214, soldTotal: 412, goldTotal: 5180,
 				visitors: 601, inNow: 2, hasChest: true, variety: 0.74,
@@ -51,19 +48,7 @@
 				look: { id: 0x8002, name: "Bread shelf", cat: 0 }, blocked: false,
 			},
 			{
-				id: 2, name: "Riverwood Stall", kind: 6, kindName: "Whiterun Market Stall", trade: "anything", stall: true, packed: false, open: false, here: false,
-				canFurnish: false, outside: false, why: "Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.", hours: [7, 19], inHours: true,
-				till: 96, upkeep: 5, markup: 1.6, fair: 1.05, appeal: 0.62, maxAtOnce: 2, ground: { on: false, reach: 0, max: 350 }, reputation: 22,
-				soldToday: 0, goldToday: 0, soldTotal: 38, goldTotal: 402, visitors: 71, inNow: 0, hasChest: true, variety: 0.31,
-				stock: [{ cat: 16, n: 6 }, { cat: 7, n: 4 }],
-				items: [it(0x3ad8e, "Deer Hide", 4, 16), it(0x3ad93, "Wolf Pelt", 2, 16), it(0x65c97, "Venison", 4, 7)],
-				off: [], best: [{ name: "Wolf Pelt", n: 12, id: 0x3ad93 }, { name: "Venison", n: 9, id: 0x65c97 }],
-				log: [[1, 19, "Closed: nothing left out to sell", 0, false], [2, 8, "Rent and taxes for 1 day", -5, false], [4, 9, "Bought for 600 gold", -600, false]].map(([ago, hour, text, gold, fresh]) => ({ ago, hour, text, gold, fresh })),
-				hires: [], handWhy: "A hand needs a Hired Counter to stand behind: put one in the shop first (the workshop bar's Counters).",
-				candidates: [], furniture: [[0x8201, "Stall Table", "", 3, 512.4, true]].map(([id, name, custom, cat, m, move]) => ({ id, name, custom, cat, m, move })), yard: [], look: null, blocked: false,
-			},
-			{
-				id: 3, name: "The Frost Hearth", kind: 5, kindName: "Tavern", trade: "food and drink", stall: false, packed: true, open: false, here: false,
+				id: 2, name: "The Frost Hearth", kind: 5, kindName: "Tavern", trade: "food and drink", packed: true, open: false, here: false,
 				canFurnish: false, outside: false, why: "", hours: [10, 26], inHours: false, till: 0, upkeep: 40, markup: 1.25, fair: 1.25, appeal: 1, maxAtOnce: 6,
 				ground: { on: true, reach: 210, max: 350 }, reputation: 41, soldToday: 0, goldToday: 0, soldTotal: 233, goldTotal: 2010, visitors: 318, inNow: 0,
 				hasChest: true, variety: 0, stock: [], items: [], off: [], best: [{ name: "Nord Mead", n: 88, id: 0x3133b }],
@@ -72,7 +57,7 @@
 			},
 		],
 		cfg: {
-			webLedger: true, pictures: true, uiScale: 1, barScale: 1, motion: true, arrivalScale: 1, browseSeconds: 8, chatter: true, serveYourself: true, orders: true, flyers: true, flyerPrice: 2, searchRadius: 40000, allowEssential: false, stallWalkers: true,
+			webLedger: true, pictures: true, uiScale: 1, barScale: 1, motion: true, arrivalScale: 1, browseSeconds: 8, chatter: true, serveYourself: true, orders: true, flyers: true, flyerPrice: 2, searchRadius: 40000, allowEssential: false,
 			customerSex: 0, sellScale: 1, upkeep: true, toasts: true, rotateStep: 15, placeDistance: 300, buildDistance: 1400, snap: true, yardSize: 900,
 			showYard: true, shapeGround: true, groundOk: true, settleNow: false, logCustomers: false,
 			keys: [

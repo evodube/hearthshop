@@ -103,11 +103,7 @@ namespace Staff
 		{
 			RE::TESObjectREFR* best = nullptr;
 			int                least = INT_MAX;
-			std::vector<RE::FormID> ids = a_s.furniture;
-			if (a_s.stock) {
-				ids.push_back(a_s.stock);
-			}
-			for (const auto id : ids) {
+			for (const auto id : a_s.furniture) {
 				auto* r = World::ByID(id);
 				if (!r || !Shops::ForSale(r)) {
 					continue;
@@ -1047,9 +1043,6 @@ namespace Staff
 
 	bool ReadyForHand(const Shops::Shop& a_shop, std::string& a_why)
 	{
-		if (sim::IsStall(a_shop.kind)) {
-			return true;
-		}
 		if (!HiredCounter(a_shop)) {
 			a_why = Lang::T("A hand needs a Hired Counter to stand behind: put one in the shop first (the workshop bar's Counters).");
 			return false;
@@ -1430,10 +1423,10 @@ namespace Staff
 		auto* cur = Shops::Current();
 		// (at the counter while it's open; shut, she's off work about the shop, and to bed at night)
 		// (and shut, while customers are still in: she stays at the counter till the last has paid and gone)
-		const bool working = cur && !sim::IsStall(cur->kind) && !cur->packed && (cur->state.open || Customers::InShop() > 0);
+		const bool working = cur && !cur->packed && (cur->state.open || Customers::InShop() > 0);
 		// room behind the Hired Counter: looked at while you're in (a hand can be hired from anywhere after)
 		static float s_room = 0.0f;
-		if (cur && !sim::IsStall(cur->kind) && (s_room += a_dt) > 2.0f) {
+		if (cur && (s_room += a_dt) > 2.0f) {
 			s_room = 0.0f;
 			auto*        hc = HiredCounter(*cur);
 			const auto*  f = Shops::Forms(cur->kind);
@@ -1474,7 +1467,6 @@ namespace Staff
 				spdlog::info("Staff: {} {}", cur->name,
 					working ? "has your hand at work (it's open)" :
 					cur->packed ? "is packed: your hand's off" :
-					sim::IsStall(cur->kind) ? "is a stall: your hand serves while you're away" :
 					cur->heldShut ? "is shut (you shut it): your hand stays out till you open it" :
 					"is shut: your hand stays out till it's open");
 			}

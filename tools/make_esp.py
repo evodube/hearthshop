@@ -13,7 +13,6 @@ What goes in (all new forms; nothing of the game's is changed):
   NAVI      the navmesh info for those navmeshes (the vanilla entries, copied and patched), merged by the game.
   STAT x6   the building each of those shops has in the game (found from its front door), to put down outside.
   DOOR x6   its front door, put on the building by the DLL at the offset found here.
-  STAT x3   market stalls; CONT x1 a stall's stock chest.
   CONT ...  the catalog's shelves, displays, counters, tables and storage: Hearthshop's own containers (empty) wearing
             the game's meshes, so whatever is put in them can be shown on them. Seats and decor are the game's own forms.
 
@@ -34,7 +33,6 @@ import navfill  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KINDS = ["GeneralGoods", "Alchemy", "Jewelry", "Clothing", "Blacksmith", "Tavern"]
-STALLS = ["StallWhiterun", "StallRiften", "StallWinterhold"]
 CATS = ["Shelf", "Display", "Counter", "Table", "Seat", "Storage", "Decor"]
 XMARKER_HEADING = 0x00000034
 SETTLE_FLOOR = 0x000D06CF  # WRIntCastleFloorWoodMid01Quad: something to stand on in the waiting room
@@ -214,16 +212,6 @@ def candidates(p, spec):
             seen[k] = len(out)
             out.append(r)
     out.sort(key=lambda r: r.model.lower())
-    return out
-
-
-def stall_candidates(p, words):
-    out = []
-    for r in p.by_type.get("STAT", []):
-        m = r.model.lower()
-        if all(w in m for w in words) and "lod" not in m:
-            out.append(r)
-    out.sort(key=lambda r: -abs((r.obnd()[3] - r.obnd()[0]) * (r.obnd()[4] - r.obnd()[1])))
     return out
 
 
@@ -530,7 +518,7 @@ def build(p, picks, out_esp, out_h):
     tops = {"NPC_": [], "GLOB": [], "STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "FURN": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
     dials = []  # (DIAL record, its INFOs)
     cells = []  # (cell record, persistent refs, temporary refs)
-    shops_h, stalls_h, catalog_h = [], [], []
+    shops_h, catalog_h = [], []
     more_doors_h, more_exits_h = [], []
     extras_h = []  # (shop index, vanilla base, x, y, yaw, edid): working furniture placed round a building
     ground_h = {}  # shop index -> its level ground, up from the building's origin (none: the door's sill)
@@ -624,24 +612,6 @@ def build(p, picks, out_esp, out_h):
                     print(f"catalog: {name}: our own {fix['edid']} {n.formid & 0xFFFFFF:03X} (Skyrim.esm {fid:06X} given entry points)")
                 else:
                     catalog_h.append((fid, True, cat, name, style_sub(cat, r.model)))
-
-    # ---- stalls
-    crate = next((r for r in p.by_type.get("CONT", []) if any(k in r.model.lower() for k in picks["stock_chest_model_has"]) and not r.formid >> 24), None)
-    stock_id = new_cont("HS_StallStock", "Stall Goods", crate) if crate else 0
-    for key in STALLS:
-        c = stall_candidates(p, picks["stalls"][key]["model_has"])
-        if not c:
-            print(f"!! no stall mesh for {key}")
-            stalls_h.append(None)
-            continue
-        r = c[0]
-        sid = copy_base(r, f"HS_{key}")
-        x0, y0, z0, x1, y1, z1 = r.obnd()
-        # the stock chest behind the stall, clear of it (under its counter, the counter's collision stood between it and
-        # you: it couldn't be opened or picked up to move)
-        cy0, cy1 = (crate.obnd()[1], crate.obnd()[4]) if crate else (-30, 30)
-        stalls_h.append((sid, stock_id, 0.0, y0 - (cy1 - cy0) / 2 - 20.0, 0.0, 0.0, (x1 - x0) / 2, (y1 - y0) / 2))
-        print(f"stall {key}: {r.edid} {r.model}")
 
     # ---- interiors
     blocks = picks.get("id_blocks", {})
@@ -1183,7 +1153,7 @@ def build(p, picks, out_esp, out_h):
     tam_cell = find_world_cell(p, TAMRIEL)
     map_markers = []
     if tamriel is not None and tam_cell is not None:
-        for k in KINDS + STALLS:
+        for k in KINDS:
             mid = ids.keep(f"marker:{k}")
             map_markers.append(Record("REFR", PERSISTENT | 0x800, mid, [  # (initially disabled: off the compass till shown)
                 Sub("EDID", zstr(f"HS_MapMarker_{k}")), Sub("NAME", struct.pack("<I", MAP_MARKER)),
@@ -1554,18 +1524,9 @@ def build(p, picks, out_esp, out_h):
     if not more_exits_h:
         L.append("\t\t{ 255 },")
     L.append("\t};")
-    L.append("\tinline constexpr StallForms kStalls[3] = {")
-    for k, s in zip(STALLS, stalls_h):
-        if s is None:
-            L.append(f"\t\t{{}},  // {k}: not built")
-        else:
-            st, sk, sx, sy, sz, syaw, hx, hy = s
-            st, sk = st & 0xFFFFFF, sk & 0xFFFFFF
-            L.append(f"\t\t{{ 0x{st:03X}, 0x{sk:03X}, {sx:.1f}f, {sy:.1f}f, {sz:.1f}f, {syaw:.4f}f, {hx:.1f}f, {hy:.1f}f }},  // {k}")
-    L.append("\t};")
     L.append("\t// the shops' map markers (REFRs in Tamriel's persistent cell), by kind of shop: hidden till the DLL shows one")
-    L.append(f"\tinline constexpr std::uint32_t kMapMarkers[{len(KINDS) + len(STALLS)}] = {{ " +
-             ", ".join(f"0x{(r.formid & 0xFFFFFF) if map_markers else 0:03X}" for r in (map_markers or [None] * (len(KINDS) + len(STALLS)))) + " };")
+    L.append(f"\tinline constexpr std::uint32_t kMapMarkers[{len(KINDS)}] = {{ " +
+             ", ".join(f"0x{(r.formid & 0xFFFFFF) if map_markers else 0:03X}" for r in (map_markers or [None] * len(KINDS))) + " };")
     L.append("\t// parts placed with a catalog piece (a lamp post's light, a fire pit's flames and light), in its own frame")
     L.append("\tinline constexpr Companion kCompanions[] = {")
     for c in companions_h or [(0, True, 0, 0.0, 0.0, 0.0)]:
@@ -1605,10 +1566,6 @@ def list_picks(p, picks):
         else:
             f = find_building(p, c, picks["buildings"][k])
             print("      building:", f"{f[2][1].edid} {f[2][1].model}" if f else "NOT FOUND")
-    print("== stalls")
-    for k in STALLS:
-        c = stall_candidates(p, picks["stalls"][k]["model_has"])
-        print(f"  {k}: " + ("; ".join(f"{r.edid} {r.model}" for r in c[:6]) or "NONE"))
     print("== catalog")
     for cat in CATS:
         spec = picks["catalog"][cat]

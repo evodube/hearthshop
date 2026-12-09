@@ -12,7 +12,7 @@ namespace Shops
 // The people who come in while you're there and the shop is open: someone from the town who isn't busy with a quest
 // steps in through the door (taken from the street out of sight, the door swings open as they come in), walks round
 // the shelves on Hearthshop's own walk grid, buys what takes their fancy, pays at the counter and goes back to where
-// they were. At a stall they walk up from the street.
+// they were.
 namespace Customers
 {
 	void Tick(float a_dt);

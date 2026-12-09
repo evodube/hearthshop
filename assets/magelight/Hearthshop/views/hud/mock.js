@@ -3,7 +3,7 @@
 (function () {
 	if (window.__MAGELIGHT__) return;
 	const groups = [["Goods", "goods"], ["Shelves", "piece:0"], ["Display", "piece:1"], ["Counters", "piece:2"], ["Tables", "piece:3"], ["Seating", "piece:4"], ["Storage", "piece:5"], ["Decor", "piece:6"], ["Lights", "piece:7"]];
-	const pieces = { 1: ["Shelf 1", "Shelf 2", "Fine Shelf 1", "Wall Shelf", "Corner Shelf"], 2: ["Display Case", "Jewel Case", "Weapon Rack", "Mannequin"], 3: ["Hired Counter", "Counter", "Fine Counter"], 4: ["Round Table", "Long Table", "Stall Table"], 5: ["Chair", "Bench", "Stool"], 6: ["Shop Chest", "Barrel", "Strongbox"], 7: ["Hanging Herbs", "Rug", "Banner", "Potted Plant"], 8: ["Wall Candles", "Lantern", "Chandelier", "Street Lamp"] };
+	const pieces = { 1: ["Shelf 1", "Shelf 2", "Fine Shelf 1", "Wall Shelf", "Corner Shelf"], 2: ["Display Case", "Jewel Case", "Weapon Rack", "Mannequin"], 3: ["Hired Counter", "Counter", "Fine Counter"], 4: ["Round Table", "Long Table", "Side Table"], 5: ["Chair", "Bench", "Stool"], 6: ["Shop Chest", "Barrel", "Strongbox"], 7: ["Hanging Herbs", "Rug", "Banner", "Potted Plant"], 8: ["Wall Candles", "Lantern", "Chandelier", "Street Lamp"] };
 	const kinds = [["Food", 7, 31], ["Drink", 8, 12], ["Ingredients", 6, 18], ["Ore and Ingots", 12, 9], ["Tools", 15, 4]];
 	const things = { 7: [["Sweetroll", 8], ["Potato", 6], ["Leek", 5], ["Cabbage", 4], ["Apple Pie", 3]], 8: [["Alto Wine", 5], ["Nord Mead", 7]], 6: [["Salt Pile", 9], ["Lavender", 6], ["Garlic", 3]], 12: [["Iron Ingot", 4], ["Garnet", 2]], 15: [["Pickaxe", 2], ["Hammer", 2]] };
 	const V = { level: 0, group: 1, kind: 0, piece: 0, placing: false };

@@ -175,9 +175,6 @@ namespace Ledger
 			case sim::ShopKind::Clothing: return Lang::T("Fine clothes and shoes. The well-to-do of the town are your trade.");
 			case sim::ShopKind::Blacksmith: return Lang::T("Arms and armour, ore and ingots. Guards, sellswords and adventurers.");
 			case sim::ShopKind::Tavern: return Lang::T("Food and drink, from late morning to the small hours. The busiest of all.");
-			case sim::ShopKind::StallWhiterun: return Lang::T("An open plains-market stall. Cheap to set up, busy in daylight.");
-			case sim::ShopKind::StallRiften: return Lang::T("A canal-market stall under a canopy. Locals and Khajiit traders.");
-			case sim::ShopKind::StallWinterhold: return Lang::T("A cold-country stall. Few passers-by, but they need what you sell.");
 			default: return "";
 			}
 		}
@@ -196,7 +193,7 @@ namespace Ledger
 		{
 			auto*     player = RE::PlayerCharacter::GetSingleton();
 			const int purse = player ? player->GetGoldAmount() : 0;
-			Soft(Lang::F("You carry {gold} gold. A shop is built outdoors, where you look; a stall goes anywhere in the open.", fmt::arg("gold", Gold(purse))));
+			Soft(Lang::F("You carry {gold} gold. A shop is built outdoors, where you look.", fmt::arg("gold", Gold(purse))));
 			ImGui::Dummy(ImVec2(0, S(8.0f)));
 			if (!EspIds::kGenerated) {
 				ImGui::TextColored(kRed, "%s", Lang::T("Hearthshop.esp hasn't been built into this version yet."));
@@ -211,9 +208,6 @@ namespace Ledger
 				const auto  kind = static_cast<sim::ShopKind>(k);
 				const auto& p = sim::Profile(kind);
 				const bool  taken = Shops::InteriorTaken(kind);
-				if (sim::IsStall(kind)) {
-					continue;  // (market stalls: no more)
-				}
 				if (k == 0) {
 					Theme::SectionLabel(Lang::T("Shops, with a room inside"));
 					ImGui::Dummy(ImVec2(0, S(4.0f)));
@@ -340,7 +334,7 @@ namespace Ledger
 			s.maxAtOnce = (std::min)(s.maxAtOnce, Shops::MaxAtOnceCap(s.kind));
 			Theme::SliderInt("##atonce", &s.maxAtOnce, 0, Shops::MaxAtOnceCap(s.kind), s.maxAtOnce == 0 ? Lang::T("Nobody comes in") : s.maxAtOnce == 1 ? Lang::T("1 at a time") : Lang::T("%d at a time"),
 				ImGui::GetContentRegionAvail().x);
-			Soft(sim::IsStall(s.kind) ? Lang::T("How many can be at the stall at the same time.") : Lang::T("How many people can be inside at the same time."));
+			Soft(Lang::T("How many people can be inside at the same time."));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- at the counter (this shop's own)
 			ImGui::Checkbox(Lang::T("Serve them yourself"), &s.serveYourself);
@@ -349,7 +343,7 @@ namespace Ledger
 			Soft(Lang::T("Now and then a customer asks for something you don't have out: bring it from your pack within a week for a good price."));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- the ground round it (this shop's own)
-			if (!sim::IsStall(s.kind) && Terrain::Active() && Config::Get().shapeGround) {
+			if (Terrain::Active() && Config::Get().shapeGround) {
 				Theme::SectionLabel(Lang::T("Ground Around It"));
 				float m = s.groundReach / 70.0f;  // (70 units to a metre)
 				if (Theme::SliderFloat("##groundreach", &m, 0.0f, Shops::kMaxGroundReach / 70.0f,
@@ -503,7 +497,7 @@ namespace Ledger
 				}
 			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
-			Theme::SectionLabel(sim::IsStall(s.kind) ? Lang::T("The Stall") : Lang::T("The Building"));
+			Theme::SectionLabel(Lang::T("The Building"));
 			if (s.packed) {
 				Soft(Lang::T("Packed away: no trade and no rent until it's set up again. Everything in it is kept."));
 				if (Theme::Button(Lang::T("Set it up here"), ImVec2(0, S(38.0f)), true)) {
@@ -512,8 +506,7 @@ namespace Ledger
 					}
 				}
 			} else {
-				Soft(sim::IsStall(s.kind) ? Lang::T("Move it now, or pick it up to set up somewhere else later: its goods go with it.") :
-				                            Lang::T("Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it."));
+				Soft(Lang::T("Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it."));
 				if (Theme::Button(Lang::T("Move it"), ImVec2(0, S(38.0f)))) {
 					if (Placement::MoveShop(s.id)) {
 						Close();
@@ -558,7 +551,7 @@ namespace Ledger
 						++offCount;
 					}
 				}
-				if (!sim::IsStall(s.kind) && !Goods::HasShopChest(s)) {
+				if (!Goods::HasShopChest(s)) {
 					Soft(Lang::T("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours."));
 				}
 				if (total == 0) {
@@ -778,7 +771,7 @@ namespace Ledger
 			std::string why;
 			bool        outside = false;
 			if (Shops::Furnishing(&outside) != &s) {
-				Soft(Lang::T("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it."));
+				Soft(Lang::T("Go to the shop (inside it, or in its yard outside) to furnish it."));
 				return;
 			}
 			if (!Placement::CanFurnish(&why)) {
@@ -938,9 +931,6 @@ namespace Ledger
 			if (SetRow(Lang::T("Essential people shop too"), Lang::T("Anyone on a quest never does."))) {
 				toggle("##ess", &v.allowEssential);
 			}
-			if (SetRow(Lang::T("People walk up to stalls"), Lang::T("Off: stalls only trade while you're away."))) {
-				toggle("##walk", &v.stallWalkers);
-			}
 			if (SetRow(Lang::T("Who comes in"), Lang::T("Everyone, only women, or only men (the trade while you're away is the same)."))) {
 				const char* whoNames[] = { Lang::T("Everyone"), Lang::T("Women"), Lang::T("Men") };
 				for (int i = 0; i < 3; ++i) {
@@ -973,7 +963,7 @@ namespace Ledger
 			if (SetRow(Lang::T("Furniture distance"), Lang::T("How far in front of you a piece appears."))) {
 				sliderF("##fd", &v.placeDistance, 100.0f, 800.0f, "%.0f");
 			}
-			if (SetRow(Lang::T("Shop distance"), Lang::T("How far in front of you a shop or stall appears (its near side; 700 is 10 m). The mouse wheel while placing, too."))) {
+			if (SetRow(Lang::T("Shop distance"), Lang::T("How far in front of you a shop appears (its near side; 700 is 10 m). The mouse wheel while placing, too."))) {
 				sliderF("##bd", &v.buildDistance, 300.0f, 3000.0f, "%.0f");
 			}
 			if (SetRow(Lang::T("Snap furniture to a grid"), Lang::T("8 units and 15 degrees, so pieces line up."))) {

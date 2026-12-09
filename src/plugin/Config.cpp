@@ -98,7 +98,6 @@ namespace Config
 		v.arrivalScale = std::clamp(Float("Customers", "ArrivalScale", v.arrivalScale), 0.0f, 5.0f);
 		v.searchRadius = std::clamp(Float("Customers", "SearchRadius", v.searchRadius), 1000.0f, 200000.0f);
 		v.allowEssential = Bool("Customers", "AllowEssential", v.allowEssential);
-		v.stallWalkers = Bool("Customers", "StallWalkers", v.stallWalkers);
 		v.browseSeconds = std::clamp(Float("Customers", "BrowseSeconds", v.browseSeconds), 1.0f, 30.0f);
 		v.customerChatter = Bool("Customers", "Chatter", v.customerChatter);
 		v.serveYourself = Bool("Customers", "ServeYourself", v.serveYourself);
@@ -169,7 +168,6 @@ namespace Config
 		PutF("Customers", "ArrivalScale", v.arrivalScale);
 		PutF("Customers", "SearchRadius", v.searchRadius);
 		PutB("Customers", "AllowEssential", v.allowEssential);
-		PutB("Customers", "StallWalkers", v.stallWalkers);
 		PutF("Customers", "BrowseSeconds", v.browseSeconds);
 		PutB("Customers", "Chatter", v.customerChatter);
 		PutB("Customers", "ServeYourself", v.serveYourself);

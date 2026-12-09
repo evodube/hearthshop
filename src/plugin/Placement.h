@@ -5,16 +5,16 @@
 #include "../sim/Economy.h"
 
 // Putting things down: a preview of the thing follows where you look (on the ground in front of you), the mouse wheel
-// or the arrow keys turn it, left-click puts it down, right-click (or the ledger key) cancels. Used for buying a shop or
-// a stall, and for furnishing it from the ledger: a new piece from the catalog, or one already there picked up to move.
+// or the arrow keys turn it, left-click puts it down, right-click (or the ledger key) cancels. Used for buying a shop,
+// and for furnishing it from the ledger: a new piece from the catalog, or one already there picked up to move.
 namespace Placement
 {
 	enum class Purpose
 	{
-		Building,   // a shop front or a stall, being bought
+		Building,   // a shop front, being bought
 		Furniture,  // a new piece from the catalog
 		Move,       // a piece already there, picked up
-		MoveShop,   // a shop's building or a stall, picked up (its door, or its chest, follows)
+		MoveShop,   // a shop's building, picked up (its door follows)
 		Good        // a thing from the shop's storage, put out for sale
 	};
 
@@ -22,7 +22,7 @@ namespace Placement
 	bool Active();
 	void Cancel();
 
-	// Furnishing, from the ledger's Furnish page (inside your shop, or at your stall)
+	// Furnishing, from the ledger's Furnish page (inside your shop, or in its yard)
 	bool                     CanFurnish(std::string* a_why = nullptr);
 	std::vector<int>         InCategory(int a_cat);            // catalog indices
 	RE::TESBoundObject*      CatalogBase(int a_index);

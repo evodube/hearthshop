@@ -270,7 +270,7 @@ namespace
 					}
 					if (auto* r = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) {
 						for (const auto& s : Shops::All()) {
-							if (id == s.stock || std::find(s.furniture.begin(), s.furniture.end(), id) != s.furniture.end()) {
+							if (std::find(s.furniture.begin(), s.furniture.end(), id) != s.furniture.end()) {
 								Display::Refresh(r);
 								break;
 							}

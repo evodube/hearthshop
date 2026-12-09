@@ -28,7 +28,7 @@ namespace Staff
 	inline constexpr int   kWageDefault = 100, kWageMin = 100, kWageMax = 500;
 	bool                   SetWage(Shops::Shop& a_shop, RE::FormID a_actor, int a_gold);
 	bool                   Hire(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why);
-	// a hand needs somewhere to stand: a Hired Counter, with room behind it (a stall needs nothing)
+	// a hand needs somewhere to stand: a Hired Counter, with room behind it
 	bool                   ReadyForHand(const Shops::Shop& a_shop, std::string& a_why);
 	void                   LetGo(Shops::Shop& a_shop, RE::FormID a_actor);
 	// what a hand is owed (the days they went unpaid), paid now: from your purse, what it's short from the till

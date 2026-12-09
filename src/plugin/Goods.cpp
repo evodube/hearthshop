@@ -267,13 +267,9 @@ namespace Goods
 	std::vector<RE::TESObjectREFR*> Storage(const Shops::Shop& a_s)
 	{
 		std::vector<RE::TESObjectREFR*> out;
-		std::vector<RE::FormID>         ids = a_s.furniture;
-		if (a_s.stock) {
-			ids.push_back(a_s.stock);
-		}
-		const bool chestOnly = HasShopChest(a_s);  // (none placed yet: every chest and barrel, as before)
-		for (const auto id : ids) {
-			if (chestOnly && id != a_s.stock && !IsShopChest(World::ByID(id))) {
+		const bool                      chestOnly = HasShopChest(a_s);  // (none placed yet: every chest and barrel, as before)
+		for (const auto id : a_s.furniture) {
+			if (chestOnly && !IsShopChest(World::ByID(id))) {
 				continue;
 			}
 			auto* r = World::ByID(id);
@@ -471,7 +467,7 @@ namespace Goods
 			Shops::Shop* shop = nullptr;
 			for (auto& s : Shops::All()) {
 				const bool good = a_ref && std::any_of(s.goods.begin(), s.goods.end(), [&](const Shops::Shop::Good& g) { return g.ref == a_ref; });
-				const bool shelf = a_from && (s.stock == a_from || std::find(s.furniture.begin(), s.furniture.end(), a_from) != s.furniture.end());
+				const bool shelf = a_from && std::find(s.furniture.begin(), s.furniture.end(), a_from) != s.furniture.end();
 				if (good || shelf) {
 					shop = &s;
 					break;

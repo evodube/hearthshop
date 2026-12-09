@@ -5,7 +5,7 @@
 #include "Config.h"
 #include "../sim/Economy.h"
 
-// The shop ledger, the one menu: a parchment book (the game pauses while it's open) to buy a shop or a stall, open and
+// The shop ledger, the one menu: a parchment book (the game pauses while it's open) to buy a shop, open and
 // close for business, set the prices, empty the till, read how trade has gone, furnish the shop (place, move and
 // remove pieces) and change the settings and keys. Also draws the keys while something is being placed. With
 // Magelight UI installed (and WebLedger on), Open shows its HTML page instead (WebUi.h): this one is the fallback.

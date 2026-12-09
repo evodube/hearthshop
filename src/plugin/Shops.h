@@ -6,8 +6,7 @@
 #include "EspIds.h"
 
 // The player's shops: what they own, where it stands, what's on the shelves, the till, the ledger's history. Kept in
-// the SKSE co-save. The six interior kinds each have one room in Hearthshop.esp, so one shop of each; stalls can be
-// set up as often as you like.
+// the SKSE co-save. The six kinds each have one room in Hearthshop.esp, so one shop of each.
 namespace Shops
 {
 	struct LogLine
@@ -24,12 +23,9 @@ namespace Shops
 		std::string   name;
 
 		// outside
-		RE::FormID building = 0;   // the house front, or the stall
-		RE::FormID door = 0;       // the front door (interior shops)
+		RE::FormID building = 0;   // the house front
+		RE::FormID door = 0;       // the front door
 		RE::FormID outside = 0;    // a marker on the street in front of the door, facing out: where you come out
-		RE::FormID stock = 0;      // a stall's stock chest
-		bool       stockMoved = false;  // (moved by you: where it stands by the stall, in the stall's own axes)
-		float      stockAt[4]{};        // (x, y, z, turn)
 		std::vector<RE::FormID> moreDoors;    // the building's other doorways' doors (they take you in too)
 		std::vector<RE::FormID> moreOutside;  // a marker in front of each of those: where you come out by the room's
 		                                      // matching door
@@ -38,7 +34,7 @@ namespace Shops
 		RE::NiPoint3 pos;          // the building's
 		float        yaw = 0.0f;
 
-		// inside (or around a stall): what the player put there
+		// inside: what the player put there
 		std::vector<RE::FormID> furniture;
 		std::map<RE::FormID, std::string> names;  // furniture you've named (the Furnish page)
 		std::vector<RE::FormID> yard;  // pieces put outside, round the building (not the customers': only for show)
@@ -137,7 +133,7 @@ namespace Shops
 
 	inline constexpr float kMaxGroundReach = 350.0f;  // 5 m
 
-	// The shop the player is in (inside its room, or within reach of its stall), or null
+	// The shop the player is in (inside its room), or null
 	Shop* Current();
 	Shop* ById(int a_id);
 	std::vector<Shop>& All();
@@ -168,9 +164,9 @@ namespace Shops
 	bool StartBuying(sim::ShopKind a_kind, std::string& a_why);
 	// Called by placement when the building is put down
 	void Founded(sim::ShopKind a_kind, RE::TESObjectREFR* a_building);
-	// The building was moved: its door, the marker outside and a stall's chest go where they belong on it
+	// The building was moved: its door and the marker outside go where they belong on it
 	void Moved(Shop& a_shop);
-	// While it's being moved: its doors (and a stall's goods chest) shown where they'll be with the building at a_pos,
+	// While it's being moved: its doors shown where they'll be with the building at a_pos,
 	// a_yaw (put properly by Moved when it's put down); a_show: brought out if packed away
 	void PreviewParts(Shop& a_shop, const RE::NiPoint3& a_pos, float a_yaw, bool a_show);
 	void HideParts(Shop& a_shop);  // (setting up a packed shop given up: its doors away again)
@@ -208,10 +204,7 @@ namespace Shops
 	// the yard's edges, in the building's own axes: YardSize out each way, and always 4 m past its walls (a big building)
 	void  YardBox(const Shop& a_shop, float& a_x0, float& a_y0, float& a_x1, float& a_y1);
 	bool  InYard(const Shop& a_shop, const RE::NiPoint3& a_pos, std::string* a_why = nullptr);
-	// a market stall's pieces: within 3 m of the stall itself (its footprint, turned with it)
-	bool  NearStall(const Shop& a_shop, const RE::NiPoint3& a_pos, std::string* a_why = nullptr);
-	void  StockMoved(Shop& a_shop);  // a stall's chest moved by you: kept there, by the stall, as it goes with it
-	// where you're furnishing: your shop's room or stall (Current), else the yard you stand in outside (a_outside)
+	// where you're furnishing: your shop's room (Current), else the yard you stand in outside (a_outside)
 	Shop* Furnishing(bool* a_outside = nullptr);
 	sim::ItemCat                CatOf(const RE::TESBoundObject* a_item);
 
@@ -258,14 +251,13 @@ namespace Shops
 	// Which room a cell is (an interior shop's), or null
 	Shop*                    ByCell(const RE::TESObjectCELL* a_cell);
 	const EspIds::ShopForms* Forms(sim::ShopKind a_kind);  // an interior kind's room, or null
-	// A container of the shop's that's for sale (a shelf, a display, a table, a counter, a stall's goods), not storage
+	// A container of the shop's that's for sale (a shelf, a display, a table, a counter), not storage
 	// (chests, barrels: back stock, any goods, not shown or sold)
 	bool ForSale(const RE::TESObjectREFR* a_ref);
 	// The front door's sill (its bottom edge: the doorstep), relative to the building's origin. A door's own origin is
 	// higher up the door (its model reaches below it)
 	float DoorSill(sim::ShopKind a_kind);
 	float GroundLevel(sim::ShopKind a_kind);  // its level ground outside, up from the building: the sill, or the foot of its stairs
-	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind);
 
 	void OnDataLoaded();
 	void Tick(float a_dt);  // the main thread, every frame the game runs

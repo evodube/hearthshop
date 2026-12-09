@@ -2516,7 +2516,6 @@ namespace Customers
 			const int h = (std::max)(1, static_cast<int>((y1 - y0) / cell));
 			g_grid.Reset(x0, y0, w, h, cell, false);
 			g_lookedThrough = 0;
-			const bool outdoors = sim::IsStall(a_s.kind);
 			int        freeCells = 0;
 			std::vector<RE::TESObjectREFR*> pieces;  // (the shop's furniture: its tops aren't floors)
 			for (const auto id : a_s.furniture) {
@@ -2528,23 +2527,6 @@ namespace Customers
 				for (int gx = 0; gx < w; ++gx) {
 					const auto p = g_grid.ToWorld(gx, gy);
 					World::Hit hit;
-					if (outdoors) {
-						bool free = false;
-						float gz = z;
-						RE::NiPoint3 top(p.x, p.y, z + 300.0f);
-						for (int k = 0; k < 4 && World::Ray(top, RE::NiPoint3(p.x, p.y, z - 300.0f), hit); ++k) {
-							if (hit.ref && (hit.ref->As<RE::Actor>() || hit.ref->GetFormID() == Placement::HeldRef())) {
-								top = hit.point - RE::NiPoint3(0, 0, 1.0f);  // (someone standing there, or the piece in hand: looked through)
-								continue;
-							}
-							free = hit.normal.z > 0.75f && std::fabs(hit.point.z - z) < 80.0f && hit.ref == nullptr;  // open ground
-							gz = hit.point.z;
-							break;
-						}
-						g_grid.AddFloor(gx, gy, gz, !free);
-						freeCells += free ? 1 : 0;
-						continue;
-					}
 					// Every floor in the column, from the top down: the ground floor, a stair, an upper floor. A floor is
 					// a surface facing up that isn't one of your pieces' tops, with room to stand under what's above it
 					// (a table top, the floor above's underside). Lights, rugs and wall hangings are looked through (one
@@ -2585,41 +2567,18 @@ namespace Customers
 					}
 				}
 			}
-			// outdoors the ground under the stall's counter is still ground: block the furniture's footprints as well
-			// (indoors the rays down find the pieces themselves: their footprints padded as well closed the ways
-			// between them, and cut the room off from its door)
-			for (const auto id : outdoors ? a_s.furniture : std::vector<RE::FormID>{}) {
-				sim::Vec2 c;
-				float     hx, hy, yaw;
-				if (auto* r = World::ByID(id); r && !WalkedUnder(r) && Footprint(r, c, hx, hy, yaw)) {
-					g_grid.BlockBox(c, hx, hy, yaw);
-				}
-			}
-			if (auto* b = World::ByID(a_s.building); b && outdoors) {
-				sim::Vec2 c;
-				float     hx, hy, yaw;
-				if (Footprint(b, c, hx, hy, yaw)) {
-					g_grid.BlockBox(c, hx, hy, yaw);
-				}
-			}
-			if (!outdoors) {
-				CutNavmesh(a_s, pieces);  // (the floor known: the navmesh filled out over it, then cut round the furniture)
-				OnlyOnNavmesh(a_s);
-			}
+			CutNavmesh(a_s, pieces);  // (the floor known: the navmesh filled out over it, then cut round the furniture)
+			OnlyOnNavmesh(a_s);
 			g_grid.Inflate(1);
-			if (!outdoors) {
-				KeepToNavmesh(a_s);
-			}
+			KeepToNavmesh(a_s);
 			for (const auto& p : g_learned) {
 				g_grid.BlockAround(p, 1);
 			}
-			if (!outdoors) {
-				BlockFires(a_s);  // (last: nothing frees them again)
-			}
+			BlockFires(a_s);  // (last: nothing frees them again)
 			// The Blacksmith's, the Alchemy's: the stairs and the floor above are none of the customers'. Every floor a
 			// step or more over the ground floor is off their plan: their ways go round the foot of the stairs, never
 			// over its first steps (they'd walked up the Alchemy's on their way across)
-			if (!outdoors && GroundFloorOnly(a_s.kind)) {
+			if (GroundFloorOnly(a_s.kind)) {
 				int n = 0;
 				for (int y = 0; y < g_grid.Height(); ++y) {
 					for (int x = 0; x < g_grid.Width(); ++x) {
@@ -2814,9 +2773,7 @@ namespace Customers
 			Log(fmt::format("walk grid {}x{} for {}: {} free floor cells ({} after keeping off walls, {} reached from the door), {}/{} shelves reachable{}",
 				w, h, a_s.name, freeCells, g_grid.Floors(), g_grid.Reachable(from), reachable, shelves,
 				g_blocked ? " (BLOCKED)" : ""));
-			if (!outdoors) {
-				LogMap(a_s, z, from);
-			}
+			LogMap(a_s, z, from);
 		}
 
 		// ---- who can come in
@@ -2966,7 +2923,7 @@ namespace Customers
 			auto*     player = RE::PlayerCharacter::GetSingleton();
 			auto*     pl = RE::ProcessLists::GetSingleton();
 			auto*     room = player ? player->GetParentCell() : nullptr;
-			if (sim::IsStall(a_s.kind) || !pl || !room || !room->IsInteriorCell()) {
+			if (!pl || !room || !room->IsInteriorCell()) {
 				LetBackIn();  // (you've left the shop)
 				return;
 			}
@@ -3084,7 +3041,7 @@ namespace Customers
 			if (!pl) {
 				return nullptr;
 			}
-			const float r = sim::IsStall(a_s.kind) ? (std::min)(Config::Get().searchRadius, 3000.0f) : Config::Get().searchRadius;
+			const float r = Config::Get().searchRadius;
 			std::vector<RE::Actor*> pool;
 			auto consider = [&](RE::BSTArray<RE::ActorHandle>& a_list, bool a_mustBeNear) {
 				for (auto& h : a_list) {
@@ -3095,14 +3052,11 @@ namespace Customers
 					}
 					auto* ws = a->GetWorldspace();
 					const bool isNear = ws && ws->GetFormID() == a_s.worldspace && World::Dist2D(a->GetPosition(), a_s.pos) < r;
-					// (from further off: the word reached them, flyers in hand; walking in, not up to a stall from the street)
-					if (!isNear && (sim::IsStall(a_s.kind) || !HeardOf(a_s, a))) {
+					// (from further off: the word reached them, flyers in hand)
+					if (!isNear && !HeardOf(a_s, a)) {
 						continue;
 					}
 					(void)a_mustBeNear;
-					if (sim::IsStall(a_s.kind) && (a->Get3D() == nullptr || World::InView(a->GetPosition(), 400.0f))) {
-						continue;  // walking up from the street: someone loaded, not right in your face
-					}
 					if (Eligible(a)) {
 						pool.push_back(a);
 					}
@@ -3114,7 +3068,7 @@ namespace Customers
 			consider(pl->middleLowActorHandles, true);
 			consider(pl->lowActorHandles, true);
 			// and the town's persistent people, who are kept in the worldspace's persistent cell wherever they are
-			if (!sim::IsStall(a_s.kind)) {
+			{
 				auto* ws = RE::TESForm::LookupByID<RE::TESWorldSpace>(a_s.worldspace);
 				if (auto* pc = ws ? ws->persistentCell : nullptr) {
 					pc->ForEachReference([&](RE::TESObjectREFR* a_ref) {
@@ -3128,7 +3082,7 @@ namespace Customers
 			}
 			// and the word of it, gone round: those handed a flyer, and the people of the places they went (in those
 			// places' worldspaces, kept there wherever they are)
-			if (!sim::IsStall(a_s.kind) && Config::Get().flyers) {
+			if (Config::Get().flyers) {
 				auto add = [&](RE::Actor* a) {
 					if (a && std::find(pool.begin(), pool.end(), a) == pool.end() && Eligible(a)) {
 						pool.push_back(a);
@@ -3251,7 +3205,7 @@ namespace Customers
 			Visitor v;
 			v.actor = a_a->GetFormID();
 			v.shop = a_s.id;
-			v.interior = !sim::IsStall(a_s.kind);
+			v.interior = true;
 			v.wants = sim::MakeCustomer(a_s.state, sim::RollKind(a_s.state, g_rng), g_rng);
 			auto* xm = World::XMarker();
 			if (v.interior) {
@@ -3322,9 +3276,6 @@ namespace Customers
 						std::find(shelves.begin(), shelves.end(), id) == shelves.end()) {
 						shelves.push_back(id);
 					}
-				}
-				if (a_s.stock) {
-					shelves.push_back(a_s.stock);
 				}
 			}
 			// (the Blacksmith, the Alchemy: customers keep to the ground floor, the shelves upstairs none of theirs; the hand goes up)
@@ -4413,7 +4364,7 @@ namespace Customers
 				a_v.ate = true;
 				Log(fmt::format("{}: still nowhere to sit: takes it with them", actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
 			}
-			// out: back to the door (or, at a stall, off a little way and on with their day)
+			// out: back to the door
 			sim::Vec2 out = V2(EntryPoint(a_s));
 			if (!a_v.interior) {
 				a_v.phase = Phase::Leaving;
@@ -6463,7 +6414,6 @@ namespace Customers
 		const double dh = g_lastHours > 0.0 ? std::clamp(now - g_lastHours, 0.0, 1.0) : 0.0;
 		g_lastHours = now;
 		g_sinceArrival += a_dt;
-		const bool walkers = !sim::IsStall(shop->kind) || Config::Get().stallWalkers;
 		// why nobody's coming (logged when it changes, for reports)
 		{
 			static std::string s_why;
@@ -6484,8 +6434,6 @@ namespace Customers
 				} else if (stock.empty()) {
 					why = shop->goods.empty() ? "nothing for sale (put goods out from the workshop bar's Goods)" :
 					                            fmt::format("nothing for sale: the {} good(s) out aren't its trade ({})", shop->goods.size(), sim::TradeName(shop->kind));
-				} else if (!walkers) {
-					why = "passers-by are off for stalls (Settings)";
 				} else {
 					why = fmt::format("open: {} thing(s) for sale, about {:.1f} customer(s) an hour", stock.size(),
 						(std::max)(sim::ArrivalsPerHour(shop->state, stock, World::HourOfDay()), 3.0f) * Config::Get().arrivalScale);
@@ -6496,7 +6444,7 @@ namespace Customers
 				}
 			}
 		}
-		if (shop->state.open && walkers) {  // (a layout that looks blocked only warns: they look over what they can reach)
+		if (shop->state.open) {  // (a layout that looks blocked only warns: they look over what they can reach)
 			// (the stock's counted every few seconds, not every frame: it reads every shelf's inventory)
 			static float s_rateAge = 1e9f;
 			static int   s_rateShop = 0;
@@ -6521,7 +6469,7 @@ namespace Customers
 			// A door left open with nobody coming or going (the game's doors stick open now and then) is shut; still open
 			// 6 s on, it's taken as shut all the same: a stuck door never keeps everyone out)
 			bool doorShut = true;
-			if (!sim::IsStall(shop->kind)) {
+			{
 				static float s_openFor = 0.0f;
 				if (auto* door = ExitDoor(*shop)) {
 					const auto st = RE::BGSOpenCloseForm::GetOpenState(door);

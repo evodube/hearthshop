@@ -41,7 +41,6 @@ namespace Config
 		float arrivalScale = 1.0f;       // x the economy's arrivals while you're there
 		float searchRadius = 6000.0f;    // how far around the shop's door people are picked from (game units)
 		bool  allowEssential = true;     // essential NPCs can shop (those in a quest never are)
-		bool  stallWalkers = true;       // people walk up to your market stalls
 		int   customerSex = 0;           // who comes in: 0 everyone, 1 women, 2 men
 		float browseSeconds = 6.0f;      // at each shelf
 		bool  serveYourself = true;      // with you in the shop and no hand at work, customers wait at the counter for you to serve them
@@ -58,7 +57,7 @@ namespace Config
 
 		// Placement
 		float placeDistance = 260.0f;    // furniture, in front of you
-		float buildDistance = 700.0f;    // shops and stalls: their near side, in front of you (700 = 10 m)
+		float buildDistance = 700.0f;    // shops: their near side, in front of you (700 = 10 m)
 		float rotateStep = 15.0f;        // degrees a turn (the wheel and the arrow keys)
 		bool  snap = true;               // furniture snaps to 15 degrees and 8 units
 		float yardSize = 900.0f;         // the yard round a shop you can furnish outside: out this far each way (12.5 m: 25 m across)

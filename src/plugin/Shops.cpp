@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 22;
+	constexpr std::uint32_t kShopsVersion = 23;
 
 	namespace
 	{
@@ -27,17 +27,10 @@ namespace Shops
 		float             g_tickAcc = 0.0f;
 		Shop*             g_current = nullptr;
 
-		constexpr float kStallReach = 2500.0f;  // within this of your stall, you're "at" it
-
 		int InteriorIndex(sim::ShopKind a_k)
 		{
 			const int i = static_cast<int>(a_k);
 			return i >= 0 && i < 6 ? i : -1;
-		}
-		int StallIndex(sim::ShopKind a_k)
-		{
-			const int i = static_cast<int>(a_k) - 6;
-			return i >= 0 && i < 3 ? i : -1;
 		}
 
 		// A point on a building, given in the building's own axes
@@ -99,13 +92,9 @@ namespace Shops
 			if (!player || a_s.packed) {
 				return false;
 			}
-			if (!sim::IsStall(a_s.kind)) {
-				const auto* f = Forms(a_s.kind);
-				auto*       cell = player->GetParentCell();
-				return f && cell && cell->GetFormID() == World::Ours(f->cell);
-			}
-			auto* ws = player->GetWorldspace();
-			return ws && ws->GetFormID() == a_s.worldspace && World::Dist2D(player->GetPosition(), a_s.pos) < kStallReach;
+			const auto* f = Forms(a_s.kind);
+			auto*       cell = player->GetParentCell();
+			return f && cell && cell->GetFormID() == World::Ours(f->cell);
 		}
 
 		// the town a shop stands in, for its customers' purses: by the worldspace's hold and the town's name
@@ -282,12 +271,6 @@ namespace Shops
 		return DoorSill(a_kind);
 	}
 
-	const EspIds::StallForms* StallFormsOf(sim::ShopKind a_kind)
-	{
-		const int i = StallIndex(a_kind);
-		return i >= 0 && EspIds::kStalls[i].stall ? &EspIds::kStalls[i] : nullptr;
-	}
-
 	Shop* ByCell(const RE::TESObjectCELL* a_cell)
 	{
 		if (!a_cell) {
@@ -302,7 +285,7 @@ namespace Shops
 		return nullptr;
 	}
 
-	// one of each: each shop, and each of the three market stalls
+	// one of each
 	bool InteriorTaken(sim::ShopKind a_kind)
 	{
 		return std::any_of(g_shops.begin(), g_shops.end(), [&](const Shop& s) { return s.kind == a_kind; });
@@ -318,10 +301,6 @@ namespace Shops
 		}
 		if (!EspIds::kGenerated) {
 			a_why = Lang::T("Hearthshop.esp hasn't been built for this version yet");
-			return false;
-		}
-		if (sim::IsStall(a_kind)) {
-			a_why = Lang::T("Market stalls can't be bought any more");
 			return false;
 		}
 		if (InteriorTaken(a_kind)) {
@@ -340,13 +319,11 @@ namespace Shops
 		RE::TESBoundObject* base = nullptr;
 		if (const auto* f = Forms(a_kind)) {
 			base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->building));
-		} else if (const auto* st = StallFormsOf(a_kind)) {
-			base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stall));
 		}
 		if (!base) {
 			a_why = Lang::T("Hearthshop.esp is missing or out of date (see Hearthshop.log)");
 			spdlog::error("Buying {}: its building ({:08X}) isn't in the game", sim::KindName(a_kind),
-				Forms(a_kind) ? World::Ours(Forms(a_kind)->building) : (StallFormsOf(a_kind) ? World::Ours(StallFormsOf(a_kind)->stall) : 0));
+				Forms(a_kind) ? World::Ours(Forms(a_kind)->building) : 0);
 			return false;
 		}
 		return Placement::Begin(Placement::Purpose::Building, base, a_kind);
@@ -378,8 +355,7 @@ namespace Shops
 		s.maxAtOnce = (std::min)(Config::Get().maxCustomers, MaxAtOnceCap(s.kind));  // (the ini's MaxAtOnce: a new shop's to start with)
 		s.serveYourself = Config::Get().serveYourself;  // (and its ServeYourself and Orders)
 		s.takeOrders = Config::Get().orders;
-		s.name = sim::IsStall(a_kind) ? Lang::F("{player}'s Stall", fmt::arg("player", PlayerName())) :
-		                                Lang::F("{player}'s {kind}", fmt::arg("player", PlayerName()), fmt::arg("kind", Lang::T(sim::KindName(a_kind))));
+		s.name = Lang::F("{player}'s {kind}", fmt::arg("player", PlayerName()), fmt::arg("kind", Lang::T(sim::KindName(a_kind))));
 		s.building = a_building->GetFormID();
 		s.pos = a_building->GetPosition();
 		s.yaw = a_building->GetAngleZ();
@@ -415,13 +391,6 @@ namespace Shops
 					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + DoorSill(a_kind) - f->doorZ + 4.0f), oyaw);
 					s.outside = out->GetFormID();
 				}
-			}
-		} else if (const auto* st = StallFormsOf(a_kind)) {
-			auto* stockBase = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stock));
-			if (auto* chest = World::Place(a_building, stockBase)) {
-				World::MoveRef(chest, Offset(s.pos, s.yaw, st->stockX, st->stockY, st->stockZ), s.yaw + st->stockYaw);
-				World::Settle(chest);
-				s.stock = chest->GetFormID();
 			}
 		}
 		g_shops.push_back(std::move(s));
@@ -671,39 +640,13 @@ namespace Shops
 			for (std::size_t k = 0; k < ex.size() && k < a_s.extras.size(); ++k) {
 				put(a_s.extras[k], ex[k]->x, ex[k]->y, DoorSill(a_s.kind) - 3.0f + ex[k]->z, ex[k]->yaw);
 			}
-		} else if (const auto* st = StallFormsOf(a_s.kind)) {
-			if (a_s.stockMoved) {
-				put(a_s.stock, a_s.stockAt[0], a_s.stockAt[1], a_s.stockAt[2], a_s.stockAt[3]);
-			} else {
-				put(a_s.stock, st->stockX, st->stockY, st->stockZ, st->stockYaw);
-			}
 		}
-	}
-
-	void StockMoved(Shop& a_s)
-	{
-		auto* r = World::ByID(a_s.stock);
-		if (!r) {
-			return;
-		}
-		// (Offset's other way: into the stall's own axes)
-		const auto  p = r->GetPosition();
-		const float dx = p.x - a_s.pos.x, dy = p.y - a_s.pos.y;
-		const float s = std::sin(a_s.yaw), c = std::cos(a_s.yaw);
-		a_s.stockAt[0] = dx * c - dy * s;
-		a_s.stockAt[1] = dx * s + dy * c;
-		a_s.stockAt[2] = p.z - a_s.pos.z;
-		a_s.stockAt[3] = r->GetAngleZ() - a_s.yaw;
-		a_s.stockMoved = true;
-		spdlog::info("{}: its stock chest moved, kept at {:.0f},{:.0f},{:.0f} from it", a_s.name, a_s.stockAt[0], a_s.stockAt[1], a_s.stockAt[2]);
 	}
 
 	void HideParts(Shop& a_s)
 	{
-		for (const auto id : { a_s.door, a_s.stock }) {
-			if (auto* r = World::ByID(id)) {
-				r->Disable();
-			}
+		if (auto* r = World::ByID(a_s.door)) {
+			r->Disable();
 		}
 		for (const auto id : a_s.extras) {
 			if (auto* r = World::ByID(id)) {
@@ -723,39 +666,13 @@ namespace Shops
 		if (!b) {
 			return;
 		}
-		const RE::NiPoint3 oldPos = a_s.pos;
-		const float        oldYaw = a_s.yaw;
 		a_s.pos = b->GetPosition();
 		a_s.yaw = b->GetAngleZ();
 		if (auto* ws = b->GetWorldspace()) {
 			a_s.worldspace = ws->GetFormID();
 		}
-		// a stall's furniture stands round it: it keeps its place relative to the stall
-		if (sim::IsStall(a_s.kind)) {
-			const float so = std::sin(oldYaw), co = std::cos(oldYaw);
-			for (const auto id : a_s.furniture) {
-				auto* r = World::ByID(id);
-				if (!r) {
-					continue;
-				}
-				const auto  p = r->GetPosition();
-				const float dx = p.x - oldPos.x, dy = p.y - oldPos.y;
-				const float lx = dx * co - dy * so, ly = dx * so + dy * co;  // into the stall's old axes
-				const RE::NiPoint3 turned = World::OurAngles(r->GetAngle());  // (Hearthshop's turn of it: its flips, then its facing)
-				const float        lyaw = turned.z - oldYaw;
-				if (r->IsDisabled()) {
-					r->Enable(false);
-				}
-				if (r->GetWorldspace() != b->GetWorldspace() || r->GetParentCell() != b->GetParentCell()) {
-					r->MoveTo(b);
-				}
-				World::MoveRefAngled(r, Offset(a_s.pos, a_s.yaw, lx, ly, p.z - oldPos.z), RE::NiPoint3(turned.x, turned.y, a_s.yaw + lyaw));  // (its flips kept; the game's angles)
-				World::Settle(r);
-				Display::Refresh(r);
-			}
-		}
 		// its pieces brought over to the building first (it may have been set up somewhere else entirely)
-		for (const auto id : { a_s.door, a_s.outside, a_s.stock }) {
+		for (const auto id : { a_s.door, a_s.outside }) {
 			if (auto* r = World::ByID(id)) {
 				if (r->IsDisabled()) {
 					r->Enable(false);
@@ -779,12 +696,6 @@ namespace Shops
 					World::MoveRef(out, RE::NiPoint3(dp.x + std::sin(oyaw) * 110.0f, dp.y + std::cos(oyaw) * 110.0f, dp.z + DoorSill(a_s.kind) - f->doorZ + 4.0f), oyaw);
 				}
 			}
-		} else if (const auto* st = StallFormsOf(a_s.kind)) {
-			if (auto* chest = World::ByID(a_s.stock)) {
-				World::MoveRef(chest, Offset(a_s.pos, a_s.yaw, st->stockX, st->stockY, st->stockZ), a_s.yaw + st->stockYaw);
-				World::Settle(chest);
-				Display::Refresh(chest);
-			}
 		}
 		LinkDoors(a_s);
 		spdlog::info("{} moved to {:.0f},{:.0f},{:.0f}", a_s.name, a_s.pos.x, a_s.pos.y, a_s.pos.z);
@@ -806,18 +717,7 @@ namespace Shops
 		if (Current() == &a_s) {
 			Customers::SendAllHome();
 		}
-		if (a_s.stock) {
-			Display::Clear(a_s.stock);
-		}
-		if (sim::IsStall(a_s.kind)) {
-			for (const auto id : a_s.furniture) {  // what stood round the stall goes with it
-				Display::Clear(id);
-				if (auto* r = World::ByID(id)) {
-					r->Disable();
-				}
-			}
-		}
-		for (const auto id : { a_s.building, a_s.door, a_s.outside, a_s.stock }) {
+		for (const auto id : { a_s.building, a_s.door, a_s.outside }) {
 			if (auto* r = World::ByID(id)) {
 				r->Disable();
 			}
@@ -851,82 +751,8 @@ namespace Shops
 		spdlog::info("{} set up again", a_s.name);
 	}
 
-	// Market stalls are gone from Hearthshop: one in a save is closed down as the game loads. Everything in it comes
-	// to your pack (its chest, the goods put out on it, what's in its pieces), the till's gold and what you paid for
-	// it to your purse; its hand let go, its pieces and the stall itself taken away
-	void CloseStalls()
-	{
-		auto* player = RE::PlayerCharacter::GetSingleton();
-		if (!player) {
-			return;
-		}
-		for (auto it = g_shops.begin(); it != g_shops.end();) {
-			if (!sim::IsStall(it->kind)) {
-				++it;
-				continue;
-			}
-			auto& s = *it;
-			int   items = 0;
-			auto  empty = [&](RE::TESObjectREFR* a_c) {
-				auto* base = a_c ? a_c->GetBaseObject() : nullptr;
-				if (!base || !base->Is(RE::FormType::Container)) {
-					return;
-				}
-				for (auto& [item, data] : a_c->GetInventory()) {
-					if (item && data.first > 0) {
-						a_c->RemoveItem(item, data.first, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
-						items += data.first;
-					}
-				}
-			};
-			for (const auto& g : s.goods) {
-				auto* r = World::ByID(g.ref);
-				auto* b = r ? r->GetBaseObject() : RE::TESForm::LookupByID<RE::TESBoundObject>(g.base);
-				if (b && !g.soldAway) {
-					const int n = r ? (std::max)(1, static_cast<int>(r->extraList.GetCount())) : 1;
-					player->AddObjectToContainer(b, nullptr, n, nullptr);
-					items += n;
-				}
-				if (r) {
-					World::Remove(r);
-				}
-			}
-			std::vector<RE::FormID> pieces = s.furniture;
-			pieces.insert(pieces.end(), s.yard.begin(), s.yard.end());
-			pieces.insert(pieces.end(), s.extras.begin(), s.extras.end());
-			pieces.push_back(s.stock);
-			for (const auto id : pieces) {
-				if (auto* r = World::ByID(id)) {
-					empty(r);
-					Display::Clear(id);
-					World::Remove(r);
-				}
-			}
-			for (const auto& h : std::vector<Shop::Hire>(s.hires)) {
-				Staff::LetGo(s, h.actor);
-			}
-			const int gold = (std::max)(0, s.till) + Price(s.kind);
-			if (gold > 0) {
-				player->AddObjectToContainer(World::Gold(), nullptr, gold, nullptr);
-			}
-			for (const auto id : { s.building, s.outside, s.door }) {
-				if (auto* r = World::ByID(id)) {
-					World::Remove(r);
-				}
-			}
-			spdlog::info("{} (a market stall) closed down: market stalls are no more. {} item(s) to your pack, {} gold to your purse (the till's {}, "
-			             "its price back {})",
-				s.name, items, gold, s.till, Price(s.kind));
-			World::Notify(Lang::F("{shop} is closed down: market stalls are no more. Its goods are in your pack, and {gold} gold (the till, and "
-			                      "what you paid for it) in your purse",
-				fmt::arg("shop", s.name), fmt::arg("gold", gold)));
-			it = g_shops.erase(it);
-		}
-	}
-
 	void Repair()
 	{
-		CloseStalls();
 		for (auto& s : g_shops) {
 			auto* b = World::ByID(s.building);
 			if (!b || s.packed) {
@@ -1073,7 +899,7 @@ namespace Shops
 				return e.cat != EspIds::Cat::Storage;
 			}
 		}
-		return true;  // (a stall's goods chest)
+		return true;
 	}
 
 	// a barrel, a chest, a crate: the catalog's Storage (not decor's urns and sacks, clutter however much is in them)
@@ -1186,7 +1012,7 @@ namespace Shops
 				auto*       ref = World::ByID(id);
 				auto*       base = ref ? ref->GetBaseObject() : nullptr;
 				const char* nm = base ? base->GetName() : nullptr;
-				if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled() || !nm || !*nm || id == a_shop.stock || Goods::IsShopChest(ref) ||
+				if (!base || !base->Is(RE::FormType::Container) || ref->IsDisabled() || !nm || !*nm || Goods::IsShopChest(ref) ||
 					Private(a_shop, id) || !StoragePiece(ref)) {
 					continue;  // (only storage: decor's clutter that's a container, an urn, a sack, isn't for sale)
 				}
@@ -1210,9 +1036,6 @@ namespace Shops
 			return out;
 		}
 		std::vector<RE::FormID>     shelves;
-		if (a_shop.stock) {
-			shelves.push_back(a_shop.stock);
-		}
 		for (const auto id : a_shop.furniture) {
 			shelves.push_back(id);
 		}
@@ -1282,36 +1105,12 @@ namespace Shops
 		}
 	}
 
-	bool NearStall(const Shop& a_s, const RE::NiPoint3& a_pos, std::string* a_why)
-	{
-		constexpr float kReach = 210.0f;  // (3 m)
-		auto*           b = World::ByID(a_s.building);
-		auto*           base = b ? b->GetBaseObject() : nullptr;
-		float           x0 = -150.0f, y0 = -150.0f, x1 = 150.0f, y1 = 150.0f;
-		if (base) {
-			const auto& bd = base->boundData;
-			const float sc = b->GetScale();
-			x0 = bd.boundMin.x * sc;
-			y0 = bd.boundMin.y * sc;
-			x1 = bd.boundMax.x * sc;
-			y1 = bd.boundMax.y * sc;
-		}
-		const float dx = a_pos.x - a_s.pos.x, dy = a_pos.y - a_s.pos.y;
-		const float c = std::cos(a_s.yaw), sn = std::sin(a_s.yaw);
-		const float lx = dx * c - dy * sn, ly = dx * sn + dy * c;  // (into the stall's own axes)
-		const bool  ok = lx >= x0 - kReach && lx <= x1 + kReach && ly >= y0 - kReach && ly <= y1 + kReach && std::fabs(a_pos.z - a_s.pos.z) < 400.0f;
-		if (!ok && a_why) {
-			*a_why = Lang::T("Keep it by your stall (3 m round it)");
-		}
-		return ok;
-	}
-
 	Shop* YardAt(const RE::NiPoint3& a_pos, RE::FormID a_worldspace)
 	{
 		Shop*       best = nullptr;
 		float       bestD = 1e30f;
 		for (auto& s : g_shops) {
-			if (s.packed || sim::IsStall(s.kind) || s.worldspace != a_worldspace || !World::ByID(s.building)) {
+			if (s.packed || s.worldspace != a_worldspace || !World::ByID(s.building)) {
 				continue;
 			}
 			const float dx = a_pos.x - s.pos.x, dy = a_pos.y - s.pos.y;
@@ -2055,21 +1854,14 @@ namespace Shops
 			return false;
 		}
 
-		// where you arrive: the street in front of its door, or in front of a stall (the side away from its stock)
+		// where you arrive: the street in front of its door (no marker there: in front of the building)
 		bool ArrivalOf(const Shop& a_s, RE::NiPoint3& a_pos)
 		{
 			if (auto* o = World::ByID(a_s.outside)) {
 				a_pos = o->GetPosition();
 				return true;
 			}
-			RE::NiPoint3 dir(std::sin(a_s.yaw), std::cos(a_s.yaw), 0.0f);
-			if (auto* stock = World::ByID(a_s.stock)) {
-				RE::NiPoint3 d = a_s.pos - stock->GetPosition();
-				d.z = 0.0f;
-				if (d.Length() > 1.0f) {
-					dir = d / d.Length();
-				}
-			}
+			const RE::NiPoint3 dir(std::sin(a_s.yaw), std::cos(a_s.yaw), 0.0f);
 			a_pos = a_s.pos + dir * 170.0f;
 			return true;
 		}
@@ -2114,7 +1906,7 @@ namespace Shops
 		}
 
 		// Travelled (from the map) to a shop's marker whose shop is in a walled city: the marker stands in Skyrim, over
-		// the city, so on through to the street in front of the shop. Then, for a stall, the step round to its front.
+		// the city, so on through to the street in front of the shop.
 		struct Onward
 		{
 			int          shop = 0;
@@ -2143,7 +1935,7 @@ namespace Shops
 			s_lastWs = wsId;
 			s_lastPos = pos;
 			if (g_onward) {
-				// (arrived in the city: to the stall's front)
+				// (arrived in the city: on to the shop's front)
 				g_onward->age += a_dt;
 				const Shop* s = nullptr;
 				for (const auto& x : g_shops) {
@@ -2268,7 +2060,6 @@ namespace Shops
 			W(a_i, s.building);
 			W(a_i, s.door);
 			W(a_i, s.outside);
-			W(a_i, s.stock);
 			W(a_i, s.worldspace);
 			W(a_i, s.pos.x);
 			W(a_i, s.pos.y);
@@ -2418,10 +2209,6 @@ namespace Shops
 			W(a_i, static_cast<std::int32_t>(s.bard));
 			W(a_i, s.bardRef);
 			W(a_i, static_cast<std::int32_t>(s.bardPaidDay));  // (version 22)
-			W(a_i, static_cast<std::uint8_t>(s.stockMoved ? 1 : 0));  // (version 22: a stall's chest, where you moved it)
-			for (const float f : s.stockAt) {
-				W(a_i, f);
-			}
 		}
 	}
 
@@ -2443,8 +2230,9 @@ namespace Shops
 				Shop         s;
 				std::uint8_t kind = 0, open = 0;
 				std::uint32_t nf = 0, nb = 0, nl = 0;
+				RE::FormID oldChest = 0;  // (before version 23: a market stall's chest; stalls are no more)
 				bool ok = R(a_i, s.id) && R(a_i, kind) && RS(a_i, s.name) && RF(a_i, s.building) && RF(a_i, s.door) && RF(a_i, s.outside) &&
-				          RF(a_i, s.stock) && RF(a_i, s.worldspace) && R(a_i, s.pos.x) && R(a_i, s.pos.y) && R(a_i, s.pos.z) && R(a_i, s.yaw) && R(a_i, nf) &&
+				          (a_version >= 23 || RF(a_i, oldChest)) && RF(a_i, s.worldspace) && R(a_i, s.pos.x) && R(a_i, s.pos.y) && R(a_i, s.pos.z) && R(a_i, s.yaw) && R(a_i, nf) &&
 				          nf < 4096;
 				for (std::uint32_t j = 0; ok && j < nf; ++j) {
 					RE::FormID f = 0;
@@ -2695,19 +2483,25 @@ namespace Shops
 				}
 				if (std::int32_t d = -1; ok && a_version >= 22 && (ok = R(a_i, d))) {
 					s.bardPaidDay = d;
-					std::uint8_t moved = 0;
-					ok = R(a_i, moved);
-					for (auto& f : s.stockAt) {
-						ok = ok && R(a_i, f);
+					if (a_version == 22) {  // (a market stall's chest, where you'd moved it: no more)
+						std::uint8_t moved = 0;
+						float        at[4]{};
+						ok = R(a_i, moved);
+						for (auto& f : at) {
+							ok = ok && R(a_i, f);
+						}
 					}
-					s.stockMoved = ok && moved != 0;
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {
 					spdlog::error("Shops: the co-save's shop {} is cut short; what was read is kept", k);
 					break;
 				}
-				s.kind = static_cast<sim::ShopKind>((std::min)(static_cast<int>(kind), sim::kShopKinds - 1));
+				if (kind >= sim::kShopKinds) {
+					spdlog::info("Shops: the co-save's {} was a market stall: stalls are no more, left out", s.name);
+					continue;
+				}
+				s.kind = static_cast<sim::ShopKind>(kind);
 				s.state.kind = s.kind;
 				s.state.open = (open & 1) != 0;
 				s.packed = (open & 2) != 0;

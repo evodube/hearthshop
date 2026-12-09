@@ -1,5 +1,5 @@
 {
-  "_comment": "What make_esp.py takes from Skyrim.esm. Interiors: a vanilla shop whose shell (walls, floors, beams, lights, room markers and navmesh) is copied into a room of Hearthshop's own; its furniture and clutter stay behind. The building outside is the one that shop has in the game, found from its front door. Stalls and the catalog are picked by editor ID or by mesh path. Run with --list to see what matches.",
+  "_comment": "What make_esp.py takes from Skyrim.esm. Interiors: a vanilla shop whose shell (walls, floors, beams, lights, room markers and navmesh) is copied into a room of Hearthshop's own; its furniture and clutter stay behind. The building outside is the one that shop has in the game, found from its front door. The catalog is picked by editor ID or by mesh path. Run with --list to see what matches.",
   "interiors": {
     "GeneralGoods": "SolitudeRadiantRaiment",
     "Alchemy": "WhiterunDrunkenHuntsman",
@@ -16,26 +16,6 @@
     "Blacksmith": "Smithy",
     "Tavern": "Tavern"
   },
-  "stalls": {
-    "StallWhiterun": {
-      "model_has": [
-        "wrmarketstand02"
-      ]
-    },
-    "StallRiften": {
-      "model_has": [
-        "rtmarketstall01"
-      ]
-    },
-    "StallWinterhold": {
-      "model_has": [
-        "whmarketstall01"
-      ]
-    }
-  },
-  "stock_chest_model_has": [
-    "chest01\\chest01.nif"
-  ],
   "catalog": {
     "Shelf": {
       "types": [
@@ -453,10 +433,7 @@
     "marker:Jewelry": "C78",
     "marker:Clothing": "C79",
     "marker:Blacksmith": "C7B",
-    "marker:Tavern": "C7C",
-    "marker:StallWhiterun": "C7D",
-    "marker:StallRiften": "C7E",
-    "marker:StallWinterhold": "C7F"
+    "marker:Tavern": "C7C"
   },
   "id_blocks": {
     "GeneralGoods": {
@@ -1232,42 +1209,6 @@
       "name": "Deer Skull",
       "cat": "Decor",
       "sub": "Clutter"
-    },
-    {
-      "vanilla_id": "064B87",
-      "name": "Market Stall",
-      "cat": "Decor",
-      "sub": "Market"
-    },
-    {
-      "vanilla_id": "0FA23B",
-      "name": "Market Stall Medium",
-      "cat": "Decor",
-      "sub": "Market"
-    },
-    {
-      "vanilla_id": "0FA23D",
-      "name": "Market Stall Small",
-      "cat": "Decor",
-      "sub": "Market"
-    },
-    {
-      "vanilla_id": "064BE8",
-      "name": "Stall Awning",
-      "cat": "Decor",
-      "sub": "Market"
-    },
-    {
-      "vanilla_id": "0F3C72",
-      "name": "Covered Stall",
-      "cat": "Decor",
-      "sub": "Market"
-    },
-    {
-      "vanilla_id": "0F3C73",
-      "name": "Covered Stall 2",
-      "cat": "Decor",
-      "sub": "Market"
     },
     {
       "vanilla_id": "0FE1F1",

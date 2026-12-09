@@ -409,7 +409,7 @@ namespace Display
 		auto*       gold = World::Gold();
 		const auto* owner = [&]() -> const Shops::Shop* {
 			for (const auto& s : Shops::All()) {
-				if (s.stock == a_shelf->GetFormID() || std::find(s.furniture.begin(), s.furniture.end(), a_shelf->GetFormID()) != s.furniture.end()) {
+				if (std::find(s.furniture.begin(), s.furniture.end(), a_shelf->GetFormID()) != s.furniture.end()) {
 					return &s;
 				}
 			}
@@ -537,11 +537,7 @@ namespace Display
 			return;
 		}
 		for (auto& s : Shops::All()) {
-			std::vector<RE::FormID> shelves = s.furniture;
-			if (s.stock) {
-				shelves.push_back(s.stock);
-			}
-			for (const auto id : shelves) {
+			for (const auto id : s.furniture) {
 				auto* ref = World::ByID(id);
 				auto* base = ref ? ref->GetBaseObject() : nullptr;
 				if (ref && base && base->Is(RE::FormType::Container) && ref->GetParentCell() == a_cell) {
@@ -596,7 +592,7 @@ namespace Display
 				return;
 			}
 			for (const auto& s : Shops::All()) {
-				const bool ours = s.stock == a_shelf || std::find(s.furniture.begin(), s.furniture.end(), a_shelf) != s.furniture.end();
+				const bool ours = std::find(s.furniture.begin(), s.furniture.end(), a_shelf) != s.furniture.end();
 				if (!ours || sim::Sells(s.kind, Shops::CatOf(item))) {
 					continue;
 				}
@@ -614,7 +610,7 @@ namespace Display
 				return false;
 			}
 			for (const auto& s : Shops::All()) {
-				if (s.stock == a_id || std::find(s.furniture.begin(), s.furniture.end(), a_id) != s.furniture.end()) {
+				if (std::find(s.furniture.begin(), s.furniture.end(), a_id) != s.furniture.end()) {
 					return true;
 				}
 			}

@@ -5,8 +5,7 @@ Requires: SKSE64, Address Library for SKSE Plugins. Optional: SKSE Menu Framewor
 Works on Skyrim SE 1.5.97, AE 1.6.x and 1.7.x, Steam and GOG. Not VR.
 
 F7 opens the shop ledger. Buy a shop (General Goods, Alchemy, Jewelry, Clothing, Blacksmith or Tavern, each
-with its own room inside) or a market stall (Whiterun, Riften or Winterhold style), and put it down where you
-look, outdoors.
+with its own room inside), and put it down where you look, outdoors.
 
 Inside, open the ledger's Furnish page: place shelves, displays, counters, tables, chairs and more, and move or
 remove what's there. Put goods on a shelf like any container; they're laid out on its boards.

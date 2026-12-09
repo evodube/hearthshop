@@ -426,17 +426,14 @@ namespace Terrain
 		{
 			std::vector<Pad> out;
 			for (const auto& s : Shops::All()) {
-				if (s.packed || !s.worldspace || sim::IsStall(s.kind)) {
-					continue;  // (market stalls stand on the ground as it is)
+				if (s.packed || !s.worldspace) {
+					continue;
 				}
 				RE::TESBoundObject* base = nullptr;
-				float               z = s.pos.z + 2.0f;  // a stall stands on the ground
-				const auto* f = Shops::Forms(s.kind);
-				if (f) {
+				float               z = s.pos.z;
+				if (const auto* f = Shops::Forms(s.kind)) {
 					base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(f->building));
 					z = s.pos.z + Shops::GroundLevel(s.kind);  // level with the doorstep (or the foot of its stairs)
-				} else if (const auto* st = Shops::StallFormsOf(s.kind)) {
-					base = RE::TESForm::LookupByID<RE::TESBoundObject>(World::Ours(st->stall));
 				}
 				if (!base) {
 					continue;

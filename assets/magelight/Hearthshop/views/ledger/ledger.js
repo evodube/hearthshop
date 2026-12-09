@@ -100,12 +100,8 @@
 		'<path d="M0 -18v36M-16 -9l32 18M-16 9l32-18M-4 -14l4 4 4-4M-4 14l4-4 4 4"/>',
 	];
 	const emblem = (k) => '<svg viewBox="-24 -24 48 48">' + (EMBLEM[k] || EMBLEM[0]) + "</svg>";
-	function signboard(k, stall) {
+	function signboard(k) {
 		const em = '<g transform="translate(105 66)" fill="rgba(211,171,85,.16)" stroke="#d3ab55" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">' + EMBLEM[k] + "</g>";
-		if (stall) {
-			const stripes = [0, 1, 2, 3, 4, 5].map((i) => '<path d="M' + (45 + i * 20) + " 18h20v18q-10 8-20 0z" + '" fill="' + (i % 2 ? "#d9cfb4" : "#7c2f24") + '" stroke="#2a1a10"/>').join("");
-			return '<svg viewBox="0 0 210 112"><path d="M50 18v88M160 18v88" stroke="#6e4a2c" stroke-width="5"/>' + stripes + '<rect x="58" y="44" width="94" height="44" rx="3" fill="#2b1c12" stroke="#8c6a2b"/><g transform="translate(0 0)">' + em.replace("translate(105 66)", "translate(105 66) scale(.95)") + '</g><path d="M40 106h130" stroke="#3c2a1c" stroke-width="4"/></svg>';
-		}
 		return '<svg viewBox="0 0 210 112"><path d="M26 8v100M26 14h120" stroke="#3c2a1c" stroke-width="6" stroke-linecap="round"/><path d="M30 14q20 18 40 0" fill="none" stroke="#8c6a2b" stroke-width="2"/><path d="M70 14v18M140 14v18" stroke="#8c6a2b" stroke-width="1.6" stroke-dasharray="3 2"/><rect x="58" y="32" width="94" height="68" rx="6" fill="#2b1c12" stroke="#8c6a2b" stroke-width="1.5"/><rect x="63" y="37" width="84" height="58" rx="3" fill="none" stroke="rgba(211,171,85,.25)"/>' + em + "</svg>";
 	}
 
@@ -178,7 +174,7 @@
 		h += "</div>";
 		const warn = [];
 		if (!s.items.length && !s.fromChest) warn.push([s.off.length ? t("Nothing this shop sells!") : t("Nothing! Nobody stops at bare shelves."), true]);
-		if (!s.stall && !s.hasChest) warn.push([t("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours."), false]);
+		if (!s.hasChest) warn.push([t("Place a Shop Chest (Furniture > Storage): your goods come from it, and other chests stay yours."), false]);
 		const owedHand = s.hires.find((x) => x.owed > 0);
 		if (owedHand) warn.push([tf("{name} is owed a day's pay: keep gold in the till", { name: owedHand.name }), true, '<button class="btn gold sm" data-ml-sound="itmgolddownsd" data-act="payHand" data-id="' + owedHand.id + '">' + esc(tf("Pay {gold} owed", { gold: owedHand.owed })) + "</button>"]);
 		if (a <= 0.5) warn.push([t("Gouging: hardly anyone will buy"), true]);
@@ -276,13 +272,13 @@
 		return '<div class="piece ' + (cls || "") + '"><div class="pi">' + (p.base && S.pics && S.pics[p.base] ? picImg(S.pics[p.base]) : piece(p.cat)) + '</div><div class="nm">' + nm + '</div><div class="m">' + (p.m != null ? esc(tf("{metres} m", { metres: p.m.toFixed(0) })) : "") + '</div><div class="bt"><button class="btn sm ghost" data-act="renamePiece" data-id="' + p.id + '">' + ico("pen") + "</button>" + moveBtn + '<button class="btn sm danger hold" data-hold="removePiece" data-id="' + p.id + '" title="' + esc(t("Hold to put it away")) + '"><i class="fill"></i><span>' + esc(t("Remove")) + "</span></button></div></div>";
 	}
 	function pageFurnish(s) {
-		if (!s.canFurnish) return '<div class="alert soft">' + ico("warn") + "<div>" + esc(s.why || t("Go to the shop (inside it, at your stall, or in its yard outside) to furnish it.")) + "</div></div>";
+		if (!s.canFurnish) return '<div class="alert soft">' + ico("warn") + "<div>" + esc(s.why || t("Go to the shop (inside it, or in its yard outside) to furnish it.")) + "</div></div>";
 		const key = (S.cfg.keys.find((k) => k.id === "workshopKey") || {}).name;
 		let h = '<div class="bench" style="margin-bottom:20px"><svg class="big" viewBox="0 0 96 96"><rect x="10" y="58" width="76" height="26" rx="4" fill="#2b1c12" stroke="#8c6a2b"/>' + [0, 1, 2, 3].map((i) => '<rect x="' + (14 + i * 18) + '" y="' + (30 + (i === 1 ? -8 : 0)) + '" width="14" height="24" rx="2" fill="' + (i === 1 ? "rgba(211,171,85,.35)" : "rgba(211,171,85,.12)") + '" stroke="#d3ab55"/>').join("") + '</svg><div class="grow"><div class="t">' + esc(t("The workshop bar")) + '</div><div class="s">' + esc(key ? tf("Press {key} in your shop for cards along the bottom of the screen while you walk about: pick a piece, put it down where you look.", { key }) : t("The workshop bar: cards along the bottom of the screen while you walk about (give it a key in Controls).")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="ok">' + ico("hammer") + esc(t("Open the workshop bar")) + "</button></div>";
 		if (s.blocked && !s.outside) h += '<div class="alert soft" style="margin-bottom:16px">' + ico("warn") + "<div>" + esc(t("Customers may not reach the counter or every shelf from the door: they'll look from where they can.")) + "</div></div>";
 		h += '<div class="grid g2"><div class="col">';
 		if (s.look) h += '<div class="sheet"><h2>' + esc(t("You were looking at")) + '</h2><div class="pieces">' + pieceRow(Object.assign({ m: null, move: true, custom: s.look.custom || "" }, s.look), s, "look") + "</div></div>";
-		const lists = s.outside ? [[s.yard, t("Outside, in the yard"), t("Nothing out here yet. Furniture, decor and lights can go anywhere inside the yard's edge.")], [s.furniture, t("Inside"), t("Nothing inside yet.")]] : [[s.furniture, s.stall ? t("At the stall") : t("Inside"), t("Nothing yet. Place a shelf and a counter to start.")], [s.yard, t("Outside, in the yard"), ""]];
+		const lists = s.outside ? [[s.yard, t("Outside, in the yard"), t("Nothing out here yet. Furniture, decor and lights can go anywhere inside the yard's edge.")], [s.furniture, t("Inside"), t("Nothing inside yet.")]] : [[s.furniture, t("Inside"), t("Nothing yet. Place a shelf and a counter to start.")], [s.yard, t("Outside, in the yard"), ""]];
 		lists.forEach(([list, title, none], i) => {
 			if (i === 1 && !list.length && !none) return;
 			if (i === 1) h += '</div><div class="col">';
@@ -298,20 +294,20 @@
 		let h = '<div class="grid g2"><div class="col"><div class="sheet"><h2>' + esc(t("Prices")) + "</h2>";
 		h += '<div class="price"><div>' + priceScale(s) + '<input class="range" id="markup" type="range" min="50" max="300" step="1" value="' + Math.round(s.markup * 100) + '" style="--p:' + p(s.markup * 100, 50, 300) + '%"></div><div><div class="pctbig" id="pctbig">' + Math.round(s.markup * 100) + '<small>%</small></div><div class="verdict ' + v[1] + '" id="verdict">' + esc(v[0]) + "</div></div></div>";
 		h += '<div class="row mt"><span class="note grow">' + esc(tf("Of each good's value. The town's fair price is {percent}%.", { percent: Math.round(s.fair * 100) })) + '</span><button class="btn sm" data-act="fair">' + esc(t("Fair price")) + "</button></div></div>";
-		h += '<div class="sheet"><h2>' + esc(t("Customers at once")) + '</h2><div class="field"><div class="main"><div class="s">' + esc(s.stall ? t("How many can be at the stall at the same time.") : t("How many people can be inside at the same time.")) + '</div></div><div class="stepper"><button data-act="atOnce" data-v="-1" data-ml-sound="uiselectoff">−</button><b>' + s.maxAtOnce + '</b><button data-act="atOnce" data-v="1" data-ml-sound="uiselecton">+</button></div></div><div class="note">' + esc(s.maxAtOnce === 0 ? t("Nobody comes in") : s.maxAtOnce === 1 ? t("1 at a time") : tf("{count} at a time", { count: s.maxAtOnce })) + "</div></div>";
+		h += '<div class="sheet"><h2>' + esc(t("Customers at once")) + '</h2><div class="field"><div class="main"><div class="s">' + esc(t("How many people can be inside at the same time.")) + '</div></div><div class="stepper"><button data-act="atOnce" data-v="-1" data-ml-sound="uiselectoff">−</button><b>' + s.maxAtOnce + '</b><button data-act="atOnce" data-v="1" data-ml-sound="uiselecton">+</button></div></div><div class="note">' + esc(s.maxAtOnce === 0 ? t("Nobody comes in") : s.maxAtOnce === 1 ? t("1 at a time") : tf("{count} at a time", { count: s.maxAtOnce })) + "</div></div>";
 		// (this shop's own: serving them yourself, and orders)
 		const shopSw = (key, act, title, sub) => '<div class="setting"><div class="main"><div class="t">' + esc(t(title)) + '</div><div class="s">' + esc(t(sub)) + '</div></div><div class="ctl"><button class="switch' + (s[key] ? " on" : "") + '" data-act="shopSw" data-key="' + key + '" data-call="' + act + '" aria-label="' + esc(t(title)) + '"></button></div></div>';
 		h += '<div class="sheet"><h2>' + esc(t("At the counter")) + "</h2>" +
 			shopSw("serveYourself", "SetServeYourself", "Serve them yourself", "With you here and no hand at work, customers wait at the counter for you to serve them.") +
 			shopSw("takeOrders", "SetTakeOrders", "Take orders", "Now and then a customer asks for something you don't have out: bring it from your pack within a week for a good price.") + "</div>";
-		if (!s.stall && s.ground.on) {
+		if (s.ground.on) {
 			const m = s.ground.reach / 70;
 			h += '<div class="sheet"><h2>' + esc(t("Ground around it")) + '</h2><div class="field"><div class="main"><input class="range" id="ground" type="range" min="0" max="' + (s.ground.max / 70).toFixed(1) + '" step="0.1" value="' + m.toFixed(1) + '" style="--p:' + p(m, 0, s.ground.max / 70) + '%"></div><div class="v" id="groundv">' + esc(m < 0.05 ? t("Under it") : tf("{metres} m", { metres: m.toFixed(1) })) + '</div></div><div class="note">' + esc(t("Level with the door under the shop and 2.5 m all round it, then sloped back into the land by this far past its walls. Changes show the next time the area loads.")) + "</div></div>";
 		}
 		h += '</div><div class="col"><div class="sheet"><h2>' + esc(t("Name")) + '</h2><input class="namein" id="shopName" maxlength="40" value="' + esc(s.name) + '"><div class="note mt">' + esc(t("Shown in the ledger, on its doors and in the notes in the corner.")) + "</div></div>";
 		h += '<div class="sheet"><h2>' + esc(t("Rent and trade")) + '</h2><div class="field"><div class="main"><div class="t">' + esc(t("Rent and taxes")) + '</div><div class="s">' + esc(t("Taken from the till each day; short, and the shop's good name suffers.")) + '</div></div><div class="v">' + esc(tf("{gold} a day", { gold: s.upkeep })) + '</div></div><div class="field"><div class="main"><div class="t">' + esc(t("Deals in")) + '</div><div class="s">' + esc(s.trade) + "</div></div></div></div>";
 		if (S.cfg.flyers !== false) h += flyersSheet(s);
-		h += '<div class="sheet"><h2>' + esc(s.stall ? t("The stall") : t("The building")) + '</h2><div class="note">' + esc(s.stall ? t("Move it now, or pick it up to set up somewhere else later: its goods go with it.") : t("Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it.")) + '</div><div class="row mt"><button class="btn" data-act="moveShop">' + ico("move") + esc(t("Move it")) + '</button><button class="btn danger hold" data-hold="pack" title="' + esc(t("Hold to pick it up")) + '"><i class="fill"></i><span>' + esc(t("Pick it up")) + "</span></button></div></div>";
+		h += '<div class="sheet"><h2>' + esc(t("The building")) + '</h2><div class="note">' + esc(t("Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it.")) + '</div><div class="row mt"><button class="btn" data-act="moveShop">' + ico("move") + esc(t("Move it")) + '</button><button class="btn danger hold" data-hold="pack" title="' + esc(t("Hold to pick it up")) + '"><i class="fill"></i><span>' + esc(t("Pick it up")) + "</span></button></div></div>";
 		h += "</div></div>";
 		return h;
 	}
@@ -320,7 +316,7 @@
 		const price = S.cfg.flyerPrice || 0;
 		s.flyers = s.flyers || 0; s.reach = s.reach || []; s.knownBy = s.knownBy || 0; s.word = s.word || 0;
 		let h = '<div class="sheet flyers"><h2>' + esc(t("Flyers")) + '<span class="aside">' + esc(tf("{count} on you", { count: s.flyers })) + "</span></h2>";
-		h += '<div class="note">' + esc(s.stall ? t("Talk to people round the land and give them one: the word brings more trade. (A stall's customers still come from nearby.)") : t("Talk to people round the land and choose \"Give a flyer\": anyone given one, and the people of the towns you hand them out in, may come in, however far. The word fades ten days after the last one there.")) + "</div>";
+		h += '<div class="note">' + esc(t("Talk to people round the land and choose \"Give a flyer\": anyone given one, and the people of the towns you hand them out in, may come in, however far. The word fades ten days after the last one there.")) + "</div>";
 		h += '<div class="row mt" style="gap:8px;flex-wrap:wrap"><button class="btn sm gold" data-act="printFlyers" data-v="10">' + esc(tf("Print 10 ({gold} gold)", { gold: 10 * price })) + "</button></div>";
 		if (s.word > 0 || s.knownBy > 0) h += '<div class="field mt"><div class="main"><div class="t">' + esc(tf("Trade +{percent}% from word of mouth", { percent: s.word })) + '</div><div class="s">' + esc(tf("{count} people have one", { count: s.knownBy })) + "</div></div></div>";
 		if (s.reach.length) h += '<div class="reach">' + s.reach.map((r, i) => '<span class="place" style="--i:' + i + '"><b>' + esc(r.name) + "</b>" + esc(tf("{count} handed out", { count: r.given })) + " · " + esc(r.days === 1 ? t("1 day left") : tf("{count} days left", { count: r.days })) + "</span>").join("") + "</div>";
@@ -342,9 +338,9 @@
 		const card = (k) => {
 			const poor = !k.taken && S.gold < k.price;
 			const btn = k.taken ? '<button class="btn sm off">' + esc(t("Owned")) + "</button>" : '<button class="btn ' + (poor ? "off" : "gold") + ' sm" data-act="buy" data-v="' + k.kind + '" data-ml-sound="itmgolddownsd">' + esc(poor ? tf("You need {gold} gold", { gold: num(k.price) }) : t("Buy")) + "</button>";
-			return '<div class="kind' + (k.taken ? " owned" : "") + (poor ? " poor" : "") + '"><div class="art" data-owned="' + esc(t("Owned")) + '">' + signboard(k.kind, k.stall) + '</div><div class="bd"><div class="nm">' + esc(k.name) + '</div><div class="bl">' + esc(k.blurb) + '</div><div class="ft"><div class="grow"><div class="pr">' + esc(tf("{gold} gold", { gold: num(k.price) })) + '</div><div class="up">' + esc(tf("{gold} a day in rent and taxes", { gold: k.upkeep })) + "</div></div>" + btn + "</div></div></div>";
+			return '<div class="kind' + (k.taken ? " owned" : "") + (poor ? " poor" : "") + '"><div class="art" data-owned="' + esc(t("Owned")) + '">' + signboard(k.kind) + '</div><div class="bd"><div class="nm">' + esc(k.name) + '</div><div class="bl">' + esc(k.blurb) + '</div><div class="ft"><div class="grow"><div class="pr">' + esc(tf("{gold} gold", { gold: num(k.price) })) + '</div><div class="up">' + esc(tf("{gold} a day in rent and taxes", { gold: k.upkeep })) + "</div></div>" + btn + "</div></div></div>";
 		};
-		let h = '<div class="groupt">' + esc(t("Shops, with a room inside")) + "<span>" + esc(t("One of each kind")) + '</span></div><div class="kinds">' + S.kinds.filter((k) => !k.stall).map(card).join("") + "</div>";
+		let h = '<div class="groupt">' + esc(t("Shops, with a room inside")) + "<span>" + esc(t("One of each kind")) + '</span></div><div class="kinds">' + S.kinds.map(card).join("") + "</div>";
 		return h;
 	}
 
@@ -368,14 +364,14 @@
 			sw("orders", N("Orders"), N("For new shops (each shop has its own, on its Business page): now and then someone asks for something you don't have out. Bring it from your pack within a week for a good price.")) +
 			sl("searchRadius", N("Town radius"), N("How far from the shop's door people are taken from."), 1000, 200000, 1000, "n") +
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
-			sw("stallWalkers", N("People walk up to stalls"), N("Off: stalls only trade while you're away.")) + who + "</div>";
+			who + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("Trade")) + "</h2>" + sl("sellScale", N("Gold from each sale"), N("x the price each sale makes."), 0.25, 10, 0.05, "x") +
 			sw("upkeep", N("Daily rent and taxes"), N("Taken from the till each day; short, and the shop's good name suffers.")) +
 			sw("toasts", N("A note for every sale"), N("\"Ysolda bought 2 Sweetrolls (6 gold)\" in the corner while you're there.")) + "</div></div>";
 		h += '<div class="col"><div class="sheet"><h2>' + esc(t("Placing things")) + "</h2>" +
 			sl("rotateStep", N("Turn step"), N("Each click of the mouse wheel or the turn keys."), 5, 90, 1, "deg") +
 			sl("placeDistance", N("Furniture distance"), N("How far in front of you a piece appears."), 100, 800, 10, "n") +
-			sl("buildDistance", N("Shop distance"), N("How far in front of you a shop or stall appears (700 is 10 m)."), 300, 3000, 50, "n") +
+			sl("buildDistance", N("Shop distance"), N("How far in front of you a shop appears (700 is 10 m)."), 300, 3000, 50, "n") +
 			sw("snap", N("Snap furniture to a grid"), N("8 units and 15 degrees, so pieces line up.")) +
 			sl("yardSize", N("Yard size"), N("How far out from a shop's middle you can furnish outside (900 is 12.5 m)."), 600, 5000, 50, "n") +
 			sw("showYard", N("Show the yard's edge"), N("While you furnish outside: a line on the ground round it.")) +
