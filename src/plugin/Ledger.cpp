@@ -211,11 +211,11 @@ namespace Ledger
 				const auto  kind = static_cast<sim::ShopKind>(k);
 				const auto& p = sim::Profile(kind);
 				const bool  taken = Shops::InteriorTaken(kind);
+				if (sim::IsStall(kind)) {
+					continue;  // (market stalls: no more)
+				}
 				if (k == 0) {
 					Theme::SectionLabel(Lang::T("Shops, with a room inside"));
-					ImGui::Dummy(ImVec2(0, S(4.0f)));
-				} else if (k == 6) {
-					Theme::SectionLabel(Lang::T("Market stalls"));
 					ImGui::Dummy(ImVec2(0, S(4.0f)));
 				}
 				const int    col = (k < 6 ? k : k - 6) % 2;

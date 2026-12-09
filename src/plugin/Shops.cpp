@@ -320,6 +320,10 @@ namespace Shops
 			a_why = Lang::T("Hearthshop.esp hasn't been built for this version yet");
 			return false;
 		}
+		if (sim::IsStall(a_kind)) {
+			a_why = Lang::T("Market stalls can't be bought any more");
+			return false;
+		}
 		if (InteriorTaken(a_kind)) {
 			a_why = Lang::T("You already own this kind of shop");
 			return false;
@@ -847,8 +851,82 @@ namespace Shops
 		spdlog::info("{} set up again", a_s.name);
 	}
 
+	// Market stalls are gone from Hearthshop: one in a save is closed down as the game loads. Everything in it comes
+	// to your pack (its chest, the goods put out on it, what's in its pieces), the till's gold and what you paid for
+	// it to your purse; its hand let go, its pieces and the stall itself taken away
+	void CloseStalls()
+	{
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player) {
+			return;
+		}
+		for (auto it = g_shops.begin(); it != g_shops.end();) {
+			if (!sim::IsStall(it->kind)) {
+				++it;
+				continue;
+			}
+			auto& s = *it;
+			int   items = 0;
+			auto  empty = [&](RE::TESObjectREFR* a_c) {
+				auto* base = a_c ? a_c->GetBaseObject() : nullptr;
+				if (!base || !base->Is(RE::FormType::Container)) {
+					return;
+				}
+				for (auto& [item, data] : a_c->GetInventory()) {
+					if (item && data.first > 0) {
+						a_c->RemoveItem(item, data.first, RE::ITEM_REMOVE_REASON::kStoreInContainer, nullptr, player);
+						items += data.first;
+					}
+				}
+			};
+			for (const auto& g : s.goods) {
+				auto* r = World::ByID(g.ref);
+				auto* b = r ? r->GetBaseObject() : RE::TESForm::LookupByID<RE::TESBoundObject>(g.base);
+				if (b && !g.soldAway) {
+					const int n = r ? (std::max)(1, static_cast<int>(r->extraList.GetCount())) : 1;
+					player->AddObjectToContainer(b, nullptr, n, nullptr);
+					items += n;
+				}
+				if (r) {
+					World::Remove(r);
+				}
+			}
+			std::vector<RE::FormID> pieces = s.furniture;
+			pieces.insert(pieces.end(), s.yard.begin(), s.yard.end());
+			pieces.insert(pieces.end(), s.extras.begin(), s.extras.end());
+			pieces.push_back(s.stock);
+			for (const auto id : pieces) {
+				if (auto* r = World::ByID(id)) {
+					empty(r);
+					Display::Clear(id);
+					World::Remove(r);
+				}
+			}
+			for (const auto& h : std::vector<Shop::Hire>(s.hires)) {
+				Staff::LetGo(s, h.actor);
+			}
+			const int gold = (std::max)(0, s.till) + Price(s.kind);
+			if (gold > 0) {
+				player->AddObjectToContainer(World::Gold(), nullptr, gold, nullptr);
+			}
+			for (const auto id : { s.building, s.outside, s.door }) {
+				if (auto* r = World::ByID(id)) {
+					World::Remove(r);
+				}
+			}
+			spdlog::info("{} (a market stall) closed down: market stalls are no more. {} item(s) to your pack, {} gold to your purse (the till's {}, "
+			             "its price back {})",
+				s.name, items, gold, s.till, Price(s.kind));
+			World::Notify(Lang::F("{shop} is closed down: market stalls are no more. Its goods are in your pack, and {gold} gold (the till, and "
+			                      "what you paid for it) in your purse",
+				fmt::arg("shop", s.name), fmt::arg("gold", gold)));
+			it = g_shops.erase(it);
+		}
+	}
+
 	void Repair()
 	{
+		CloseStalls();
 		for (auto& s : g_shops) {
 			auto* b = World::ByID(s.building);
 			if (!b || s.packed) {

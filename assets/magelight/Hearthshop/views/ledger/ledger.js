@@ -120,7 +120,7 @@
 			h += '<button class="tag' + (U.where === s.id ? " on" : "") + '" data-act="where" data-v="' + s.id + '" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + emblem(s.kind) + '</div><div class="tx"><div class="n">' + esc(s.name) + '</div><div class="k">' + esc(sub) + "</div></div>";
 			h += '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="lamp ' + lampCls + '"></span><span class="gold" data-tw="tag' + s.id + '" data-to="' + s.till + '">' + num(s.till) + "</span></div></button>";
 		}
-		h += '<button class="tag buy' + (U.where === "buy" ? " on" : "") + '" data-act="where" data-v="buy" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + ico("plus") + '</div><div class="tx"><div class="n">' + esc(t("Buy a shop")) + '</div><div class="k">' + esc(t("A shop, or a market stall")) + "</div></div></button></div>";
+		h += '<button class="tag buy' + (U.where === "buy" ? " on" : "") + '" data-act="where" data-v="buy" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + ico("plus") + '</div><div class="tx"><div class="n">' + esc(t("Buy a shop")) + '</div><div class="k">' + esc(t("A shop of your own")) + "</div></div></button></div>";
 		h += '<div class="backs"><button class="tab2' + (U.where === "controls" ? " on" : "") + '" data-act="where" data-v="controls" data-ml-sound="uijournaltabssd">' + ico("controls") + esc(t("Controls")) + '</button><button class="tab2' + (U.where === "settings" ? " on" : "") + '" data-act="where" data-v="settings" data-ml-sound="uijournaltabssd">' + ico("settings") + esc(t("Settings")) + "</button></div>";
 		h += '<div class="keys"><span><kbd>Q</kbd><kbd>E</kbd>' + esc(t("Shops")) + "</span><span><kbd>1</kbd>-<kbd>5</kbd>" + esc(t("Pages")) + "</span><span><kbd>Esc</kbd>" + esc(t("Close")) + "</span></div>";
 		$("spine").innerHTML = h;
@@ -137,7 +137,7 @@
 				(s.packed ? '<span class="shut">' + esc(t("Packed away")) + "</span>" : s.inHours ? '<span class="now">' + esc(t("Within its hours now")) + "</span>" : '<span class="shut">' + esc(t("Outside its hours: nobody comes")) + "</span>") + "</div></div>";
 			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + swinging() + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : t("Click to open up")) + "</div></div></button>";
 		} else {
-			const ttl = { buy: [t("Buy a shop"), tf("You carry {gold} gold. A shop is built outdoors, where you look; a stall goes anywhere in the open.", { gold: num(S.gold) })], controls: [t("Controls"), t("Every key Hearthshop uses: click one, then press the new key")], settings: [t("Settings"), t("Saved to Hearthshop.ini as you change them")] }[U.where];
+			const ttl = { buy: [t("Buy a shop"), tf("You carry {gold} gold. A shop is built outdoors, where you look.", { gold: num(S.gold) })], controls: [t("Controls"), t("Every key Hearthshop uses: click one, then press the new key")], settings: [t("Settings"), t("Saved to Hearthshop.ini as you change them")] }[U.where];
 			h = '<div class="tt"><h1>' + esc(ttl[0]) + '</h1><div class="sub"><span>' + esc(ttl[1]) + "</span></div></div>";
 		}
 		const hd = $("head");
@@ -345,7 +345,6 @@
 			return '<div class="kind' + (k.taken ? " owned" : "") + (poor ? " poor" : "") + '"><div class="art" data-owned="' + esc(t("Owned")) + '">' + signboard(k.kind, k.stall) + '</div><div class="bd"><div class="nm">' + esc(k.name) + '</div><div class="bl">' + esc(k.blurb) + '</div><div class="ft"><div class="grow"><div class="pr">' + esc(tf("{gold} gold", { gold: num(k.price) })) + '</div><div class="up">' + esc(tf("{gold} a day in rent and taxes", { gold: k.upkeep })) + "</div></div>" + btn + "</div></div></div>";
 		};
 		let h = '<div class="groupt">' + esc(t("Shops, with a room inside")) + "<span>" + esc(t("One of each kind")) + '</span></div><div class="kinds">' + S.kinds.filter((k) => !k.stall).map(card).join("") + "</div>";
-		h += '<div class="groupt" style="margin-top:28px">' + esc(t("Market stalls")) + "<span>" + esc(t("As many as you like, anywhere in the open")) + '</span></div><div class="kinds">' + S.kinds.filter((k) => k.stall).map(card).join("") + "</div>";
 		return h;
 	}
 

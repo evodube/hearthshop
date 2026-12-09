@@ -394,6 +394,9 @@ namespace WebUi
 			for (int k = 0; k < sim::kShopKinds; ++k) {
 				const auto  kind = static_cast<sim::ShopKind>(k);
 				const auto& p = sim::Profile(kind);
+				if (sim::IsStall(kind)) {
+					continue;  // (market stalls: no more)
+				}
 				j.Obj().KI("kind", k).KS("name", Lang::T(sim::KindName(kind))).KS("blurb", Ledger::Blurb(kind)).KI("price", Shops::Price(kind));
 				j.KI("upkeep", p.upkeepPerDay).KB("taken", Shops::InteriorTaken(kind)).KB("stall", sim::IsStall(kind)).EndObj();
 			}
