@@ -249,7 +249,7 @@
 		if (hand) {
 			h += '<div class="sheet"><div class="hand"><div class="frame"><div class="win">' + portrait(hand) + '</div><div class="plate"><b>' + esc(hand.name) + "</b><span>" + esc(t("Hired hand")) + "</span></div></div><div>";
 			h += '<h2 style="font:600 34px/1.1 var(--display);margin:6px 0 14px">' + esc(tf("{name} keeps {shop}", { name: hand.name, shop: s.name })) + "</h2>";
-			h += '<div class="facts"><div class="fact"><div class="l">' + esc(t("Wage")) + '</div><div class="v"><span id="wageV">' + esc(tf("{gold} gold a day", { gold: hand.wage })) + '</span><input class="range" id="wage" data-id="' + hand.id + '" type="range" min="' + hand.wageMin + '" max="' + hand.wageMax + '" step="10" value="' + hand.wage + '" style="--p:' + ((hand.wage - hand.wageMin) / (hand.wageMax - hand.wageMin)) * 100 + '%;margin-top:8px"></div></div><div class="fact"><div class="l">' + esc(t("Paid from")) + '</div><div class="v">' + esc(t("The till")) + '</div></div><div class="fact"><div class="l">' + esc(t("Pay")) + '</div><div class="v ' + (hand.owed > 0 ? "badtx" : "") + '">' + esc(hand.owed > 0 ? tf("Owed {gold}", { gold: hand.owed }) : t("Up to date")) + "</div></div></div>";
+			h += '<div class="facts"><div class="fact"><div class="l">' + esc(t("Wage")) + '</div><div class="v wage" data-act="editWage" data-id="' + hand.id + '" title="' + esc(t("Click to change")) + '">' + esc(tf("{gold} gold a day", { gold: hand.wage })) + ico("pen") + '</div></div><div class="fact"><div class="l">' + esc(t("Paid from")) + '</div><div class="v">' + esc(t("The till")) + '</div></div><div class="fact"><div class="l">' + esc(t("Pay")) + '</div><div class="v ' + (hand.owed > 0 ? "badtx" : "") + '">' + esc(hand.owed > 0 ? tf("Owed {gold}", { gold: hand.owed }) : t("Up to date")) + "</div></div></div>";
 			h += '<ul class="duties">' + [t("Keeps the hours: opens up and shuts at night"), t("Serves while you're away: more trade"), t("Stands the Hired Counter while you're in"), t("Carries goods from storage to the shelves")].map((d) => "<li>" + ico("check") + esc(d) + "</li>").join("") + "</ul>";
 			if (hand.owed > 0) h += '<div class="alert mt">' + ico("warn") + '<div class="grow">' + esc(t("Two days without pay and they quit. Keep gold in the till.")) + '</div><button class="btn gold sm" data-ml-sound="itmgolddownsd" data-act="payHand" data-id="' + hand.id + '">' + esc(tf("Pay {gold} owed", { gold: hand.owed })) + "</button></div>";
 			h += '<div class="row mt" style="margin-top:22px">' + (S.phantasm && S.cfg.pictures ? '<button class="btn sm ghost" data-act="retake" data-id="' + hand.id + '">' + ico("turn") + esc(t("A new portrait")) + "</button>" : "") + '<span class="grow"></span><button class="btn danger hold" data-hold="letGo" data-id="' + hand.id + '" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button></div>";
@@ -572,10 +572,11 @@
 		el.className = "on";
 		let field = "";
 		if (M.kind === "text") field = '<input class="namein" id="modalIn" maxlength="46" value="' + esc(M.value) + '">';
+		if (M.kind === "number") field = '<div class="row numpick"><button class="btn sm ghost" data-act="modalStep" data-v="-' + M.step + '">\u2212</button><input class="namein num" id="modalIn" type="number" min="' + M.min + '" max="' + M.max + '" step="' + M.step + '" value="' + M.value + '"><button class="btn sm ghost" data-act="modalStep" data-v="' + M.step + '">+</button></div><div class="note" style="text-align:center;margin-top:6px">' + esc(tf("{lo} to {hi}", { lo: num(M.min), hi: num(M.max) })) + "</div>";
 		if (M.kind === "amount") field = '<div class="row"><input class="range grow" id="modalIn" type="range" min="0" max="' + M.max + '" step="1" value="' + M.value + '" style="--p:100%"><div class="pctbig" style="min-width:150px;font-size:44px" id="modalV">' + num(M.value) + "</div></div>";
 		el.innerHTML = '<div class="dlg"><h3>' + esc(M.title) + "</h3>" + (M.text ? "<p>" + esc(M.text) + "</p>" : "") + field + '<div class="acts"><button class="btn ghost" data-act="modalNo" data-ml-sound="cancel">' + esc(t("Cancel")) + '</button><button class="btn gold" data-act="modalOk">' + esc(M.ok) + "</button></div></div>";
 		const i = $("modalIn");
-		if (i && M.kind === "text") { i.focus(); i.select(); }
+		if (i && (M.kind === "text" || M.kind === "number")) { i.focus(); i.select(); }
 		escCapture(true);
 	}
 	function modal(m) { U.modal = m; renderModal(); }
@@ -647,7 +648,10 @@
 		unbind: (el) => { const k = S.cfg.keys.find((x) => x.id === el.dataset.v); k.code = 0; k.name = ""; send("ui", { key: k.id, v: 0 }); sound("uiselectoff"); render("keep"); },
 		cfg: (el) => { const k = el.dataset.key; S.cfg[k] = !S.cfg[k]; sound(S.cfg[k] ? "uiselecton" : "uiselectoff"); send("ui", { cfg: k, v: S.cfg[k] ? 1 : 0 }); render("keep"); },
 		cfgPick: (el) => { const k = el.dataset.key; S.cfg[k] = +el.dataset.v; sound("uimenufocus"); send("ui", { cfg: k, v: S.cfg[k] }); render("keep"); },
-		modalOk: () => { const M = U.modal; const i = $("modalIn"); U.modal = null; renderModal(); escCapture(!!(U.inspect || U.editName)); if (M && M.run) M.run(M.kind === "amount" ? +i.value : i ? i.value.trim() : ""); },
+		modalOk: () => { const M = U.modal; const i = $("modalIn"); U.modal = null; renderModal(); escCapture(!!(U.inspect || U.editName)); if (M && M.run) M.run(M.kind === "amount" ? +i.value : M.kind === "number" ? Math.max(M.min, Math.min(M.max, Math.round((+i.value || M.value) / M.step) * M.step)) : i ? i.value.trim() : ""); },
+		modalStep: (el) => { const M = U.modal, i = $("modalIn"); if (!M || !i) return; i.value = Math.max(M.min, Math.min(M.max, (+i.value || M.value) + +el.dataset.v)); sound("uimenufocus"); },
+		// a hand's day's pay: the amount clicked, typed or stepped, 100 to 500
+		editWage: (el) => { const s = shop(); const h = s.hires.find((x) => x.id === +el.dataset.id); if (!h) return; modal({ kind: "number", title: tf("{name}'s wage", { name: h.name }), text: t("Gold a day, paid from the till."), min: h.wageMin, max: h.wageMax, step: 10, value: h.wage, ok: t("Set"), run: (v) => { h.wage = v; act("SetWage", { id: h.id, v }); sound("itmgolddownsd"); render("keep"); } }); },
 		modalNo: () => { U.modal = null; renderModal(); escCapture(!!(U.inspect || U.editName)); },
 		// (clicks, these: they'd been put with the held buttons' (HOLD), where a click never finds them)
 		payHand: (el) => { act("PayHand", { id: +el.dataset.id }); },
@@ -700,7 +704,6 @@
 		const lo = +el.min, hi = +el.max, v = +el.value;
 		el.style.setProperty("--p", ((v - lo) / (hi - lo)) * 100 + "%");
 		const s = shop();
-		if (el.id === "wage") { const w = $("wageV"); if (w) w.textContent = tf("{gold} gold a day", { gold: v }); return; }
 		if (el.id === "markup") {
 			const a = appeal(s, v / 100), vd = verdict(a);
 			$("pctbig").innerHTML = v + "<small>%</small>";
@@ -713,7 +716,6 @@
 	document.addEventListener("change", (e) => {
 		const el = e.target, s = shop(), v = +el.value;
 		if (el.id === "markup") { s.markup = v / 100; act("SetMarkup", { v }); sound("uimenufocus"); }
-		else if (el.id === "wage") { const h = s.hires.find((x) => x.id === +el.dataset.id); if (h) h.wage = v; act("SetWage", { id: +el.dataset.id, v }); sound("itmgolddownsd"); }
 		else if (el.id === "ground") { s.ground.reach = v * 70; act("SetGround", { v: Math.round(v * 70) }); }
 		else if (el.dataset && el.dataset.cfg) { S.cfg[el.dataset.cfg] = v; send("ui", { cfg: el.dataset.cfg, v }); if (el.dataset.cfg === "uiScale") fit(); }
 		else if (el.id === "shopName") { const n = el.value.trim(); if (!n) { el.value = s.name; toast(t("A shop needs a name"), "warn"); return; } if (n !== s.name) { act("Rename", { t: n }); s.name = n; sound("itmnotepageturn"); toast(t("Renamed")); render("keep"); } }

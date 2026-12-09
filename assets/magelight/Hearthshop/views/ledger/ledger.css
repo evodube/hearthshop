@@ -522,3 +522,13 @@ body.calm .btn.hold.holding .fill { transition: width 1.1s linear !important; }
 .p img, .pic img, .pi img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .fact .v .s { margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--faint); }
 .person.on { border-color: var(--brass); }
+
+/* a hand's wage: the amount itself, clicked to change */
+.fact .v.wage { cursor: pointer; display: inline-flex; align-items: center; gap: 10px; }
+.fact .v.wage svg { width: 18px; height: 18px; stroke: var(--brass); fill: none; stroke-width: 1.8; opacity: .7; }
+.fact .v.wage:hover { color: var(--brass-hi); }
+.fact .v.wage:hover svg { opacity: 1; }
+.numpick { justify-content: center; align-items: center; gap: 14px; margin-top: 10px; }
+.numpick .num { width: 160px; text-align: center; font-size: 34px; }
+.numpick .btn { min-width: 54px; font-size: 24px; }
+.numpick input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }

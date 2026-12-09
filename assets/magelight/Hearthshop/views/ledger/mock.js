@@ -38,7 +38,7 @@
 					[1, 21, "Lucia shut up shop for the night", 0, false], [1, 18, "A Noble bought 2 Garnets", 148, false], [1, 16, "Brenuin bought Nord Mead", 7, false],
 					[1, 11, "Took on Lucia at 18 gold a day", 0, false], [2, 15, "Renamed from Dan's General Goods", 0, false], [3, 10, "Bought for 2,500 gold", -2500, false],
 				].map(([ago, hour, text, gold, fresh]) => ({ ago, hour, text, gold, fresh })),
-				hires: [{ id: 0x1a6a4, name: "Lucia", wage: 18, unpaid: 0, female: true }],
+				hires: [{ id: 0x1a6a4, name: "Lucia", wage: 100, wageMin: 100, wageMax: 500, unpaid: 0, owed: 0, female: true }],
 				flyers: 7, knownBy: 23, word: 21, reach: [{ name: "Whiterun", given: 14, days: 8 }, { name: "Riverwood", given: 6, days: 3 }, { name: "Rorikstead", given: 3, days: 9 }],
 				orders: [{ id: 1, item: 0x64b3f, name: "Sweetroll", n: 3, gold: 32, who: "Ysolda", hours: 52, have: 4 }, { id: 2, item: 0x3133b, name: "Nord Mead", n: 2, gold: 24, who: "Brenuin", hours: 9, have: 0 }],
 				candidates: [], handWhy: "",

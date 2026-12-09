@@ -24,8 +24,8 @@ namespace Staff
 	};
 	std::vector<Candidate> Candidates(const Shops::Shop& a_shop);  // people near you who'd take the work
 	int                    WageFor(const RE::Actor* a_actor);
-	// a hand's day's pay, set in the ledger (a slider): from 10 to 500 gold a day, 100 to start
-	inline constexpr int   kWageDefault = 100, kWageMin = 10, kWageMax = 500;
+	// a hand's day's pay, set in the ledger: from 100 to 500 gold a day, 100 to start
+	inline constexpr int   kWageDefault = 100, kWageMin = 100, kWageMax = 500;
 	bool                   SetWage(Shops::Shop& a_shop, RE::FormID a_actor, int a_gold);
 	bool                   Hire(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why);
 	// a hand needs somewhere to stand: a Hired Counter, with room behind it (a stall needs nothing)

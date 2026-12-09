@@ -415,7 +415,7 @@ namespace Ledger
 				               Staff::NameOf(h.actor)).c_str());
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(h.actor));
-				// (their day's pay: 10 to 500 gold, by tens)
+				// (their day's pay: 100 to 500 gold, by tens)
 				int wage = std::clamp(h.wage, Staff::kWageMin, Staff::kWageMax) / 10;
 				ImGui::SetNextItemWidth(S(220.0f));
 				if (ImGui::SliderInt("##wage", &wage, Staff::kWageMin / 10, Staff::kWageMax / 10, Lang::F("{gold} gold a day", fmt::arg("gold", wage * 10)).c_str())) {
