@@ -411,10 +411,17 @@ namespace Ledger
 			}
 			for (const auto& h : std::vector<Shops::Shop::Hire>(s.hires)) {
 				ImGui::AlignTextToFramePadding();
-				ImGui::TextUnformatted((h.owed > 0 ? Lang::F("{name}  -  a tenth of the day's takings  (owed {gold})", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.owed)) :
-				               Lang::F("{name}  -  a tenth of the day's takings", fmt::arg("name", Staff::NameOf(h.actor)))).c_str());
+				ImGui::TextUnformatted((h.owed > 0 ? Lang::F("{name}  (owed {gold})", fmt::arg("name", Staff::NameOf(h.actor)), fmt::arg("gold", h.owed)) :
+				               Staff::NameOf(h.actor)).c_str());
 				ImGui::SameLine();
 				ImGui::PushID(static_cast<int>(h.actor));
+				// (their day's pay: 10 to 500 gold, by tens)
+				int wage = std::clamp(h.wage, Staff::kWageMin, Staff::kWageMax) / 10;
+				ImGui::SetNextItemWidth(S(220.0f));
+				if (ImGui::SliderInt("##wage", &wage, Staff::kWageMin / 10, Staff::kWageMax / 10, Lang::F("{gold} gold a day", fmt::arg("gold", wage * 10)).c_str())) {
+					Staff::SetWage(s, h.actor, wage * 10);
+				}
+				ImGui::SameLine();
 				if (h.owed > 0) {
 					if (Theme::Button(Lang::F("Pay {gold} owed", fmt::arg("gold", h.owed)).c_str(), ImVec2(0, S(30.0f)))) {
 						if (std::string why; !Staff::PayOwed(s, h.actor, why)) {
@@ -471,7 +478,7 @@ namespace Ledger
 			if (s.kind == sim::ShopKind::Tavern) {
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 				Theme::SectionLabel(Lang::T("The bard"));
-				Soft(Lang::F("{gold} gold to take one on: they play and sing by the fire while you're in", fmt::arg("gold", Bard::kFee)).c_str());
+				Soft(Lang::F("{gold} gold a day, from the till: they play and sing while you're in", fmt::arg("gold", Bard::kWage)).c_str());
 				for (int i = 0; i < static_cast<int>(std::size(EspIds::kBards)); ++i) {
 					const auto& b = EspIds::kBards[i];
 					if (!b.npc) {

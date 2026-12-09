@@ -538,13 +538,13 @@ namespace WebUi
 				// the hand, and who'd take the work
 				j.K("hires").Arr();
 				for (const auto& h : s.hires) {
-					j.Obj().KI("id", h.actor).KS("name", Staff::NameOf(h.actor)).KI("wage", static_cast<int>(std::lround(s.wageTakings * 0.10))).KI("unpaid", h.owed > 0 ? h.unpaid : 0).KI("owed", h.owed).KB("female", Female(h.actor)).EndObj();
+					j.Obj().KI("id", h.actor).KS("name", Staff::NameOf(h.actor)).KI("wage", std::clamp(h.wage, Staff::kWageMin, Staff::kWageMax)).KI("wageMin", Staff::kWageMin).KI("wageMax", Staff::kWageMax).KI("unpaid", h.owed > 0 ? h.unpaid : 0).KI("owed", h.owed).KB("female", Female(h.actor)).EndObj();
 					people[h.actor] = true;
 				}
 				j.EndArr();
 				// the tavern's bard: who's playing, and the four to choose from
 				if (s.kind == sim::ShopKind::Tavern) {
-					j.KI("bard", s.bard).KI("bardFee", Bard::kFee);
+					j.KI("bard", s.bard).KI("bardWage", Bard::kWage);
 					j.K("bards").Arr();
 					for (int i = 0; i < static_cast<int>(std::size(EspIds::kBards)); ++i) {
 						const auto& b = EspIds::kBards[i];
@@ -835,6 +835,8 @@ namespace WebUi
 				}
 			} else if (k == "DropOrder") {
 				Shops::DropOrder(*s, static_cast<int>(v));
+			} else if (k == "SetWage") {
+				Staff::SetWage(*s, id, v);
 			} else if (k == "HireBard") {
 				if (!Bard::Hire(*s, v, why)) {
 					Toast(why, "warn");

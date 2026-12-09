@@ -132,6 +132,8 @@ namespace Customers
 			bool              servedHello = false;  // (the hand's greeted them at the counter)
 			bool              greetedYou = false;   // (a word to you as they passed you, once a visit)
 			bool              toasted = false;      // (the tavern: a word over their drink, once)
+			float             cheerIn = 8.0f;       // (the bard playing, they stood listening: till they next clap, or dance)
+			float             dancing = 0.0f;       // (dancing: seconds left of it)
 			bool              queueing = false;   // (waiting for the one at the counter to finish)
 			bool              inLine = false;     // (told the log they're waiting: once a wait)
 			float             lineSince = -1.0f;  // (when they joined the line: their place in it, kept as others move about)
@@ -4575,7 +4577,8 @@ namespace Customers
 		// nobody asks you, nor an empty counter), now and then (more if they found nothing). Asked once a visit
 		bool WillOrder(Visitor& a_v, Shops::Shop& a_s)
 		{
-			if (a_v.asked || !a_v.interior || !a_s.takeOrders || Shops::Current() != &a_s || !HandIn(a_s) ||
+			// (not at a tavern: what's had there is had there)
+			if (a_v.asked || !a_v.interior || a_s.kind == sim::ShopKind::Tavern || !a_s.takeOrders || Shops::Current() != &a_s || !HandIn(a_s) ||
 				static_cast<int>(a_s.orders.size()) >= Shops::kMaxOrders) {
 				return false;
 			}
@@ -5044,6 +5047,33 @@ namespace Customers
 					player && World::Dist2D(player->GetPosition(), pos) < 220.0f && std::fabs(player->GetPosition().z - pos.z) < 100.0f) {
 					a_v.greetedYou = true;
 					Chat(a_v, Staff::kTopicHello, 0.35f);
+				}
+			}
+			// The bard playing: those stood about within earshot clap now and then, and some dance (the game's own idles:
+			// IdleApplaud2-5; Cicero's jig, IdleCiceroDance1-3), turned to the bard
+			if (a_v.dancing > 0.0f && (a_v.dancing -= a_dt) <= 0.0f) {
+				actor->NotifyAnimationGraph("IdleStop");
+			}
+			if (a_v.interior && a_v.phase == Phase::Wandering && a_v.path.empty() && !a_v.called && a_v.dancing <= 0.0f) {
+				if (RE::NiPoint3 bard; Bard::Playing(a_s.id, bard) && World::Dist2D(bard, pos) < 900.0f && (a_v.cheerIn -= a_dt) <= 0.0f) {
+					a_v.cheerIn = std::uniform_real_distribution<float>(15.0f, 35.0f)(g_rng);
+					const int roll = static_cast<int>(g_rng() % 100);
+					static const RE::FormID kClap[] = { 0x000D8730, 0x000D8731, 0x000D8732, 0x000D8733 };
+					static const RE::FormID kDance[] = { 0x000F7C8A, 0x000F7C8B, 0x00103653 };
+					const bool dance = roll < 20;
+					if (dance || roll < 75) {
+						const RE::FormID id = dance ? kDance[g_rng() % std::size(kDance)] : kClap[g_rng() % std::size(kClap)];
+						auto*            idle = RE::TESForm::LookupByID<RE::TESIdleForm>(id);
+						auto*            proc = actor->GetActorRuntimeData().currentProcess;
+						actor->SetHeading(World::Yaw(pos, bard));
+						if (idle && proc && proc->PlayIdle(actor, idle, nullptr)) {
+							if (dance) {
+								a_v.dancing = std::uniform_real_distribution<float>(6.0f, 10.0f)(g_rng);
+							}
+							const char* who = actor->GetDisplayFullName();
+							Log(fmt::format("{}: {} to the bard", who && *who ? who : "?", dance ? "dances" : "claps"));
+						}
+					}
 				}
 			}
 			// (the tavern: lingering before asking. Stood a while where they went: then somewhere else, or up to ask)
@@ -6232,27 +6262,47 @@ namespace Customers
 		auto*        door = ExitDoor(a_s);
 		const auto   entry = EntryPoint(a_s);
 		const RE::NiPoint3 mid((f->minX + f->maxX) * 0.5f, (f->minY + f->maxY) * 0.5f, g_floorZ);
-		auto clear = [&](const sim::Vec2& a_p) {
+		auto clearBase = [&](const sim::Vec2& a_p) {
 			const RE::NiPoint3 p(a_p.x, a_p.y, a_p.z);
 			return std::fabs(a_p.z - g_floorZ) < 40.0f && (!counter || World::Dist2D(counter->GetPosition(), p) > 260.0f) &&
 			       (!door || World::Dist2D(door->GetPosition(), p) > 300.0f) && World::Dist2D(entry, p) > 260.0f;
 		};
-		// By the fire (a step or three off it, on the ground floor): the room's heart. Else the middle of the room
-		std::vector<RE::TESObjectREFR*> fires;
+		// Near the fire (on the ground floor), but well off its hearth: never on the stones round it (its footprint, and a
+		// good stride more all round). Else the middle of the room
+		struct Fire
+		{
+			sim::Vec2 c;
+			float     hx, hy, yaw;
+		};
+		std::vector<Fire> fires;
 		cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
-			if (IsFire(a_ref) && !a_ref->IsDisabled() && std::fabs(a_ref->GetPosition().z - g_floorZ) < 80.0f) {
-				fires.push_back(a_ref);
+			Fire fi{};
+			if (IsFire(a_ref) && !a_ref->IsDisabled() && std::fabs(a_ref->GetPosition().z - g_floorZ) < 80.0f && Footprint(a_ref, fi.c, fi.hx, fi.hy, fi.yaw)) {
+				fires.push_back(fi);
 			}
 			return RE::BSContainer::ForEachResult::kContinue;
 		});
-		for (auto* fire : fires) {
-			const auto fp = fire->GetPosition();
+		auto offHearths = [&](const sim::Vec2& a_p) {
+			for (const auto& fi : fires) {
+				const float dx = a_p.x - fi.c.x, dy = a_p.y - fi.c.y;
+				const float c = std::cos(-fi.yaw), s = std::sin(-fi.yaw);
+				const float lx = dx * c - dy * s, ly = dx * s + dy * c;
+				if (std::fabs(lx) < fi.hx + 130.0f && std::fabs(ly) < fi.hy + 130.0f) {
+					return false;
+				}
+			}
+			return true;
+		};
+		auto clear = [&](const sim::Vec2& a_p) { return clearBase(a_p) && offHearths(a_p); };
+		for (const auto& fi : fires) {
+			const sim::Vec2 fp = fi.c;
+			const float     r = (std::max)(fi.hx, fi.hy);
 			for (int i = 0; i < 16; ++i) {
 				const float a = 6.2832f * static_cast<float>(i) / 16.0f;
-				for (const float d : { 180.0f, 240.0f, 300.0f }) {
+				for (const float d : { r + 160.0f, r + 220.0f, r + 290.0f }) {
 					bool       ok = false;
 					const auto p = g_grid.NearestFree({ fp.x + std::cos(a) * d, fp.y + std::sin(a) * d, g_floorZ }, ok, 2);
-					if (ok && clear(p) && std::hypot(p.x - fp.x, p.y - fp.y) > 150.0f) {
+					if (ok && clear(p)) {
 						a_at = RE::NiPoint3(p.x, p.y, p.z);
 						a_yaw = World::Yaw(a_at, mid);  // (facing into the room)
 						return true;
@@ -6260,8 +6310,21 @@ namespace Customers
 				}
 			}
 		}
-		bool       ok = false;
-		const auto p = g_grid.NearestFree({ mid.x, mid.y, g_floorZ }, ok, 24);
+		// (the middle of the room, or round it, off any hearth)
+		bool      ok = false;
+		sim::Vec2 p{};
+		for (int ring = 0; ring < 6 && !ok; ++ring) {
+			for (int i = 0; i < (ring ? 12 : 1); ++i) {
+				const float a = 6.2832f * static_cast<float>(i) / 12.0f, d = 120.0f * static_cast<float>(ring);
+				bool        got = false;
+				const auto  q = g_grid.NearestFree({ mid.x + std::cos(a) * d, mid.y + std::sin(a) * d, g_floorZ }, got, 4);
+				if (got && offHearths(q)) {
+					p = q;
+					ok = true;
+					break;
+				}
+			}
+		}
 		if (!ok) {
 			return false;
 		}

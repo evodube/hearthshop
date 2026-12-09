@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 21;
+	constexpr std::uint32_t kShopsVersion = 22;
 
 	namespace
 	{
@@ -2295,6 +2295,7 @@ namespace Shops
 			// version 21: the tavern's bard, and where they are
 			W(a_i, static_cast<std::int32_t>(s.bard));
 			W(a_i, s.bardRef);
+			W(a_i, static_cast<std::int32_t>(s.bardPaidDay));  // (version 22)
 		}
 	}
 
@@ -2544,6 +2545,9 @@ namespace Shops
 				}
 				for (auto& h : s.hires) {
 					h.owed = a_version < 20 ? h.unpaid * h.wage : 0;  // (before version 20: so many days at their old wage)
+					if (a_version < 22) {
+						h.wage = Staff::kWageDefault;  // (before version 22 a tenth of the takings: now a wage of their own, set in the ledger)
+					}
 				}
 				if (std::int32_t wt = 0; ok && a_version >= 20 && (ok = R(a_i, wt))) {
 					s.wageTakings = wt;
@@ -2562,6 +2566,9 @@ namespace Shops
 					if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
 						s.bardRef = now;
 					}
+				}
+				if (std::int32_t d = -1; ok && a_version >= 22 && (ok = R(a_i, d))) {
+					s.bardPaidDay = d;
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

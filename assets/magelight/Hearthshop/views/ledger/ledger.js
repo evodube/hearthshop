@@ -231,7 +231,7 @@
 	// The tavern's bard: four to choose from (each their own voice, and the songs it has); one plays at a time
 	function bardSheet(s) {
 		if (!s.bards || !s.bards.length) return "";
-		let h = '<div class="groupt" style="margin-top:28px">' + esc(t("The bard")) + "<span>" + esc(tf("{gold} gold to take one on: they play and sing by the fire while you're in", { gold: s.bardFee })) + "</span></div>";
+		let h = '<div class="groupt" style="margin-top:28px">' + esc(t("The bard")) + "<span>" + esc(tf("{gold} gold a day, from the till: they play and sing while you're in", { gold: s.bardWage })) + "</span></div>";
 		h += '<div class="people">' + s.bards.map((b) => {
 			const on = s.bard === b.i;
 			const btn = on ? '<button class="btn sm danger hold" data-hold="letBardGo" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
@@ -249,7 +249,7 @@
 		if (hand) {
 			h += '<div class="sheet"><div class="hand"><div class="frame"><div class="win">' + portrait(hand) + '</div><div class="plate"><b>' + esc(hand.name) + "</b><span>" + esc(t("Hired hand")) + "</span></div></div><div>";
 			h += '<h2 style="font:600 34px/1.1 var(--display);margin:6px 0 14px">' + esc(tf("{name} keeps {shop}", { name: hand.name, shop: s.name })) + "</h2>";
-			h += '<div class="facts"><div class="fact"><div class="l">' + esc(t("Wage")) + '</div><div class="v">' + esc(t("A tenth of the day's takings")) + '<div class="s">' + esc(tf("{gold} so far today", { gold: hand.wage })) + '</div></div></div><div class="fact"><div class="l">' + esc(t("Paid from")) + '</div><div class="v">' + esc(t("The till")) + '</div></div><div class="fact"><div class="l">' + esc(t("Pay")) + '</div><div class="v ' + (hand.owed > 0 ? "badtx" : "") + '">' + esc(hand.owed > 0 ? tf("Owed {gold}", { gold: hand.owed }) : t("Up to date")) + "</div></div></div>";
+			h += '<div class="facts"><div class="fact"><div class="l">' + esc(t("Wage")) + '</div><div class="v"><span id="wageV">' + esc(tf("{gold} gold a day", { gold: hand.wage })) + '</span><input class="range" id="wage" data-id="' + hand.id + '" type="range" min="' + hand.wageMin + '" max="' + hand.wageMax + '" step="10" value="' + hand.wage + '" style="--p:' + ((hand.wage - hand.wageMin) / (hand.wageMax - hand.wageMin)) * 100 + '%;margin-top:8px"></div></div><div class="fact"><div class="l">' + esc(t("Paid from")) + '</div><div class="v">' + esc(t("The till")) + '</div></div><div class="fact"><div class="l">' + esc(t("Pay")) + '</div><div class="v ' + (hand.owed > 0 ? "badtx" : "") + '">' + esc(hand.owed > 0 ? tf("Owed {gold}", { gold: hand.owed }) : t("Up to date")) + "</div></div></div>";
 			h += '<ul class="duties">' + [t("Keeps the hours: opens up and shuts at night"), t("Serves while you're away: more trade"), t("Stands the Hired Counter while you're in"), t("Carries goods from storage to the shelves")].map((d) => "<li>" + ico("check") + esc(d) + "</li>").join("") + "</ul>";
 			if (hand.owed > 0) h += '<div class="alert mt">' + ico("warn") + '<div class="grow">' + esc(t("Two days without pay and they quit. Keep gold in the till.")) + '</div><button class="btn gold sm" data-ml-sound="itmgolddownsd" data-act="payHand" data-id="' + hand.id + '">' + esc(tf("Pay {gold} owed", { gold: hand.owed })) + "</button></div>";
 			h += '<div class="row mt" style="margin-top:22px">' + (S.phantasm && S.cfg.pictures ? '<button class="btn sm ghost" data-act="retake" data-id="' + hand.id + '">' + ico("turn") + esc(t("A new portrait")) + "</button>" : "") + '<span class="grow"></span><button class="btn danger hold" data-hold="letGo" data-id="' + hand.id + '" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button></div>";
@@ -264,7 +264,7 @@
 		if (!s.handWhy && !s.packed) {
 			h += '<div class="groupt" style="margin-top:24px">' + esc(t("Near you")) + "<span>" + esc(t("People not on a quest, not guards")) + "</span></div>";
 			if (!s.candidates.length) h += '<div class="note">' + esc(t("Nobody near you to take on: hire someone where they are (people not on a quest, not guards).")) + "</div>";
-			else h += '<div class="people">' + s.candidates.map((c) => '<div class="person"><div class="ph">' + portrait(c) + '</div><div class="bd"><div class="nm">' + esc(c.name) + '</div><div class="wg">' + esc(t("A tenth of the day's takings")) + '</div><button class="btn gold sm" data-act="hire" data-id="' + c.id + '" data-ml-sound="itmgolddownsd">' + esc(t("Hire")) + "</button></div></div>").join("") + "</div>";
+			else h += '<div class="people">' + s.candidates.map((c) => '<div class="person"><div class="ph">' + portrait(c) + '</div><div class="bd"><div class="nm">' + esc(c.name) + '</div><div class="wg">' + esc(tf("{gold} gold a day", { gold: c.wage })) + '</div><button class="btn gold sm" data-act="hire" data-id="' + c.id + '" data-ml-sound="itmgolddownsd">' + esc(t("Hire")) + "</button></div></div>").join("") + "</div>";
 		}
 		return h;
 	}
@@ -633,7 +633,7 @@
 			s.orders = s.orders.filter((x) => x !== o); s.till += o.gold; s.goldToday += o.gold; render("keep");
 		},
 		dropOrder: (el) => { const s = shop(); act("DropOrder", { v: +el.dataset.v }); sound("uiselectoff"); s.orders = s.orders.filter((x) => x.id !== +el.dataset.v); render("keep"); },
-		hire: (el) => { act("Hire", { id: +el.dataset.id }); const s = shop(); const c = s.candidates.find((x) => x.id === +el.dataset.id); if (c) toast(tf("{name} works for {shop} now (a tenth of each day's takings)", { name: c.name, shop: s.name }), "gold"); },
+		hire: (el) => { act("Hire", { id: +el.dataset.id }); const s = shop(); const c = s.candidates.find((x) => x.id === +el.dataset.id); if (c) toast(tf("{name} works for {shop} now ({gold} gold a day)", { name: c.name, shop: s.name, gold: c.wage }), "gold"); },
 		retake: (el) => { send("ui", { retake: +el.dataset.id }); toast(t("A new portrait when they're near you")); },
 		workshop: () => act("OpenWorkshop"),
 		movePiece: (el) => act("MovePiece", { id: +el.dataset.id }),
@@ -700,6 +700,7 @@
 		const lo = +el.min, hi = +el.max, v = +el.value;
 		el.style.setProperty("--p", ((v - lo) / (hi - lo)) * 100 + "%");
 		const s = shop();
+		if (el.id === "wage") { const w = $("wageV"); if (w) w.textContent = tf("{gold} gold a day", { gold: v }); return; }
 		if (el.id === "markup") {
 			const a = appeal(s, v / 100), vd = verdict(a);
 			$("pctbig").innerHTML = v + "<small>%</small>";
@@ -712,6 +713,7 @@
 	document.addEventListener("change", (e) => {
 		const el = e.target, s = shop(), v = +el.value;
 		if (el.id === "markup") { s.markup = v / 100; act("SetMarkup", { v }); sound("uimenufocus"); }
+		else if (el.id === "wage") { const h = s.hires.find((x) => x.id === +el.dataset.id); if (h) h.wage = v; act("SetWage", { id: +el.dataset.id, v }); sound("itmgolddownsd"); }
 		else if (el.id === "ground") { s.ground.reach = v * 70; act("SetGround", { v: Math.round(v * 70) }); }
 		else if (el.dataset && el.dataset.cfg) { S.cfg[el.dataset.cfg] = v; send("ui", { cfg: el.dataset.cfg, v }); if (el.dataset.cfg === "uiScale") fit(); }
 		else if (el.id === "shopName") { const n = el.value.trim(); if (!n) { el.value = s.name; toast(t("A shop needs a name"), "warn"); return; } if (n !== s.name) { act("Rename", { t: n }); s.name = n; sound("itmnotepageturn"); toast(t("Renamed")); render("keep"); } }

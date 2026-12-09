@@ -989,13 +989,13 @@ namespace Staff
 					if (it->lastPaidDay < 0) {
 						it->lastPaidDay = today;
 					}
-					// A day's pay: a tenth of what the shop took that day (since they were last paid). Nothing taken,
-					// nothing owed
+					// A day's pay: their wage (set in the ledger), for each day since they were last paid
 					bool      quit = false;
-					const int pay = static_cast<int>(std::lround(s.wageTakings * 0.10));
+					int       pay = 0;
 					bool      paidDay = false;
 					if (it->lastPaidDay < today) {
-						it->lastPaidDay = today;  // (days away: the takings of them all, paid once)
+						pay = std::clamp(it->wage, kWageMin, kWageMax) * (today - it->lastPaidDay);
+						it->lastPaidDay = today;
 						paidDay = true;
 						dayEnded = true;
 					}
@@ -1003,7 +1003,7 @@ namespace Staff
 						if (s.till >= pay) {
 							s.till -= pay;
 							it->unpaid = 0;
-							Shops::AddLog(s, Lang::F("{name}'s pay, a tenth of the takings", fmt::arg("name", NameOf(it->actor))), -pay);
+							Shops::AddLog(s, Lang::F("{name}'s pay", fmt::arg("name", NameOf(it->actor))), -pay);
 						} else {
 							++it->unpaid;
 							it->owed += pay;
@@ -1062,10 +1062,18 @@ namespace Staff
 		return true;
 	}
 
-	int WageFor(const RE::Actor* a_actor)
+	int WageFor(const RE::Actor*) { return kWageDefault; }
+
+	bool SetWage(Shops::Shop& a_shop, RE::FormID a_actor, int a_gold)
 	{
-		const int level = a_actor ? a_actor->GetLevel() : 1;
-		return std::clamp(10 + level / 2, 10, 50);
+		for (auto& h : a_shop.hires) {
+			if (h.actor == a_actor) {
+				h.wage = std::clamp(a_gold, kWageMin, kWageMax);
+				spdlog::info("Staff: {}'s wage at {} set to {} gold a day", NameOf(h.actor), a_shop.name, h.wage);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	std::string NameOf(RE::FormID a_actor)
@@ -1188,8 +1196,8 @@ namespace Staff
 		h.lastPaidDay = Day(World::Hours());
 		a_shop.hires.push_back(h);
 		a_shop.state.staff = static_cast<int>(a_shop.hires.size());
-		Shops::AddLog(a_shop, Lang::F("Took on {name} for a tenth of each day's takings", fmt::arg("name", NameOf(a_actor))), 0);
-		World::Notify(Lang::F("{name} works for {shop} now (a tenth of each day's takings)", fmt::arg("name", NameOf(a_actor)), fmt::arg("shop", a_shop.name)));
+		Shops::AddLog(a_shop, Lang::F("Took on {name} for {gold} gold a day", fmt::arg("name", NameOf(a_actor)), fmt::arg("gold", kWageDefault)), 0);
+		World::Notify(Lang::F("{name} works for {shop} now ({gold} gold a day)", fmt::arg("name", NameOf(a_actor)), fmt::arg("shop", a_shop.name), fmt::arg("gold", kWageDefault)));
 		return true;
 	}
 

@@ -37,6 +37,46 @@ namespace Bard
 			return vm->DispatchMethodCall2(handle, "BardSongsScript", a_fn, args, none);
 		}
 
+		int Today() { return static_cast<int>(std::floor(World::Hours() / 24.0)); }
+
+		// Each day's pay, for every tavern with a bard (wherever you are): from the till, what it's short from your
+		// purse; days away, each of them. Not enough in both, and they go
+		void Wages()
+		{
+			const int today = Today();
+			for (auto& s : Shops::All()) {
+				if (s.bard < 0 || s.bard >= static_cast<int>(std::size(EspIds::kBards))) {
+					continue;
+				}
+				if (s.bardPaidDay < 0 || s.bardPaidDay > today) {
+					s.bardPaidDay = today;
+					continue;
+				}
+				if (s.bardPaidDay == today) {
+					continue;
+				}
+				const int   days = today - s.bardPaidDay;
+				const int   pay = kWage * days;
+				const char* name = EspIds::kBards[s.bard].name;
+				auto*       player = RE::PlayerCharacter::GetSingleton();
+				const int   fromTill = (std::min)(s.till, pay);
+				const int   purse = player ? static_cast<int>(player->GetGoldAmount()) : 0;
+				if (pay - fromTill > purse) {
+					spdlog::info("Bard: {} at {} unpaid ({} gold for {} day(s): the till {}, your purse {}): gone", name, s.name, pay, days, s.till, purse);
+					World::Notify(Lang::F("{name} left {shop}: not paid", fmt::arg("name", name), fmt::arg("shop", s.name)));
+					LetGo(s);
+					continue;
+				}
+				s.till -= fromTill;
+				if (pay - fromTill > 0 && player) {
+					player->RemoveItem(World::Gold(), pay - fromTill, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+				}
+				s.bardPaidDay = today;
+				Shops::AddLog(s, Lang::F("{name}'s pay", fmt::arg("name", name)), -pay);
+				spdlog::info("Bard: {} at {} paid {} gold for {} day(s) ({} from the till, {} from your purse)", name, s.name, pay, days, fromTill, pay - fromTill);
+			}
+		}
+
 		RE::TESNPC* BaseOf(int a_which)
 		{
 			if (a_which < 0 || a_which >= static_cast<int>(std::size(EspIds::kBards)) || !EspIds::kBards[a_which].npc) {
@@ -122,10 +162,10 @@ namespace Bard
 		}
 		auto*     player = RE::PlayerCharacter::GetSingleton();
 		const int purse = player ? static_cast<int>(player->GetGoldAmount()) : 0;
-		const int fromYou = (std::min)(purse, kFee);
-		const int fromTill = kFee - fromYou;
+		const int fromYou = (std::min)(purse, kWage);
+		const int fromTill = kWage - fromYou;
 		if (fromTill > a_s.till) {
-			a_why = Lang::F("{gold} gold to take them on: not enough in your purse and the till", fmt::arg("gold", kFee));
+			a_why = Lang::F("{gold} gold for their first day: not enough in your purse and the till", fmt::arg("gold", kWage));
 			return false;
 		}
 		if (a_s.bard >= 0) {
@@ -137,10 +177,11 @@ namespace Bard
 		}
 		a_s.bard = a_which;
 		a_s.bardRef = 0;
+		a_s.bardPaidDay = Today();  // (today's paid)
 		const char* name = EspIds::kBards[a_which].name;
-		Shops::AddLog(a_s, Lang::F("{name} hired to play", fmt::arg("name", name)), -kFee);
+		Shops::AddLog(a_s, Lang::F("{name} hired to play (the first day's pay)", fmt::arg("name", name)), -kWage);
 		World::Notify(Lang::F("{name} will play at {shop}", fmt::arg("name", name), fmt::arg("shop", a_s.name)));
-		spdlog::info("Bard: {} hired at {} ({} gold: {} from your purse, {} from the till); voice {}", name, a_s.name, kFee, fromYou, fromTill, VoiceOf(a_which));
+		spdlog::info("Bard: {} hired at {} ({} gold: {} from your purse, {} from the till); voice {}", name, a_s.name, kWage, fromYou, fromTill, VoiceOf(a_which));
 		g_playingShop = 0;  // (in now: put in their place and started on the next look)
 		return true;
 	}
@@ -162,6 +203,20 @@ namespace Bard
 		a_s.bardRef = 0;
 	}
 
+	bool Playing(int a_shop, RE::NiPoint3& a_at)
+	{
+		if (!a_shop || g_playingShop != a_shop || g_pending) {
+			return false;
+		}
+		auto* s = Shops::ById(a_shop);
+		auto* a = s ? RefOf(*s) : nullptr;
+		if (!a) {
+			return false;
+		}
+		a_at = a->GetPosition();
+		return true;
+	}
+
 	void Forget()
 	{
 		g_playingShop = 0;
@@ -170,6 +225,11 @@ namespace Bard
 
 	void Tick(float a_dt)
 	{
+		static float s_wagesIn = 0.0f;
+		if ((s_wagesIn -= a_dt) <= 0.0f) {
+			s_wagesIn = 5.0f;
+			Wages();
+		}
 		auto* s = Shops::Current();
 		auto* player = RE::PlayerCharacter::GetSingleton();
 		auto* cell = player ? player->GetParentCell() : nullptr;
@@ -186,8 +246,9 @@ namespace Bard
 		}
 		g_checkIn = 1.0f;
 		auto* a = RefOf(*s);
-		if (!a || a->GetParentCell() != cell) {
-			// (in the room, where they stand to play: made the first time, else brought in)
+		if (!a || a->GetParentCell() != cell || g_playingShop != s->id) {
+			// (in the room, where they stand to play: made the first time, else brought in; and to their place each time
+			// you come in, wherever they'd been left)
 			RE::NiPoint3 at;
 			float        yaw = 0.0f;
 			if (!Customers::StageSpot(*s, at, yaw)) {
@@ -202,7 +263,7 @@ namespace Bard
 				}
 				s->bardRef = a->GetFormID();
 				spdlog::info("Bard: {} ({:08X}) made, in {}", EspIds::kBards[s->bard].name, a->GetFormID(), s->name);
-			} else {
+			} else if (a->GetParentCell() != cell) {
 				a->MoveTo(player);
 			}
 			World::MoveRef(a, at, yaw);
