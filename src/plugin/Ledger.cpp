@@ -1595,6 +1595,20 @@ namespace Ledger
 
 	bool IsOpen() { return g_open.load() || WebUi::IsOpen(); }
 
+	namespace
+	{
+		std::atomic<bool> g_keyOn{ true };  // false while Hearthhub's launcher has the ledger key
+	}
+
+	bool KeyEnabled() { return g_keyOn; }
+
+	void SetKeyEnabled(bool a_on)
+	{
+		if (g_keyOn.exchange(a_on) != a_on) {
+			spdlog::info("Ledger key {}", a_on ? "opens the ledger again" : "handed to Hearthhub (it still cancels placing and closes the ledger)");
+		}
+	}
+
 	void Open()
 	{
 		if (IsOpen() || Placement::Active()) {

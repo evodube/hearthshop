@@ -18,6 +18,8 @@ namespace Ledger
 	void Toggle();
 	void OpenFurnish();
 	void OpenWhenPlaying();  // as soon as the game is running again (from another mod's menu)
+	bool KeyEnabled();       // the ledger key opens the ledger (false while Hearthhub's launcher has it: see Hub.cpp)
+	void SetKeyEnabled(bool a_on);  // any thread
 	void Tick();             // (from the game's update: a pending open)  // straight to the shop you're in, its Furnish page
 
 	// ---- shared with the Magelight page (WebUi.h): the same text and the same workings

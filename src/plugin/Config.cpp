@@ -1,6 +1,7 @@
 // Hearthshop - run your own shop in Skyrim Special Edition.
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Config.h"
+#include "Hub.h"
 
 namespace Config
 {
@@ -137,6 +138,7 @@ namespace Config
 	void Save()
 	{
 		const auto& v = g_values;
+		Hub::KeyChanged();  // (Hearthhub's settings show the ledger key)
 		PutK("Keys", "Ledger", v.ledgerKey);
 		PutK("Keys", "TurnLeft", v.rotateLeftKey);
 		PutK("Keys", "TurnRight", v.rotateRightKey);

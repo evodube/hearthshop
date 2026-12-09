@@ -12,6 +12,7 @@
 // You should have received a copy of the GNU General Public License along with this program (LICENSE.txt).
 // If not, see <https://www.gnu.org/licenses/>.
 
+#include "Hub.h"
 #include "Chatter.h"
 #include "Config.h"
 #include "Customers.h"
@@ -223,8 +224,8 @@ namespace
 								}
 							}
 						}
-					} else if (Config::Get().ledgerKey > 0 && code == Config::Get().ledgerKey) {
-						Ledger::Toggle();
+					} else if (Config::Get().ledgerKey > 0 && code == Config::Get().ledgerKey && Ledger::KeyEnabled()) {
+						Ledger::Toggle();  // (not while Hearthhub's launcher has the key: it opens the ledger then)
 					}
 				} else if (e->GetDevice() == RE::INPUT_DEVICE::kMouse) {
 					using MouseKey = RE::BSWin32MouseDevice::Key;
@@ -334,6 +335,7 @@ namespace
 		switch (a_msg->type) {
 		case SKSE::MessagingInterface::kPostLoad:
 			Menu::Register();
+			Hub::Register();  // Hearthhub's launcher, if it's installed (every plugin is loaded by now)
 			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			Lang::Load();  // (before anything's said, and before the ledger's fonts)
