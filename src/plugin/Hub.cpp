@@ -33,7 +33,7 @@ namespace Hub
 		e.id = kId;
 		e.modName = "Hearthshop";
 		e.label = "Shop ledger";
-		e.description = "Buy, run and furnish your shops; settings";
+		e.description = "Buy, run and furnish your shops";
 		e.nativeKey = g_keyName.c_str();
 		e.accent = 0x9BC48A;
 		e.Open = [](void*) {
