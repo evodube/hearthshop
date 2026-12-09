@@ -47,7 +47,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
-body { color: var(--text); font: 16px/1.45 var(--sans); user-select: none; -webkit-user-select: none; }
+body { color: var(--text); font: 16px/1.45 var(--sans); user-select: none; -webkit-user-select: none; cursor: default; }
+input, textarea { cursor: text; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 input { font: inherit; color: var(--text); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }

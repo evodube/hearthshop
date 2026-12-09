@@ -7,6 +7,7 @@
 #include "Config.h"
 #include "Customers.h"
 #include "Flyers.h"
+#include "GameCursor.h"
 #include "EspIds.h"
 #include "Goods.h"
 #include "Icons.h"
@@ -1162,19 +1163,23 @@ namespace WebUi
 		if (Host(2900)) {
 			g_api->SetViewSounds(g_view, "UIJournalOpen", "UIJournalClose");
 		}
-		if (Host(3101)) {
-			// Hearthcooking's pointer: a pale arrow with a dark rim (img/cursor.png, drawn 4x: its tip at 6,6)
+		// The cursor the game shows (its Interface\cursormenu.swf: a cursor mod's, read on the spot, or the vanilla one the
+		// page ships a drawing of) instead of Magelight's arrow, as in the game's menus and Hearthsworn; the I-beam stays
+		// over text fields
+		if (Host(3100) && g_api->QueryCapability("cursor") == 1) {
+			GameCursor::Found gc;
+			const bool        own = GameCursor::Read(gc);
+			ML::CursorDesc    cd{};
+			cd.size = sizeof(cd);
+			cd.hotspotX = own ? gc.hotX : 1.0f;
+			cd.hotspotY = own ? gc.hotY : 1.0f;
+			cd.height = own ? gc.height : 58.0f;  // (vanilla: 42 px in a 640x480 movie, placed at 0.62)
+			cd.pressShrink = true;
 			for (const auto state : { ML::kCursorArrow, ML::kCursorPointer }) {
-				ML::CursorDesc cd{};
-				cd.size = sizeof(cd);
 				cd.state = state;
-				cd.imagePath = "img/cursor.png";
-				cd.hotspotX = 6.0f;
-				cd.hotspotY = 6.0f;
-				cd.height = 28.0f;
-				cd.pressShrink = true;
+				cd.imagePath = !own ? "img/cursor.png" : state == ML::kCursorPointer ? gc.pointer.c_str() : gc.arrow.c_str();
 				if (const auto r = g_api->SetViewCursor(g_view, &cd); r != ML::Result::Ok) {
-					spdlog::info("Ledger page: Magelight's own pointer kept ({})", static_cast<int>(r));
+					spdlog::info("Ledger page: the game's cursor wasn't taken ({}): Magelight's arrow", g_api->GetLastErrorMessage(g_mod));
 					break;
 				}
 			}
