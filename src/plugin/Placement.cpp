@@ -850,7 +850,9 @@ namespace Placement
 				}
 				a_hit = World::ByID(on);  // (aimed at a good: the board it's on)
 			}
-			if (!a_hit || std::find(s->furniture.begin(), s->furniture.end(), a_hit->GetFormID()) == s->furniture.end()) {
+			// (a piece of the shop's; or a market stall's own counter, its table top)
+			const bool stallTop = a_hit && sim::IsStall(s->kind) && a_hit->GetFormID() == s->building;
+			if (!a_hit || (!stallTop && std::find(s->furniture.begin(), s->furniture.end(), a_hit->GetFormID()) == s->furniture.end())) {
 				return false;
 			}
 			if (RackSlot(a_p, a_hit, a_point, a_self, a_out, a_yaw)) {
@@ -1274,6 +1276,15 @@ namespace Placement
 						return true;  // (on a board, beside another, or on a stack)
 					}
 					at = h.point - cd * 4.0f;
+					// (Shift + wheel: further or nearer along the floor from where you look. The aim found the floor nearer
+					// than its reach, so the reach alone had changed nothing)
+					if (std::fabs(a_p.push) > 0.5f) {
+						RE::NiPoint3 flat(cd.x, cd.y, 0.0f);
+						if (const float fl = flat.Length(); fl > 0.01f) {
+							at += flat * (a_p.push / fl);
+							aimedAt = false;  // (a rug: the floor found under it there, not where the aim touched)
+						}
+					}
 				}
 				a_p.onBoard = false;
 				a_p.slopeX = a_p.slopeY = 0.0f;
