@@ -3870,6 +3870,32 @@ namespace Customers
                         sides.push_back(o.second);
                     }
                 }
+                // The piece in sight from where they'd stand: a line from their eyes to its middle meets it (or what's
+                // on it, or another of the shop's pieces) before anything else. A wall between, and that side's no
+                // side of it: one took things off a shelf through the wall behind it, from the room beyond
+                auto inSight = [&](const sim::Vec2& a_spot) {
+                    const auto& bd = r->GetBaseObject()->boundData;
+                    const float midZ = r->GetPosition().z + 0.5f * static_cast<float>(bd.boundMin.z + bd.boundMax.z) * r->GetScale();
+                    const RE::NiPoint3 eye{ a_spot.x, a_spot.y, a_spot.z + 110.0f };
+                    const RE::NiPoint3 mid{ c.x, c.y, (std::max)(midZ, a_spot.z + 40.0f) };
+                    World::Hit hit;
+                    if (!World::Ray(eye, mid, hit, actor)) {
+                        return true;
+                    }
+                    if (hit.ref == r || (hit.ref && hit.ref->As<RE::Actor>())) {
+                        return true;
+                    }
+                    if (hit.ref) {
+                        auto* hb = hit.ref->GetBaseObject();
+                        if (hb && !hb->Is(RE::FormType::Static) && !hb->Is(RE::FormType::MovableStatic)) {
+                            return true;  // (goods on it, a piece of the shop's: not a wall)
+                        }
+                        if (CatalogEntryOf(hit.ref)) {
+                            return true;  // (another of the shop's pieces, beside it)
+                        }
+                    }
+                    return false;
+                };
                 // At the middle of its face only, never slid along it to one end (one customer a piece: nobody else
                 // there to make room for, and off to one side they looked at the end of it, or at the wall beside it)
                 for (const int sd : sides) {
@@ -3884,6 +3910,10 @@ namespace Customers
                     }
                     if (!ok) {
                         spot = g_grid.SideSpot(c, hx, hy, yaw, 30.0f, at, ok, sd, true);
+                    }
+                    if (ok && !inSight(spot)) {
+                        Log(fmt::format("  {:08X}: side {} is behind a wall from it (at {:.0f},{:.0f}): not that side", a_ref, sd, spot.x, spot.y));
+                        ok = false;
                     }
                     a_v.path = ok ? FindWay(a_v, at, spot) : std::vector<sim::Vec2>{};
                     if (ok && !a_v.path.empty()) {
