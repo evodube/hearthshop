@@ -99,6 +99,8 @@ namespace Shops
 		int            bard = -1;             // the tavern's bard (EspIds::kBards), hired in its ledger; -1: none
 		RE::FormID     bardRef = 0;           // where they are (made the first time you're in with them hired)
 		int            bardPaidDay = -1;      // the last day the bard was paid for (Bard::kWage a day)
+		int            bardUnpaid = 0;        // days the bard has gone unpaid (past Staff::kOverdueDays: they leave)
+		int            bardOwed = 0;          // gold owed the bard for them
 		float          groundReach = 350.0f;  // how far past its walls the ground is eased back into the land (350: 5 m, the most)
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 		// what customers asked for that wasn't out (Config orders): brought from your pack (the ledger) by the day it's

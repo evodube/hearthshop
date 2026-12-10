@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 23;
+	constexpr std::uint32_t kShopsVersion = 24;
 
 	namespace
 	{
@@ -363,7 +363,7 @@ namespace Shops
 		s.worldspace = ws ? ws->GetFormID() : 0;
 		s.state.kind = a_kind;
 		s.state.markup = sim::Profile(a_kind).suggestedMarkup;
-		s.state.reputation = 25.0f;
+		s.state.reputation = 0.0f;  // (unknown: word of it, flyers and sales, makes its name)
 		s.state.wealth = WealthAt(s.pos, ws);
 		s.state.open = false;
 		const double now = World::Hours();
@@ -2209,6 +2209,8 @@ namespace Shops
 			W(a_i, static_cast<std::int32_t>(s.bard));
 			W(a_i, s.bardRef);
 			W(a_i, static_cast<std::int32_t>(s.bardPaidDay));  // (version 22)
+			W(a_i, static_cast<std::int32_t>(s.bardUnpaid));   // (version 24)
+			W(a_i, static_cast<std::int32_t>(s.bardOwed));
 		}
 	}
 
@@ -2491,6 +2493,10 @@ namespace Shops
 							ok = ok && R(a_i, f);
 						}
 					}
+				}
+				if (std::int32_t u = 0, o = 0; ok && a_version >= 24 && (ok = R(a_i, u) && R(a_i, o))) {
+					s.bardUnpaid = (std::max)(0, static_cast<int>(u));
+					s.bardOwed = (std::max)(0, static_cast<int>(o));
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

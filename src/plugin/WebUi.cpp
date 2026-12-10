@@ -545,7 +545,7 @@ namespace WebUi
 				j.EndArr();
 				// the tavern's bard: who's playing, and the four to choose from
 				if (s.kind == sim::ShopKind::Tavern) {
-					j.KI("bard", s.bard).KI("bardWage", Bard::kWage);
+					j.KI("bard", s.bard).KI("bardWage", Bard::kWage).KI("bardUnpaid", s.bardOwed > 0 ? s.bardUnpaid : 0).KI("bardOwed", s.bardOwed);
 					j.K("bards").Arr();
 					for (int i = 0; i < static_cast<int>(std::size(EspIds::kBards)); ++i) {
 						const auto& b = EspIds::kBards[i];

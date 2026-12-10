@@ -113,7 +113,7 @@ namespace sim
 	{
 		ShopKind kind = ShopKind::GeneralGoods;
 		float    markup = 1.0f;       // the player's price, x the item's value
-		float    reputation = 25.0f;  // 0..100
+		float    reputation = 0.0f;   // 0..100 (a new shop: unknown)
 		float    wealth = 1.0f;       // the town: 0.6 poor (Winterhold) .. 1.4 rich (Solitude)
 		bool     open = false;
 		int      staff = 0;           // hired hands (0..2): more trade (they serve while you're away, keep it stocked)

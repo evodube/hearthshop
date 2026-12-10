@@ -233,6 +233,7 @@
 			const btn = on ? '<button class="btn sm danger hold" data-hold="letBardGo" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
 			return '<div class="person' + (on ? " on" : "") + '"><div class="ph">' + (b.id ? portrait(b) : SIL[b.female ? "f" : "m"]) + '</div><div class="bd"><div class="nm">' + esc(b.name) + '</div><div class="wg">' + esc(b.people + " \u00b7 " + (b.female ? t("Female") : t("Male"))) + (on ? " \u00b7 " + esc(t("Playing here")) : "") + "</div>" + btn + "</div></div>";
 		}).join("") + "</div>";
+		if (s.bardOwed > 0) h += '<div class="alert mt">' + ico("warn") + '<div class="grow">' + esc(tf("Pay overdue {days} days ({gold} gold): paid from the till, or your purse, as soon as there's enough. Over a week without pay and they leave.", { days: s.bardUnpaid, gold: s.bardOwed })) + "</div></div>";
 		return h;
 	}
 

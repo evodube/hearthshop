@@ -7,6 +7,7 @@
 #include "Lang.h"
 #include "Pictures.h"
 #include "Shops.h"
+#include "Staff.h"
 #include "World.h"
 
 namespace Bard
@@ -41,7 +42,8 @@ namespace Bard
 		int Today() { return static_cast<int>(std::floor(World::Hours() / 24.0)); }
 
 		// Each day's pay, for every tavern with a bard (wherever you are): from the till, what it's short from your
-		// purse; days away, each of them. Not enough in both, and they go
+		// purse; days away, each of them. Not enough in both, and it's owed: paid as soon as there's enough, and a week
+		// overdue (Staff::kOverdueDays) they go, as a hired hand does
 		void Wages()
 		{
 			const int today = Today();
@@ -53,28 +55,48 @@ namespace Bard
 					s.bardPaidDay = today;
 					continue;
 				}
-				if (s.bardPaidDay == today) {
-					continue;
-				}
-				const int   days = today - s.bardPaidDay;
-				const int   pay = kWage * days;
 				const char* name = EspIds::kBards[s.bard].name;
 				auto*       player = RE::PlayerCharacter::GetSingleton();
-				const int   fromTill = (std::min)(s.till, pay);
-				const int   purse = player ? static_cast<int>(player->GetGoldAmount()) : 0;
-				if (pay - fromTill > purse) {
-					spdlog::info("Bard: {} at {} unpaid ({} gold for {} day(s): the till {}, your purse {}): gone", name, s.name, pay, days, s.till, purse);
-					World::Notify(Lang::F("{name} left {shop}: not paid", fmt::arg("name", name), fmt::arg("shop", s.name)));
-					LetGo(s);
-					continue;
+				// from the till, what it's short from your purse; false: not enough in both (nothing taken)
+				auto take = [&](int a_gold, int& a_fromTill) {
+					a_fromTill = (std::min)(s.till, a_gold);
+					const int purse = player ? static_cast<int>(player->GetGoldAmount()) : 0;
+					if (a_gold - a_fromTill > purse) {
+						return false;
+					}
+					s.till -= a_fromTill;
+					if (a_gold - a_fromTill > 0 && player) {
+						player->RemoveItem(World::Gold(), a_gold - a_fromTill, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+					}
+					return true;
+				};
+				if (s.bardPaidDay < today) {
+					const int days = today - s.bardPaidDay;
+					const int pay = kWage * days;
+					s.bardPaidDay = today;
+					if (int fromTill = 0; take(pay, fromTill)) {
+						Shops::AddLog(s, Lang::F("{name}'s pay", fmt::arg("name", name)), -pay);
+						spdlog::info("Bard: {} at {} paid {} gold for {} day(s) ({} from the till, {} from your purse)", name, s.name, pay, days, fromTill, pay - fromTill);
+					} else {
+						s.bardUnpaid += days;
+						s.bardOwed += pay;
+						Shops::AddLog(s, Lang::F("{name} went unpaid (the till was short)", fmt::arg("name", name)), 0);
+						spdlog::info("Bard: {} at {} unpaid for {} day(s): {} days overdue, {} gold owed", name, s.name, days, s.bardUnpaid, s.bardOwed);
+						if (s.bardUnpaid > Staff::kOverdueDays) {
+							World::Notify(Lang::F("{name} left {shop}: over a week without pay", fmt::arg("name", name), fmt::arg("shop", s.name)));
+							LetGo(s);
+							continue;
+						}
+					}
 				}
-				s.till -= fromTill;
-				if (pay - fromTill > 0 && player) {
-					player->RemoveItem(World::Gold(), pay - fromTill, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+				// what's owed, as soon as there's enough
+				if (int fromTill = 0; s.bardOwed > 0 && take(s.bardOwed, fromTill)) {
+					Shops::AddLog(s, Lang::F("{name} paid what was owed", fmt::arg("name", name)), -s.bardOwed);
+					World::Notify(Lang::F("{name} paid: {gold} gold", fmt::arg("name", name), fmt::arg("gold", s.bardOwed)));
+					spdlog::info("Bard: {} at {} paid {} gold owed ({} from the till)", name, s.name, s.bardOwed, fromTill);
+					s.bardOwed = 0;
+					s.bardUnpaid = 0;
 				}
-				s.bardPaidDay = today;
-				Shops::AddLog(s, Lang::F("{name}'s pay", fmt::arg("name", name)), -pay);
-				spdlog::info("Bard: {} at {} paid {} gold for {} day(s) ({} from the till, {} from your purse)", name, s.name, pay, days, fromTill, pay - fromTill);
 			}
 		}
 
@@ -179,6 +201,8 @@ namespace Bard
 		a_s.bard = a_which;
 		a_s.bardRef = 0;
 		a_s.bardPaidDay = Today();  // (today's paid)
+		a_s.bardUnpaid = 0;
+		a_s.bardOwed = 0;
 		const char* name = EspIds::kBards[a_which].name;
 		Shops::AddLog(a_s, Lang::F("{name} hired to play (the first day's pay)", fmt::arg("name", name)), -kWage);
 		World::Notify(Lang::F("{name} will play at {shop}", fmt::arg("name", name), fmt::arg("shop", a_s.name)));
@@ -202,6 +226,8 @@ namespace Bard
 		Shops::AddLog(a_s, Lang::F("{name} let go", fmt::arg("name", EspIds::kBards[a_s.bard].name)), 0);
 		a_s.bard = -1;
 		a_s.bardRef = 0;
+		a_s.bardUnpaid = 0;
+		a_s.bardOwed = 0;
 	}
 
 	bool Playing(int a_shop, RE::NiPoint3& a_at)
