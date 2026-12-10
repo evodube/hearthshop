@@ -2,6 +2,7 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Bard.h"
 
+#include "Config.h"
 #include "Customers.h"
 #include "EspIds.h"
 #include "Lang.h"

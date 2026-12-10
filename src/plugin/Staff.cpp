@@ -4,6 +4,7 @@
 #include "Bard.h"
 
 #include "Chatter.h"
+#include "Config.h"
 #include "Customers.h"
 #include "Display.h"
 #include "Goods.h"

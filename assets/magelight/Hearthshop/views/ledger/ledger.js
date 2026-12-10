@@ -275,20 +275,19 @@
 		if (p.base) SHOWN.push(p.base);
 		return '<div class="piece ' + (cls || "") + '"><div class="pi">' + (p.base && S.pics && S.pics[p.base] ? picImg(S.pics[p.base]) : piece(p.cat)) + '</div><div class="nm">' + nm + '</div><div class="m">' + (p.m != null ? esc(tf("{metres} m", { metres: p.m.toFixed(0) })) : "") + '</div><div class="bt"><button class="btn sm ghost" data-act="renamePiece" data-id="' + p.id + '">' + ico("pen") + "</button>" + moveBtn + '<button class="btn sm danger hold" data-hold="removePiece" data-id="' + p.id + '" title="' + esc(t("Hold to put it away")) + '"><i class="fill"></i><span>' + esc(t("Remove")) + "</span></button></div></div>";
 	}
+	let furnWhere = null; // the Furnish page's tab, Inside or Outside, once picked (for that shop)
 	function pageFurnish(s) {
 		if (!s.canFurnish) return '<div class="alert soft">' + ico("warn") + "<div>" + esc(s.why || t("Go to the shop (inside it, or in its yard outside) to furnish it.")) + "</div></div>";
 		const key = (S.cfg.keys.find((k) => k.id === "workshopKey") || {}).name;
 		let h = '<div class="bench" style="margin-bottom:20px"><svg class="big" viewBox="0 0 96 96"><rect x="10" y="58" width="76" height="26" rx="4" fill="#2b1c12" stroke="#8c6a2b"/>' + [0, 1, 2, 3].map((i) => '<rect x="' + (14 + i * 18) + '" y="' + (30 + (i === 1 ? -8 : 0)) + '" width="14" height="24" rx="2" fill="' + (i === 1 ? "rgba(211,171,85,.35)" : "rgba(211,171,85,.12)") + '" stroke="#d3ab55"/>').join("") + '</svg><div class="grow"><div class="t">' + esc(t("The workshop bar")) + '</div><div class="s">' + esc(key ? tf("Press {key} in your shop for cards along the bottom of the screen while you walk about: pick a piece, put it down where you look.", { key }) : t("The workshop bar: cards along the bottom of the screen while you walk about (give it a key in Controls).")) + '</div></div><button class="btn gold" data-act="workshop" data-ml-sound="ok">' + ico("hammer") + esc(t("Open the workshop bar")) + "</button></div>";
 		if (s.blocked && !s.outside) h += '<div class="alert soft" style="margin-bottom:16px">' + ico("warn") + "<div>" + esc(t("Customers may not reach the counter or every shelf from the door: they'll look from where they can.")) + "</div></div>";
-		h += '<div class="grid g2"><div class="col">';
-		if (s.look) h += '<div class="sheet"><h2>' + esc(t("You were looking at")) + '</h2><div class="pieces">' + pieceRow(Object.assign({ m: null, move: true, custom: s.look.custom || "" }, s.look), s, "look") + "</div></div>";
-		const lists = s.outside ? [[s.yard, t("Outside, in the yard"), t("Nothing out here yet. Furniture, decor and lights can go anywhere inside the yard's edge.")], [s.furniture, t("Inside"), t("Nothing inside yet.")]] : [[s.furniture, t("Inside"), t("Nothing yet. Place a shelf and a counter to start.")], [s.yard, t("Outside, in the yard"), ""]];
-		lists.forEach(([list, title, none], i) => {
-			if (i === 1 && !list.length && !none) return;
-			if (i === 1) h += '</div><div class="col">';
-			h += '<div class="sheet"><h2>' + esc(title) + '<span class="aside">' + esc(tf("{count} pieces, nearest first", { count: list.length })) + '</span></h2><div class="pieces">' + (list.length ? list.slice().sort((a, b) => a.m - b.m).map((p) => pieceRow(p, s)).join("") : '<div class="note">' + esc(none) + "</div>") + "</div></div>";
-		});
-		h += "</div></div>";
+		// two tabs, Inside and Outside: the side you're on to start with, then whichever you pick
+		const where = furnWhere && furnWhere.shop === s.id ? furnWhere.v : s.outside ? "out" : "in";
+		const tabs = [["in", t("Inside"), s.furniture.length], ["out", t("Outside, in the yard"), s.yard.length]];
+		h += '<div class="seg" style="margin-bottom:16px">' + tabs.map(([k, l, n]) => '<button class="' + (where === k ? "on" : "") + '" data-act="furnTab" data-v="' + k + '">' + esc(l) + " (" + n + ")</button>").join("") + "</div>";
+		if (s.look) h += '<div class="sheet" style="margin-bottom:16px"><h2>' + esc(t("You were looking at")) + '</h2><div class="pieces">' + pieceRow(Object.assign({ m: null, move: true, custom: s.look.custom || "" }, s.look), s, "look") + "</div></div>";
+		const [list, title, none] = where === "out" ? [s.yard, t("Outside, in the yard"), t("Nothing out here yet. Furniture, decor and lights can go anywhere inside the yard's edge.")] : [s.furniture, t("Inside"), s.outside ? t("Nothing inside yet.") : t("Nothing yet. Place a shelf and a counter to start.")];
+		h += '<div class="sheet"><h2>' + esc(title) + '<span class="aside">' + esc(tf("{count} pieces, nearest first", { count: list.length })) + '</span></h2><div class="pieces">' + (list.length ? list.slice().sort((a, b) => a.m - b.m).map((p) => pieceRow(p, s)).join("") : '<div class="note">' + esc(none) + "</div>") + "</div></div>";
 		return h;
 	}
 
@@ -656,6 +655,7 @@
 		bind: (el) => { U.capture = U.capture === el.dataset.v ? null : el.dataset.v; escCapture(!!U.capture); render("keep"); },
 		unbind: (el) => { const k = S.cfg.keys.find((x) => x.id === el.dataset.v); k.code = 0; k.name = ""; send("ui", { key: k.id, v: 0 }); sound("uiselectoff"); render("keep"); },
 		cfg: (el) => { const k = el.dataset.key; S.cfg[k] = !S.cfg[k]; sound(S.cfg[k] ? "uiselecton" : "uiselectoff"); send("ui", { cfg: k, v: S.cfg[k] ? 1 : 0 }); render("keep"); },
+		furnTab: (el) => { furnWhere = { shop: (shop() || {}).id, v: el.dataset.v }; sound("uimenufocus"); render("keep"); },
 		cfgPick: (el) => { const k = el.dataset.key; S.cfg[k] = +el.dataset.v; sound("uimenufocus"); send("ui", { cfg: k, v: S.cfg[k] }); look(); render("keep"); },
 		modalOk: () => { const M = U.modal; const i = $("modalIn"); U.modal = null; renderModal(); escCapture(!!(U.inspect || U.editName)); if (M && M.run) M.run(M.kind === "amount" ? +i.value : M.kind === "number" ? Math.max(M.min, Math.min(M.max, Math.round((+i.value || M.value) / M.step) * M.step)) : i ? i.value.trim() : ""); },
 		modalStep: (el) => { const M = U.modal, i = $("modalIn"); if (!M || !i) return; i.value = Math.max(M.min, Math.min(M.max, (+i.value || M.value) + +el.dataset.v)); sound("uimenufocus"); },
