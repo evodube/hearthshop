@@ -2516,6 +2516,11 @@
     "info": {
       "id": "F04",
       "response": "Hm. I'll have a look."
+    },
+    "given": {
+      "id": "F05",
+      "edid": "HSFlyerGivenFaction",
+      "_comment": "Hidden: everyone handed a flyer is put in it (rank 0), and the line isn't offered them again (the flyer itself is gone: taken from your pack, not put in theirs)"
     }
   },
   "chatter": {

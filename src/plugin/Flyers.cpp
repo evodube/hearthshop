@@ -153,6 +153,10 @@ namespace Flyers
 			}
 			// one, out of your pack and gone: nothing put in theirs (the word of it is Hearthshop's to keep: known, reach)
 			player->RemoveItem(book, 1, RE::ITEM_REMOVE_REASON::kRemove, pick, nullptr);
+			// and the line not offered them again (its condition: not in this faction)
+			if (auto* given = RE::TESForm::LookupByID<RE::TESFaction>(World::Ours(EspIds::kFlyerGiven))) {
+				a_a->AddToFaction(given, 0);
+			}
 			if (!shop) {
 				return;
 			}

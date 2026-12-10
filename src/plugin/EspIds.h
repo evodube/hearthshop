@@ -96,6 +96,7 @@ namespace EspIds
 	inline constexpr std::uint32_t kCustomerSitPackage = 0xF10;  // PACK: sat in their linked ref (a seat by a table), any time
 	inline constexpr std::uint32_t kFlyer = 0xF00;  // BOOK: a shop's flyer (its text the DLL's)
 	inline constexpr std::uint32_t kFlyerQuest = 0xF01;  // QUST: the line to give one (started if not running)
+	inline constexpr std::uint32_t kFlyerGiven = 0xF05;  // FACT: handed a flyer (the line not offered again)
 	struct Bard
 	{
 		std::uint32_t npc;  // NPC_ (local form ID)

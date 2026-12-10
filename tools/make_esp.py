@@ -1306,12 +1306,22 @@ def build(p, picks, out_esp, out_h):
             # GetItemCount (47) of the flyer: the player's 1 or more (run on a reference: the player), the one spoken
             # to's none
             ctda = lambda op, val, run, ref: Sub("CTDA", struct.pack("<B3sfHHIIIIi", op << 5, b"\0\0\0", float(val), 47, 0, book_id, 0, run, ref, -1))
+            # and not in the faction of those handed one already (GetInFaction, 71, on the one spoken to == 0): the
+            # flyer's gone once given (not in their pack), so this is how the line knows
+            given_id = OWN | int(fl["given"]["id"], 16) if "given" in fl else 0
+            if given_id:
+                tops["FACT"].append(Record("FACT", 0, given_id, [
+                    Sub("EDID", zstr(fl["given"]["edid"])),
+                    Sub("DATA", struct.pack("<I", 0x1)),  # (hidden from the player)
+                    Sub("CRVA", bytes(20))]))
+                flyer_h["given"] = given_id
+            notgiven = [Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0, b"\0\0\0", 0.0, 71, 0, given_id, 0, 0, 0, -1))] if given_id else []
             info = Record("INFO", 0, info_id, [
                 Sub("ENAM", struct.pack("<HH", 0x0001, 0)),  # (goodbye)
                 Sub("PNAM", struct.pack("<I", 0)), Sub("CNAM", struct.pack("<B", 0)),
                 Sub("TRDT", struct.pack("<II4sB3sIB3s", 0, 50, b"\0" * 4, 1, b"\0" * 3, 0, 0, b"\0" * 3)),
                 Sub("NAM1", zstr(fl["info"]["response"])), Sub("NAM2", zstr("")), Sub("NAM3", zstr("")),
-                ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)])
+                ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)] + notgiven)
             dials.append((dial, [info]))
             flyer_h.update(quest=quest_id, topic=topic_id, info=info_id)
             print(f"flyers: note {book_id & 0xFFFFFF:03X}, quest {quest_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, info {info_id & 0xFFFFFF:03X}")
@@ -1470,6 +1480,7 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kCustomerSitPackage = 0x{sit_h.get('package', 0) & 0xFFFFFF:03X};  // PACK: sat in their linked ref (a seat by a table), any time")
     L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
+    L.append(f"\tinline constexpr std::uint32_t kFlyerGiven = 0x{flyer_h.get('given', 0) & 0xFFFFFF:03X};  // FACT: handed a flyer (the line not offered again)")
     L.append("\tstruct Bard")
     L.append("\t{")
     L.append("\t\tstd::uint32_t npc;  // NPC_ (local form ID)")
