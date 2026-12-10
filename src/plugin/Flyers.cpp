@@ -236,6 +236,26 @@ namespace Flyers
 			a_why = Lang::F("Printing {count} costs {gold} gold", fmt::arg("count", n), fmt::arg("gold", cost));
 			return false;
 		}
+		// Your flyers as they are, each stack's extra data and its lock, before the game's handed more: printing for a
+		// second shop froze the game in the add (AddObjectToContainer, 36525 > 19262 > 15815 > ExtraDataList::SetCount
+		// 11471 > LockForWrite 66977, waiting for ever on a list's lock nobody else held). A stack whose lock is
+		// held is left be: nothing printed, said so, and logged (which stack, the lock as it stands)
+		{
+			bool held = false;
+			int  k = 0;
+			ForEachStack([&](RE::ExtraDataList* a_x, int a_n) {
+				const auto* lk = a_x ? reinterpret_cast<const volatile std::uint32_t*>(&a_x->GetLock()) : nullptr;
+				const std::uint32_t writer = lk ? lk[0] : 0, count = lk ? lk[1] : 0;
+				spdlog::info("Flyers: before printing for {}: stack {} \"{}\" x{} (extra data {}; its lock: writer thread {}, {:08X}){}", a_shop.name, k++,
+					NameOn(a_x), a_n, static_cast<const void*>(a_x), writer, count, writer || count ? " - HELD" : "");
+				held = held || writer || count;
+			});
+			if (held) {
+				a_why = Lang::T("The flyers in your pack are busy a moment: try again");
+				spdlog::warn("Flyers: a stack's lock is held: not printing for {} now (the game would wait on it for ever)", a_shop.name);
+				return false;
+			}
+		}
 		if (cost > 0) {
 			player->RemoveItem(World::Gold(), cost, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
 		}
@@ -246,7 +266,9 @@ namespace Flyers
 		if (n > 1) {
 			x->SetCount(static_cast<std::uint16_t>(n));
 		}
+		spdlog::info("Flyers: printing {} for {} (\"{}\", new extra data {}): into your pack...", n, a_shop.name, NameFor(a_shop), static_cast<const void*>(x));
 		player->AddObjectToContainer(book, x, n, nullptr);
+		spdlog::info("Flyers: printed; {} for {} on you now", InPack(a_shop), a_shop.name);
 		Shops::AddLog(a_shop, Lang::F("Had {count} flyers printed", fmt::arg("count", n)), 0);
 		return true;
 	}

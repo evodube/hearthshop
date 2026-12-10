@@ -836,6 +836,7 @@ namespace WebUi
 					Toast(Lang::T("It isn't on the shelves now"), "warn");
 				}
 			} else if (k == "PrintFlyers") {
+				spdlog::info("Ledger page: print {} flyers for {}", static_cast<int>(v), s->name);
 				if (!Flyers::Print(*s, v, why)) {
 					Toast(why, "warn");
 				}
