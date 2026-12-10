@@ -59,7 +59,7 @@ namespace Shops
 			RE::FormID actor = 0;
 			int        wage = 10;     // gold a day
 			int        lastPaidDay = -1;
-			int        unpaid = 0;    // days in a row they weren't paid (2: they quit)
+			int        unpaid = 0;    // days they've gone unpaid (past Staff::kOverdueDays: they quit)
 			int        owed = 0;      // the gold of those days, not paid them yet
 			RE::FormID lean = 0;      // her lean marker (persistent), the middle of where she goes about the shop: her
 			                          // link to it isn't kept by the save, so it's made again from this as a game loads

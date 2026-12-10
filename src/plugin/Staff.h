@@ -8,7 +8,7 @@ namespace Shops
 }
 
 // Hired hands: one per shop, anyone from the town who isn't busy with a quest. Paid a daily wage from the
-// till (two days unpaid and they quit). They keep the shop's hours (open in the morning, shut at night), serve while
+// till (a week overdue and they quit). They keep the shop's hours (open in the morning, shut at night), serve while
 // you're away (more trade), and while you're in the shop they're at work behind the counter: in an alias of
 // Hearthshop's own quest, whose packages have them lean on it, or stand and serve. Once you leave, they go back to
 // their own lives.
@@ -26,6 +26,7 @@ namespace Staff
 	int                    WageFor(const RE::Actor* a_actor);
 	// a hand's day's pay, set in the ledger: from 100 to 500 gold a day, 100 to start
 	inline constexpr int   kWageDefault = 100, kWageMin = 100, kWageMax = 500;
+	inline constexpr int   kOverdueDays = 7;  // days a hand will go unpaid; a day more and they quit
 	bool                   SetWage(Shops::Shop& a_shop, RE::FormID a_actor, int a_gold);
 	bool                   Hire(Shops::Shop& a_shop, RE::FormID a_actor, std::string& a_why);
 	// a hand needs somewhere to stand: a Hired Counter, with room behind it

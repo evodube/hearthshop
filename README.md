@@ -20,7 +20,7 @@ One DLL for SE 1.5.97, AE 1.6.x and 1.7.x, Steam and GOG. No VR.
   their fancy, pay at the counter and go back to where they were.
 - **Trade while you're away**: simulated hour by hour from the shop's kind, reputation, prices, stock and town.
 - **The ledger** (F7), the one menu and the one key: buy shops, furnish them, change settings and keys, open and close, set prices (with the town's fair price), see reputation, empty the
-  till (at the shop), stock by kind, best sellers and the day book. Rent and taxes come out of the till daily.
+  till (at the shop), stock by kind, best sellers and the day book. Rent and taxes (50 gold a day) come out of the till daily.
 - **Hearthhub** (optional, [evodube/hearthhub](https://github.com/evodube/hearthhub)): with it installed, the ledger joins its launcher (one key for all of evodube's menus) and F7 stops opening the ledger (it still closes it and cancels placing) until Hearthshop is unticked in Hearthhub's settings.
 
 Later: employees, events (thieves, big orders, rivals, festivals), expansion and chains, per-item prices,

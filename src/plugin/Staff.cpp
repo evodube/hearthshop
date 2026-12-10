@@ -978,7 +978,7 @@ namespace Staff
 						}
 					}
 				}
-				// the wages, from the till; two days unpaid and they're gone
+				// the wages, from the till; a week overdue (kOverdueDays) and on the next day they're gone
 				const int today = Day(now);
 				bool      dayEnded = false;
 				for (auto it = s.hires.begin(); it != s.hires.end();) {
@@ -987,10 +987,11 @@ namespace Staff
 					}
 					// A day's pay: their wage (set in the ledger), for each day since they were last paid
 					bool      quit = false;
-					int       pay = 0;
+					int       pay = 0, days = 0;
 					bool      paidDay = false;
 					if (it->lastPaidDay < today) {
-						pay = std::clamp(it->wage, kWageMin, kWageMax) * (today - it->lastPaidDay);
+						days = today - it->lastPaidDay;
+						pay = std::clamp(it->wage, kWageMin, kWageMax) * days;
 						it->lastPaidDay = today;
 						paidDay = true;
 						dayEnded = true;
@@ -1001,10 +1002,10 @@ namespace Staff
 							it->unpaid = 0;
 							Shops::AddLog(s, Lang::F("{name}'s pay", fmt::arg("name", NameOf(it->actor))), -pay);
 						} else {
-							++it->unpaid;
+							it->unpaid += days;
 							it->owed += pay;
 							Shops::AddLog(s, Lang::F("{name} went unpaid (the till was short)", fmt::arg("name", NameOf(it->actor))), 0);
-							quit = it->unpaid >= 2;
+							quit = it->unpaid > kOverdueDays;
 						}
 					}
 					// what's owed, paid from the till as soon as there's enough in it, wherever you are
@@ -1017,7 +1018,7 @@ namespace Staff
 						World::Notify(Lang::F("{name} paid: {gold} gold", fmt::arg("name", NameOf(it->actor)), fmt::arg("gold", owed)));
 					}
 					if (quit) {
-						World::Notify(Lang::F("{name} quit {shop}: two days without pay", fmt::arg("name", NameOf(it->actor)), fmt::arg("shop", s.name)));
+						World::Notify(Lang::F("{name} quit {shop}: over a week without pay", fmt::arg("name", NameOf(it->actor)), fmt::arg("shop", s.name)));
 						Shops::AddLog(s, Lang::F("{name} quit, unpaid", fmt::arg("name", NameOf(it->actor))), 0);
 						const RE::FormID gone = it->actor;
 						for (auto w = g_work.begin(); w != g_work.end();) {
