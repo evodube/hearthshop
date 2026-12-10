@@ -346,6 +346,14 @@ namespace Flyers
 		}
 		s_in = 1.0f;
 		Names();  // (a shop renamed: its flyers, those you carry too, go by the new name)
+		// the line to give one only for whom the shops take (Who comes in: everyone, women, men)
+		const int who = Config::Get().customerSex;
+		if (auto* g = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerAnySex))) {
+			g->value = who == 0 ? 1.0f : 0.0f;
+		}
+		if (auto* g = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerSex))) {
+			g->value = who == 1 ? 1.0f : 0.0f;  // (GetIsSex: 1 a woman, 0 a man)
+		}
 	}
 
 	RE::BGSLocation* TownOf(RE::BGSLocation* a_loc)

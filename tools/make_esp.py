@@ -1331,6 +1331,17 @@ def build(p, picks, out_esp, out_h):
                     Sub("CRVA", bytes(20))]))
                 flyer_h["given"] = given_id
             notgiven = [Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0, b"\0\0\0", 0.0, 71, 0, given_id, 0, 0, 0, -1))] if given_id else []
+            # and only to whom the shops take (Who comes in): GetIsSex (130) on the one spoken to == HSFlyerSex (a
+            # global, compared to: flag 4), OR HSFlyerAnySex (GetGlobalValue, 74) == 1
+            sexcond = []
+            if "sex" in fl and "any_sex" in fl:
+                sex_id = OWN | int(fl["sex"]["id"], 16)
+                any_id = OWN | int(fl["any_sex"]["id"], 16)
+                tops["GLOB"].append(Record("GLOB", 0, sex_id, [Sub("EDID", zstr(fl["sex"]["edid"])), Sub("FNAM", b"s"), Sub("FLTV", struct.pack("<f", 1.0))]))
+                tops["GLOB"].append(Record("GLOB", 0, any_id, [Sub("EDID", zstr(fl["any_sex"]["edid"])), Sub("FNAM", b"s"), Sub("FLTV", struct.pack("<f", 1.0))]))
+                sexcond = [Sub("CTDA", struct.pack("<B3sIHHIIIIi", 0x04 | 0x01, b"\0\0\0", sex_id, 130, 0, 0, 0, 0, 0, -1)),
+                           Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0, b"\0\0\0", 1.0, 74, 0, any_id, 0, 0, 0, -1))]
+                flyer_h.update(sex=sex_id, any_sex=any_id)
             # which flyer: a topic each under it, shown with that flyer on you (its prompt the shop's name, the DLL's)
             choice_dials = []
             choice_h = []
@@ -1360,7 +1371,7 @@ def build(p, picks, out_esp, out_h):
                 Sub("NAM1", zstr(fl["info"]["response"])), Sub("NAM2", zstr("")), Sub("NAM3", zstr("")),
                 # (a flyer on you: the old one, or any shop's, OR'd; then the old one not on them, and not handed one)
                 ] + [Sub("CTDA", struct.pack("<B3sfHHIIIIi", (3 << 5) | 0x01, b"\0\0\0", 1.0, 47, 0, fid, 0, 2, 0x14, -1)) for fid in per_ids] +
-                [ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)] + notgiven)
+                [ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)] + notgiven + sexcond)
             dials.append((dial, [info]))
             dials.extend(choice_dials)
             flyer_h.update(quest=quest_id, topic=topic_id, info=info_id, choices=choice_h)
@@ -1523,6 +1534,8 @@ def build(p, picks, out_esp, out_h):
     L.append("\tinline constexpr std::uint32_t kFlyerOf[] = { " + ", ".join(f"0x{x & 0xFFFFFF:03X}" for x in flyer_h.get("per_shop", [])) + " };  // BOOK: each kind of shop's own flyer (sim::ShopKind order; named for its shop by the DLL)")
     L.append("\tstruct FlyerChoice\n\t{\n\t\tint kind; std::uint32_t topic, info;\n\t};")
     L.append("\tinline constexpr FlyerChoice kFlyerChoices[] = { " + ", ".join(f"{{ {k}, 0x{tp & 0xFFFFFF:03X}, 0x{inf & 0xFFFFFF:03X} }}" for k, tp, inf in flyer_h.get("choices", [])) + " };  // DIAL/INFO: 'Give a flyer' > which (kind; -1 the old one): its prompt the shop's name, its info hands it over")
+    L.append(f"\tinline constexpr std::uint32_t kFlyerSex = 0x{flyer_h.get('sex', 0) & 0xFFFFFF:03X};  // GLOB: the line for women (1) or men (0), with Who comes in one of them")
+    L.append(f"\tinline constexpr std::uint32_t kFlyerAnySex = 0x{flyer_h.get('any_sex', 0) & 0xFFFFFF:03X};  // GLOB: 1, the line for everyone")
     L.append(f"\tinline constexpr std::uint32_t kFlyerGiven = 0x{flyer_h.get('given', 0) & 0xFFFFFF:03X};  // FACT: handed a flyer (the line not offered again)")
     L.append("\tstruct Bard")
     L.append("\t{")

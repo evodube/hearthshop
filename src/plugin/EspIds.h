@@ -102,6 +102,8 @@ namespace EspIds
 		int kind; std::uint32_t topic, info;
 	};
 	inline constexpr FlyerChoice kFlyerChoices[] = { { 0, 0xFF0, 0xFF7 }, { 1, 0xFF1, 0xFF8 }, { 2, 0xFF2, 0xFF9 }, { 3, 0xFF3, 0xFFA }, { 4, 0xFF4, 0xFFB }, { 5, 0xFF5, 0xFFC }, { -1, 0xFF6, 0xFFD } };  // DIAL/INFO: 'Give a flyer' > which (kind; -1 the old one): its prompt the shop's name, its info hands it over
+	inline constexpr std::uint32_t kFlyerSex = 0xF0C;  // GLOB: the line for women (1) or men (0), with Who comes in one of them
+	inline constexpr std::uint32_t kFlyerAnySex = 0xF0D;  // GLOB: 1, the line for everyone
 	inline constexpr std::uint32_t kFlyerGiven = 0xF05;  // FACT: handed a flyer (the line not offered again)
 	struct Bard
 	{

@@ -2538,6 +2538,8 @@
       {"kind": 5, "id": "F0B", "edid": "HSShopFlyerTavern", "name": "Flyer: Tavern"}
     ],
     "_per_shop": "One flyer of its own for each kind of shop (sim::ShopKind order; one shop of each kind): the DLL names each for its shop as it's called now (renamed, the flyers on you are too). Printed plain: no name on the stack (a named stack, the game merging one shop's into another's, froze it). HSShopFlyer (F00) is the old one, named on its stack: still read and given.",
+    "sex": {"id": "F0C", "edid": "HSFlyerSex", "_comment": "who the line's for when the shops take only women or only men: 1 women, 0 men (the DLL's, from Who comes in)"},
+    "any_sex": {"id": "F0D", "edid": "HSFlyerAnySex", "_comment": "1: everyone (the DLL's, from Who comes in)"},
     "given": {
       "id": "F05",
       "edid": "HSFlyerGivenFaction",
