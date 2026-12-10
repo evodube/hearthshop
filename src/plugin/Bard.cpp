@@ -20,6 +20,28 @@ namespace Bard
 		float g_startIn = 0.0f;     // seconds till they start (once they're stood in their place)
 		bool  g_pending = false;    // (to be set playing, once g_startIn's run out)
 		float g_checkIn = 0.0f;
+		float g_bareFor = 0.0f;     // seconds a song's been going with no instrument in their hands
+		int   g_kicks = 0;          // (put to their song's package again, this song)
+
+		// An instrument in their hands: the lute, flute or drum the song's idle puts there (its model's nodes, by name)
+		bool HoldsInstrument(RE::Actor* a_a)
+		{
+			auto* root = a_a ? a_a->Get3D() : nullptr;
+			if (!root) {
+				return false;
+			}
+			bool found = false;
+			RE::BSVisit::TraverseScenegraphObjects(root, [&](RE::NiAVObject* a_o) {
+				std::string n = a_o && a_o->name.c_str() ? a_o->name.c_str() : "";
+				std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				if (n.find("lute") != std::string::npos || n.find("flute") != std::string::npos || n.find("drum") != std::string::npos) {
+					found = true;
+					return RE::BSVisit::BSVisitControl::kStop;
+				}
+				return RE::BSVisit::BSVisitControl::kContinue;
+			});
+			return found;
+		}
 
 		template <class... Args>
 		bool CallSongs(const char* a_fn, Args... a_args)
@@ -303,6 +325,33 @@ namespace Bard
 			g_startIn = 4.0f;  // (a moment to settle in: then the first song)
 			g_pending = true;
 			return;
+		}
+		// A song going (their scene playing: the tune heard) and no instrument in their hands: the song's package
+		// didn't take (it starts while they're still being put in place, now and then), and they stood in an idle while
+		// the lute played. Put to it again; still bare, the song's stopped and started over
+		if (!g_pending) {
+			auto* scene = a->GetCurrentScene();
+			if (scene && scene->isPlaying && !HoldsInstrument(a)) {
+				g_bareFor += 1.0f;
+			} else {
+				g_bareFor = 0.0f;
+				if (!scene || !scene->isPlaying) {
+					g_kicks = 0;
+				}
+			}
+			if (g_bareFor >= 5.0f) {
+				g_bareFor = 0.0f;
+				if (++g_kicks <= 2) {
+					spdlog::info("Bard: {} playing with no instrument in hand: to the song's package again", EspIds::kBards[s->bard].name);
+					a->EvaluatePackage(true, false);
+				} else {
+					spdlog::info("Bard: {} still with no instrument: the song stopped, and they're set playing again", EspIds::kBards[s->bard].name);
+					g_kicks = 0;
+					CallSongs("StopAllSongs");
+					g_pending = true;
+					g_startIn = 2.0f;
+				}
+			}
 		}
 		if (g_pending && g_startIn <= 0.0f) {
 			g_pending = false;
