@@ -244,7 +244,8 @@ namespace Flyers
 			bool held = false;
 			int  k = 0;
 			ForEachStack([&](RE::ExtraDataList* a_x, int a_n) {
-				const auto* lk = a_x ? reinterpret_cast<const volatile std::uint32_t*>(&a_x->GetLock()) : nullptr;
+				// (its BSReadWriteLock, private in CommonLib: at 0x10 on 1.5.97, after the extra data and its bits)
+				const auto* lk = a_x ? reinterpret_cast<const volatile std::uint32_t*>(reinterpret_cast<const std::byte*>(a_x) + (REL::Module::IsAE() ? 0x18 : 0x10)) : nullptr;
 				const std::uint32_t writer = lk ? lk[0] : 0, count = lk ? lk[1] : 0;
 				spdlog::info("Flyers: before printing for {}: stack {} \"{}\" x{} (extra data {}; its lock: writer thread {}, {:08X}){}", a_shop.name, k++,
 					NameOn(a_x), a_n, static_cast<const void*>(a_x), writer, count, writer || count ? " - HELD" : "");
