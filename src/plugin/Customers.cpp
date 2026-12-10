@@ -2930,9 +2930,8 @@ namespace Customers
 						   }) ?
 			                   "the counter can't be got to from the door" :
 			                   "no shelf can be got to from the door";
-			if (g_blocked && !wasBlocked && Shops::Furnishing() == &a_s) {
-				World::Notify(Lang::T("Customers may not get from the door to the counter now (they'll look from where they can)"));
-				Log(fmt::format("  told you: customers may not get round ({})", g_blockedWhy));
+			if (g_blocked && !wasBlocked) {
+				Log(fmt::format("  customers may not get round ({}): they'll look from where they can (no note in the corner)", g_blockedWhy));
 			}
 			// (where people come in: its own spot, in case that's what's shut in)
 			Log(fmt::format("  the door's spot: {}; the rays looked through {} person(s) or the piece in hand", g_grid.Explain(from, from), g_lookedThrough));
