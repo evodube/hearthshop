@@ -80,6 +80,9 @@ namespace Customers
 			bool                      toldStuck = false;
 			int                       retries = 0;  // walks asked for again, stuck on this leg
 			float                     torchCheck = 0.0f;
+			// their torches, taken while they're in (in a dim room their AI lights one: they'd draw it, if only for a
+			// moment); given back as they go
+			std::vector<std::pair<RE::FormID, std::int32_t>> torches;
 			RE::NiPoint3              lastPos;
 			std::vector<RE::FormID>   plan;  // shelves to look at
 			std::size_t               planAt = 0;
@@ -167,6 +170,10 @@ namespace Customers
 			// next way there goes round it, and how many walks to that one place have stuck (the third goes by the
 			// game's own way there). Cleared when they get somewhere
 			std::vector<sim::Vec2> stuckAt;
+			// stuck again and again on the one spot (sunk into the floor, pinned by a shelf's corner: Horgeir, 30 times
+			// at a clothing shelf, everyone else waiting to pay behind him): how many times running, and where
+			sim::Vec2         pinnedAt{};
+			int               pinned = 0;
 			RE::FormID        stuckFor = 0;
 			int               stuckWalks = 0;
 			// Stepped aside for someone in a tight spot (an aisle one wide): where they were going, and what then, picked
@@ -3358,9 +3365,42 @@ namespace Customers
 		bool TavernOrder(Visitor& a_v, Shops::Shop& a_s);
 		bool WillOrder(Visitor& a_v, Shops::Shop& a_s);
 
+		void TakeTorches(RE::Actor* a_a, Visitor& a_v)
+		{
+			if (!a_a) {
+				return;
+			}
+			for (const bool left : { true, false }) {
+				if (auto* held = a_a->GetEquippedObject(left); held && held->Is(RE::FormType::Light)) {
+					if (auto* eq = RE::ActorEquipManager::GetSingleton()) {
+						eq->UnequipObject(a_a, held->As<RE::TESBoundObject>(), nullptr, 1, nullptr, false, true, false, true);
+					}
+				}
+			}
+			for (const auto& [obj, data] : a_a->GetInventory([](RE::TESBoundObject& a_o) { return a_o.Is(RE::FormType::Light); })) {
+				if (data.first > 0) {
+					a_v.torches.push_back({ obj->GetFormID(), data.first });
+					a_a->RemoveItem(obj, data.first, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+				}
+			}
+		}
+
+		void GiveTorches(RE::Actor* a_a, Visitor& a_v)
+		{
+			if (a_a) {
+				for (const auto& [id, n] : a_v.torches) {
+					if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(id); obj && n > 0) {
+						a_a->AddObjectToContainer(obj, nullptr, n, nullptr);
+					}
+				}
+			}
+			a_v.torches.clear();
+		}
+
 		void SendHome(Visitor& a_v)
 		{
 			const Who who(ActorOf(a_v));
+			GiveTorches(ActorOf(a_v), a_v);
 			if (!a_v.owed.empty()) {
 				if (auto* s = Shops::ById(a_v.shop)) {
 					PayUp(a_v, *s);  // (sent home with things not yet paid for: paid all the same)
@@ -3498,6 +3538,7 @@ namespace Customers
 			const char* n = a_a->GetDisplayFullName();
 			Log(fmt::format("{} ({}) comes in, {} gold, {} shelves to look at", n ? n : "?", sim::CustomerName(v.wants.kind), v.wants.purse, v.plan.size()));
 			const bool inside = v.interior;
+			TakeTorches(a_a, v);
 			g_visitors.push_back(std::move(v));
 			// the hand at the counter, a word to them as they come in ("Let me know if you see anything you like."; the
 			// tavern's: "Come on in. Just stoked the fire...")
@@ -3587,6 +3628,7 @@ namespace Customers
 					o.called = false;
 					o.queueing = true;
 					o.lineSince = -1.0f;
+					o.payFrom = g_chatClock;  // (to the back: their wait counted afresh, the others called first)
 					o.inLine = false;
 					if (o.phase == Phase::Walking && !o.aside) {
 						o.phase = Phase::Wandering;
@@ -5891,6 +5933,40 @@ namespace Customers
 						}
 						Log(fmt::format("{}: stuck on the way: they carry on from where they are",
 							actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?"));
+						// the third time on the same spot (or sunk into the floor): their body's caught there, whatever way
+						// they're sent. Freed: a step onto open floor beside it, stood on the floor
+						if (a_v.pinned > 0 && std::hypot(pos.x - a_v.pinnedAt.x, pos.y - a_v.pinnedAt.y) < 25.0f) {
+							++a_v.pinned;
+						} else {
+							a_v.pinned = 1;
+							a_v.pinnedAt = V2(pos);
+						}
+						const bool sunk = a_v.interior && pos.z < g_floorZ - 4.0f && pos.z > g_floorZ - 60.0f;
+						if (a_v.interior && (a_v.pinned >= 3 || (sunk && a_v.pinned >= 2))) {
+							sim::Vec2 free{};
+							bool      found = false;
+							for (int ring = 1; ring <= 3 && !found; ++ring) {
+								for (int k = 0; k < 8 && !found; ++k) {
+									const float     ang = k * 0.7853982f;
+									const sim::Vec2 at{ pos.x + std::cos(ang) * 40.0f * ring, pos.y + std::sin(ang) * 40.0f * ring, pos.z };
+									bool            ok = false;
+									const sim::Vec2 nf = g_grid.NearestFree(at, ok, 2);
+									if (ok && std::hypot(nf.x - pos.x, nf.y - pos.y) >= 30.0f) {
+										free = nf;
+										found = true;
+									}
+								}
+							}
+							if (found) {
+								const float z = (std::max)(pos.z, g_floorZ) + 6.0f;
+								Log(fmt::format("{}: caught on the one spot {} times ({:.0f},{:.0f}, {:.0f} into the floor): a step free, to {:.0f},{:.0f}",
+									actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", a_v.pinned, pos.x, pos.y, (std::max)(0.0f, g_floorZ - pos.z), free.x, free.y));
+								actor->SetPosition(RE::NiPoint3(free.x, free.y, z), true);
+								a_v.pinned = 0;
+								a_v.stuckAt.clear();
+								a_v.lastPos = RE::NiPoint3(free.x, free.y, z);
+							}
+						}
 						// (stuck up off the ground floor, on a stair's treads: off the grid from now on, so nobody's sent that way
 						// again. Not on the ground floor itself: someone in the way there would have closed a gap for good)
 						if (pos.z - g_floorZ > 20.0f) {
@@ -6772,7 +6848,7 @@ namespace Customers
 	// 'CUST' version 1: who was mid-visit, and where they go back to
 	void Save(SKSE::SerializationInterface* a_i)
 	{
-		if (!a_i->OpenRecord('CUST', 2)) {
+		if (!a_i->OpenRecord('CUST', 3)) {
 			return;
 		}
 		const std::uint32_t n = static_cast<std::uint32_t>(g_visitors.size());
@@ -6792,12 +6868,21 @@ namespace Customers
 			a_i->WriteRecordData(&at, sizeof(at));
 			a_i->WriteRecordData(&id, sizeof(id));
 		}
+		// (version 3: each one's torches, taken while they're in: given back as they're sent home on loading)
+		for (const auto& v : g_visitors) {
+			const std::uint32_t t = static_cast<std::uint32_t>(v.torches.size());
+			a_i->WriteRecordData(&t, sizeof(t));
+			for (const auto& [id, c] : v.torches) {
+				a_i->WriteRecordData(&id, sizeof(id));
+				a_i->WriteRecordData(&c, sizeof(c));
+			}
+		}
 	}
 
 	void LoadRecord(SKSE::SerializationInterface* a_i, std::uint32_t a_version)
 	{
 		g_visitors.clear();
-		if (a_version != 1 && a_version != 2) {
+		if (a_version < 1 || a_version > 3) {
 			return;
 		}
 		std::uint32_t n = 0;
@@ -6830,6 +6915,24 @@ namespace Customers
 					if (a_i->ResolveFormID(id, now) && now) {
 						g_recent.insert(now);
 						g_recentAt.push_back({ at, now });
+					}
+				}
+			}
+		}
+		if (a_version >= 3) {
+			for (auto& v : g_visitors) {
+				std::uint32_t t = 0;
+				if (a_i->ReadRecordData(&t, sizeof(t)) != sizeof(t) || t > 64) {
+					break;
+				}
+				for (std::uint32_t k = 0; k < t; ++k) {
+					RE::FormID   id = 0, now = 0;
+					std::int32_t c = 0;
+					if (a_i->ReadRecordData(&id, sizeof(id)) != sizeof(id) || a_i->ReadRecordData(&c, sizeof(c)) != sizeof(c)) {
+						break;
+					}
+					if (a_i->ResolveFormID(id, now) && now) {
+						v.torches.push_back({ now, c });
 					}
 				}
 			}
