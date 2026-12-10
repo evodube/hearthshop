@@ -1190,7 +1190,10 @@ def build(p, picks, out_esp, out_h):
                 continue
             r = src.copy(OWN | int(hp["id"], 16))
             subs = []
+            drop = set(hp.get("drop", []))
             for sb in r.subs:
+                if sb.tag in drop:
+                    continue
                 if sb.tag == "EDID":
                     sb.data = zstr(hp["edid"])
                 elif sb.tag == "PSDT":

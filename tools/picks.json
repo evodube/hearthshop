@@ -371,11 +371,12 @@
       "edid": "HSHiredHandFaction"
     },
     "lean_package": {
-      "from": "10DE37",
+      "from": "04A608",
       "id": "D32",
       "edid": "HSHiredHandLeanPackage",
       "rank": 0,
-      "_comment": "Skyrim.esm GuardRiftenExteriorTowerStay: sat on her linked ref (a CounterLeanMarker behind the Hired Counter), all day"
+      "drop": ["VMAD", "CTDA"],
+      "_comment": "Skyrim.esm webSitLinkedRef: sat on her linked ref (a CounterLeanMarker behind the Hired Counter), all day; its procedures one Sit, no Wait (GuardRiftenExteriorTowerStay, from the SitTarget template, sat and waited at once, and its Wait crashed the game twice, a few minutes into a lean: BGSProcedureWait, a null read). Its own script and condition (the spiders' web) dropped"
     },
     "serve_package": {
       "from": "0654E2",
