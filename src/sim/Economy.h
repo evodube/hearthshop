@@ -118,7 +118,12 @@ namespace sim
 		bool     open = false;
 		int      staff = 0;           // hired hands (0..2): more trade (they serve while you're away, keep it stocked)
 		float    word = 1.0f;         // word of mouth (flyers handed out round the land): 1 .. 1.6, x the trade
+		bool     flyers = true;       // flyers in the game (Config): an unknown shop's trade is theirs (Unknown below)
 	};
+	// Under this reputation a shop is "Unknown": only those the word reached (flyers) come, and a walk-in a day besides,
+	// until its name is made (with flyers off, as any shop)
+	inline constexpr float kKnownRep = 15.0f;
+	bool Unknown(const ShopState& a_shop);
 	// Within its hours (the profile's open to close, at this hour of the day)
 	bool InHours(ShopKind a_k, float a_hour);
 

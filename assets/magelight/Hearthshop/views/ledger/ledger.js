@@ -164,7 +164,10 @@
 			return '<div class="bench">' + piece(5).replace("<svg", '<svg class="big" style="fill:rgba(211,171,85,.15);stroke:#d3ab55;stroke-width:1.2"') + '<div class="grow"><div class="t">' + esc(t("Packed away")) + '</div><div class="s">' + esc(t("Packed away: no trade and no rent until it's set up again. Everything in it is kept.")) + '</div></div><button class="btn gold" data-act="moveShop" data-ml-sound="uiquestactive">' + ico("move") + esc(t("Set it up here")) + "</button></div>" + accountSlip(s);
 		}
 		const a = appeal(s, s.markup);  // (the Gouging warning)
-		let h = '<div class="tiles">';
+		let h = "";
+		// unknown yet (under "Known in town"): only those flyers reached come, and a walk-in a day
+		if (s.unknown) h += '<div class="alert soft" style="margin-bottom:18px">' + ico("warn") + '<div class="grow">' + esc(t("Nobody's heard of this shop yet. Hand out flyers: until it's known in town, only those who've heard of it come in, and a walk-in a day besides.")) + '</div><button class="btn gold sm" data-act="printFlyers" data-v="10">' + esc(tf("Print 10 ({gold} gold)", { gold: 10 * (S.cfg.flyerPrice || 0) })) + "</button></div>";
+		h += '<div class="tiles">';
 		h += '<div class="tile till"><div class="l">' + ico("coin") + esc(t("The till")) + '</div><div class="v num" data-count="' + s.till + '" data-tw="till' + s.id + '">' + num(s.till) + '<small>' + esc(t("gold")) + '</small></div>' + COINS;
 		h += '<div class="acts">' + (s.till > 0 ? '<button class="btn gold sm" data-act="collect" data-v="' + s.till + '">' + esc(t("Collect all")) + '</button><button class="btn sm" data-act="collectSome">' + esc(t("Collect")) + "</button>" : '<span class="note">' + esc(t("Nothing to collect yet")) + "</span>") + "</div></div>";
 		h += '<div class="tile"><div class="l">' + ico("clock") + esc(t("Today")) + '</div><div class="v num" data-count="' + s.goldToday + '" data-tw="today' + s.id + '">' + num(s.goldToday) + "<small>" + esc(t("gold")) + '</small></div><div class="s">' + esc(tf("{count} sold", { count: s.soldToday })) + "</div></div>";

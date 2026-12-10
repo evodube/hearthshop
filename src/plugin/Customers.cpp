@@ -3035,13 +3035,22 @@ namespace Customers
 			return town && std::any_of(a_s.reach.begin(), a_s.reach.end(), [&](const Shops::Shop::Reach& r) { return r.loc == town->GetFormID() && Shops::Reached(r); });
 		}
 
-		RE::Actor* PickSomeone(const Shops::Shop& a_s)
+		// an unknown shop's walk-in (sim::Unknown): the game day the last one came, each shop's
+		std::map<int, int> g_walkInDay;
+
+		RE::Actor* PickSomeone(Shops::Shop& a_s)
 		{
 			auto* pl = RE::ProcessLists::GetSingleton();
 			if (!pl) {
 				return nullptr;
 			}
-			const float r = Config::Get().searchRadius;
+			// unknown yet (under "Known in town"): those the word reached, and one other a day; no flyers out, and
+			// that one's all
+			a_s.state.flyers = Config::Get().flyers;
+			const int today = static_cast<int>(std::floor(World::Hours() / 24.0));
+			const bool unknown = sim::Unknown(a_s.state);
+			const bool walkIn = !unknown || g_walkInDay[a_s.id] != today;
+			const float r = walkIn ? Config::Get().searchRadius : 0.0f;
 			std::vector<RE::Actor*> pool;
 			auto consider = [&](RE::BSTArray<RE::ActorHandle>& a_list, bool a_mustBeNear) {
 				for (auto& h : a_list) {
@@ -3111,6 +3120,20 @@ namespace Customers
 			}
 			if (pool.empty()) {
 				return nullptr;
+			}
+			if (unknown) {
+				// one the word reached first; else today's walk-in
+				std::vector<RE::Actor*> heard;
+				for (auto* a : pool) {
+					if (HeardOf(a_s, a)) {
+						heard.push_back(a);
+					}
+				}
+				if (!heard.empty()) {
+					return heard[g_rng() % heard.size()];
+				}
+				g_walkInDay[a_s.id] = today;
+				spdlog::info("Customers at {}: unknown yet (reputation {:.1f}): today's walk-in", a_s.name, a_s.state.reputation);
 			}
 			return pool[g_rng() % pool.size()];
 		}
@@ -6506,9 +6529,15 @@ namespace Customers
 					static double s_toldAt = -1e9;
 					if (now - s_toldAt > 1.0) {  // (once a game hour at most)
 						s_toldAt = now;
-						spdlog::info("Customers at {}: a customer was due, but nobody who could come is within {:.0f} units of the shop "
-									 "(Settings: search radius)",
-							shop->name, Config::Get().searchRadius);
+						if (sim::Unknown(shop->state)) {
+							spdlog::info("Customers at {}: a customer was due, but the shop is unknown yet (reputation {:.1f}): today's "
+										 "walk-in has been, and nobody the word reached (flyers) can come",
+								shop->name, shop->state.reputation);
+						} else {
+							spdlog::info("Customers at {}: a customer was due, but nobody who could come is within {:.0f} units of the shop "
+										 "(Settings: search radius)",
+								shop->name, Config::Get().searchRadius);
+						}
 					}
 				}
 			}

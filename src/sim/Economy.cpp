@@ -172,6 +172,8 @@ namespace sim
 
 	bool InHours(ShopKind a_k, float a_hour) { return OpenAt(Profile(a_k), a_hour) > 0.0f; }
 
+	bool Unknown(const ShopState& a_shop) { return a_shop.flyers && ClampRep(a_shop.reputation) < kKnownRep; }
+
 	float ArrivalsPerHour(const ShopState& a_shop, const std::vector<StockItem>& a_stock, float a_hour)
 	{
 		if (!a_shop.open) {
@@ -319,7 +321,11 @@ namespace sim
 			if (hi <= lo) {
 				continue;
 			}
-			const float rate = ArrivalsPerHour(shop, a_stock, static_cast<float>(std::fmod(lo, 24.0))) * static_cast<float>(hi - lo);
+			float rate = ArrivalsPerHour(shop, a_stock, static_cast<float>(std::fmod(lo, 24.0))) * static_cast<float>(hi - lo);
+			if (rate > 0.0f && Unknown(shop)) {
+				// unknown: the word's share of the trade (flyers out: word over 1), and a walk-in a day (open about half of it)
+				rate = rate * std::clamp((shop.word - 1.0f) / 0.3f, 0.0f, 1.0f) + static_cast<float>(hi - lo) / 12.0f;
+			}
 			if (rate <= 0.0f) {
 				continue;
 			}

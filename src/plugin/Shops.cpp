@@ -1406,6 +1406,7 @@ namespace Shops
 		// what's in the chests and barrels (only while you're away: in the shop, only what's out)
 		const double span = now - a_shop.lastSim;
 		const double step = (std::max)(1.0, span / 72.0);
+		a_shop.state.flyers = Config::Get().flyers;
 		int          gold = 0, visitors = 0;
 		for (double t = a_shop.lastSim; t < now;) {
 			const double t2 = (std::min)(now, t + step);
