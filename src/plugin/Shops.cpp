@@ -751,6 +751,49 @@ namespace Shops
 		spdlog::info("{} set up again", a_s.name);
 	}
 
+	namespace
+	{
+		// The building flat, and its doors and working pieces where they belong on it (as Moved puts them)
+		bool InPlace(const Shop& a_s, RE::TESObjectREFR* a_b)
+		{
+			const auto* f = Forms(a_s.kind);
+			if (!f || std::fabs(a_b->GetAngleX()) > 0.001f || std::fabs(a_b->GetAngleY()) > 0.001f) {
+				return false;
+			}
+			const RE::NiPoint3 bp = a_b->GetPosition();
+			const float        byaw = a_b->GetAngleZ();
+			if (bp.GetDistance(a_s.pos) > 1.0f || std::fabs(byaw - a_s.yaw) > 0.001f) {
+				return false;
+			}
+			auto at = [&](RE::FormID a_id, float a_x, float a_y, float a_z) {
+				auto* r = World::ByID(a_id);
+				return !r || (!r->IsDisabled() && r->GetParentCell() == a_b->GetParentCell() && r->GetPosition().GetDistance(Offset(a_s.pos, a_s.yaw, a_x, a_y, a_z)) < 2.0f);
+			};
+			if (!at(a_s.door, f->doorX, f->doorY, f->doorZ)) {
+				return false;
+			}
+			const auto more = MoreDoorsOf(a_s.kind);
+			if (more.size() != a_s.moreDoors.size()) {
+				return false;
+			}
+			for (std::size_t k = 0; k < more.size(); ++k) {
+				if (!at(a_s.moreDoors[k], more[k]->x, more[k]->y, more[k]->z)) {
+					return false;
+				}
+			}
+			const auto ex = ExtrasOf(a_s.kind);
+			if (ex.size() != a_s.extras.size()) {
+				return false;
+			}
+			for (std::size_t k = 0; k < ex.size(); ++k) {
+				if (!at(a_s.extras[k], ex[k]->x, ex[k]->y, DoorSill(a_s.kind) - 3.0f + ex[k]->z)) {
+					return false;
+				}
+			}
+			return true;
+		}
+	}
+
 	void Repair()
 	{
 		for (auto& s : g_shops) {
@@ -758,9 +801,17 @@ namespace Shops
 			if (!b || s.packed) {
 				continue;
 			}
-			World::MoveRef(b, b->GetPosition(), b->GetAngleZ());  // flat
-			World::Settle(b);
-			Moved(s);
+			// Put right only if something's out of place: done on every load, the building and its doors were taken
+			// out of the game and put back (Settle) each time, and faded in a moment after the save was in
+			if (!InPlace(s, b)) {
+				spdlog::info("{}: its building or doors out of place: put right", s.name);
+				World::MoveRef(b, b->GetPosition(), b->GetAngleZ());  // flat
+				World::Settle(b);
+				Moved(s);
+			} else {
+				NameDoor(s);
+				LinkDoors(s);  // (where they lead, as ever: nothing moved, nothing taken out and put back)
+			}
 			// Seats put down before 0.35.26 as the catalog had them, swapped for the ones it has now: Chair 1 was the
 			// game's writing chair, nameless (nobody, you or a customer, could sit in it), Fine Chair 1 and the Orcish
 			// one in from their right only, the Fine Benches with no way in at all (ours now, given theirs)
