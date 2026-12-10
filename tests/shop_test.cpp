@@ -128,6 +128,7 @@ static void TestAway()
 	s.kind = ShopKind::GeneralGoods;
 	s.markup = 1.1f;
 	s.open = true;
+	s.reputation = 25.0f;  // (known in town: an unknown shop's trade is the flyers', below)
 	auto stock = GeneralStock();
 	int  before = 0;
 	for (const auto& x : stock) {
@@ -147,6 +148,19 @@ static void TestAway()
 	CHECK(before - after == sold);
 	CHECK(r.gold > 0);
 	CHECK(r.upkeep == 2 * Profile(s.kind).upkeepPerDay);
+	// unknown, no flyers out: a walk-in a day or so; flyers out: the trade comes
+	{
+		ShopState u = s;
+		u.reputation = 0.0f;
+		auto st = GeneralStock();
+		std::mt19937 rng2(7);
+		const auto quiet = SimulateAway(u, st, 0.0, 24.0 * 10.0, rng2);
+		CHECK(quiet.visitors <= 12);
+		u.word = 1.3f;
+		auto st2 = GeneralStock();
+		const auto busy = SimulateAway(u, st2, 0.0, 24.0 * 10.0, rng2);
+		CHECK(busy.visitors > quiet.visitors);
+	}
 	// closed: nothing happens but the upkeep
 	s.open = false;
 	auto stock2 = GeneralStock();
