@@ -2515,8 +2515,8 @@
     },
     "info": {
       "id": "F04",
-      "response": "A flyer? Which one?",
-      "_response": "Said to 'Give a flyer'; then a choice of which (choices below): one for each shop's flyer you carry, named for the shop"
+      "response": "",
+      "_response": "Nothing said to 'Give a flyer' (a blank line: no subtitle, no voice); straight on to the choice of which (choices below): one for each shop's flyer you carry, named for the shop"
     },
     "choices": [
       {"kind": 0, "topic": "FF0", "info": "FF7"},
