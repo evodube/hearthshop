@@ -99,9 +99,10 @@ namespace EspIds
 	inline constexpr std::uint32_t kFlyerOf[] = { 0xF06, 0xF07, 0xF08, 0xF09, 0xF0A, 0xF0B };  // BOOK: each kind of shop's own flyer (sim::ShopKind order; named for its shop by the DLL)
 	struct FlyerChoice
 	{
-		int kind; std::uint32_t topic, info;
+		int kind; std::uint32_t topic, info, no;
 	};
-	inline constexpr FlyerChoice kFlyerChoices[] = { { 0, 0xFF0, 0xFF7 }, { 1, 0xFF1, 0xFF8 }, { 2, 0xFF2, 0xFF9 }, { 3, 0xFF3, 0xFFA }, { 4, 0xFF4, 0xFFB }, { 5, 0xFF5, 0xFFC }, { -1, 0xFF6, 0xFFD } };  // DIAL/INFO: 'Give a flyer' > which (kind; -1 the old one): its prompt the shop's name, its info hands it over
+	inline constexpr FlyerChoice kFlyerChoices[] = { { 0, 0xFF0, 0xFF7, 0xF0E }, { 1, 0xFF1, 0xFF8, 0xF0F }, { 2, 0xFF2, 0xFF9, 0xF3E }, { 3, 0xFF3, 0xFFA, 0xF3F }, { 4, 0xFF4, 0xFFB, 0xF40 }, { 5, 0xFF5, 0xFFC, 0xF41 }, { -1, 0xFF6, 0xFFD, 0xF42 } };  // DIAL/INFO: 'Give a flyer' > which (kind; -1 the old one): its prompt the shop's name; info: taken (by chance), no: turned down
+	inline constexpr std::uint32_t kFlyerChance = 0xF43;  // GLOB: of a hundred, how likely a flyer's taken (the DLL's, from your Speech)
 	inline constexpr std::uint32_t kFlyerSex = 0xF0C;  // GLOB: the line for women (1) or men (0), with Who comes in one of them
 	inline constexpr std::uint32_t kFlyerAnySex = 0xF0D;  // GLOB: 1, the line for everyone
 	inline constexpr std::uint32_t kFlyerGiven = 0xF05;  // FACT: handed a flyer (the line not offered again)

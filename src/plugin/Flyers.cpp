@@ -267,11 +267,15 @@ namespace Flyers
 		public:
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESTopicInfoEvent* a_e, RE::BSTEventSource<RE::TESTopicInfoEvent>*) override
 			{
-				// one of the choices under "Give a flyer": which shop's
-				int kind = -2;
+				// one of the choices under "Give a flyer": which shop's, taken or turned down (by chance: HSFlyerChance)
+				int  kind = -2;
+				bool no = false;
 				for (const auto& c : EspIds::kFlyerChoices) {
 					if (a_e && a_e->topicInfoFormID == World::Ours(c.info)) {
 						kind = c.kind;
+					} else if (a_e && c.no && a_e->topicInfoFormID == World::Ours(c.no)) {
+						kind = c.kind;
+						no = true;
 					}
 				}
 				if (kind == -2) {
@@ -282,6 +286,19 @@ namespace Flyers
 					return RE::BSEventNotifyControl::kContinue;
 				}
 				const RE::FormID id = a->GetFormID();
+				if (no) {
+					// "Nah, not interested": the flyer stays yours; not asked again
+					if (a_e->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin) {
+						SKSE::GetTaskInterface()->AddTask([id]() {
+							auto* who = RE::TESForm::LookupByID<RE::Actor>(id);
+							if (auto* given = RE::TESForm::LookupByID<RE::TESFaction>(World::Ours(EspIds::kFlyerGiven)); who && given) {
+								who->AddToFaction(given, 0);
+							}
+							Log(fmt::format("{} turned a flyer down", who && who->GetDisplayFullName() ? who->GetDisplayFullName() : "someone"));
+						});
+					}
+					return RE::BSEventNotifyControl::kContinue;
+				}
 				if (a_e->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin) {
 					SKSE::GetTaskInterface()->AddTask([id, kind]() { Give(RE::TESForm::LookupByID<RE::Actor>(id), kind); });
 				} else {
@@ -346,6 +363,12 @@ namespace Flyers
 		}
 		s_in = 1.0f;
 		Names();  // (a shop renamed: its flyers, those you carry too, go by the new name)
+		// how likely someone takes one: your Speech (15: 46 in a hundred; 100: 80)
+		if (auto* g = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerChance))) {
+			auto*       pl = RE::PlayerCharacter::GetSingleton();
+			const float speech = pl && pl->AsActorValueOwner() ? pl->AsActorValueOwner()->GetActorValue(RE::ActorValue::kSpeech) : 15.0f;
+			g->value = std::clamp(40.0f + speech * 0.4f, 25.0f, 85.0f);
+		}
 		// the line to give one only for whom the shops take (Who comes in: everyone, women, men)
 		const int who = Config::Get().customerSex;
 		if (auto* g = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerAnySex))) {
