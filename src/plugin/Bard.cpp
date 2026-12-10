@@ -201,6 +201,10 @@ namespace Bard
 			a_why = Lang::T("That bard isn't in Hearthshop.esp: is it out of date?");
 			return false;
 		}
+		if (const int who = Config::Get().customerSex; who != 0 && (who == 1) != EspIds::kBards[a_which].female) {
+			a_why = who == 1 ? Lang::T("Only women come in (Settings: Who comes in)") : Lang::T("Only men come in (Settings: Who comes in)");
+			return false;
+		}
 		if (a_s.bard == a_which) {
 			a_why = Lang::T("They're playing here already");
 			return false;

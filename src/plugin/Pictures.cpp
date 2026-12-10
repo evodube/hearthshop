@@ -67,6 +67,18 @@ namespace Pictures
 			}
 			return fmt::format("{}_{:06X}", file, id);
 		}
+		// a person's: "_stood" since they're only drawn stood up (those from before, some sat at a bench or leaning on the
+		// counter as they were just then, are let go and drawn again)
+		std::string PersonKey(const RE::TESForm* a_form) { return Key(a_form) + "_stood"; }
+		constexpr std::string_view kStood = "_stood";
+
+		// up on their feet, out of any chair, bench, bed or lean (a Cutout draws them as they are just then)
+		bool Standing(RE::Actor* a_a)
+		{
+			const auto* st = a_a->AsActorState();
+			return st->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal && st->GetKnockState() == RE::KNOCK_STATE_ENUM::kNormal &&
+			       !a_a->GetOccupiedFurniture();
+		}
 
 		// ---- saving (a worker thread): a PNG with its alpha
 		bool WritePng(const std::filesystem::path& a_path, const std::vector<std::uint8_t>& a_bgra, unsigned a_w, unsigned a_h)
@@ -322,6 +334,10 @@ namespace Pictures
 					} catch (...) {
 					}
 				}
+				if (a_sub == std::string_view(kPeople) && !std::string_view(key).ends_with(kStood)) {
+					std::filesystem::remove(e.path(), ec);  // (drawn sat or leaning, maybe: drawn again, stood)
+					continue;
+				}
 				auto& b = best[key];
 				if (b.second.empty() || secs > b.first) {
 					if (!b.second.empty()) {
@@ -441,7 +457,7 @@ namespace Pictures
 			g_wantPeople.insert(a_actor);
 		}
 		std::lock_guard lk(g_mtx);
-		const auto      it = g_portraits.find(Key(f));
+		const auto      it = g_portraits.find(PersonKey(f));
 		return it == g_portraits.end() ? std::string() : std::string("../../") + kPeople + "/" + it->second;
 	}
 
@@ -500,14 +516,18 @@ namespace Pictures
 			bool has = false;
 			{
 				std::lock_guard lk(g_mtx);
-				has = g_portraits.count(Key(a)) != 0;
+				has = g_portraits.count(PersonKey(a)) != 0;
 			}
 			if (has && !retake) {
 				g_drawnPeople.insert(id);  // (one from an earlier game: kept, not drawn again unless asked)
 				it = g_wantPeople.erase(it);
 				continue;
 			}
-			Shoot(new Job{ id, true, Key(a) }, id);
+			if (!Standing(a)) {
+				++it;  // (sat, at a bench, leaning on the counter: taken once they're up)
+				continue;
+			}
+			Shoot(new Job{ id, true, PersonKey(a) }, id);
 			return;
 		}
 		while (!g_wantItems.empty()) {

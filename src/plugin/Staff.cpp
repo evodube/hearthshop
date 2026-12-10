@@ -333,6 +333,7 @@ namespace Staff
 		}
 
 		// Something (not someone: the hand standing there, a customer) between two points
+		std::string g_lastBlocker;  // (what was last in the way behind the Hired Counter: logged when it changes)
 		bool HitsSomething(RE::NiPoint3 a_from, const RE::NiPoint3& a_to, const RE::TESObjectREFR* a_ignore)
 		{
 			const auto  dir = a_to - a_from;
@@ -346,12 +347,21 @@ namespace Staff
 				if (!World::Ray(a_from, a_to, hit, a_ignore) || hit.fraction >= 1.0f) {
 					return false;
 				}
-				if (hit.ref && hit.ref->Is(RE::FormType::ActorCharacter)) {
+				// (people, and things lying about - goods on the counter's top, a coin, a cup: none of them a wall)
+				auto*      hb = hit.ref ? hit.ref->GetBaseObject() : nullptr;
+				const bool loose = hb && !hb->Is(RE::FormType::Static) && !hb->Is(RE::FormType::MovableStatic) && !hb->Is(RE::FormType::Furniture) &&
+				                   !hb->Is(RE::FormType::Container) && !hb->Is(RE::FormType::Door) && !hb->Is(RE::FormType::Activator);
+				if (hit.ref && (hit.ref->Is(RE::FormType::ActorCharacter) || loose)) {
 					a_from = hit.point + unit * 4.0f;  // (past them)
 					if ((a_to - a_from).Dot(unit) <= 0.0f) {
 						return false;
 					}
 					continue;
+				}
+				if (std::string what = hit.ref ? fmt::format("{:08X} (base {:08X})", hit.ref->GetFormID(), hb ? hb->GetFormID() : 0) : std::string("the room itself");
+					what != g_lastBlocker) {
+					g_lastBlocker = what;
+					spdlog::info("Staff: behind the Hired Counter, in the way: {} at {:.0f},{:.0f},{:.0f}", what, hit.point.x, hit.point.y, hit.point.z);
 				}
 				return true;
 			}
@@ -1092,6 +1102,17 @@ namespace Staff
 		return false;
 	}
 
+	namespace
+	{
+		// Who comes in (Settings): women only, men only, or everyone - the hands taken on too
+		bool SexAllowed(RE::Actor* a_a)
+		{
+			const int who = Config::Get().customerSex;
+			auto*     npc = a_a ? a_a->GetActorBase() : nullptr;
+			return who == 0 || !npc || (who == 1) == (npc->GetSex() == RE::SEX::kFemale);
+		}
+	}
+
 	std::vector<Candidate> Candidates(const Shops::Shop& a_shop)
 	{
 		std::vector<Candidate> out;
@@ -1129,6 +1150,8 @@ namespace Staff
 			                 a->IsGuard()                                           ? "a guard" :
 			                 a->IsHostileToActor(player)                            ? "hostile to you" :
 			                 IsHired(a)                                             ? "works for you already" :
+			                 Customers::IsGuard(a)                                  ? "someone's bodyguard or hireling" :
+			                 !SexAllowed(a)                                         ? "not who comes in (Settings: Who comes in)" :
 			                 Customers::IsCustomer(a)                               ? "shopping" :
 			                 Customers::BusyWithQuest(a)                            ? "on a quest" :
 			                 Workshop::IsMannequin(a)                               ? "a mannequin" :

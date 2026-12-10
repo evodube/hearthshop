@@ -969,7 +969,7 @@ namespace Ledger
 			if (SetRow(Lang::T("Snap furniture to a grid"), Lang::T("8 units and 15 degrees, so pieces line up."))) {
 				toggle("##snap", &v.snap);
 			}
-			if (SetRow(Lang::T("Yard size"), Lang::T("Outside, round each shop: how far out each way from its middle you can furnish (900 is 12.5 m: 25 m across), and always 4 m past its walls. Never against the building."))) {
+			if (SetRow(Lang::T("Yard size"), Lang::T("Outside, round each shop: how far out each way from its middle you can furnish (900 is 12.5 m: 25 m across), and always 4 m past its walls. Right up to the building and on it."))) {
 				sliderF("##yard", &v.yardSize, 600.0f, 5000.0f, "%.0f");
 			}
 			if (SetRow(Lang::T("Show the yard's edge"), Lang::T("While you furnish outside: a line on the ground round the square you can build in."))) {

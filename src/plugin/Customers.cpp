@@ -6847,4 +6847,5 @@ namespace Customers
 		g_recentAt.clear();
 		g_lastHours = 0.0;
 	}
+	bool IsGuard(RE::Actor* a_a) { return Guarding(a_a); }
 }

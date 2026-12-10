@@ -549,8 +549,8 @@ namespace WebUi
 					j.K("bards").Arr();
 					for (int i = 0; i < static_cast<int>(std::size(EspIds::kBards)); ++i) {
 						const auto& b = EspIds::kBards[i];
-						if (!b.npc) {
-							continue;
+						if (!b.npc || (Config::Get().customerSex != 0 && (Config::Get().customerSex == 1) != b.female && s.bard != i)) {
+							continue;  // (Who comes in: only the women, or only the men, to hire; one playing already stays listed)
 						}
 						j.Obj().KI("i", i).KS("name", b.name).KS("people", Lang::T(b.people)).KS("voice", Bard::VoiceOf(i)).KB("female", b.female);
 						// (the one playing here: their portrait, drawn in the studio once they're in the room)

@@ -2244,7 +2244,7 @@ namespace Placement
 		}
 		if (g_preview->outside && furniture) {
 			auto* s = Shops::Furnishing();
-			g_preview->valid = g_preview->valid && s && Shops::InYard(*s, pos);  // (in its yard, off the building)
+			g_preview->valid = g_preview->valid && s && Shops::InYard(*s, pos);  // (in its yard: right up to the building and on it)
 		}
 		if (!g_preview->ghost && !ref->As<RE::Actor>()) {
 			// (its model not in yet: kept well under you till it is, and touches nothing)
