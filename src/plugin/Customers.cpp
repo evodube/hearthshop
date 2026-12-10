@@ -5097,6 +5097,14 @@ namespace Customers
 				a_done = true;
 				return;
 			}
+			// taken out of the world (disabled from the console, by another mod): the visit's over. Horgeir, disabled, had
+			// stayed a customer, walked and called up to pay where he couldn't, and everyone after waited on him
+			if (actor->IsDisabled()) {
+				const char* n = actor->GetDisplayFullName();
+				Log(fmt::format("{} was disabled: the visit's over", n ? n : "?"));
+				a_done = true;
+				return;
+			}
 			a_v.age += a_dt;
 			if (a_v.interior && a_v.age > 2.0f && a_v.phase != Phase::Leaving) {
 				auto* player = RE::PlayerCharacter::GetSingleton();
