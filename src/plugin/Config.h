@@ -42,7 +42,7 @@ namespace Config
 		float searchRadius = 60000.0f;   // how far around the shop's door people are picked from (game units)
 		bool  allowEssential = true;     // essential NPCs can shop (those in a quest never are)
 		int   customerSex = 0;           // who comes in: 0 everyone, 1 women, 2 men
-		float browseSeconds = 6.0f;      // at each shelf
+		float browseSeconds = 4.0f;      // at each shelf
 		bool  serveYourself = true;      // with you in the shop and no hand at work, customers wait at the counter for you to serve them
 		float servePatience = 45.0f;     // seconds they wait there for you (then they leave the money on the counter, put out)
 		float furnitureGap = 16.0f;      // the room's navmesh cut this far round each piece (game units): how near people walk to it
