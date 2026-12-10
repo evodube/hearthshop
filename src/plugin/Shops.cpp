@@ -1201,10 +1201,30 @@ namespace Shops
 		if (lx < x0 || lx > x1 || ly < y0 || ly > y1) {
 			return fail(Lang::T("Keep it in the yard: inside the square round the shop"));
 		}
-		// not on or against the building: its footprint and a metre round it
+		// Not in the building, nor right against its walls. By its walls as they stand: a line from the building's
+		// middle out to the spot, a metre and more up, meets its wall before the spot, and not just before it. (Its
+		// bounds, roofs and eaves and all, had kept a metre off the eaves: most of the yard round a house was taken)
 		const auto& bd = base->boundData;
-		const float gap = 70.0f, sc = b->GetScale();
-		if (lx > bd.boundMin.x * sc - gap && lx < bd.boundMax.x * sc + gap && ly > bd.boundMin.y * sc - gap && ly < bd.boundMax.y * sc + gap) {
+		const float sc = b->GetScale();
+		const float lz = a_pos.z + 90.0f;
+		const float        cx = 0.5f * static_cast<float>(bd.boundMin.x + bd.boundMax.x) * sc, cy = 0.5f * static_cast<float>(bd.boundMin.y + bd.boundMax.y) * sc;
+		const RE::NiPoint3 mid = b->GetPosition() + RE::NiPoint3(cx * c + cy * sn, -cx * sn + cy * c, 0.0f);  // (its bounds' middle)
+		const RE::NiPoint3 from{ mid.x, mid.y, lz }, to{ a_pos.x, a_pos.y, lz };
+		const float        len = from.GetDistance(to);
+		World::Hit         hit;
+		auto ofIt = [&](const RE::TESObjectREFR* a_r) {
+			return a_r && (a_r == b || a_r->GetFormID() == a_shop.door ||
+							  std::find(a_shop.moreDoors.begin(), a_shop.moreDoors.end(), a_r->GetFormID()) != a_shop.moreDoors.end());
+		};
+		if (len > 1.0f && World::Ray(from, to, hit) && ofIt(hit.ref)) {
+			if ((1.0f - hit.fraction) * len < 30.0f) {
+				return fail(Lang::T("Not against the building: a little further off it"));
+			}
+			return true;  // (out past its wall)
+		}
+		// nothing of it between its middle and the spot at that height: inside it, or where it has no wall (by its
+		// bounds then, right up to them)
+		if (lx > bd.boundMin.x * sc && lx < bd.boundMax.x * sc && ly > bd.boundMin.y * sc && ly < bd.boundMax.y * sc) {
 			return fail(Lang::T("Not against the building: a little further off it"));
 		}
 		return true;
