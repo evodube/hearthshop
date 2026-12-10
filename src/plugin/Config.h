@@ -39,7 +39,7 @@ namespace Config
 		int   maxCustomers = 4;          // in the shop at once: a new shop's (and an older save's) to start with; each shop has its own
 		int   maxUpstairs = 2;           // on a floor above the door's at once (0: no limit): more, and they jammed its stairs
 		float arrivalScale = 1.0f;       // x the economy's arrivals while you're there
-		float searchRadius = 6000.0f;    // how far around the shop's door people are picked from (game units)
+		float searchRadius = 60000.0f;   // how far around the shop's door people are picked from (game units)
 		bool  allowEssential = true;     // essential NPCs can shop (those in a quest never are)
 		int   customerSex = 0;           // who comes in: 0 everyone, 1 women, 2 men
 		float browseSeconds = 6.0f;      // at each shelf
