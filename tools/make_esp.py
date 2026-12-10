@@ -506,7 +506,8 @@ def build(p, picks, out_esp, out_h):
             ids.pinned.add(int(v["id"], 16))
     for key, v in picks.get("flyers", {}).items():
         if not key.startswith("_"):
-            ids.pinned.add(int(v["id"], 16))
+            for one in (v if isinstance(v, list) else [v]):
+                ids.pinned.add(int(one["id"], 16))
     ch = picks.get("chatter") or {}
     for key in ("quest", "global", "topic"):
         if key in ch:
@@ -1285,6 +1286,18 @@ def build(p, picks, out_esp, out_h):
             b.subs = subs
             tops["BOOK"].append(b)
             flyer_h["book"] = book_id
+            # one of its own for each kind of shop (the DLL names each for its shop): copies of it
+            per_ids = []
+            for ps in fl.get("per_shop", []):
+                pb = b.copy(OWN | int(ps["id"], 16))
+                for sb in pb.subs:
+                    if sb.tag == "EDID":
+                        sb.data = zstr(ps["edid"])
+                    elif sb.tag == "FULL":
+                        sb.data = zstr(ps["name"])
+                tops["BOOK"].append(pb)
+                per_ids.append(pb.formid)
+            flyer_h["per_shop"] = per_ids
             quest_id = OWN | int(fl["quest"]["id"], 16)
             branch_id = OWN | int(fl["branch"]["id"], 16)
             topic_id = OWN | int(fl["topic"]["id"], 16)
@@ -1321,7 +1334,9 @@ def build(p, picks, out_esp, out_h):
                 Sub("PNAM", struct.pack("<I", 0)), Sub("CNAM", struct.pack("<B", 0)),
                 Sub("TRDT", struct.pack("<II4sB3sIB3s", 0, 50, b"\0" * 4, 1, b"\0" * 3, 0, 0, b"\0" * 3)),
                 Sub("NAM1", zstr(fl["info"]["response"])), Sub("NAM2", zstr("")), Sub("NAM3", zstr("")),
-                ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)] + notgiven)
+                # (a flyer on you: the old one, or any shop's, OR'd; then the old one not on them, and not handed one)
+                ] + [Sub("CTDA", struct.pack("<B3sfHHIIIIi", (3 << 5) | 0x01, b"\0\0\0", 1.0, 47, 0, fid, 0, 2, 0x14, -1)) for fid in per_ids] +
+                [ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)] + notgiven)
             dials.append((dial, [info]))
             flyer_h.update(quest=quest_id, topic=topic_id, info=info_id)
             print(f"flyers: note {book_id & 0xFFFFFF:03X}, quest {quest_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, info {info_id & 0xFFFFFF:03X}")
@@ -1480,6 +1495,7 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kCustomerSitPackage = 0x{sit_h.get('package', 0) & 0xFFFFFF:03X};  // PACK: sat in their linked ref (a seat by a table), any time")
     L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
+    L.append("\tinline constexpr std::uint32_t kFlyerOf[] = { " + ", ".join(f"0x{x & 0xFFFFFF:03X}" for x in flyer_h.get("per_shop", [])) + " };  // BOOK: each kind of shop's own flyer (sim::ShopKind order; named for its shop by the DLL)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerGiven = 0x{flyer_h.get('given', 0) & 0xFFFFFF:03X};  // FACT: handed a flyer (the line not offered again)")
     L.append("\tstruct Bard")
     L.append("\t{")

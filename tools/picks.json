@@ -2517,6 +2517,15 @@
       "id": "F04",
       "response": "Hm. I'll have a look."
     },
+    "per_shop": [
+      {"kind": 0, "id": "F06", "edid": "HSShopFlyerGeneral", "name": "Flyer: General Goods"},
+      {"kind": 1, "id": "F07", "edid": "HSShopFlyerAlchemy", "name": "Flyer: Alchemy"},
+      {"kind": 2, "id": "F08", "edid": "HSShopFlyerJewelry", "name": "Flyer: Jewelry"},
+      {"kind": 3, "id": "F09", "edid": "HSShopFlyerClothing", "name": "Flyer: Clothing"},
+      {"kind": 4, "id": "F0A", "edid": "HSShopFlyerBlacksmith", "name": "Flyer: Blacksmith"},
+      {"kind": 5, "id": "F0B", "edid": "HSShopFlyerTavern", "name": "Flyer: Tavern"}
+    ],
+    "_per_shop": "One flyer of its own for each kind of shop (sim::ShopKind order; one shop of each kind): the DLL names each for its shop as it's called now (renamed, the flyers on you are too). Printed plain: no name on the stack (a named stack, the game merging one shop's into another's, froze it). HSShopFlyer (F00) is the old one, named on its stack: still read and given.",
     "given": {
       "id": "F05",
       "edid": "HSFlyerGivenFaction",

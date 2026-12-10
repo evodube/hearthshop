@@ -20,7 +20,62 @@ namespace Flyers
 			}
 		}
 
+		// the old flyer (one note for every shop, each stack named on it as printed: still read and given)
 		RE::TESObjectBOOK* Book() { return RE::TESForm::LookupByID<RE::TESObjectBOOK>(World::Ours(EspIds::kFlyer)); }
+
+		// each kind of shop's own flyer (one shop of each kind): printed plain, no name on the stack. (A named stack of
+		// the one note froze the game when another shop's were added: the game merging them, at a list's lock)
+		RE::TESObjectBOOK* BookOf(int a_kind)
+		{
+			return a_kind >= 0 && a_kind < static_cast<int>(std::size(EspIds::kFlyerOf)) ?
+			           RE::TESForm::LookupByID<RE::TESObjectBOOK>(World::Ours(EspIds::kFlyerOf[a_kind])) :
+			           nullptr;
+		}
+		int KindOf(const RE::TESForm* a_f)
+		{
+			for (int k = 0; a_f && k < static_cast<int>(std::size(EspIds::kFlyerOf)); ++k) {
+				if (a_f == BookOf(k)) {
+					return k;
+				}
+			}
+			return -1;
+		}
+		Shops::Shop* ShopOfKind(int a_kind)
+		{
+			for (auto& s : Shops::All()) {
+				if (static_cast<int>(s.kind) == a_kind) {
+					return &s;
+				}
+			}
+			return nullptr;
+		}
+		int CountOf(RE::TESBoundObject* a_b)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			if (!player || !a_b) {
+				return 0;
+			}
+			int n = 0;
+			for (auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return &a_o == a_b; })) {
+				n += data.first;
+			}
+			return n;
+		}
+		// each shop's flyer named as it's called now ("Flyer: The Gilded Ladle"; no shop of that kind: its kind's)
+		void Names()
+		{
+			for (int k = 0; k < static_cast<int>(std::size(EspIds::kFlyerOf)); ++k) {
+				auto* b = BookOf(k);
+				if (!b) {
+					continue;
+				}
+				const auto*       s = ShopOfKind(k);
+				const std::string want = s ? NameFor(*s) : Lang::F("Flyer: {shop}", fmt::arg("shop", Lang::T(sim::KindName(static_cast<sim::ShopKind>(k)))));
+				if (!b->fullName.c_str() || want != b->fullName.c_str()) {
+					b->fullName = want.c_str();
+				}
+			}
+		}
 
 		// the name a flyer was given (the shop's, as printed), from its extra data
 		std::string NameOn(const RE::ExtraDataList* a_x)
@@ -104,7 +159,9 @@ namespace Flyers
 			{
 				if (a_msg.type.get() == RE::UI_MESSAGE_TYPE::kShow) {
 					auto* book = RE::BookMenu::GetTargetForm();
-					if (book && book == Book()) {
+					if (const int k = KindOf(book); k >= 0) {
+						RE::BookMenu::GetDescription() = Text(ShopOfKind(k), book->GetName()).c_str();
+					} else if (book && book == Book()) {
 						std::string name;
 						if (auto* d = RE::BookMenu::GetDisplayData(); d && d->displayName.c_str()) {
 							name = d->displayName.c_str();
@@ -130,7 +187,25 @@ namespace Flyers
 			RE::ExtraDataList* pick = nullptr;
 			Shops::Shop*       shop = nullptr;
 			bool               any = false;
-			ForEachStack([&](RE::ExtraDataList* a_x, int) {
+			RE::TESBoundObject* item = book;
+			// a shop's own flyer: the shop you're at's first, else any you carry
+			{
+				int k = -1;
+				if (auto* cur = Shops::Current(); cur && CountOf(BookOf(static_cast<int>(cur->kind))) > 0) {
+					k = static_cast<int>(cur->kind);
+				}
+				for (int i = 0; k < 0 && i < static_cast<int>(std::size(EspIds::kFlyerOf)); ++i) {
+					if (CountOf(BookOf(i)) > 0) {
+						k = i;
+					}
+				}
+				if (k >= 0) {
+					item = BookOf(k);
+					shop = ShopOfKind(k);
+					any = true;
+				}
+			}
+			if (!any) ForEachStack([&](RE::ExtraDataList* a_x, int) {
 				auto* s = ShopNamed(NameOn(a_x));
 				if (!any || (s && !shop)) {
 					any = true;
@@ -152,7 +227,7 @@ namespace Flyers
 				return;
 			}
 			// one, out of your pack and gone: nothing put in theirs (the word of it is Hearthshop's to keep: known, reach)
-			player->RemoveItem(book, 1, RE::ITEM_REMOVE_REASON::kRemove, pick, nullptr);
+			player->RemoveItem(item, 1, RE::ITEM_REMOVE_REASON::kRemove, pick, nullptr);
 			// and the line not offered them again (its condition: not in this faction)
 			if (auto* given = RE::TESForm::LookupByID<RE::TESFaction>(World::Ours(EspIds::kFlyerGiven))) {
 				a_a->AddToFaction(given, 0);
@@ -219,7 +294,7 @@ namespace Flyers
 
 	int InPack(const Shops::Shop& a_shop)
 	{
-		int n = 0;
+		int n = CountOf(BookOf(static_cast<int>(a_shop.kind)));
 		ForEachStack([&](RE::ExtraDataList* a_x, int a_n) {
 			if (ShopNamed(NameOn(a_x)) == &a_shop) {
 				n += a_n;
@@ -231,7 +306,7 @@ namespace Flyers
 	bool Print(Shops::Shop& a_shop, int a_count, std::string& a_why)
 	{
 		auto*     player = RE::PlayerCharacter::GetSingleton();
-		auto*     book = Book();
+		auto*     book = BookOf(static_cast<int>(a_shop.kind));
 		const int n = (std::min)(a_count, kMaxInPack - InPack(a_shop));
 		if (!player || !book) {
 			a_why = Lang::T("Hearthshop.esp is missing or out of date");
@@ -246,42 +321,24 @@ namespace Flyers
 			a_why = Lang::F("Printing {count} costs {gold} gold", fmt::arg("count", n), fmt::arg("gold", cost));
 			return false;
 		}
-		// Your flyers as they are, each stack's extra data and its lock, before the game's handed more: printing for a
-		// second shop froze the game in the add (AddObjectToContainer, 36525 > 19262 > 15815 > ExtraDataList::SetCount
-		// 11471 > LockForWrite 66977, waiting for ever on a list's lock nobody else held). A stack whose lock is
-		// held is left be: nothing printed, said so, and logged (which stack, the lock as it stands)
-		{
-			bool held = false;
-			int  k = 0;
-			ForEachStack([&](RE::ExtraDataList* a_x, int a_n) {
-				// (its BSReadWriteLock, private in CommonLib: at 0x10 on 1.5.97, after the extra data and its bits)
-				const auto* lk = a_x ? reinterpret_cast<const volatile std::uint32_t*>(reinterpret_cast<const std::byte*>(a_x) + (REL::Module::IsAE() ? 0x18 : 0x10)) : nullptr;
-				const std::uint32_t writer = lk ? lk[0] : 0, count = lk ? lk[1] : 0;
-				spdlog::info("Flyers: before printing for {}: stack {} \"{}\" x{} (extra data {}; its lock: writer thread {}, {:08X}){}", a_shop.name, k++,
-					NameOn(a_x), a_n, static_cast<const void*>(a_x), writer, count, writer || count ? " - HELD" : "");
-				held = held || writer || count;
-			});
-			if (held) {
-				a_why = Lang::T("The flyers in your pack are busy a moment: try again");
-				spdlog::warn("Flyers: a stack's lock is held: not printing for {} now (the game would wait on it for ever)", a_shop.name);
-				return false;
-			}
-		}
 		if (cost > 0) {
 			player->RemoveItem(World::Gold(), cost, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
 		}
-		// named for the shop (a stack of their own: "Flyer: The Gilded Ladle")
-		// (the count on the list too: with none, the name went on one of them and the rest came nameless)
-		auto* x = new RE::ExtraDataList();
-		x->Add(new RE::ExtraTextDisplayData(NameFor(a_shop).c_str()));
-		if (n > 1) {
-			x->SetCount(static_cast<std::uint16_t>(n));
-		}
-		spdlog::info("Flyers: printing {} for {} (\"{}\", new extra data {}): into your pack...", n, a_shop.name, NameFor(a_shop), static_cast<const void*>(x));
-		player->AddObjectToContainer(book, x, n, nullptr);
-		spdlog::info("Flyers: printed; {} for {} on you now", InPack(a_shop), a_shop.name);
+		// the shop's own flyer, plain (its name is the item's: Names)
+		Names();
+		player->AddObjectToContainer(book, nullptr, n, nullptr);
 		Shops::AddLog(a_shop, Lang::F("Had {count} flyers printed", fmt::arg("count", n)), 0);
 		return true;
+	}
+
+	void Tick(float a_dt)
+	{
+		static float s_in = 0.0f;
+		if ((s_in -= a_dt) > 0.0f) {
+			return;
+		}
+		s_in = 1.0f;
+		Names();  // (a shop renamed: its flyers, those you carry too, go by the new name)
 	}
 
 	RE::BGSLocation* TownOf(RE::BGSLocation* a_loc)

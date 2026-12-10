@@ -148,6 +148,7 @@ namespace
 		Display::KeepLids();
 		Staff::Tick(dt);
 		Bard::Tick(dt);
+		Flyers::Tick(dt);
 		Chatter::Tick(dt);
 		Terrain::Tick(dt);
 		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
