@@ -3637,6 +3637,34 @@ namespace Customers
 					}
 					continue;
 				}
+				// Like traffic at a crossing: one called from across the room, while another who wants to pay stands at
+				// the counter already, waits; the one there goes first. (Called, they'd walked the length of the shop
+				// past the one stood waiting by the hand)
+				if (o.phase != Phase::Paying && !o.aside) {
+					const float mine = toCounter(o);
+					bool        nearer = false;
+					for (const auto& q : g_visitors) {
+						if (&q != &o && q.shop == a_s.id && !q.called && !q.paid && q.bought > 0 && q.queueing && q.phase != Phase::Leaving &&
+							q.after != Phase::Leaving) {
+							const float d = toCounter(q);
+							if (d < 250.0f && d < mine - 200.0f) {
+								nearer = true;
+								break;
+							}
+						}
+					}
+					if (nearer) {
+						Log(fmt::format("{}: called up to pay, {:.0f} off, and another waits at the counter: they go first", nm && *nm ? nm : "?", mine));
+						o.called = false;
+						o.queueing = true;
+						if (o.phase == Phase::Walking) {
+							o.phase = Phase::Wandering;
+							o.wander = 0.0f;
+							o.path.clear();
+						}
+						continue;
+					}
+				}
 				busy = true;
 			}
 			if (busy || justPaid) {
@@ -3661,9 +3689,10 @@ namespace Customers
 				if (o.shop != a_s.id || o.called || o.paid || o.bought <= 0 || !o.queueing || o.phase == Phase::Leaving || o.after == Phase::Leaving) {
 					continue;
 				}
-				// (the nearest; a metre nearer for every 3 s they've waited: none waits on and on while others nearer come
-				// and go)
-				const float d = toCounter(o) - (o.payFrom >= 0.0f ? (g_chatClock - o.payFrom) / 3.0f * 100.0f : 0.0f);
+				// (the nearest the counter first, as traffic goes: the one at it before one across the room. Only one who's
+				// waited a minute and a half goes ahead of those nearer: nobody waits on for ever)
+				const bool  long_ = o.payFrom >= 0.0f && g_chatClock - o.payFrom > 90.0f;
+				const float d = toCounter(o) - (long_ ? 100000.0f : 0.0f);
 				// (as near as each other, the one in line longer)
 				if (!next || d < best - 1.0f || (std::fabs(d - best) <= 1.0f && o.lineSince >= 0.0f && (next->lineSince < 0.0f || o.lineSince < next->lineSince))) {
 					next = &o;
@@ -3678,7 +3707,7 @@ namespace Customers
 			next->payTries = 0;
 			auto*       na = ActorOf(*next);
 			const char* nm = na ? na->GetDisplayFullName() : nullptr;
-			Log(fmt::format("{}: nearest the counter of those waiting ({:.0f} off): called up to pay", nm && *nm ? nm : "?", best));
+			Log(fmt::format("{}: {} ({:.0f} off): called up to pay", nm && *nm ? nm : "?", best < -50000.0f ? "waited longest" : "nearest the counter of those waiting", toCounter(*next)));
 			// (looking round, or looking on at a shelf meanwhile, or on their way to one: up now; stepping aside for
 			// someone: when they're back)
 			if (!next->aside && (next->phase == Phase::Wandering || next->phase == Phase::Browsing ||
