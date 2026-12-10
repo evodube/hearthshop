@@ -555,6 +555,7 @@ namespace Customers
 		// (the "way round" them went the long way, or through them all the same). Only when the other's way comes close
 		// by them; only walking or looking round (never from a shelf they're at, nor the counter)
 		bool Footprint(RE::TESObjectREFR* a_ref, sim::Vec2& a_c, float& a_hx, float& a_hy, float& a_yaw);
+		bool IsFire(const RE::TESObjectREFR* a_ref);  // (below: a hearth's flames, embers, burn hazard)
 
 		// In front of a counter: where the one paying stands and walks off from (out to 110 straight out from it, along
 		// its length). Nobody waits or steps aside there: they had, and the one paying was boxed in behind them
@@ -1594,6 +1595,23 @@ namespace Customers
 				}
 				const float bottom = r->GetPosition().z + r->GetBaseObject()->boundData.boundMin.z * r->GetScale();
 				boxes.push_back({ c.x, c.y, hx, hy, yaw, bottom - 40.0f, bottom + 60.0f });
+			}
+			// and the room's fires, as on the floor plan (BlockFires): off our grid alone, the game's own pathing still
+			// took the straight way over the hearth between one of our spots and the next, through the flames (the
+			// Clothier's pit). Its flames and embers have no collision, and the navmesh ran over them
+			int fires = 0;
+			cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+				sim::Vec2 c;
+				float     hx, hy, yaw;
+				if (IsFire(a_ref) && Footprint(a_ref, c, hx, hy, yaw)) {
+					const float z = a_ref->GetPosition().z;
+					boxes.push_back({ c.x, c.y, (std::max)(hx, 24.0f) + 20.0f, (std::max)(hy, 24.0f) + 20.0f, yaw, z - 120.0f, z + 80.0f });
+					++fires;
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+			if (fires) {
+				Log(fmt::format("  navmesh: cut round {} fire(s) as well", fires));
 			}
 			// (the game's navmesh locks: its navmeshes' list, and their publishing, as anything that swaps them takes)
 			REL::Relocation<RE::BSReadWriteLock*> publication{ RELOCATION_ID(515948, 402045) };
