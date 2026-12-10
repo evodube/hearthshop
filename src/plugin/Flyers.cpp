@@ -74,6 +74,14 @@ namespace Flyers
 				if (!b->fullName.c_str() || want != b->fullName.c_str()) {
 					b->fullName = want.c_str();
 				}
+				// its choice under "Give a flyer": the shop's name
+				for (const auto& c : EspIds::kFlyerChoices) {
+					auto* t = c.kind == k ? RE::TESForm::LookupByID<RE::TESTopic>(World::Ours(c.topic)) : nullptr;
+					const std::string say = s ? s->name : want;
+					if (t && (!t->fullName.c_str() || say != t->fullName.c_str())) {
+						t->fullName = say.c_str();
+					}
+				}
 			}
 		}
 
@@ -177,7 +185,7 @@ namespace Flyers
 		};
 
 		// ---- "Give a flyer", said: one of yours taken (it's gone: they don't carry it), and the word of the shop with them
-		void Give(RE::Actor* a_a)
+		void Give(RE::Actor* a_a, int a_kind)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
 			auto* book = Book();
@@ -188,22 +196,14 @@ namespace Flyers
 			Shops::Shop*       shop = nullptr;
 			bool               any = false;
 			RE::TESBoundObject* item = book;
-			// a shop's own flyer: the shop you're at's first, else any you carry
-			{
-				int k = -1;
-				if (auto* cur = Shops::Current(); cur && CountOf(BookOf(static_cast<int>(cur->kind))) > 0) {
-					k = static_cast<int>(cur->kind);
+			// the shop's flyer chosen ("Give a flyer" > its name); -1, the old flyer (named on its stack)
+			if (a_kind >= 0) {
+				if (CountOf(BookOf(a_kind)) <= 0) {
+					return;
 				}
-				for (int i = 0; k < 0 && i < static_cast<int>(std::size(EspIds::kFlyerOf)); ++i) {
-					if (CountOf(BookOf(i)) > 0) {
-						k = i;
-					}
-				}
-				if (k >= 0) {
-					item = BookOf(k);
-					shop = ShopOfKind(k);
-					any = true;
-				}
+				item = BookOf(a_kind);
+				shop = ShopOfKind(a_kind);
+				any = true;
 			}
 			if (!any) ForEachStack([&](RE::ExtraDataList* a_x, int) {
 				auto* s = ShopNamed(NameOn(a_x));
@@ -267,7 +267,14 @@ namespace Flyers
 		public:
 			RE::BSEventNotifyControl ProcessEvent(const RE::TESTopicInfoEvent* a_e, RE::BSTEventSource<RE::TESTopicInfoEvent>*) override
 			{
-				if (!a_e || a_e->topicInfoFormID != World::Ours(EspIds::kFlyerInfo)) {
+				// one of the choices under "Give a flyer": which shop's
+				int kind = -2;
+				for (const auto& c : EspIds::kFlyerChoices) {
+					if (a_e && a_e->topicInfoFormID == World::Ours(c.info)) {
+						kind = c.kind;
+					}
+				}
+				if (kind == -2) {
 					return RE::BSEventNotifyControl::kContinue;
 				}
 				auto* a = a_e->speakerRef ? a_e->speakerRef->As<RE::Actor>() : nullptr;
@@ -276,7 +283,7 @@ namespace Flyers
 				}
 				const RE::FormID id = a->GetFormID();
 				if (a_e->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin) {
-					SKSE::GetTaskInterface()->AddTask([id]() { Give(RE::TESForm::LookupByID<RE::Actor>(id)); });
+					SKSE::GetTaskInterface()->AddTask([id, kind]() { Give(RE::TESForm::LookupByID<RE::Actor>(id), kind); });
 				} else {
 					// the line done: a hum over it, in their own voice (the game's own idle lines)
 					SKSE::GetTaskInterface()->AddTask([id]() {

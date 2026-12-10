@@ -2515,8 +2515,20 @@
     },
     "info": {
       "id": "F04",
-      "response": "Hm. I'll have a look."
+      "response": "A flyer? Which one?",
+      "_response": "Said to 'Give a flyer'; then a choice of which (choices below): one for each shop's flyer you carry, named for the shop"
     },
+    "choices": [
+      {"kind": 0, "topic": "FF0", "info": "FF7"},
+      {"kind": 1, "topic": "FF1", "info": "FF8"},
+      {"kind": 2, "topic": "FF2", "info": "FF9"},
+      {"kind": 3, "topic": "FF3", "info": "FFA"},
+      {"kind": 4, "topic": "FF4", "info": "FFB"},
+      {"kind": 5, "topic": "FF5", "info": "FFC"},
+      {"kind": -1, "topic": "FF6", "info": "FFD"}
+    ],
+    "_choices": "Under 'Give a flyer': a topic for each kind of shop's flyer (kind; -1 the old flyer, named on its stack), shown with one on you, its prompt the shop's name (the DLL's); its one info (goodbye) is when the DLL takes one from your pack. IDs at the top of the plugin's range, out of the way of the rest.",
+    "choice_response": "Hm. I'll have a look.",
     "per_shop": [
       {"kind": 0, "id": "F06", "edid": "HSShopFlyerGeneral", "name": "Flyer: General Goods"},
       {"kind": 1, "id": "F07", "edid": "HSShopFlyerAlchemy", "name": "Flyer: Alchemy"},

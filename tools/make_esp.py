@@ -505,9 +505,11 @@ def build(p, picks, out_esp, out_h):
         if not key.startswith("_"):
             ids.pinned.add(int(v["id"], 16))
     for key, v in picks.get("flyers", {}).items():
-        if not key.startswith("_"):
+        if not key.startswith("_") and not isinstance(v, str):
             for one in (v if isinstance(v, list) else [v]):
-                ids.pinned.add(int(one["id"], 16))
+                for k in ("id", "topic", "info"):
+                    if isinstance(one, dict) and k in one:
+                        ids.pinned.add(int(one[k], 16))
     ch = picks.get("chatter") or {}
     for key in ("quest", "global", "topic"):
         if key in ch:
@@ -1329,16 +1331,39 @@ def build(p, picks, out_esp, out_h):
                     Sub("CRVA", bytes(20))]))
                 flyer_h["given"] = given_id
             notgiven = [Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0, b"\0\0\0", 0.0, 71, 0, given_id, 0, 0, 0, -1))] if given_id else []
+            # which flyer: a topic each under it, shown with that flyer on you (its prompt the shop's name, the DLL's)
+            choice_dials = []
+            choice_h = []
+            for c in fl.get("choices", []):
+                kind = int(c["kind"])
+                ct_id = OWN | int(c["topic"], 16)
+                ci_id = OWN | int(c["info"], 16)
+                fid = per_ids[kind] if 0 <= kind < len(per_ids) else book_id
+                name = fl["per_shop"][kind]["name"] if 0 <= kind < len(per_ids) else "An old flyer"
+                cd = Record("DIAL", 0, ct_id, [
+                    Sub("EDID", zstr(f"HSFlyerChoice{kind if kind >= 0 else 'Old'}")), Sub("FULL", zstr(name)),
+                    Sub("PNAM", struct.pack("<f", 50.0)), Sub("BNAM", struct.pack("<I", branch_id)), Sub("QNAM", struct.pack("<I", quest_id)),
+                    Sub("DATA", struct.pack("<BBH", 0, 0, 0)), Sub("SNAM", b"CUST"), Sub("TIFC", struct.pack("<I", 1))])
+                ci = Record("INFO", 0, ci_id, [
+                    Sub("ENAM", struct.pack("<HH", 0x0001, 0)),  # (goodbye: the DLL hands it over then)
+                    Sub("PNAM", struct.pack("<I", 0)), Sub("CNAM", struct.pack("<B", 0)),
+                    Sub("TRDT", struct.pack("<II4sB3sIB3s", 0, 50, b"\0" * 4, 1, b"\0" * 3, 0, 0, b"\0" * 3)),
+                    Sub("NAM1", zstr(fl.get("choice_response", "Hm. I'll have a look."))), Sub("NAM2", zstr("")), Sub("NAM3", zstr("")),
+                    Sub("CTDA", struct.pack("<B3sfHHIIIIi", 3 << 5, b"\0\0\0", 1.0, 47, 0, fid, 0, 2, 0x14, -1))])
+                choice_dials.append((cd, [ci]))
+                choice_h.append((kind, ct_id, ci_id))
             info = Record("INFO", 0, info_id, [
-                Sub("ENAM", struct.pack("<HH", 0x0001, 0)),  # (goodbye)
-                Sub("PNAM", struct.pack("<I", 0)), Sub("CNAM", struct.pack("<B", 0)),
+                Sub("ENAM", struct.pack("<HH", 0x0001 if not choice_h else 0, 0)),  # (goodbye, or the choice of which)
+                Sub("PNAM", struct.pack("<I", 0)), Sub("CNAM", struct.pack("<B", 0))] +
+                [Sub("TCLT", struct.pack("<I", ct)) for _, ct, _ in choice_h] + [
                 Sub("TRDT", struct.pack("<II4sB3sIB3s", 0, 50, b"\0" * 4, 1, b"\0" * 3, 0, 0, b"\0" * 3)),
                 Sub("NAM1", zstr(fl["info"]["response"])), Sub("NAM2", zstr("")), Sub("NAM3", zstr("")),
                 # (a flyer on you: the old one, or any shop's, OR'd; then the old one not on them, and not handed one)
                 ] + [Sub("CTDA", struct.pack("<B3sfHHIIIIi", (3 << 5) | 0x01, b"\0\0\0", 1.0, 47, 0, fid, 0, 2, 0x14, -1)) for fid in per_ids] +
                 [ctda(3, 1, 2, 0x14), ctda(0, 0, 0, 0)] + notgiven)
             dials.append((dial, [info]))
-            flyer_h.update(quest=quest_id, topic=topic_id, info=info_id)
+            dials.extend(choice_dials)
+            flyer_h.update(quest=quest_id, topic=topic_id, info=info_id, choices=choice_h)
             print(f"flyers: note {book_id & 0xFFFFFF:03X}, quest {quest_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, info {info_id & 0xFFFFFF:03X}")
 
     # ---- chatter: the game's own lines, said in shops (a customer asking the price, the hand greeting them). A quest
@@ -1496,6 +1521,8 @@ def build(p, picks, out_esp, out_h):
     L.append(f"\tinline constexpr std::uint32_t kFlyer = 0x{flyer_h.get('book', 0) & 0xFFFFFF:03X};  // BOOK: a shop's flyer (its text the DLL's)")
     L.append(f"\tinline constexpr std::uint32_t kFlyerQuest = 0x{flyer_h.get('quest', 0) & 0xFFFFFF:03X};  // QUST: the line to give one (started if not running)")
     L.append("\tinline constexpr std::uint32_t kFlyerOf[] = { " + ", ".join(f"0x{x & 0xFFFFFF:03X}" for x in flyer_h.get("per_shop", [])) + " };  // BOOK: each kind of shop's own flyer (sim::ShopKind order; named for its shop by the DLL)")
+    L.append("\tstruct FlyerChoice\n\t{\n\t\tint kind; std::uint32_t topic, info;\n\t};")
+    L.append("\tinline constexpr FlyerChoice kFlyerChoices[] = { " + ", ".join(f"{{ {k}, 0x{tp & 0xFFFFFF:03X}, 0x{inf & 0xFFFFFF:03X} }}" for k, tp, inf in flyer_h.get("choices", [])) + " };  // DIAL/INFO: 'Give a flyer' > which (kind; -1 the old one): its prompt the shop's name, its info hands it over")
     L.append(f"\tinline constexpr std::uint32_t kFlyerGiven = 0x{flyer_h.get('given', 0) & 0xFFFFFF:03X};  // FACT: handed a flyer (the line not offered again)")
     L.append("\tstruct Bard")
     L.append("\t{")

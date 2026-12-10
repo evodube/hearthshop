@@ -97,6 +97,11 @@ namespace EspIds
 	inline constexpr std::uint32_t kFlyer = 0xF00;  // BOOK: a shop's flyer (its text the DLL's)
 	inline constexpr std::uint32_t kFlyerQuest = 0xF01;  // QUST: the line to give one (started if not running)
 	inline constexpr std::uint32_t kFlyerOf[] = { 0xF06, 0xF07, 0xF08, 0xF09, 0xF0A, 0xF0B };  // BOOK: each kind of shop's own flyer (sim::ShopKind order; named for its shop by the DLL)
+	struct FlyerChoice
+	{
+		int kind; std::uint32_t topic, info;
+	};
+	inline constexpr FlyerChoice kFlyerChoices[] = { { 0, 0xFF0, 0xFF7 }, { 1, 0xFF1, 0xFF8 }, { 2, 0xFF2, 0xFF9 }, { 3, 0xFF3, 0xFFA }, { 4, 0xFF4, 0xFFB }, { 5, 0xFF5, 0xFFC }, { -1, 0xFF6, 0xFFD } };  // DIAL/INFO: 'Give a flyer' > which (kind; -1 the old one): its prompt the shop's name, its info hands it over
 	inline constexpr std::uint32_t kFlyerGiven = 0xF05;  // FACT: handed a flyer (the line not offered again)
 	struct Bard
 	{
