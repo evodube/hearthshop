@@ -216,12 +216,49 @@ namespace Pictures
 			return true;
 		}
 
+		// A good drawn from several sides at once (a weapon, a shield), the one kept that shows the most of it: the flat
+		// of a blade, an axe's head side on, a shield's face. Phantasm looks from the item's own inventory side, which
+		// for many models is a blade's edge, an axe's thin edge, a shield's back
+		struct Sides
+		{
+			int                       left = 0;
+			float                     best = -1.0f;
+			std::vector<std::uint8_t> px;
+			unsigned                  w = 0, h = 0;
+			int                       turn = 0;
+			bool                      any = false;
+			std::string               why;
+		};
+
 		struct Job
 		{
-			RE::FormID id = 0;
-			bool       person = false;
-			std::string key;
+			RE::FormID             id = 0;
+			bool                   person = false;
+			std::string            key;
+			std::shared_ptr<Sides> sides;
+			int                    turn = 0;
 		};
+
+		// how much of the square round it a still fills (seen side on, a sword's a line; flat on, a blade and a guard)
+		float Fill(const PA::Still& a_s)
+		{
+			unsigned x0 = a_s.width, y0 = a_s.height, x1 = 0, y1 = 0;
+			std::size_t n = 0;
+			for (unsigned y = 0; y < a_s.height; ++y) {
+				const std::uint8_t* row = a_s.rgba + static_cast<std::size_t>(y) * a_s.width * 4;
+				for (unsigned x = 0; x < a_s.width; ++x) {
+					if (row[x * 4 + 3] > 24) {
+						++n;
+						x0 = (std::min)(x0, x), x1 = (std::max)(x1, x), y0 = (std::min)(y0, y), y1 = (std::max)(y1, y);
+					}
+				}
+			}
+			if (!n) {
+				return 0.0f;
+			}
+			const float side = static_cast<float>((std::max)(x1 - x0, y1 - y0) + 1);
+			return static_cast<float>(n) / (side * side);
+		}
 
 		bool TryAgainLater(std::string_view a_r)
 		{
@@ -232,6 +269,32 @@ namespace Pictures
 		{
 			using namespace std::chrono;
 			std::unique_ptr<Job> job(static_cast<Job*>(a_user));
+			if (job && job->sides) {
+				// one side of several: kept if it shows the most so far; the last one in saves the best
+				auto& sd = *job->sides;
+				if (a_s && a_s->ok) {
+					if (const float f = Fill(*a_s); f > sd.best) {
+						std::vector<std::uint8_t> px;
+						unsigned                  w = 0, h = 0;
+						if (CutOut(*a_s, px, w, h, false)) {
+							sd.best = f, sd.px = std::move(px), sd.w = w, sd.h = h, sd.turn = job->turn, sd.any = true;
+						}
+					}
+				} else if (a_s && a_s->reason) {
+					sd.why = a_s->reason;
+				}
+				if (--sd.left > 0) {
+					return;
+				}
+				g_shooting = false;
+				if (!sd.any) {
+					g_retryAt[job->id] = steady_clock::now() + (TryAgainLater(sd.why) ? 30s : 600s);
+					spdlog::info("Pictures: Phantasm drew no picture of {:08X} ({})", job->id, sd.why);
+					return;
+				}
+				Save("pics", job->key, std::move(sd.px), sd.w, sd.h, false);
+				return;
+			}
 			g_shooting = false;
 			if (!a_s || !job) {
 				return;
@@ -303,7 +366,51 @@ namespace Pictures
 				r = g_ph->RequestStillHinted(g_client, a_form, 640, 1280, PA::Framing::Cutout,
 					"turn=14;pitch=4;lighting=studio;weapons=off;pose=standing;idle=stand", &OnStill, a_job, &req);
 			} else {
-				r = g_ph->RequestItemStill(g_client, a_form, 384, 384, "turn=28;pitch=18", &OnStill, a_job, &req);
+				// Clothes and armour as worn (a cuirass, boots, a helmet from the wearer's front: on the ground they lie
+				// any way), a shield as worn on the arm, from the wearer's left, its face; a weapon from round about, the
+				// side that shows the most of it kept. Rings and amulets, potions, the rest: as they come to hand
+				auto*       arm = RE::TESForm::LookupByID<RE::TESObjectARMO>(a_form);
+				const auto  slots = arm ? arm->GetSlotMask().underlying() : 0u;
+				const bool  jewel = arm && (slots & ~((1u << 5) | (1u << 6))) == 0;  // (an amulet, a ring: no wearer to speak of)
+				const bool  shield = arm && arm->IsShield();
+				const char* worn = Config::Get().customerSex == 1 ? "female" : "male";
+				std::vector<int> turns;
+				std::string      extra;
+				if (shield) {
+					turns = { 40, 60, 80, 100, 120, 140 };  // (round its left: the face, never the grip)
+					extra = std::string(";worn=") + worn;
+				} else if (arm && !jewel) {
+					turns = { 20 };
+					extra = std::string(";worn=") + worn;
+				} else if (auto* f = RE::TESForm::LookupByID(a_form); f && (f->Is(RE::FormType::Weapon) || f->Is(RE::FormType::Ammo))) {
+					turns = { 0, 30, 60, 90, 120, 150 };  // (a half turn: the other half's the same seen from behind)
+				} else {
+					turns = { 28 };
+				}
+				auto sd = std::make_shared<Sides>();
+				sd->left = static_cast<int>(turns.size());
+				const RE::FormID id = a_job->id;
+				const std::string key = a_job->key;
+				delete a_job;
+				int asked = 0;
+				for (const int t : turns) {
+					auto* j = new Job{ id, false, key, sd, t };
+					const auto hints = fmt::format("turn={};pitch=18{}", t, extra);
+					if (g_ph->RequestItemStill(g_client, a_form, 384, 384, hints.c_str(), &OnStill, j, &req) != PA::Result::Ok) {
+						delete j;
+						--sd->left;
+					} else {
+						++asked;
+					}
+				}
+				r = asked ? PA::Result::Ok : PA::Result::Unsupported;
+				if (!asked) {
+					g_retryAt[a_form] = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+					return;
+				}
+				g_shooting = true;
+				g_shotSince = std::chrono::steady_clock::now();
+				return;
 			}
 			if (r != PA::Result::Ok) {
 				g_retryAt[a_form] = std::chrono::steady_clock::now() + std::chrono::seconds(60);
@@ -429,7 +536,7 @@ namespace Pictures
 		std::string       icon;
 		{
 			std::lock_guard lk(g_mtx);
-			if (const auto it = g_items.find(key); it != g_items.end() && !own) {
+			if (const auto it = g_items.find(key + ".faced"); it != g_items.end() && !own) {
 				return "../../pics/" + it->second;  // (Phantasm's)
 			}
 			if (const auto it = g_items.find(key + ".icon3"); it != g_items.end()) {
@@ -541,7 +648,7 @@ namespace Pictures
 				g_asked.erase(id);  // (asked again later, when it's shown)
 				continue;
 			}
-			Shoot(new Job{ id, false, Key(f) }, id);
+			Shoot(new Job{ id, false, Key(f) + ".faced" }, id);
 			return;
 		}
 	}
