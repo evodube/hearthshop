@@ -119,7 +119,7 @@ namespace Flyers
 			static inline REL::Relocation<decltype(thunk)> func;
 		};
 
-		// ---- "Give a flyer", said: one of yours to them (theirs now), and the word of the shop with them
+		// ---- "Give a flyer", said: one of yours taken (it's gone: they don't carry it), and the word of the shop with them
 		void Give(RE::Actor* a_a)
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
@@ -144,12 +144,18 @@ namespace Flyers
 			if (!shop && !Shops::All().empty()) {
 				shop = &Shops::All().front();  // (a shop since renamed: the word goes to your first)
 			}
-			player->RemoveItem(book, 1, RE::ITEM_REMOVE_REASON::kStoreInContainer, pick, a_a);
+			const char*       nm = a_a->GetDisplayFullName();
+			const std::string who = nm && *nm ? nm : Lang::T("Someone");
+			// (handed one before: they've no flyer to show for it now, so the line's there again; none taken twice)
+			if (shop && std::find(shop->known.begin(), shop->known.end(), a_a->GetFormID()) != shop->known.end()) {
+				World::Notify(Lang::F("{name} already knows of {shop}", fmt::arg("name", who), fmt::arg("shop", shop->name)));
+				return;
+			}
+			// one, out of your pack and gone: nothing put in theirs (the word of it is Hearthshop's to keep: known, reach)
+			player->RemoveItem(book, 1, RE::ITEM_REMOVE_REASON::kRemove, pick, nullptr);
 			if (!shop) {
 				return;
 			}
-			const char*       nm = a_a->GetDisplayFullName();
-			const std::string who = nm && *nm ? nm : Lang::T("Someone");
 			if (std::find(shop->known.begin(), shop->known.end(), a_a->GetFormID()) == shop->known.end()) {
 				shop->known.push_back(a_a->GetFormID());
 				if (static_cast<int>(shop->known.size()) > Shops::kMaxKnown) {
