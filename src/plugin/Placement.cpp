@@ -2211,6 +2211,16 @@ namespace Placement
 		}
 		Perf::Timed t("placing (each frame)");
 		g_preview->age += a_dt;
+		// a preview shows at once, whole: the game fades a model in as it loads (a second or so, see-through and
+		// shimmering till then), and each preview is loaded fresh (taken out, or switched off and on to drop its
+		// collision): held at full from its first frame
+		if (auto* r = World::ByID(g_preview->ref)) {
+			if (auto* node = r->Get3D()) {
+				if (auto* fade = node->AsFadeNode()) {
+					fade->GetRuntimeData().currentFade = 1.0f;
+				}
+			}
+		}
 		// a preview touches nothing: its collision on the layer nothing hits (switching collision off didn't hold)
 		if (auto* r = World::ByID(g_preview->ref)) {
 			if (auto* node = r->Get3D(); node && node != g_preview->ghost) {
