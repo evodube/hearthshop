@@ -873,3 +873,37 @@ body.dd .preview-only button.on { background: linear-gradient(180deg, #7a1810, #
 body.dd .numpick .btn { min-width: 48px; font: 300 26px/1 var(--sans); border-color: #5a4230; background: linear-gradient(180deg, #171313, #0b0909); }
 body.dd .numpick .btn:hover { border-color: #c4946a; }
 body.dd ::selection { background: rgba(184, 40, 28, 0.6); color: #fff0dc; }
+
+/* the guide: chapters down the left, the one open on the right */
+.guide { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+.guide .chaps { padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.guide .chap { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 6px; border: 1px solid transparent; color: var(--muted); text-align: left; font: 500 16px/1.2 var(--sans); }
+.guide .chap .no { width: 22px; font: 600 13px var(--sans); color: var(--faint); }
+.guide .chap svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; flex: none; }
+.guide .chap:hover { color: var(--text); background: rgba(255, 240, 210, 0.05); }
+.guide .chap.on { color: var(--brass-hi); border-color: var(--line2); background: rgba(211, 171, 85, 0.08); }
+.guide .gpage { min-height: 520px; display: flex; flex-direction: column; }
+.guide .gpage p { margin: 0 0 14px; font-size: 16px; line-height: 1.55; color: var(--text); }
+.guide .gsteps { margin: 4px 0 16px; padding: 0; list-style: none; counter-reset: g; }
+.guide .gsteps li { position: relative; padding: 10px 0 10px 44px; font-size: 16px; line-height: 1.55; border-top: 1px solid var(--line); counter-increment: g; }
+.guide .gsteps li:first-child { border-top: 0; }
+.guide .gsteps li::before { content: counter(g); position: absolute; left: 0; top: 9px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line2); display: grid; place-items: center; font: 600 14px var(--sans); color: var(--brass-hi); }
+.guide .gsteps b { color: var(--brass-hi); font-weight: 600; }
+.guide .gtip { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 16px; padding: 12px 14px; border-radius: 6px; background: rgba(211, 171, 85, 0.07); border: 1px solid var(--line); font-size: 15px; line-height: 1.5; color: var(--muted); }
+.guide .gtip svg { width: 18px; height: 18px; stroke: var(--brass-hi); fill: none; stroke-width: 1.7; flex: none; margin-top: 2px; }
+.guide .gnav { margin-top: auto; padding-top: 16px; display: flex; justify-content: space-between; gap: 10px; }
+.guide kbd { margin: 0 2px; }
+.guide .gpage > .btn { align-self: flex-start; }
+.guide .gpage .setcols { grid-template-columns: minmax(0, 1fr); }
+body.dd .guide .chap { border-radius: 0; font: 400 17px/1.2 var(--sans); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text); }
+body.dd .guide .chap .no { color: var(--faint); font-weight: 400; }
+body.dd .guide .chap:hover { background: rgba(255, 220, 180, 0.03); border-color: rgba(196, 148, 106, 0.5); color: var(--brass-hi); }
+body.dd .guide .chap.on { background: linear-gradient(180deg, #7a1810, #4e0e09); border-color: var(--dd-edge); color: var(--brass-hi); }
+body.dd .guide .chap.on svg { stroke: var(--brass-hi); }
+body.dd .guide .gpage p, body.dd .guide .gsteps li { font: 300 18px/1.5 var(--sans); }
+body.dd .guide .gsteps li { border-top-color: var(--line); }
+body.dd .guide .gsteps li::before { border-radius: 2px; border-color: var(--dd-bronze); color: var(--brass-hi); font: 400 15px var(--sans); }
+body.dd .guide .gsteps b { color: var(--brass-hi); font-weight: 400; text-transform: uppercase; letter-spacing: 0.04em; }
+body.dd .guide .gtip { border-radius: 2px; background: rgba(0, 0, 0, 0.35); border-color: var(--dd-frame); font: 300 17px/1.45 var(--sans); }
+body.dd .guide .gtip svg { stroke: var(--dd-red-hi); }
+.guide .gpage .sheet { padding: 0; border: 0; background: none; box-shadow: none; }

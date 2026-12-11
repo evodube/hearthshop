@@ -49,6 +49,7 @@
 		furnish: '<path d="M4 20V6h16v14M4 13h16M9 6v14"/>',
 		shop: '<path d="M4 10l1.5-5h13L20 10M4 10v10h16V10M4 10h16M9 20v-5h6v5"/>',
 		settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+		guide: '<path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5zM12 6v13.5"/>',
 		controls: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
 		coin: '<circle cx="12" cy="12" r="8"/><path d="M12 7v10M9 9.5h4.5a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3H15"/>',
 		people: '<circle cx="9" cy="8" r="3"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5M16 5a3 3 0 0 1 0 6M18 14.5c1.6.6 2.8 2.6 3 5.5"/>',
@@ -117,7 +118,7 @@
 			h += '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span class="lamp ' + lampCls + '"></span><span class="gold" data-tw="tag' + s.id + '" data-to="' + s.till + '">' + num(s.till) + "</span></div></button>";
 		}
 		h += '<button class="tag buy' + (U.where === "buy" ? " on" : "") + '" data-act="where" data-v="buy" data-ml-sound="uijournaltabssd" data-hover="1"><div class="ic">' + ico("plus") + '</div><div class="tx"><div class="n">' + esc(t("Buy a shop")) + '</div><div class="k">' + esc(t("A shop of your own")) + "</div></div></button></div>";
-		h += '<div class="backs"><button class="tab2' + (U.where === "controls" ? " on" : "") + '" data-act="where" data-v="controls" data-ml-sound="uijournaltabssd">' + ico("controls") + esc(t("Controls")) + '</button><button class="tab2' + (U.where === "settings" ? " on" : "") + '" data-act="where" data-v="settings" data-ml-sound="uijournaltabssd">' + ico("settings") + esc(t("Settings")) + "</button></div>";
+		h += '<div class="backs"><button class="tab2' + (U.where === "guide" ? " on" : "") + '" data-act="where" data-v="guide" data-ml-sound="uijournaltabssd">' + ico("guide") + esc(t("Guide")) + '</button><button class="tab2' + (U.where === "settings" ? " on" : "") + '" data-act="where" data-v="settings" data-ml-sound="uijournaltabssd">' + ico("settings") + esc(t("Settings")) + "</button></div>";
 		h += '<div class="keys"><span><kbd>Q</kbd><kbd>E</kbd>' + esc(t("Shops")) + "</span><span><kbd>1</kbd>-<kbd>5</kbd>" + esc(t("Pages")) + "</span><span><kbd>Esc</kbd>" + esc(t("Close")) + "</span></div>";
 		$("spine").innerHTML = h;
 	}
@@ -133,7 +134,7 @@
 				(s.packed ? '<span class="shut">' + esc(t("Packed away")) + "</span>" : s.inHours ? '<span class="now">' + esc(t("Within its hours now")) + "</span>" : '<span class="shut">' + esc(t("Outside its hours: nobody comes")) + "</span>") + "</div></div>";
 			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + swinging() + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : t("Click to open up")) + "</div></div></button>";
 		} else {
-			const ttl = { buy: [t("Buy a shop"), tf("You carry {gold} gold. A shop is built outdoors, where you look.", { gold: num(S.gold) })], controls: [t("Controls"), t("Every key Hearthshop uses: click one, then press the new key")], settings: [t("Settings"), t("Saved to Hearthshop.ini as you change them")] }[U.where];
+			const ttl = { buy: [t("Buy a shop"), tf("You carry {gold} gold. A shop is built outdoors, where you look.", { gold: num(S.gold) })], guide: [t("Guide"), t("How to run your shops, from the first one to a busy trade")], settings: [t("Settings"), t("Saved to Hearthshop.ini as you change them")] }[U.where];
 			h = '<div class="tt"><h1>' + esc(ttl[0]) + '</h1><div class="sub"><span>' + esc(ttl[1]) + "</span></div></div>";
 		}
 		const hd = $("head");
@@ -230,7 +231,7 @@
 	// The tavern's bard: four to choose from (each their own voice, and the songs it has); one plays at a time
 	function bardSheet(s) {
 		if (!s.bards || !s.bards.length) return "";
-		let h = '<div class="groupt" style="margin-top:28px">' + esc(t("The bard")) + "<span>" + esc(tf("{gold} gold a day, from the till: they play and sing while you're in", { gold: s.bardWage })) + "</span></div>";
+		let h = '<div class="groupt" style="margin-top:28px">' + esc(t("The bard")) + "<span>" + esc(tf("{gold} gold a day it's open, from the till: they play and sing while you're in", { gold: s.bardWage })) + "</span></div>";
 		h += '<div class="people">' + s.bards.map((b) => {
 			const on = s.bard === b.i;
 			const btn = on ? '<button class="btn sm danger hold" data-hold="letBardGo" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
@@ -258,7 +259,7 @@
 			if (lately.length) h += '<div class="slipwrap" style="margin-top:20px"><div class="slip"><h2>' + esc(tf("{name} in the account", { name: hand.name })) + '</h2><ul class="acct">' + lately.map((e) => '<li><span class="w">' + esc(when(e)) + '</span><span class="t">' + esc(e.text) + '</span><span class="g ' + (e.gold < 0 ? "out" : e.gold > 0 ? "in" : "") + '">' + (e.gold ? (e.gold < 0 ? "-" : "+") + num(Math.abs(e.gold)) : "") + "</span></li>").join("") + "</ul></div></div>";
 			return h;
 		}
-		h += '<div class="sheet"><h2>' + esc(t("Nobody yet")) + '</h2><div class="note" style="max-width:820px">' + esc(t("A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till.")) + "</div>";
+		h += '<div class="sheet"><h2>' + esc(t("Nobody yet")) + '</h2><div class="note" style="max-width:820px">' + esc(t("A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid from the till for each day it's open.")) + "</div>";
 		if (s.handWhy) h += '<div class="alert soft mt">' + ico("warn") + "<div>" + esc(s.handWhy) + "</div></div>";
 		h += "</div>";
 		if (!s.handWhy && !s.packed) {
@@ -308,7 +309,7 @@
 			h += '<div class="sheet"><h2>' + esc(t("Ground around it")) + '</h2><div class="field"><div class="main"><input class="range" id="ground" type="range" min="0" max="' + (s.ground.max / 70).toFixed(1) + '" step="0.1" value="' + m.toFixed(1) + '" style="--p:' + p(m, 0, s.ground.max / 70) + '%"></div><div class="v" id="groundv">' + esc(m < 0.05 ? t("Under it") : tf("{metres} m", { metres: m.toFixed(1) })) + '</div></div><div class="note">' + esc(t("Level with the door under the shop and 2.5 m all round it, then sloped back into the land by this far past its walls. Changes show the next time the area loads.")) + "</div></div>";
 		}
 		h += '</div><div class="col"><div class="sheet"><h2>' + esc(t("Name")) + '</h2><input class="namein" id="shopName" maxlength="40" value="' + esc(s.name) + '"><div class="note mt">' + esc(t("Shown in the ledger, on its doors and in the notes in the corner.")) + "</div></div>";
-		h += '<div class="sheet"><h2>' + esc(t("Rent and trade")) + '</h2><div class="field"><div class="main"><div class="t">' + esc(t("Rent and taxes")) + '</div><div class="s">' + esc(t("Taken from the till each day; short, and the shop's good name suffers.")) + '</div></div><div class="v">' + esc(tf("{gold} a day", { gold: s.upkeep })) + '</div></div><div class="field"><div class="main"><div class="t">' + esc(t("Deals in")) + '</div><div class="s">' + esc(s.trade) + "</div></div></div></div>";
+		h += '<div class="sheet"><h2>' + esc(t("Rent and trade")) + '</h2><div class="field"><div class="main"><div class="t">' + esc(t("Rent and taxes")) + '</div><div class="s">' + esc(t("Taken from the till for each day a shop was open (an hour's enough); short, and the shop's good name suffers. Shut all day: no rent, no wages.")) + '</div></div><div class="v">' + esc(tf("{gold} a day", { gold: s.upkeep })) + '</div></div><div class="field"><div class="main"><div class="t">' + esc(t("Deals in")) + '</div><div class="s">' + esc(s.trade) + "</div></div></div></div>";
 		if (S.cfg.flyers !== false) h += flyersSheet(s);
 		h += '<div class="sheet"><h2>' + esc(t("The building")) + '</h2><div class="note">' + esc(t("Move it now, or pick it up to set up somewhere else later. The room inside stays as you left it.")) + '</div><div class="row mt"><button class="btn" data-act="moveShop">' + ico("move") + esc(t("Move it")) + '</button><button class="btn danger hold" data-hold="pack" title="' + esc(t("Hold to pick it up")) + '"><i class="fill"></i><span>' + esc(t("Pick it up")) + "</span></button></div></div>";
 		h += "</div></div>";
@@ -353,6 +354,83 @@
 		return '<div class="setcols"><div class="sheet"><h2>' + esc(t("The ledger and placing things")) + "</h2>" + g(0) + '</div><div class="sheet"><h2>' + esc(t("The workshop bar")) + "</h2>" + g(1) + "</div></div>";
 	}
 
+	// ------------------------------------------------------------ the guide: how the mod's run, chapter by chapter, with
+	// your own keys in it (as bound); the last chapter is the keys themselves, to change
+	// a key as bound now; unbound, what does it instead (a click, your activate key)
+	function kb(id, unbound) {
+		const k = S.cfg.keys.find((x) => x.id === id);
+		return k && k.code ? "<kbd>" + esc(k.name) + "</kbd>" : esc(unbound);
+	}
+	function guideChapters() {
+		const P = (x) => "<p>" + x + "</p>";
+		const steps = (list) => '<ol class="gsteps">' + list.map((x) => "<li>" + x + "</li>").join("") + "</ol>";
+		const tip = (x) => '<div class="gtip">' + ico("star") + "<span>" + x + "</span></div>";
+		const go = (v, label) => '<button class="btn sm ghost" data-act="where" data-v="' + v + '">' + esc(label) + "</button>";
+		return [
+			{ ic: "plus", title: t("Your first shop"), body: () =>
+				P(esc(t("A shop is a building of your own, put up outdoors wherever you like: in a town, by a road, out in the wilds."))) +
+				steps([
+					tf("Open this ledger ({key}, or F3 with Hearthhub) and choose {buy}.", { key: kb("ledgerKey", t("its key (unset: see Keys)")), buy: "<b>" + esc(t("Buy a shop")) + "</b>" }),
+					esc(t("Pick what it sells: general goods, a tavern, a smithy, alchemy, jewelry or clothing. Each kind sells only its own goods.")),
+					tf("The shop appears in front of you. Turn it with the mouse wheel, move it nearer or further with Shift + wheel, and put it down with {key}.", { key: kb("placeKey", t("a click")) }),
+					esc(t("Walk in through its door: an empty room, yours to furnish.")),
+				]) + tip(esc(t("Under a shop the ground is levelled with its door and blended into the land around it."))) + go("buy", t("Buy a shop")) },
+			{ ic: "furnish", title: t("Furnishing"), body: () =>
+				P(tf("In your shop, press {key} for the workshop bar.", { key: kb("workshopKey", t("its key (unset: see Keys)")) })) +
+				steps([
+					tf("{l} and {r} pick a group (shelves, tables, decor, lighting...); {o} opens it, and again takes the piece out.", { l: kb("barLeftKey", t("its key (unset: see Keys)")), r: kb("barRightKey", t("its key (unset: see Keys)")), o: kb("barOpenKey", t("its key (unset: see Keys)")) }),
+					tf("It goes where you look. Turn it with the wheel or {l} {r}, raise or lower it with {u} {d}, and put it down with a click.", { l: kb("rotateLeftKey", t("its key (unset: see Keys)")), r: kb("rotateRightKey", t("its key (unset: see Keys)")), u: kb("raiseKey", t("its key (unset: see Keys)")), d: kb("lowerKey", t("its key (unset: see Keys)")) }),
+					esc(t("Things that hang go on the wall you aim at, right where the crosshair is; chandeliers hang from the ceiling.")),
+					tf("To move something, look at it and press {p}; to put it away, {x} twice (what's in it goes to your pack).", { p: kb("barPickUpKey", t("your activate key")), x: kb("barRemoveKey", t("its key (unset: see Keys)")) }),
+				]) + P(esc(t("Every shop needs a main counter (Counters), a Shop Chest (Storage), and shelves or tables for the goods. A tavern needs only the main counter and the Shop Chest. Outside, the yard around the shop can be furnished the same way."))) +
+				tip(tf("Hold {key} for free placement: no snapping, and goods go just where you aim.", { key: kb("freeKey", t("its key (unset: see Keys)")) })) },
+			{ ic: "goods", title: t("Stocking the shelves"), body: () =>
+				steps([
+					esc(t("Open the workshop bar's Goods: what you carry that this shop can sell.")),
+					esc(t("Put them out on shelves, tables and in cases, as you would furniture. Customers buy what they can see.")),
+					esc(t("Keep spare stock in the Shop Chest: a hired hand carries it out to the empty places.")),
+				]) + P(esc(t("The shop's On the shelves page shows what its customers come for, and how much of it you have out."))) +
+				tip(esc(t("Bare shelves turn people away: nobody stops at an empty shop."))) },
+			{ ic: "people", title: t("Opening up"), body: () =>
+				P(esc(t("Open it from its page. Customers come in while it's open, by day; a hired hand opens up in the morning and shuts up at night for you."))) +
+				steps([
+					esc(t("They browse the shelves, pick things up, and queue at the main counter to pay.")),
+					tf("With {serve} ticked (the shop's page) and no hand at work, talk to them at the main counter to ring it up. Quick service earns a tip.", { serve: "<b>" + esc(t("Serve them yourself")) + "</b>" }),
+					esc(t("Untick it and they pay on their own: nothing for you to do.")),
+					esc(t("Their gold goes in the shop's till.")),
+				]) + P(esc(t("A new shop is unknown: until word gets round, only people you've handed a flyer to (and the odd passer-by) come in. Good sales at fair prices build its reputation."))) +
+				tip(esc(t("Settings, Who comes in: everyone, only women, or only men. It decides who you can hire too."))) },
+			{ ic: "star", title: t("Flyers"), body: () =>
+				steps([
+					esc(t("On a shop's page, print flyers (10 at a time).")),
+					esc(t("Anywhere in Skyrim, talk to people and choose \"Give a flyer\", then which shop.")),
+					esc(t("Your Speech decides how many are interested. Those who are may come, and the word spreads in the town where you handed it out.")),
+				]) + P(esc(t("The word fades ten days after the last flyer in a town, so keep handing them out where you want customers from."))) },
+			{ ic: "hand", title: t("Hired hands and the bard"), body: () =>
+				P(esc(t("A hired hand keeps the hours for you: serves while you're away (more trade) and, while you're in, stands the Hired Counter and fills the shelves from storage."))) +
+				steps([
+					esc(t("Put a Hired Counter in the shop (the workshop bar's Counters), with room behind it to stand.")),
+					esc(t("On the shop's Hired Hand page, choose someone from town and agree their daily wage.")),
+					esc(t("Wages come out of the till for each day the shop was open. If it's short, the pay is owed; over a week without pay and they quit.")),
+				]) + P(esc(t("A tavern can hire a bard too: they play and sing while you're in, paid the same way."))) },
+			{ ic: "coin", title: t("Money"), body: () =>
+				steps([
+					esc(t("Each shop's sales go in its own till. Collect it on the shop's Counting Table page.")),
+					esc(t("Rent and taxes, 50 gold a day, are taken from the till for each day the shop was open, even for an hour. Short, and the shop's good name suffers.")),
+					esc(t("Set your prices on the shop's page: cheaper brings crowds, dearer brings profit.")),
+				]) + P(esc(t("Your shops trade while you're away, too: you'll find their takings waiting."))) +
+				tip(esc(t("Shut all day, a shop owes nothing: no rent and taxes, no wages for its hand or bard. Packed away, the same, and everything in it is kept."))) },
+			{ ic: "controls", title: t("Keys"), body: () => '<p class="note">' + esc(t("Every key Hearthshop uses: click one, then press the new key.")) + "</p>" + pageControls() },
+		];
+	}
+	function pageGuide() {
+		const ch = guideChapters(), at = Math.min(U.guide || 0, ch.length - 1), c = ch[at];
+		let h = '<div class="guide"><div class="sheet chaps">' + ch.map((x, i) => '<button class="chap' + (i === at ? " on" : "") + '" data-act="guideTo" data-v="' + i + '" data-ml-sound="uimenufocus"><span class="no">' + (i + 1) + "</span>" + ico(x.ic) + "<span>" + esc(x.title) + "</span></button>").join("") + "</div>";
+		h += '<div class="sheet gpage"><h2>' + esc(c.title) + '<span class="aside">' + esc(tf("{n} of {count}", { n: at + 1, count: ch.length })) + "</span></h2>" + c.body();
+		h += '<div class="gnav">' + (at > 0 ? '<button class="btn sm ghost" data-act="guideTo" data-v="' + (at - 1) + '">' + esc(t("Back")) + "</button>" : "<span></span>") + (at < ch.length - 1 ? '<button class="btn sm gold" data-act="guideTo" data-v="' + (at + 1) + '">' + esc(tf("Next: {chapter}", { chapter: ch[at + 1].title })) + "</button>" : "") + "</div></div></div>";
+		return h;
+	}
+
 	function pageSettings() {
 		const C = S.cfg;
 		const sw = (key, title, sub) => '<div class="setting"><div class="main"><div class="t">' + esc(t(title)) + '</div><div class="s">' + esc(t(sub)) + '</div></div><div class="ctl"><button class="switch' + (C[key] ? " on" : "") + '" data-act="cfg" data-key="' + key + '" aria-label="' + esc(t(title)) + '"></button></div></div>';
@@ -370,7 +448,7 @@
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
 			who + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("Trade")) + "</h2>" + sl("sellScale", N("Gold from each sale"), N("x the price each sale makes."), 0.25, 10, 0.05, "x") +
-			sw("upkeep", N("Daily rent and taxes"), N("Taken from the till each day; short, and the shop's good name suffers.")) +
+			sw("upkeep", N("Daily rent and taxes"), N("Taken from the till for each day a shop was open (an hour's enough); short, and the shop's good name suffers. Shut all day: no rent, no wages.")) +
 			sw("toasts", N("A note for every sale"), N("\"Ysolda bought 2 Sweetrolls (6 gold)\" in the corner while you're there.")) + "</div></div>";
 		h += '<div class="col"><div class="sheet"><h2>' + esc(t("Placing things")) + "</h2>" +
 			sl("rotateStep", N("Turn step"), N("Each click of the mouse wheel or the turn keys."), 5, 90, 1, "deg") +
@@ -402,7 +480,7 @@
 		SHOWN = [];
 		let h;
 		if (s) h = { overview: pageOverview, goods: pageGoods, hand: pageHand, furnish: pageFurnish, shop: pageShop }[U.leaf](s);
-		else h = U.where === "buy" ? pageBuy() : U.where === "controls" ? pageControls() : pageSettings();
+		else h = U.where === "buy" ? pageBuy() : U.where === "guide" ? pageGuide() : pageSettings();
 		// (drawn again as the game sends news: nothing comes in again then; a new page comes in from the side it's on)
 		pg.classList.remove("enter");
 		if (part !== "keep") {
@@ -610,6 +688,7 @@
 	const H = {
 		close: () => send("ui", { close: 1 }),
 		where: (el) => { const v = el.dataset.v; goTo(isNaN(+v) ? v : +v); },
+		guideTo: (el) => { U.guide = +el.dataset.v; render("page"); },
 		leaf: (el) => goTo(U.where, el.dataset.v),
 		cat: (el) => { U.cat = +el.dataset.v; sound("uimenufocus"); render("page"); },
 		toggleOpen: () => { const s = shop(); s.open = !s.open; U.swingAt = performance.now(); act("SetOpen", { v: s.open ? 1 : 0 }); toast(s.open ? tf("{shop} is open", { shop: s.name }) : tf("{shop} is closed", { shop: s.name })); render("keep"); },
@@ -768,7 +847,7 @@
 		// with the page's focus (after trading with someone, each time), had shut it again the moment it opened)
 		if (IN_GAME && !e.repeat && S) { const lk = S.cfg.keys.find((x) => x.id === "ledgerKey"); if (lk && lk.code && DIK[e.code] === lk.code) { if (U.keyArmed || Date.now() - (U.openedAt || 0) > 600) send("ui", { close: 1 }); return; } }
 		if (e.code === "KeyQ" || e.code === "KeyE") {
-			const order = S.shops.map((s) => s.id).concat(["buy", "controls", "settings"]);
+			const order = S.shops.map((s) => s.id).concat(["buy", "guide", "settings"]);
 			const i = Math.max(0, order.indexOf(U.where));
 			goTo(order[(i + (e.code === "KeyE" ? 1 : order.length - 1)) % order.length]); sound("uijournaltabssd"); return;
 		}

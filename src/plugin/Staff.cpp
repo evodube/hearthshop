@@ -992,6 +992,7 @@ namespace Staff
 				// the wages, from the till; a week overdue (kOverdueDays) and on the next day they're gone
 				const int today = Day(now);
 				bool      dayEnded = false;
+				Shops::NoteOpen(s);
 				for (auto it = s.hires.begin(); it != s.hires.end();) {
 					if (it->lastPaidDay < 0) {
 						it->lastPaidDay = today;
@@ -1001,7 +1002,7 @@ namespace Staff
 					int       pay = 0, days = 0;
 					bool      paidDay = false;
 					if (it->lastPaidDay < today) {
-						days = today - it->lastPaidDay;
+						days = Shops::OpenDays(s, it->lastPaidDay, today);  // (the days it was open: shut all day, no pay)
 						pay = std::clamp(it->wage, kWageMin, kWageMax) * days;
 						it->lastPaidDay = today;
 						paidDay = true;

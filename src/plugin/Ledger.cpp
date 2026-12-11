@@ -385,7 +385,7 @@ namespace Ledger
 				}
 				Soft(Lang::T("Ctrl+click the slider to type an amount."));
 			}
-			Soft(Lang::F("Rent and taxes: {gold} gold a day, taken from the till.", fmt::arg("gold", sim::Profile(s.kind).upkeepPerDay)));
+			Soft(Lang::F("Rent and taxes: {gold} gold a day it's open, taken from the till.", fmt::arg("gold", sim::Profile(s.kind).upkeepPerDay)));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- trade
 			Theme::SectionLabel(Lang::T("Trade"));
@@ -401,7 +401,7 @@ namespace Ledger
 			Theme::SectionLabel(Lang::T("Hired Hands"));
 			if (s.hires.empty()) {
 				Soft(Lang::T("Nobody yet. A hand keeps the hours, serves while you're away (more trade) and, while you're in, stands the "
-				     "Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid daily from the till."));
+				     "Hired Counter and carries goods from storage (a chest, a barrel) to the shelves. Paid from the till for each day it's open."));
 			}
 			for (const auto& h : std::vector<Shops::Shop::Hire>(s.hires)) {
 				ImGui::AlignTextToFramePadding();
@@ -472,7 +472,7 @@ namespace Ledger
 			if (s.kind == sim::ShopKind::Tavern) {
 				ImGui::Dummy(ImVec2(0, S(10.0f)));
 				Theme::SectionLabel(Lang::T("The bard"));
-				Soft(Lang::F("{gold} gold a day, from the till: they play and sing while you're in", fmt::arg("gold", Bard::kWage)).c_str());
+				Soft(Lang::F("{gold} gold a day it's open, from the till: they play and sing while you're in", fmt::arg("gold", Bard::kWage)).c_str());
 				for (int i = 0; i < static_cast<int>(std::size(EspIds::kBards)); ++i) {
 					const auto& b = EspIds::kBards[i];
 					if (!b.npc) {
@@ -949,7 +949,7 @@ namespace Ledger
 			if (SetRow(Lang::T("Gold from each sale"), Lang::T("x the price each sale makes."))) {
 				sliderF("##sell", &v.sellScale, 0.25f, 10.0f, "x%.2f");
 			}
-			if (SetRow(Lang::T("Daily rent and taxes"), Lang::T("Taken from the till each day; short, and the shop's good name suffers."))) {
+			if (SetRow(Lang::T("Daily rent and taxes"), Lang::T("Taken from the till for each day a shop was open (an hour's enough); short, and the shop's good name suffers. Shut all day: no rent, no wages."))) {
 				toggle("##upkeep", &v.upkeep);
 			}
 			if (SetRow(Lang::T("A note for every sale"), Lang::T("\"Ysolda bought 2 Sweetrolls (6 gold)\" in the corner while you're there."))) {

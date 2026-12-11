@@ -50,6 +50,10 @@ namespace Shops
 		std::map<std::string, int> bestSellers;  // item name -> how many
 		std::deque<LogLine> log;                 // the latest first, at most 60
 		int            lastUpkeepDay = -1;
+		// the days it was open at some time (an hour's enough): only those are paid for, rent and taxes and its hands'
+		// and bard's wages; shut all day, nothing's owed. openFrom: open since that day (till it's shut), -1: shut
+		std::vector<int> openDays;
+		int              openFrom = -1;
 		int            wageTakings = 0;  // gold taken since the hands were last paid: theirs is a tenth of it each, a day
 		int            awayVisitors = 0, awayGold = 0;  // since the player was last here (told when they come back)
 		bool           present = false;
@@ -243,6 +247,10 @@ namespace Shops
 
 	void Collect(Shop& a_shop, int a_amount = -1, bool a_notify = true);  // the till (or that much of it) into the player's purse (a_notify: the note in the corner, with the sound of gold)
 	void SetOpen(Shop& a_shop, bool a_open);
+	// The days it's been open on, up to today (call before anything's paid, and as it opens or shuts); how many of the
+	// days a_from to a_to (not a_to: today, not over yet) it was open at some time
+	void NoteOpen(Shop& a_shop);
+	int  OpenDays(const Shop& a_shop, int a_from, int a_to);
 
 	// The door between the street and the room
 	// a_by: the door used (each doorway has its own way in and out; 0: the front)

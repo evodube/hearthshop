@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 24;
+	constexpr std::uint32_t kShopsVersion = 25;
 
 	namespace
 	{
@@ -69,9 +69,10 @@ namespace Shops
 			if (d <= a_s.lastUpkeepDay) {
 				return;
 			}
-			const int days = (std::min)(d - a_s.lastUpkeepDay, 60);
+			NoteOpen(a_s);
+			const int days = OpenDays(a_s, (std::max)(a_s.lastUpkeepDay, d - 60), d);  // (shut all day: no rent)
 			a_s.lastUpkeepDay = d;
-			if (!Config::Get().upkeep) {
+			if (!Config::Get().upkeep || days == 0) {
 				return;
 			}
 			const int owed = days * sim::Profile(a_s.kind).upkeepPerDay;
@@ -1517,6 +1518,31 @@ namespace Shops
 		return Stock(a_shop, st).empty();  // (none put out: something in its barrels and chests, then)
 	}
 
+	void NoteOpen(Shop& a_shop)
+	{
+		const int today = Day(World::Hours());
+		auto&     v = a_shop.openDays;
+		if (a_shop.state.open && !a_shop.packed) {
+			// open all along since openFrom (it was seen open then, and not shut since): each of those days
+			const int from = a_shop.openFrom >= 0 && a_shop.openFrom <= today ? (std::max)(a_shop.openFrom, today - 120) : today;
+			for (int d = from; d <= today; ++d) {
+				if (std::find(v.begin(), v.end(), d) == v.end()) {
+					v.push_back(d);
+				}
+			}
+			a_shop.openFrom = today;
+		} else {
+			a_shop.openFrom = -1;
+		}
+		// (kept no longer than they can be asked about: a quarter's)
+		std::erase_if(v, [&](int d) { return d < today - 120 || d > today; });
+	}
+
+	int OpenDays(const Shop& a_shop, int a_from, int a_to)
+	{
+		return static_cast<int>(std::count_if(a_shop.openDays.begin(), a_shop.openDays.end(), [&](int d) { return d >= a_from && d < a_to; }));
+	}
+
 	void SetOpen(Shop& a_shop, bool a_open)
 	{
 		if (a_shop.state.open == a_open) {
@@ -1527,7 +1553,9 @@ namespace Shops
 			return;
 		}
 		CatchUp(a_shop, false);  // the time before counts as it was
+		NoteOpen(a_shop);
 		a_shop.state.open = a_open;
+		NoteOpen(a_shop);
 		AddLog(a_shop, a_open ? Lang::T("Opened for business") : Lang::T("Closed up"), 0);
 		World::Notify(a_open ? Lang::F("{shop} is open", fmt::arg("shop", a_shop.name)) : Lang::F("{shop} is closed", fmt::arg("shop", a_shop.name)));
 	}
@@ -2055,7 +2083,9 @@ namespace Shops
 			// nothing out to sell (the last sold, or all put away): it shuts
 			if (s.state.open && !s.packed && !SomethingToSell(s)) {
 				CatchUp(s, false);
+				NoteOpen(s);
 				s.state.open = false;
+				NoteOpen(s);
 				AddLog(s, Lang::T("Closed: nothing left out to sell"), 0);
 				World::Notify(Lang::F("{shop} closed: nothing left out to sell", fmt::arg("shop", s.name)));
 			}
@@ -2257,6 +2287,12 @@ namespace Shops
 			W(a_i, static_cast<std::int32_t>(s.bardPaidDay));  // (version 22)
 			W(a_i, static_cast<std::int32_t>(s.bardUnpaid));   // (version 24)
 			W(a_i, static_cast<std::int32_t>(s.bardOwed));
+			// version 25: the days it was open (what's paid for)
+			W(a_i, static_cast<std::int32_t>(s.openFrom));
+			W(a_i, static_cast<std::uint32_t>(s.openDays.size()));
+			for (const int d : s.openDays) {
+				W(a_i, static_cast<std::int32_t>(d));
+			}
 		}
 	}
 
@@ -2543,6 +2579,27 @@ namespace Shops
 				if (std::int32_t u = 0, o = 0; ok && a_version >= 24 && (ok = R(a_i, u) && R(a_i, o))) {
 					s.bardUnpaid = (std::max)(0, static_cast<int>(u));
 					s.bardOwed = (std::max)(0, static_cast<int>(o));
+				}
+				if (std::int32_t from = -1; ok && a_version >= 25 && (ok = R(a_i, from))) {
+					s.openFrom = from;
+					std::uint32_t n = 0;
+					ok = R(a_i, n) && n <= 4096;
+					for (std::uint32_t j = 0; ok && j < n; ++j) {
+						std::int32_t d = 0;
+						if ((ok = R(a_i, d))) {
+							s.openDays.push_back(d);
+						}
+					}
+				} else if (ok && a_version < 25 && (open & 1)) {
+					// (saved before: open, it was open the days not paid for yet, as they were charged then)
+					int since = s.lastUpkeepDay;
+					for (const auto& h : s.hires) {
+						since = h.lastPaidDay >= 0 ? (since < 0 ? h.lastPaidDay : (std::min)(since, h.lastPaidDay)) : since;
+					}
+					if (s.bardPaidDay >= 0) {
+						since = since < 0 ? s.bardPaidDay : (std::min)(since, s.bardPaidDay);
+					}
+					s.openFrom = since;
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

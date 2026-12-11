@@ -94,10 +94,13 @@ namespace Bard
 					return true;
 				};
 				if (s.bardPaidDay < today) {
-					const int days = today - s.bardPaidDay;
+					Shops::NoteOpen(s);
+					const int days = Shops::OpenDays(s, s.bardPaidDay, today);  // (the days it was open: shut all day, no pay)
 					const int pay = kWage * days;
 					s.bardPaidDay = today;
-					if (int fromTill = 0; take(pay, fromTill)) {
+					if (days == 0) {
+						spdlog::info("Bard: {} at {}: shut all day, nothing owed", name, s.name);
+					} else if (int fromTill = 0; take(pay, fromTill)) {
 						Shops::AddLog(s, Lang::F("{name}'s pay", fmt::arg("name", name)), -pay);
 						spdlog::info("Bard: {} at {} paid {} gold for {} day(s) ({} from the till, {} from your purse)", name, s.name, pay, days, fromTill, pay - fromTill);
 					} else {
