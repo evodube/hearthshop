@@ -2311,9 +2311,9 @@
     {"vanilla_id": "0727A1", "name": "Tanning Rack", "cat": "Table", "sub": "Workstations"},
     {"vanilla_id": "068ADB", "name": "Cooking Spit", "cat": "Table", "sub": "Workstations"},
     {"vanilla_id": "0300283F", "name": "Oven", "cat": "Table", "sub": "Workstations"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildrailing.nif", "bounds": [-128, -8, 0, 128, 9, 67], "name": "Wood Railing", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildwoodbeam01.nif", "bounds": [-18, -18, -3, 18, 18, 259], "name": "Wood Beam", "cat": "Decor", "sub": "Building"},
-    {"model": "Hearthshop\\SkyBuild\\skybuildweaponrack.nif", "bounds": [-18, 0, 0, 18, 10, 129], "name": "Weapon Rack", "cat": "Decor", "sub": "Training"},
+    {"_removed": "Wood Railing"},
+    {"_removed": "Wood Beam"},
+    {"_removed": "Weapon Rack"},
     {"model": "Plants\\FloraMountainFlower01Purple.nif", "bounds": [-50, -59, -5, 48, 55, 64], "name": "Purple Mountain Flowers", "cat": "Decor", "sub": "Flowers", "id": "F50"},
     {"model": "Plants\\FloraMountainFlower01Blue.nif", "bounds": [-50, -59, -5, 48, 55, 64], "name": "Blue Mountain Flowers", "cat": "Decor", "sub": "Flowers", "id": "F51"},
     {"model": "Plants\\FloraMountainFlower01Red.nif", "bounds": [-50, -59, -5, 48, 55, 64], "name": "Red Mountain Flowers", "cat": "Decor", "sub": "Flowers", "id": "F52"},
@@ -2721,8 +2721,7 @@
       "light": "DefaultTorch01NS",
       "id": "C96",
       "hidden": true
-    },
-    {"fixture": "HS_SconceCandle", "model": "Hearthshop\\SkyBuild\\skybuildsconcecandle.nif", "bounds": [-14, -6, -24, 1, 6, 20], "name": "Candle Sconce (Plank)", "light": "DefaultCandleLight01NS", "id": "C97"}
+    }
   ],
   "customer_sit_package": {
     "from": "10DE37",
