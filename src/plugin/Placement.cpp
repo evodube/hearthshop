@@ -60,13 +60,6 @@ namespace Placement
 			Display::Board      board;
 			float               boardLy = 0.0f;   // (how far back on it)
 			bool                still = false;  // (its physics held: keyframed, once its 3D was in)
-			// where it was last put (and turned, and how big, and its 3D then): not put there again while nothing's
-			// changed. Put every frame, a shop's building (its 3D's every part, and its door and forge with it) was
-			// moved and its collision warped to where it already stood, sixty times a second: frames dropped outside
-			std::optional<RE::NiPoint3> putAt;
-			RE::NiPoint3        putAng;
-			float               putScale = 1.0f, putTime = 0.0f;
-			const RE::NiAVObject* put3D = nullptr;
 			std::string         why;            // (a good: how its height was found this frame, for the log as it's put down)
 			std::string         aimWhy;         // (what the aim and the ray down hit this frame, for the log when it jumps)
 			bool                        fromStorage = false;  // (a good taken out to be placed as itself: back into storage if cancelled)
@@ -2385,23 +2378,14 @@ namespace Placement
 			g_preview->valid = false;
 			return;
 		}
-		auto&              p = *g_preview;
-		const RE::NiPoint3 ang(p.tilt + p.slopeX, p.roll + p.slopeY, yaw);
-		const bool         same = p.putAt && pos.GetDistance(*p.putAt) < 0.05f && (ang - p.putAng).Length() < 0.0005f && p.putScale == p.scale &&
-		                  ref->Get3D() == p.put3D && p.age - p.putTime < 0.5f;  // (and again twice a second all the same)
-		if (!same) {
-			Put(p, ref, pos, yaw);
-			if (p.good) {
-				World::PinParts(ref);  // (a breast's bone: where it rests on it, not trailing behind as it's moved)
-			}
-			FollowParts(p, pos, yaw);
-			p.putAt = pos;
-			p.putAng = ang;
-			p.putScale = p.scale;
-			p.putTime = p.age;
-			p.put3D = ref->Get3D();
+		// (put every frame, moved or not: put only when it had moved, the game's own updates had their way with it
+		// between times)
+		Put(*g_preview, ref, pos, yaw);
+		if (g_preview->good) {
+			World::PinParts(ref);  // (a breast's bone: where it rests on it, not trailing behind as it's moved)
 		}
-		p.last = pos;
+		g_preview->last = pos;
+		FollowParts(*g_preview, pos, yaw);
 	}
 
 	void ToggleLook();
