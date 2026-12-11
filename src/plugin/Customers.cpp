@@ -4713,6 +4713,8 @@ namespace Customers
 		}
 
 		// within their reach where they stand: on their own floor (not the one above or below), a few metres off at most
+		RE::TESObjectREFR* PickedThing(const Shops::Stack& a_st);
+
 		bool InReach(RE::Actor* a_a, const Shops::Stack& a_st)
 		{
 			RE::TESObjectREFR* at = World::ByID(a_st.good);
@@ -4730,9 +4732,28 @@ namespace Customers
 			// from it through the floor
 			if (auto* shelf = World::ByID(a_st.shelf); shelf && shelf->GetBaseObject()) {
 				const float bottom = shelf->GetPosition().z + shelf->GetBaseObject()->boundData.boundMin.z * shelf->GetScale();
-				return bottom - p.z > -70.0f && bottom - p.z < 200.0f;  // (a shelf hung on the wall: its bottom up off their floor)
+				if (!(bottom - p.z > -70.0f && bottom - p.z < 200.0f)) {  // (a shelf hung on the wall: its bottom up off their floor)
+					return false;
+				}
 			}
-			return true;
+			// and in sight: no wall between (chosen through the wall, from the room beyond)
+			return InSightOf(at, at->GetPosition() + RE::NiPoint3(0.0f, 0.0f, 10.0f), V2(p), a_a);
+		}
+
+		// Right beside it, to take it: an arm's length off, on their floor, nothing between. Anything else is left on
+		// the shelf (taken from metres off, through a wall, from the floor below or above, it had been)
+		bool Beside(RE::Actor* a_a, const Shops::Stack& a_st)
+		{
+			RE::TESObjectREFR* at = PickedThing(a_st);
+			if (!a_a || !at) {
+				return false;
+			}
+			const auto  p = a_a->GetPosition(), q = at->GetPosition();
+			const float dz = q.z - p.z;
+			if (dz < -45.0f || dz > 190.0f || World::Dist2D(p, q) > 120.0f) {
+				return false;
+			}
+			return InReach(a_a, a_st);
 		}
 
 		void Browse(Visitor& a_v, Shops::Shop& a_s)
@@ -5116,8 +5137,9 @@ namespace Customers
 			// been the far side of the wall behind the shelf, or the floor below: taken from there, through it)
 			bool ok = false;
 			const auto spot = g_grid.NearestFree(V2(thing->GetPosition()), ok, 8);
-			if (!ok || std::fabs(spot.z - pos.z) > 40.0f || !InSightOf(thing, thing->GetPosition(), spot, actor)) {
-				return false;  // (taken from where they stand, at the shelf's front)
+			if (!ok || std::fabs(spot.z - pos.z) > 40.0f || std::hypot(spot.x - thing->GetPosition().x, spot.y - thing->GetPosition().y) > 100.0f ||
+				!InSightOf(thing, thing->GetPosition() + RE::NiPoint3(0.0f, 0.0f, 10.0f), spot, actor)) {
+				return false;  // (no floor right by it, on this side and this floor: left on the shelf)
 			}
 			auto path = PathAround(a_v, V2(pos), spot);
 			if (path.empty()) {
@@ -6048,8 +6070,8 @@ namespace Customers
 						if (a_v.after == Phase::Leaving) {
 							a_v.phase = Phase::Leaving;  // (on their way out: gone, as they'd have been at the door)
 						} else if (a_v.after == Phase::Taking) {
-							// what they chose is out of reach: only what they can reach from here
-							a_v.picks.erase(std::remove_if(a_v.picks.begin(), a_v.picks.end(), [&](const Visitor::Pick& p) { return !InReach(actor, p.stack); }),
+							// what they chose is out of reach: only what they stand right beside (the rest left on the shelf)
+							a_v.picks.erase(std::remove_if(a_v.picks.begin(), a_v.picks.end(), [&](const Visitor::Pick& p) { return !Beside(actor, p.stack); }),
 								a_v.picks.end());
 							TakePicks(a_v, a_s);
 							PlanNext(a_v, a_s);
@@ -6101,8 +6123,8 @@ namespace Customers
 					if (!a_v.picks.empty() && GoToPick(a_v, a_s)) {
 						break;  // (over beside it first)
 					}
-					// no way over to it: only what they can reach from here (never off the floor above)
-					a_v.picks.erase(std::remove_if(a_v.picks.begin(), a_v.picks.end(), [&](const Visitor::Pick& p) { return !InReach(actor, p.stack); }),
+					// no way over to it: only what they stand right beside (never through a wall, nor off another floor)
+					a_v.picks.erase(std::remove_if(a_v.picks.begin(), a_v.picks.end(), [&](const Visitor::Pick& p) { return !Beside(actor, p.stack); }),
 						a_v.picks.end());
 					TakePicks(a_v, a_s);
 					if (a_v.planAt < a_v.plan.size() && g_rng() % 3 == 0) {
@@ -6127,6 +6149,13 @@ namespace Customers
 				a_v.timer += a_dt;
 				if (!a_v.tookIt && a_v.timer >= 1.2f) {
 					a_v.tookIt = true;
+					if (const auto before = a_v.picks.size(); before) {
+						std::erase_if(a_v.picks, [&](const Visitor::Pick& p) { return !Beside(actor, p.stack); });
+						if (a_v.picks.size() < before) {
+							Log(fmt::format("  {}: not right beside {} of what they chose: left on the shelf",
+								actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?", before - a_v.picks.size()));
+						}
+					}
 					TakePicks(a_v, a_s);
 					// now and then, a look at what they took (turning it over in their hands), a hum over it
 					a_v.examine = g_rng() % 2 == 0;
