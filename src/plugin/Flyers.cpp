@@ -263,6 +263,46 @@ namespace Flyers
 			Log(fmt::format("{} took a flyer for {} ({} left)", who, shop->name, InPack(*shop)));
 		}
 
+		// talking to someone: whether "Give a flyer" can be offered, and if not why (the log), each condition as the
+		// line has it: flyers on you, theirs, handed one already, Who comes in, the line's quest
+		class DialogueSink final : public RE::BSTEventSink<RE::MenuOpenCloseEvent>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* a_e, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
+			{
+				if (!a_e || !a_e->opening || a_e->menuName != RE::DialogueMenu::MENU_NAME) {
+					return RE::BSEventNotifyControl::kContinue;
+				}
+				auto* mtm = RE::MenuTopicManager::GetSingleton();
+				auto  sp = mtm ? mtm->speaker.get() : RE::NiPointer<RE::TESObjectREFR>{};
+				auto* who = sp ? sp->As<RE::Actor>() : nullptr;
+				if (!who) {
+					return RE::BSEventNotifyControl::kContinue;
+				}
+				int mine = CountOf(Book());
+				for (int k = 0; k < static_cast<int>(std::size(EspIds::kFlyerOf)); ++k) {
+					mine += CountOf(BookOf(k));
+				}
+				auto*       given = RE::TESForm::LookupByID<RE::TESFaction>(World::Ours(EspIds::kFlyerGiven));
+				auto*       q = RE::TESForm::LookupByID<RE::TESQuest>(World::Ours(EspIds::kFlyerQuest));
+				auto*       npc = who->GetActorBase();
+				const bool  female = npc && npc->GetSex() == RE::SEX::kFemale;
+				const int   sex = Config::Get().customerSex;
+				bool        theirs = false;
+				if (auto* old = Book()) {
+					const auto counts = who->GetInventoryCounts([&](RE::TESBoundObject& a_o) { return &a_o == old; });
+					theirs = !counts.empty() && counts.begin()->second > 0;
+				}
+				const bool  had = given && who->IsInFaction(given);
+				const bool  sexOk = sex == 0 || (sex == 1) == female;
+				spdlog::info("Flyers: talking to {} ({:08X}, {}): 'Give a flyer' {} (flyers on you {}, one of theirs {}, handed one already {}, Who comes in {} for them, the line's quest {})",
+					who->GetDisplayFullName() ? who->GetDisplayFullName() : "?", who->GetFormID(), female ? "a woman" : "a man",
+					mine > 0 && !theirs && !had && sexOk && q && q->IsRunning() ? "offered" : "not offered", mine, theirs ? "yes" : "no", had ? "yes" : "no",
+					sexOk ? "lets it" : (sex == 1 ? "is women only" : "is men only"), q ? (q->IsRunning() ? "running" : "not running") : "missing");
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+
 		class TopicSink final : public RE::BSTEventSink<RE::TESTopicInfoEvent>
 		{
 		public:
@@ -400,6 +440,10 @@ namespace Flyers
 		if (auto* src = RE::ScriptEventSourceHolder::GetSingleton()) {
 			static TopicSink s_topics;
 			src->AddEventSink<RE::TESTopicInfoEvent>(&s_topics);
+		}
+		if (auto* ui = RE::UI::GetSingleton()) {
+			static DialogueSink s_dialogue;
+			ui->AddEventSink<RE::MenuOpenCloseEvent>(&s_dialogue);
 		}
 		spdlog::info("Flyers: the note's text and the line to give one hooked ({})", Book() ? "the note's there" : "no note: Hearthshop.esp out of date");
 	}
