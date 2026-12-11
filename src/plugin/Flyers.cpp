@@ -250,11 +250,9 @@ namespace Flyers
 				comes = Customers::StandIn(a_a, *shop);
 				if (comes) {
 					const char* on = comes->GetDisplayFullName();
-					World::Notify(Lang::F("{name} can't come, but hands it on to {other}", fmt::arg("name", who), fmt::arg("other", on && *on ? on : Lang::T("someone"))));
 					Log(fmt::format("{} ({:08X}) never comes in ({}): the flyer handed on to {} ({:08X}), who comes in their place", who, a_a->GetFormID(), why,
 						on && *on ? on : "?", comes->GetFormID()));
 				} else {
-					World::Notify(Lang::F("{name} can't come, but will spread the word", fmt::arg("name", who)));
 					Log(fmt::format("{} ({:08X}) never comes in ({}), and nobody of theirs to hand it on to: only the word of it goes round", who, a_a->GetFormID(), why));
 				}
 			}
