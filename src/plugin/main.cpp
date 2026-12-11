@@ -146,7 +146,10 @@ namespace
 				Perf::Timed u("shops: travel, map markers, trade away (each frame)");
 				Shops::Tick(dt);
 			}
-			Placement::Tick(dt);
+			{
+				Perf::Timed u("placing (each frame)");
+				Placement::Tick(dt);
+			}
 			{
 				Perf::Timed u("workshop bar (each frame)");
 				Workshop::Tick(dt);

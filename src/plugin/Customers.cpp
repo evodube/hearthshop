@@ -712,16 +712,29 @@ namespace Customers
 			return nullptr;
 		}
 
-		// somewhere customers go to look: what's put out by hand (on its furniture), or a display case's inside. Never a
-		// barrel, a crate, a chest or a sack: storage (one in a passage had customers walking into it, stuck there)
+		// a crate (by its catalog name, or its model's): never looked into, whatever's in it (customers had gone to look
+		// into one standing in a passage, walked into it, and stuck there, the rest stuck behind them)
+		bool IsCrate(const RE::TESObjectREFR* a_ref)
+		{
+			if (const auto* e = a_ref ? CatalogEntryOf(a_ref) : nullptr; e && std::string_view(e->name).find("Crate") != std::string_view::npos) {
+				return true;
+			}
+			const auto* base = a_ref ? a_ref->GetBaseObject() : nullptr;
+			const auto* model = base ? base->As<RE::TESModel>() : nullptr;
+			std::string m = model && model->GetModel() ? model->GetModel() : "";
+			std::transform(m.begin(), m.end(), m.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return m.find("crate") != std::string::npos;
+		}
+
+		// somewhere customers go to look: what's put out by hand (on its furniture); a display case, a barrel, a chest or
+		// a sack with something in it (its Shop Chest never: Stock leaves it out); never a crate
 		bool LookedAt(const Shops::Stack& a_st)
 		{
 			if (a_st.good) {
 				return true;
 			}
 			const auto* r = a_st.shelf ? World::ByID(a_st.shelf) : nullptr;
-			const auto* e = r ? CatalogEntryOf(r) : nullptr;
-			return e && e->cat == EspIds::Cat::Display;
+			return r && !IsCrate(r);
 		}
 
 		// The floor a piece is on: by its bottom, not its origin. A rack hung on the wall downstairs has its origin up
@@ -3485,15 +3498,22 @@ namespace Customers
 					shelves.push_back(at);
 				}
 			}
-			// (a barrel, a crate, a chest, a sack: storage, never looked in. Customers had gone to look into one standing
-			// in a passage, into it and stuck there, the others stuck behind them. Only what's put out, and the display
-			// cases)
+			// the shop's barrels, chests and sacks with something in them (its Shop Chest not among them, nor a crate):
+			// looked in too
+			{
+				std::vector<Shops::Stack> stacks;
+				Shops::Stock(a_s, stacks);
+				for (const auto& st : stacks) {
+					if (!st.good && st.shelf && World::ByID(st.shelf) && LookedAt(st) && std::find(shelves.begin(), shelves.end(), st.shelf) == shelves.end()) {
+						shelves.push_back(st.shelf);
+					}
+				}
+			}
 			if (Display::kLayout) {
 				for (const auto id : a_s.furniture) {
 					auto* r = World::ByID(id);
 					auto* base = r ? r->GetBaseObject() : nullptr;
-					const auto* e = r ? CatalogEntryOf(r) : nullptr;
-					if (base && base->Is(RE::FormType::Container) && e && e->cat == EspIds::Cat::Display && !IsCounter(r) && Shops::ForSale(r) && !Shops::Private(a_s, id) &&
+					if (base && base->Is(RE::FormType::Container) && !IsCrate(r) && !Goods::IsShopChest(r) && !IsCounter(r) && Shops::ForSale(r) && !Shops::Private(a_s, id) &&
 						!r->GetInventory().empty() &&
 						std::find(shelves.begin(), shelves.end(), id) == shelves.end()) {
 						shelves.push_back(id);
