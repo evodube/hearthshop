@@ -197,17 +197,17 @@ namespace
 				where = cell->IsExteriorCell() ? "outside" : "indoors, not in a shop";
 				if (cell->IsExteriorCell() && player) {
 					float best = FLT_MAX;
-					const Shops::Shop* near = nullptr;
+					const Shops::Shop* closest = nullptr;
 					for (const auto& sh : Shops::All()) {
 						if (auto* b = World::ByID(sh.building); b && b->GetWorldspace() == player->GetWorldspace()) {
 							if (const float d = b->GetPosition().GetDistance(player->GetPosition()); d < best) {
 								best = d;
-								near = &sh;
+								closest = &sh;
 							}
 						}
 					}
-					if (near) {
-						where += fmt::format(", {:.0f} m from {}", best / 70.0f, near->name);
+					if (closest) {
+						where += fmt::format(", {:.0f} m from {}", best / 70.0f, closest->name);
 					}
 				}
 			}
