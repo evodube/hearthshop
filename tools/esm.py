@@ -4,6 +4,7 @@ Reading: every record of the types asked for, with its subrecords (compressed re
 children groups (each cell's persistent and temporary references and its navmeshes).
 Writing: records and groups, with form version 44 and a 1.70 header, so the plugin loads on 1.5.97 and up.
 """
+import os
 import struct
 import zlib
 
@@ -189,7 +190,68 @@ def zstr(s):
     return s.encode("cp1252") + b"\0"
 
 
+# Skyrim.esm is localized: its records' names (FULL, DESC) are string IDs, 4 bytes, into its strings files. Copied
+# into Hearthshop.esp (not localized) they were read as text: "Stone Chair" showed as a box and a 6. Each is put
+# back as the name itself from Skyrim_English.STRINGS (read by load_strings); one that can't be found stops the build
+LSTRINGS = {}
+
+
+def load_strings(esm_path):
+    """Skyrim_English.STRINGS, from Skyrim - Interface.bsa beside the master (its files stored uncompressed)."""
+    bsa = os.path.join(os.path.dirname(esm_path), "Skyrim - Interface.bsa")
+    if not os.path.exists(bsa):
+        return {}
+    with open(bsa, "rb") as f:
+        magic, ver, off, flags, nfold, nfile, lfold, lfile, fflags = struct.unpack("<4sIIIIIIII", f.read(36))
+        counts = []
+        for _ in range(nfold):
+            if ver == 105:
+                _, cnt, _, _ = struct.unpack("<QIIQ", f.read(24))
+            else:
+                _, cnt, _ = struct.unpack("<QII", f.read(16))
+            counts.append(cnt)
+        entries = []
+        for cnt in counts:
+            n = f.read(1)[0]
+            folder = f.read(n)[:-1].decode("latin1")
+            for _ in range(cnt):
+                _, size, o = struct.unpack("<QII", f.read(16))
+                entries.append((folder, size, o))
+        names = f.read(lfile).split(b"\0")
+        for k, (folder, size, o) in enumerate(entries):
+            if (folder + "\\" + names[k].decode("latin1")).lower() == "strings\\skyrim_english.strings":
+                f.seek(o)
+                data = f.read(size & 0x3FFFFFFF)
+                break
+        else:
+            return {}
+    cnt, _ = struct.unpack_from("<II", data, 0)
+    base = 8 + cnt * 8
+    out = {}
+    for i in range(cnt):
+        sid, o = struct.unpack_from("<II", data, 8 + i * 8)
+        e = data.index(b"\0", base + o)
+        out[sid] = data[base + o:e].decode("utf-8", errors="replace")
+    return out
+
+
+def _lstring(data):
+    """A localized name's string ID (4 bytes that aren't a name of their own), or None."""
+    if len(data) != 4:
+        return None
+    if data[-1] == 0 and all(32 <= c < 127 for c in data[:-1]):
+        return None  # ("Bed": a name of three letters)
+    return struct.unpack("<I", data)[0]
+
+
 def record_bytes(rec):
+    for s in rec.subs:
+        if s.tag in ("FULL", "DESC"):
+            sid = _lstring(s.data)
+            if sid is not None:
+                if sid not in LSTRINGS:
+                    raise SystemExit(f"!! {rec.tag} {rec.formid:08X} ({rec.edid()}): its {s.tag} is Skyrim.esm's string {sid:X}, not in Skyrim_English.STRINGS")
+                s.data = zstr(LSTRINGS[sid])
     body = b"".join(sub(s.tag, s.data) for s in rec.subs)
     return rec.tag.encode() + struct.pack("<IIIHHHH", len(body), rec.flags & ~COMPRESSED, rec.formid, 0, 0, rec.version, 0) + body
 

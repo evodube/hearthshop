@@ -1719,6 +1719,8 @@ def main():
     a = ap.parse_args()
     picks = json.load(open(os.path.join(ROOT, "tools", "picks.json")))
     print("reading", a.esm, "...")
+    esm.LSTRINGS.update(esm.load_strings(a.esm))
+    print(f"  {len(esm.LSTRINGS)} names from Skyrim_English.STRINGS (for Skyrim.esm's names copied over)")
     p = esm.Plugin(a.esm, types=("STAT", "FURN", "CONT", "DOOR", "LIGH", "MSTT", "NAVI", "ACTI", "MISC"))
     print(f"  {len(p.records)} base objects, {len(p.cells)} interior cells, {len(p.world_refs)} exterior references")
     if a.list:
