@@ -237,7 +237,7 @@
 			const btn = on ? '<button class="btn sm danger hold" data-hold="letBardGo" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button>" : '<button class="btn gold sm" data-act="hireBard" data-v="' + b.i + '" data-ml-sound="itmgolddownsd">' + esc(s.bard >= 0 ? t("Play here instead") : t("Hire")) + "</button>";
 			return '<div class="person' + (on ? " on" : "") + '"><div class="ph">' + (b.id ? portrait(b) : SIL[b.female ? "f" : "m"]) + '</div><div class="bd"><div class="nm">' + esc(b.name) + '</div><div class="wg">' + esc(b.people + " \u00b7 " + (b.female ? t("Female") : t("Male"))) + (on ? " \u00b7 " + esc(t("Playing here")) : "") + "</div>" + btn + "</div></div>";
 		}).join("") + "</div>";
-		if (s.bardOwed > 0) h += '<div class="alert mt">' + ico("warn") + '<div class="grow">' + esc(tf("Pay overdue {days} days ({gold} gold): paid from the till, or your purse, as soon as there's enough. Over a week without pay and they leave.", { days: s.bardUnpaid, gold: s.bardOwed })) + "</div></div>";
+		if (s.bardOwed > 0) h += '<div class="alert mt">' + ico("warn") + '<div class="grow">' + esc(tf("Pay overdue {days} days ({gold} gold): paid from the till as soon as there's enough. Over a week without pay and they leave.", { days: s.bardUnpaid, gold: s.bardOwed })) + "</div></div>";
 		return h;
 	}
 
@@ -406,13 +406,22 @@
 					esc(t("Anywhere in Skyrim, talk to people and choose \"Give a flyer\", then which shop.")),
 					esc(t("Your Speech decides how many are interested. Those who are may come, and the word spreads in the town where you handed it out.")),
 				]) + P(esc(t("The word fades ten days after the last flyer in a town, so keep handing them out where you want customers from."))) },
-			{ ic: "hand", title: t("Hired hands and the bard"), body: () =>
-				P(esc(t("A hired hand keeps the hours for you: serves while you're away (more trade) and, while you're in, stands the Hired Counter and fills the shelves from storage."))) +
+			{ ic: "hand", title: t("Hiring a hand"), body: () =>
+				P(esc(t("A hired hand keeps the shop for you: opens up in the morning and shuts at night, serves while you're away (more trade) and, while you're in, stands the Hired Counter and fills the shelves from storage. A tavern can't open without one: they pour."))) +
 				steps([
-					esc(t("Put a Hired Counter in the shop (the workshop bar's Counters), with room behind it to stand.")),
-					esc(t("On the shop's Hired Hand page, choose someone from town and agree their daily wage.")),
-					esc(t("Wages come out of the till for each day the shop was open. If it's short, the pay is owed; over a week without pay and they quit.")),
-				]) + P(esc(t("A tavern can't open without a hired hand: they pour. It can hire a bard too, who plays and sings while you're in, paid the same way."))) },
+					tf("Put a {counter} in the shop (the workshop bar's Counters), with room behind it to stand: that's where they work.", { counter: "<b>" + esc(t("Hired Counter")) + "</b>" }),
+					esc(t("Go where the person you want is (in town, at an inn) and open the ledger near them: they need to be close by, or in the same room.")),
+					tf("On the shop's {page} page, under {near}, pick someone and click {hire}. They'll be at the shop when you get there.", { page: "<b>" + esc(t("Hired hand")) + "</b>", near: "<b>" + esc(t("Near you")) + "</b>", hire: "<b>" + esc(t("Hire")) + "</b>" }),
+					esc(t("Their wage starts at 100 gold a day: click it on the same page to change it (100 to 500).")),
+				]) + P(esc(t("Wages come out of the till for each day the shop was open. If it's short, the pay is owed; over a week without pay and they quit."))) +
+				tip(esc(t("Guards, people on a quest, your followers and others' bodyguards won't take the work, and Settings, Who comes in, decides between men and women. One hand to a shop; to let them go, hold the button on their page."))) },
+			{ ic: "people", title: t("The bard"), body: () =>
+				P(esc(t("A tavern can have a bard: they play and sing while you're in, and the place feels alive."))) +
+				steps([
+					tf("On the tavern's {page} page, under {bard}, pick one of the four and click {hire}. You can do it from anywhere.", { page: "<b>" + esc(t("Hired hand")) + "</b>", bard: "<b>" + esc(t("The bard")) + "</b>", hire: "<b>" + esc(t("Hire")) + "</b>" }),
+					esc(t("The first day's pay is taken as you hire them; after that, 100 gold for each day the tavern was open, from the till.")),
+					esc(t("Short in the till, the pay is owed; over a week without pay and they leave.")),
+				]) },
 			{ ic: "coin", title: t("Money"), body: () =>
 				steps([
 					esc(t("Each shop's sales go in its own till. Collect it on the shop's Counting Table page.")),
