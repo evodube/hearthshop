@@ -335,6 +335,9 @@ namespace Ledger
 			Theme::SliderInt("##atonce", &s.maxAtOnce, 0, Shops::MaxAtOnceCap(s.kind), s.maxAtOnce == 0 ? Lang::T("Nobody comes in") : s.maxAtOnce == 1 ? Lang::T("1 at a time") : Lang::T("%d at a time"),
 				ImGui::GetContentRegionAvail().x);
 			Soft(Lang::T("How many people can be inside at the same time."));
+			if (s.maxAtOnce > Shops::RecommendedAtOnce(s.kind)) {
+				Soft(Lang::F("More than the {count} this shop takes well: customers may get in each other's way or stuck.", fmt::arg("count", Shops::RecommendedAtOnce(s.kind))));
+			}
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- at the counter (this shop's own)
 			ImGui::Checkbox(Lang::T("Serve them yourself"), &s.serveYourself);

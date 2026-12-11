@@ -137,6 +137,7 @@
  "1 at a time": "1 at a time",
  "%d at a time": "%d at a time",
  "How many people can be inside at the same time.": "How many people can be inside at the same time.",
+ "More than the {count} this shop takes well: customers may get in each other's way or stuck.": "More than the {count} this shop takes well: customers may get in each other's way or stuck.",
  "Serve them yourself": "Serve them yourself",
  "With you here and no hand at work, customers wait at the counter for you to serve them.": "With you here and no hand at work, customers wait at the counter for you to serve them.",
  "Take orders": "Take orders",

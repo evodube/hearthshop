@@ -353,7 +353,7 @@ namespace Shops
 		Shop s;
 		s.id = g_nextId++;
 		s.kind = a_kind;
-		s.maxAtOnce = (std::min)(Config::Get().maxCustomers, MaxAtOnceCap(s.kind));  // (the ini's MaxAtOnce: a new shop's to start with)
+		s.maxAtOnce = (std::min)(Config::Get().maxCustomers, RecommendedAtOnce(s.kind));  // (the ini's MaxAtOnce: a new shop's to start with)
 		s.serveYourself = Config::Get().serveYourself;  // (and its ServeYourself and Orders)
 		s.takeOrders = Config::Get().orders;
 		s.name = Lang::F("{player}'s {kind}", fmt::arg("player", PlayerName()), fmt::arg("kind", Lang::T(sim::KindName(a_kind))));

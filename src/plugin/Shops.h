@@ -145,8 +145,9 @@ namespace Shops
 	std::vector<Shop>& All();
 
 	bool InteriorTaken(sim::ShopKind a_kind);  // the one room of that kind is in use
-	// the most customers in at once a shop of that kind takes, for its room (General Goods 4, the Apothecary 3, the Blacksmith 2; else 12)
-	inline int MaxAtOnceCap(sim::ShopKind a_kind)
+	// the customers in at once a shop of that kind's room takes well (General Goods 4, the Apothecary 3, the Blacksmith 2;
+	// else 12): a new shop starts at it at most
+	inline int RecommendedAtOnce(sim::ShopKind a_kind)
 	{
 		switch (a_kind) {
 		case sim::ShopKind::GeneralGoods:
@@ -164,6 +165,9 @@ namespace Shops
 			return 12;
 		}
 	}
+	// the most it can be set to: two over that (past it, the room's crowded: customers may get in each other's way
+	// or stuck, and the ledger says so)
+	inline int MaxAtOnceCap(sim::ShopKind a_kind) { return RecommendedAtOnce(a_kind) + 2; }
 	int  Price(sim::ShopKind a_kind);
 
 	// Buying: placement starts (the building's preview in front of you); paid when it's put down
