@@ -2,6 +2,8 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Flyers.h"
 
+#include <thread>
+
 #include "Config.h"
 #include "EspIds.h"
 #include "Lang.h"
@@ -316,6 +318,36 @@ namespace Flyers
 				} else {
 					spdlog::info("Flyers:   the game's own weighing: its line (F04) isn't in the game");
 				}
+				// and what the menu then lists (a moment on: it's made as the menu opens): its topics, and whether the
+				// line's branch is among the top-level ones the game took, or a blocking branch kept the rest out
+				std::thread([]() {
+					std::this_thread::sleep_for(std::chrono::milliseconds(600));
+					SKSE::GetTaskInterface()->AddTask([]() {
+						auto* m = RE::MenuTopicManager::GetSingleton();
+						if (!m) {
+							return;
+						}
+						std::string shown;
+						if (m->dialogueList) {
+							for (auto* d : *m->dialogueList) {
+								if (d) {
+									shown += fmt::format(" '{}' ({:08X});", d->topicText.c_str(), d->parentTopic ? d->parentTopic->GetFormID() : 0);
+								}
+							}
+						}
+						auto* branch = RE::TESForm::LookupByID<RE::BGSDialogueBranch>(World::Ours(0xF02));
+						bool  ours = false;
+						std::string blocking;
+						for (auto* b : m->topLevelBranches) {
+							ours = ours || b == branch;
+						}
+						for (auto* b : m->blockingBranches) {
+							blocking += fmt::format(" {:08X}", b ? b->GetFormID() : 0);
+						}
+						spdlog::info("Flyers:   the menu lists:{} (the line's branch {} the {} top-level branch(es) taken; blocking branches:{})", shown.empty() ? " nothing" : shown,
+							ours ? "among" : "not among", m->topLevelBranches.size(), blocking.empty() ? " none" : blocking);
+					});
+				}).detach();
 				return RE::BSEventNotifyControl::kContinue;
 			}
 		};
