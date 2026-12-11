@@ -136,23 +136,85 @@ namespace
 	void Tick(float a_dt)
 	{
 		const float dt = std::clamp(a_dt, 0.0f, 0.25f);
-		Perf::Timed t("Hearthshop's frame (all of it)");
-		Shops::Tick(dt);
-		Placement::Tick(dt);
-		Workshop::Tick(dt);
-		Workshop::PoseTick(dt);
-		Goods::Tick(dt);
-		Goods::TickTaken(dt);
-		Customers::Tick(dt);
-		Display::Tick(dt);
-		Display::KeepLids();
-		Staff::Tick(dt);
-		Bard::Tick(dt);
-		Flyers::Tick(dt);
-		Chatter::Tick(dt);
-		Terrain::Tick(dt);
-		Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
-		Ledger::Tick();
+		{
+			Perf::Timed t("Hearthshop's frame (all of it)");
+			{
+				Perf::Timed u("shops: travel, map markers, trade away (each frame)");
+				Shops::Tick(dt);
+			}
+			Placement::Tick(dt);
+			{
+				Perf::Timed u("workshop bar (each frame)");
+				Workshop::Tick(dt);
+				Workshop::PoseTick(dt);
+			}
+			{
+				Perf::Timed u("goods (each frame)");
+				Goods::Tick(dt);
+				Goods::TickTaken(dt);
+			}
+			Customers::Tick(dt);
+			Display::Tick(dt);
+			Display::KeepLids();
+			Staff::Tick(dt);
+			{
+				Perf::Timed u("bard (each frame)");
+				Bard::Tick(dt);
+			}
+			{
+				Perf::Timed u("flyers (each frame)");
+				Flyers::Tick(dt);
+			}
+			{
+				Perf::Timed u("talk (each frame)");
+				Chatter::Tick(dt);
+			}
+			{
+				Perf::Timed u("ground (each frame)");
+				Terrain::Tick(dt);
+			}
+			Overlay::SetHud(Placement::Active() || Workshop::IsOpen());  // (the placing hints, or the workshop bar)
+			{
+				Perf::Timed u("ledger (each frame)");
+				Ledger::Tick();
+			}
+		}
+		// a minute's account in the log: where you were, the game's frames, each piece of Hearthshop's work
+		static double        s_since = 0.0, s_frameMs = 0.0, s_worst = 0.0;
+		static std::uint32_t s_frames = 0;
+		s_since += a_dt;
+		s_frameMs += a_dt * 1000.0;
+		s_worst = (std::max)(s_worst, static_cast<double>(a_dt) * 1000.0);
+		++s_frames;
+		if (s_since >= 60.0) {
+			std::string where = "in a menu or loading";
+			auto*       player = RE::PlayerCharacter::GetSingleton();
+			auto*       cell = player ? player->GetParentCell() : nullptr;
+			bool        outside = false;
+			if (auto* sh = Shops::Furnishing(&outside)) {
+				where = outside ? fmt::format("outside, in {}'s yard", sh->name) : fmt::format("in {}", sh->name);
+			} else if (cell) {
+				where = cell->IsExteriorCell() ? "outside" : "indoors, not in a shop";
+				if (cell->IsExteriorCell() && player) {
+					float best = FLT_MAX;
+					const Shops::Shop* near = nullptr;
+					for (const auto& sh : Shops::All()) {
+						if (auto* b = World::ByID(sh.building); b && b->GetWorldspace() == player->GetWorldspace()) {
+							if (const float d = b->GetPosition().GetDistance(player->GetPosition()); d < best) {
+								best = d;
+								near = &sh;
+							}
+						}
+					}
+					if (near) {
+						where += fmt::format(", {:.0f} m from {}", best / 70.0f, near->name);
+					}
+				}
+			}
+			Perf::Report(where, s_since, s_frames, s_frameMs, s_worst, Terrain::Stats());
+			s_since = s_frameMs = s_worst = 0.0;
+			s_frames = 0;
+		}
 	}
 
 	void SafeTick(float a_dt)

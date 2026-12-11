@@ -1918,6 +1918,7 @@ namespace Customers
 				return;
 			}
 			s_in = 2.0f;
+			Perf::Timed t("the shops' footprints cut from the navmesh outside (every 2 s)");
 			auto* player = RE::PlayerCharacter::GetSingleton();
 			auto* here = player ? player->GetParentCell() : nullptr;
 			auto* ws = player ? player->GetWorldspace() : nullptr;

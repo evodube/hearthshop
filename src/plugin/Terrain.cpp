@@ -245,6 +245,9 @@ namespace Terrain
 		}
 
 		std::atomic<int> g_grassMoved{ 0 };
+		// (the grass hook's own cost, on the game's loading threads: patches, blades, time)
+		std::atomic<std::uint64_t> g_grassNs{ 0 }, g_grassBlades{ 0 };
+		std::atomic<std::uint32_t> g_grassBatches{ 0 };
 
 		// The blades (a_n of a_size halfs each) moved to the shaped ground: false if none needed to be (a_out untouched)
 		bool FitGrass(RE::BSMultiStreamInstanceTriShape* a_shape, std::uint32_t a_n, std::uint32_t a_size, const std::uint16_t* a_in,
@@ -254,6 +257,11 @@ namespace Terrain
 				return false;
 			}
 			const float ox = a_shape->local.translate.x, oy = a_shape->local.translate.y;
+			// (a patch of grass far from every shop: left as it is without reading its blades. A patch reaches a cell or
+			// so from its origin; every one the game loads anywhere comes through here)
+			if (PadsNear(ox - 6000.0f, oy - 6000.0f, ox + 6000.0f, oy + 6000.0f).empty()) {
+				return false;
+			}
 			float       x0 = FLT_MAX, y0 = FLT_MAX, x1 = -FLT_MAX, y1 = -FLT_MAX;
 			for (std::uint32_t i = 0; i < a_n; ++i) {
 				const float x = ox + HalfToFloat(a_in[i * a_size]), y = oy + HalfToFloat(a_in[i * a_size + 1]);
@@ -297,6 +305,16 @@ namespace Terrain
 			}
 			// (no objects of its own here: a fault reading the blades leaves them as they were)
 			static bool FitGrassSafe(RE::BSMultiStreamInstanceTriShape* a_this, std::uint32_t a_count, const std::uint16_t* a_data,
+				std::vector<std::uint16_t>& a_out)
+			{
+				const auto t0 = std::chrono::steady_clock::now();
+				const bool r = FitGrassSeh(a_this, a_count, a_data, a_out);
+				g_grassNs += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+				++g_grassBatches;
+				g_grassBlades += a_count;
+				return r;
+			}
+			static bool FitGrassSeh(RE::BSMultiStreamInstanceTriShape* a_this, std::uint32_t a_count, const std::uint16_t* a_data,
 				std::vector<std::uint16_t>& a_out)
 			{
 				__try {
@@ -640,6 +658,23 @@ namespace Terrain
 		} else if (!Config::Get().settleNow) {
 			World::Notify(Lang::T("The ground settles round it the next time this area loads (step inside and back out)"));
 		}
+	}
+
+	std::string Stats()
+	{
+		const auto ns = g_grassNs.exchange(0), blades = g_grassBlades.exchange(0);
+		const auto n = g_grassBatches.exchange(0);
+		static int s_moved = 0;
+		const int  now = g_grassMoved.load(), moved = now - s_moved;
+		s_moved = now;
+		std::size_t pads = 0;
+		{
+			std::lock_guard lk(g_padsMtx);
+			pads = g_pads.size();
+		}
+		return fmt::format("; the grass hook (the game's loading threads): {} patch(es), {} blade(s), {} moved, {:.2f} ms all told; {} shop "
+						   "footprint(s) shaping the ground",
+			n, blades, moved, ns / 1e6, pads);
 	}
 
 	void Tick(float a_dt)

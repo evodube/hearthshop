@@ -39,5 +39,6 @@ namespace Terrain
 	// reads the ground again now; or, with that off, a note that it settles the next time the area loads
 	void AfterChange(int a_inPlay);  // the shops were just read from a save: the ground loading from now on follows them
 	void Clear();  // another game is being loaded
+	std::string Stats();  // the grass hook's minute (patches, blades, time) and the footprints: for the log's Perf lines, then zeroed
 	void Tick(float a_dt);  // the settings changed: the ground follows (once a slider settles)
 }
