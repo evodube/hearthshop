@@ -2753,8 +2753,8 @@
     },
     "info": {
       "id": "F04",
-      "response": "",
-      "_response": "Nothing said to 'Give a flyer' (a blank line: no subtitle, no voice); straight on to the choice of which (choices below): one for each shop's flyer you carry, named for the shop"
+      "response": "Oh? What's this?",
+      "_response": "Said to 'Give a flyer' (a subtitle, no voice), then the choice of which (choices below): one for each shop's flyer you carry, named for the shop. Never blank: the game leaves a topic whose line has no text out of the menu (Skyrim.esm has no line without text)"
     },
     "choices": [
       {"kind": 0, "topic": "FF0", "info": "FF7", "no": "F0E"},
