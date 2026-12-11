@@ -2226,6 +2226,7 @@ namespace Placement
 			if (auto* node = r->Get3D(); node && node != g_preview->ghost) {
 				node->SetCollisionLayer(RE::COL_LAYER::kNonCollidable);
 				g_preview->ghost = node;
+				g_preview->still = false;  // (its new 3D held still too)
 				// (the log: its collision as held, each piece's layer and whether the game knows it's this reference's.
 				// A necklace was hit by the aim as if it were something else)
 				int         n = 0, known = 0;
@@ -2315,8 +2316,11 @@ namespace Placement
 			FollowParts(*g_preview, pos, yaw);
 			return;
 		}
-		if (ref && g_preview->good && !g_preview->still && ref->Is3DLoaded()) {
-			ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, false);  // (it doesn't drop while it's aimed)
+		// held still while it's aimed (a good, and any piece with physics: a pot, an urn, a basket. Left to the game,
+		// its body fell and was knocked about where it was put the frame before, and the game drew it there for a
+		// frame or two: it jutted out and back as it was moved), and again each time its 3D is loaded anew
+		if (ref && !ref->As<RE::Actor>() && !g_preview->still && ref->Is3DLoaded()) {
+			ref->SetMotionType(RE::hkpMotion::MotionType::kKeyframed, false);
 			g_preview->still = true;
 		}
 		const bool furniture = g_preview->purpose == Purpose::Furniture || g_preview->purpose == Purpose::Move || g_preview->purpose == Purpose::Good;
