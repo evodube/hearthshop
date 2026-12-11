@@ -1504,6 +1504,40 @@ namespace Placement
 			}
 		}
 
+		// ---- put down: a sound, and the piece fading in over 2 s as it settles (it had just appeared, no sense of it
+		// going down). Its 3D is loaded again as it's settled: each new one fades in from the start
+		struct Arrival
+		{
+			RE::FormID            ref = 0;
+			const RE::NiAVObject* node = nullptr;
+			float                 t = 0.0f;      // into its fade
+			float                 waited = 0.0f;  // (for its 3D: given up after 6 s)
+		};
+		std::vector<Arrival> g_arrivals;
+		constexpr float      kArriveSeconds = 2.0f;
+
+		void TickArrivals(float a_dt)
+		{
+			for (auto it = g_arrivals.begin(); it != g_arrivals.end();) {
+				auto* r = World::ByID(it->ref);
+				auto* node = r && !r->IsDisabled() ? r->Get3D() : nullptr;
+				auto* fade = node ? node->AsFadeNode() : nullptr;
+				if (!fade) {
+					it->waited += a_dt;
+					it = it->waited > 6.0f ? g_arrivals.erase(it) : std::next(it);
+					continue;
+				}
+				if (node != it->node) {
+					it->node = node;
+					it->t = 0.0f;
+				}
+				it->t += a_dt;
+				const float f = std::clamp(it->t / kArriveSeconds, 0.0f, 1.0f);
+				fade->GetRuntimeData().currentFade = f * f * (3.0f - 2.0f * f);  // (eased in and out)
+				it = it->t >= kArriveSeconds ? g_arrivals.erase(it) : std::next(it);
+			}
+		}
+
 		void Finish(bool a_keep)
 		{
 			if (!g_preview) {
@@ -1520,6 +1554,11 @@ namespace Placement
 			BackToLedger(p.fromStorage ? Purpose::Good : p.purpose);  // (a good placed as itself: the next of it to hand, as for any good)
 			if (!ref) {
 				return;
+			}
+			if (a_keep) {
+				RE::PlaySound(p.good ? "ITMGenericDownSD" : "NPCHumanWoodPlaceSD");
+				std::erase_if(g_arrivals, [&](const Arrival& a) { return a.ref == ref->GetFormID(); });
+				g_arrivals.push_back({ ref->GetFormID(), nullptr, 0.0f, 0.0f });
 			}
 			if (!a_keep) {
 				auto* shop = p.purpose == Purpose::MoveShop ? Shops::ById(p.shopId) : nullptr;
@@ -2206,6 +2245,7 @@ namespace Placement
 
 	void Tick(float a_dt)
 	{
+		TickArrivals(a_dt);
 		if (!g_preview) {
 			return;
 		}
