@@ -16,12 +16,8 @@ namespace Flyers
 {
 	namespace
 	{
-		void Log(const std::string& a_s)
-		{
-			if (Config::Get().logCustomers) {
-				spdlog::info("[flyers] {}", a_s);
-			}
-		}
+		// (always: flyers are few, and when the line isn't offered or taken, this is how to tell why)
+		void Log(const std::string& a_s) { spdlog::info("[flyers] {}", a_s); }
 
 		// the old flyer (one note for every shop, each stack named on it as printed: still read and given)
 		RE::TESObjectBOOK* Book() { return RE::TESForm::LookupByID<RE::TESObjectBOOK>(World::Ours(EspIds::kFlyer)); }
@@ -75,6 +71,7 @@ namespace Flyers
 				const auto*       s = ShopOfKind(k);
 				const std::string want = s ? NameFor(*s) : Lang::F("Flyer: {shop}", fmt::arg("shop", Lang::T(sim::KindName(static_cast<sim::ShopKind>(k)))));
 				if (!b->fullName.c_str() || want != b->fullName.c_str()) {
+					Log(fmt::format("the {} flyer named '{}' (was '{}')", sim::KindName(static_cast<sim::ShopKind>(k)), want, b->fullName.c_str() ? b->fullName.c_str() : ""));
 					b->fullName = want.c_str();
 				}
 				// its choice under "Give a flyer": the shop's name
@@ -82,6 +79,7 @@ namespace Flyers
 					auto* t = c.kind == k ? RE::TESForm::LookupByID<RE::TESTopic>(World::Ours(c.topic)) : nullptr;
 					const std::string say = s ? s->name : want;
 					if (t && (!t->fullName.c_str() || say != t->fullName.c_str())) {
+						Log(fmt::format("the choice for the {} flyer under 'Give a flyer' named '{}'", sim::KindName(static_cast<sim::ShopKind>(k)), say));
 						t->fullName = say.c_str();
 					}
 				}
@@ -193,6 +191,7 @@ namespace Flyers
 			auto* player = RE::PlayerCharacter::GetSingleton();
 			auto* book = Book();
 			if (!a_a || !player || !book) {
+				Log(fmt::format("a flyer not handed over: {}", !a_a ? "nobody to give it to" : !book ? "the old flyer isn't in the game (Hearthshop.esp?)" : "no player"));
 				return;
 			}
 			RE::ExtraDataList* pick = nullptr;
@@ -202,6 +201,7 @@ namespace Flyers
 			// the shop's flyer chosen ("Give a flyer" > its name); -1, the old flyer (named on its stack)
 			if (a_kind >= 0) {
 				if (CountOf(BookOf(a_kind)) <= 0) {
+					Log(fmt::format("a flyer for the {} not handed over: none of them on you", sim::KindName(static_cast<sim::ShopKind>(a_kind))));
 					return;
 				}
 				item = BookOf(a_kind);
@@ -217,6 +217,7 @@ namespace Flyers
 				}
 			});
 			if (!any) {
+				Log("an old flyer not handed over: none on you");
 				return;
 			}
 			if (!shop && !Shops::All().empty()) {
@@ -227,6 +228,7 @@ namespace Flyers
 			// (handed one before: they've no flyer to show for it now, so the line's there again; none taken twice)
 			if (shop && std::find(shop->known.begin(), shop->known.end(), a_a->GetFormID()) != shop->known.end()) {
 				World::Notify(Lang::F("{name} already knows of {shop}", fmt::arg("name", who), fmt::arg("shop", shop->name)));
+				Log(fmt::format("{} ({:08X}) already knows of {}: no flyer taken", who, a_a->GetFormID(), shop->name));
 				return;
 			}
 			// one, out of your pack and gone: nothing put in theirs (the word of it is Hearthshop's to keep: known, reach)
@@ -236,6 +238,7 @@ namespace Flyers
 				a_a->AddToFaction(given, 0);
 			}
 			if (!shop) {
+				Log(fmt::format("{} took a flyer, but you've no shop for the word of it to go to", who));
 				return;
 			}
 			if (std::find(shop->known.begin(), shop->known.end(), a_a->GetFormID()) == shop->known.end()) {
@@ -372,6 +375,10 @@ namespace Flyers
 					return RE::BSEventNotifyControl::kContinue;
 				}
 				auto* a = a_e->speakerRef ? a_e->speakerRef->As<RE::Actor>() : nullptr;
+				const bool begin = a_e->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin;
+				Log(fmt::format("{} ({}) {} its {} line for the {} flyer ({:08X})", a && a->GetDisplayFullName() ? a->GetDisplayFullName() : "someone",
+					a ? fmt::format("{:08X}", a->GetFormID()) : std::string("no actor"), begin ? "began" : "ended", no ? "'not interested'" : "'taken'",
+					kind >= 0 ? sim::KindName(static_cast<sim::ShopKind>(kind)) : "old", a_e->topicInfoFormID));
 				if (!a) {
 					return RE::BSEventNotifyControl::kContinue;
 				}
@@ -424,15 +431,18 @@ namespace Flyers
 		const int n = (std::min)(a_count, kMaxInPack - InPack(a_shop));
 		if (!player || !book) {
 			a_why = Lang::T("Hearthshop.esp is missing or out of date");
+			Log(fmt::format("{}: flyers not printed: its flyer (kind {}) isn't in the game", a_shop.name, static_cast<int>(a_shop.kind)));
 			return false;
 		}
 		if (n <= 0) {
 			a_why = Lang::F("You have {count} already: hand some out first", fmt::arg("count", InPack(a_shop)));
+			Log(fmt::format("{}: flyers not printed: {} on you already (at most {})", a_shop.name, InPack(a_shop), kMaxInPack));
 			return false;
 		}
 		const int cost = n * Config::Get().flyerPrice;
 		if (player->GetGoldAmount() < cost) {
 			a_why = Lang::F("Printing {count} costs {gold} gold", fmt::arg("count", n), fmt::arg("gold", cost));
+			Log(fmt::format("{}: flyers not printed: {} gold for {}, you carry {}", a_shop.name, cost, n, player->GetGoldAmount()));
 			return false;
 		}
 		if (cost > 0) {
@@ -442,6 +452,7 @@ namespace Flyers
 		Names();
 		player->AddObjectToContainer(book, nullptr, n, nullptr);
 		Shops::AddLog(a_shop, Lang::F("Had {count} flyers printed", fmt::arg("count", n)), 0);
+		Log(fmt::format("{}: {} flyers printed for {} gold ({:08X}, '{}'): {} of them on you now", a_shop.name, n, cost, book->GetFormID(), book->GetName(), InPack(a_shop)));
 		return true;
 	}
 
@@ -457,15 +468,30 @@ namespace Flyers
 		if (auto* g = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerChance))) {
 			auto*       pl = RE::PlayerCharacter::GetSingleton();
 			const float speech = pl && pl->AsActorValueOwner() ? pl->AsActorValueOwner()->GetActorValue(RE::ActorValue::kSpeech) : 15.0f;
-			g->value = std::clamp(40.0f + speech * 0.4f, 25.0f, 85.0f);
+			const float v = std::clamp(40.0f + speech * 0.4f, 25.0f, 85.0f);
+			if (std::fabs(g->value - v) > 0.01f) {
+				Log(fmt::format("the chance someone takes one: {:.0f} in a hundred (your Speech {:.0f})", v, speech));
+			}
+			g->value = v;
 		}
 		// the line to give one only for whom the shops take (Who comes in: everyone, women, men)
 		const int who = Config::Get().customerSex;
-		if (auto* g = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerAnySex))) {
-			g->value = who == 0 ? 1.0f : 0.0f;
+		auto* any = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerAnySex));
+		auto* sex = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerSex));
+		const float wantAny = who == 0 ? 1.0f : 0.0f, wantSex = who == 1 ? 1.0f : 0.0f;  // (GetIsSex Female: 1 a woman, 0 a man)
+		if ((any && any->value != wantAny) || (sex && sex->value != wantSex) || !any || !sex) {
+			static int s_told = -1;
+			if (s_told != who) {
+				s_told = who;
+				Log(fmt::format("'Give a flyer' for {} (HSFlyerAnySex {}, HSFlyerSex {}){}", who == 0 ? "everyone" : who == 1 ? "women only" : "men only", wantAny, wantSex,
+					!any || !sex ? ": a global isn't in the game (Hearthshop.esp?)" : ""));
+			}
 		}
-		if (auto* g = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kFlyerSex))) {
-			g->value = who == 1 ? 1.0f : 0.0f;  // (GetIsSex: 1 a woman, 0 a man)
+		if (any) {
+			any->value = wantAny;
+		}
+		if (sex) {
+			sex->value = wantSex;
 		}
 	}
 
@@ -505,5 +531,25 @@ namespace Flyers
 			const bool ok = q->Start();
 			spdlog::info("Flyers: the line's quest {}", ok ? "started" : "couldn't be started");
 		}
+		// what the line's made of, as the game has it (each piece missing is named)
+		auto* topic = RE::TESForm::LookupByID<RE::TESTopic>(World::Ours(0xF03));
+		auto* branch = RE::TESForm::LookupByID<RE::BGSDialogueBranch>(World::Ours(0xF02));
+		int   choices = 0;
+		for (const auto& c : EspIds::kFlyerChoices) {
+			choices += RE::TESForm::LookupByID<RE::TESTopic>(World::Ours(c.topic)) ? 1 : 0;
+		}
+		int books = Book() ? 1 : 0;
+		for (int k = 0; k < static_cast<int>(std::size(EspIds::kFlyerOf)); ++k) {
+			books += BookOf(k) ? 1 : 0;
+		}
+		Log(fmt::format("on loading: the line's quest {}, its branch {}, 'Give a flyer' {} ({} line(s)), {} of {} choices, {} of {} flyers in the game, {} on you",
+			q ? (q->IsRunning() ? "running" : "not running") : "missing", branch ? "there" : "missing", topic ? "there" : "missing", topic ? topic->numTopicInfos : 0, choices,
+			std::size(EspIds::kFlyerChoices), books, std::size(EspIds::kFlyerOf) + 1, [] {
+				int n = CountOf(Book());
+				for (int k = 0; k < static_cast<int>(std::size(EspIds::kFlyerOf)); ++k) {
+					n += CountOf(BookOf(k));
+				}
+				return n;
+			}()));
 	}
 }

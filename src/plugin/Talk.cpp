@@ -235,6 +235,10 @@ namespace Talk
 			const bool ok = q->Start();
 			spdlog::info("Talk: the chatter quest {}", ok ? "started" : "couldn't be started");
 		}
+		auto* topic = EspIds::kChatterTopic ? RE::TESForm::LookupByID<RE::TESTopic>(World::Ours(EspIds::kChatterTopic)) : nullptr;
+		auto* glob = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kChatterLine));
+		spdlog::info("Talk: on loading: the chatter quest {}, its topic {} ({} line(s), {} in the DLL's list), the line's global {}", q ? (q->IsRunning() ? "running" : "not running") : "missing",
+			topic ? "there" : "missing", topic ? topic->numTopicInfos : 0, std::size(EspIds::kChatter), glob ? "there" : "missing");
 	}
 
 	bool Has(RE::Actor* a_speaker, EspIds::ChatPool a_pool) { return !LinesFor(a_speaker, a_pool).empty(); }
@@ -243,8 +247,20 @@ namespace Talk
 	{
 		auto* glob = RE::TESForm::LookupByID<RE::TESGlobal>(World::Ours(EspIds::kChatterLine));
 		auto* topic = RE::TESForm::LookupByID<RE::TESTopic>(World::Ours(EspIds::kChatterTopic));
-		if (!a_speaker || !glob || !topic) {
+		auto why = [&](const char* a_why) {
+			// (each reason once a speaker, a pool: not every frame they're asked)
+			static std::set<std::tuple<RE::FormID, int, std::string>> s_told;
+			if (Config::Get().logChatter && a_speaker && s_told.insert({ a_speaker->GetFormID(), static_cast<int>(a_pool), a_why }).second) {
+				const char* nm = a_speaker->GetDisplayFullName();
+				spdlog::info("[chatter] {} ({:08X}, {}): nothing said from pool {}: {}", nm && *nm ? nm : "?", a_speaker->GetFormID(), VoiceOf(a_speaker), static_cast<int>(a_pool), a_why);
+			}
 			return false;
+		};
+		if (!a_speaker) {
+			return false;
+		}
+		if (!glob || !topic) {
+			return why("the chatter topic or its global isn't in the game (Hearthshop.esp?)");
 		}
 		// (one at a time: the global says which line, till the game has picked it. Two at once, one said the other's)
 		const auto now = std::chrono::steady_clock::now();
@@ -253,12 +269,12 @@ namespace Talk
 		}
 		const auto lines = LinesFor(a_speaker, a_pool);
 		if (lines.empty()) {
-			return false;
+			return why(!g_ready ? "the voice files aren't read yet" : VoiceOf(a_speaker).empty() ? "they have no voice type" : "no line of it recorded in their voice");
 		}
 		const int i = lines[std::uniform_int_distribution<std::size_t>(0, lines.size() - 1)(g_rng)];
 		glob->value = static_cast<float>(i);
 		if (!Staff::Speak(a_speaker, topic->GetFormID())) {
-			return false;
+			return why("the game didn't take the Say (dead, not loaded, or the script call failed)");
 		}
 		g_lastSaid = now;
 		if (Config::Get().logChatter) {
