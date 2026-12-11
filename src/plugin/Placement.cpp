@@ -1020,6 +1020,17 @@ namespace Placement
 			return nullptr;
 		}
 
+		// a shop's or an inn's sign on its bracket (the bracket's end to the wall, the board standing out); the Solitude
+		// ones have none: hung flat, as any wall hanger
+		bool BracketSign(const EspIds::CatalogEntry* a_e)
+		{
+			if (!a_e || !a_e->sub || std::string_view(a_e->sub) != "Shop Signs") {
+				return false;
+			}
+			const std::string_view n = a_e->name;
+			return n != "Aromatics Sign" && n != "Fletcher Sign" && n != "Clothier Sign" && n != "Trinkets Sign";
+		}
+
 		bool IsCeilingPiece(const RE::TESBoundObject* a_base)
 		{
 			const auto* e = CatalogOf(a_base);
@@ -1044,7 +1055,7 @@ namespace Placement
 				const RE::FormID id = e.vanilla ? e.id : World::Ours(e.id);
 				if (e.id && id == a_base->GetFormID()) {
 					return (e.sub && (std::string_view(e.sub) == "Wall Hangers" || std::string_view(e.sub) == "Banners" ||
-										 std::string_view(e.sub) == "Shop Signs")) ||
+										 std::string_view(e.sub) == "Shop Signs" || std::string_view(e.sub) == "Mounted Heads")) ||
 					       (e.cat == EspIds::Cat::Light && std::string_view(e.name).find("Wall") != std::string_view::npos);
 				}
 			}
@@ -1119,7 +1130,7 @@ namespace Placement
 				// do: its +X side to the wall. (Before: Y into the wall, which hung the cloth straight out of it.) The
 				// tall Whiterun one hangs out the other way, toward +X
 				best = e && std::string_view(e->name) == "Whiterun Banner (Inside, Tall)" ? sides[1] : sides[0];
-			} else if (e && e->sub && std::string_view(e->sub) == "Shop Signs") {
+			} else if (BracketSign(e)) {
 				// (a shop's or an inn's sign: its bracket at -Y, the board hanging off it out toward +Y: that end to the
 				// wall, the board standing out from it, read from either side)
 				best = sides[3];
@@ -1605,7 +1616,7 @@ namespace Placement
 		const float dx = (std::max)(1.0f, x1 - x0), dy = (std::max)(1.0f, y1 - y0), dz = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
 		const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
 		float       fx = 0.0f, fy = 1.0f;  // (its front)
-		if (const auto* se = CatalogOf(a_base); se && se->sub && std::string_view(se->sub) == "Shop Signs") {
+		if (BracketSign(CatalogOf(a_base))) {
 			fx = 1.0f, fy = 0.0f;  // (a sign: its board, not its end, the bracket to one side)
 		} else if (IsWallPiece(a_base)) {
 			const auto back = WallBack(a_base);

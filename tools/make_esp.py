@@ -1651,6 +1651,24 @@ def build(p, picks, out_esp, out_h):
     lights_h = sorted((e for e in catalog_h if e[2] == "Light"),
                       key=lambda e: light_order.index(e[4]) if len(e) > 4 and e[4] in light_order else len(light_order))
     catalog_h = [e for e in catalog_h if e[2] != "Light"] + lights_h
+    # (the build menu's groups set in order: pieces moved to the group they belong in, a few renamed; labels only, no
+    # form changes)
+    regroup, rename = picks.get("catalog_regroup", {}), picks.get("catalog_rename", {})
+    def relabel(e):
+        rid, vanilla, cat, name = e[:4]
+        subg = e[4] if len(e) > 4 else ""
+        key = f"{rid:08X}" if vanilla else f"{rid & 0xFFFFFF:03X}"
+        name = rename.get(key, name)
+        return (rid, vanilla, cat, name, regroup.get(name, subg))
+    catalog_h = [relabel(e) for e in catalog_h]
+    decor_order = picks.get("decor_order", [])
+    if decor_order:
+        rank = {g: i for i, g in enumerate(decor_order)}
+        decor = sorted((e for e in catalog_h if e[2] == "Decor"), key=lambda e: rank.get(e[4], len(rank)))
+        out, it = [], iter(decor)
+        for e in catalog_h:
+            out.append(next(it) if e[2] == "Decor" else e)
+        catalog_h = out
     L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
     for e in catalog_h:
         rid, vanilla, cat, name = e[:4]
