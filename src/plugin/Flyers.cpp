@@ -7,6 +7,7 @@
 #include "Lang.h"
 #include "Shops.h"
 #include "Staff.h"
+#include "Talk.h"
 #include "World.h"
 
 namespace Flyers
@@ -305,7 +306,7 @@ namespace Flyers
 					// the line done: a hum over it, in their own voice (the game's own idle lines)
 					SKSE::GetTaskInterface()->AddTask([id]() {
 						if (auto* who = RE::TESForm::LookupByID<RE::Actor>(id)) {
-							Staff::Speak(who, Staff::kTopicIdle);
+							Talk::Say(who, EspIds::ChatPool::Hum);  // (only a hum their voice has)
 						}
 					});
 				}

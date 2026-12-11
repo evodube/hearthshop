@@ -171,7 +171,11 @@ namespace Talk
 			}
 			std::size_t lines = 0;
 			for (const auto& l : EspIds::kChatter) {
-				lines += g_voices.count(l.info) ? 1 : 0;
+				if (g_voices.count(l.info)) {
+					++lines;
+				} else {
+					spdlog::info("Talk: Skyrim.esm {:08X} has no voice file for anyone: never said", l.info);
+				}
 			}
 			spdlog::info("Talk: {} of the {} chatter lines have voice files ({} recordings in all, in {} voice archive(s) and loose files)", lines,
 				std::size(EspIds::kChatter), found, archives);

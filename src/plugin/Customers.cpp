@@ -264,21 +264,6 @@ namespace Customers
 		// between), and nobody chattering on: a customer has a while between their own
 		float g_chatClock = 0.0f;
 		float g_lastChat = -99.0f;
-		bool  Chat(Visitor& a_v, RE::FormID a_topic, float a_chance, bool a_important = false)
-		{
-			if (!Config::Get().customerChatter || std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) > a_chance) {
-				return false;
-			}
-			if (!a_important && (g_chatClock - g_lastChat < 3.0f || a_v.age - a_v.lastSaid < 12.0f)) {
-				return false;
-			}
-			if (!Staff::Speak(ActorOf(a_v), a_topic)) {
-				return false;
-			}
-			g_lastChat = g_chatClock;
-			a_v.lastSaid = a_v.age;
-			return true;
-		}
 
 		// One of the shops' own lines (Talk: the game's, in the speaker's voice), now and then: one voice at a time in a
 		// shop, and (a customer's) not on and on. a_v: the customer saying it, if it's a customer
@@ -6114,7 +6099,7 @@ namespace Customers
 					// always about the shortest)
 					a_v.browseFor = Config::Get().browseSeconds * std::uniform_real_distribution<float>(0.6f, 1.6f)(g_rng);
 					if (!ChatLine(actor, EspIds::ChatPool::Browse, 0.15f, &a_v)) {  // ("Hmm. What's this?")
-						Chat(a_v, Staff::kTopicIdle, 0.45f);  // (a hum over what's there, now and then)
+						ChatLine(actor, EspIds::ChatPool::Hum, 0.45f, &a_v);  // (a hum over what's there, now and then)
 					}
 					a_v.examine = g_rng() % 3 == 0;
 					if (a_v.examine) {
@@ -6175,7 +6160,7 @@ namespace Customers
 					a_v.examine = g_rng() % 2 == 0;
 					if (a_v.examine) {
 						actor->NotifyAnimationGraph("IdleExamine");
-						Chat(a_v, Staff::kTopicIdle, 0.6f);
+						ChatLine(actor, EspIds::ChatPool::Hum, 0.6f, &a_v);
 					}
 				}
 				if (a_v.tookIt && a_v.timer >= (a_v.examine ? 4.0f : 1.4f)) {
@@ -6242,8 +6227,7 @@ namespace Customers
 						} else if (!ChatLine(actor, EspIds::ChatPool::AskPrice, 0.3f, &a_v, true) && g_chatClock - s_handHello > 40.0f &&
 								   std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.34f) {
 							s_handHello = g_chatClock;
-							Staff::Speak(hand, Staff::kTopicHello);
-							g_lastChat = g_chatClock;
+							ChatLine(hand, EspIds::ChatPool::HandHello, 1.0f, nullptr, true);  // ("What can I do for you?", in her voice)
 						}
 					}
 				}
@@ -6267,7 +6251,7 @@ namespace Customers
 						Staff::DoneServing(a_s.id);
 					}
 					if (!a_v.owed.empty() && !ChatLine(actor, EspIds::ChatPool::AgreePrice, 0.2f, &a_v, true)) {
-						Chat(a_v, Staff::kTopicGoodbye, 0.75f, true);  // (paid: "Safe travels.", "Farewell."; or "For that price? Sure.")
+						ChatLine(actor, EspIds::ChatPool::Goodbye, 0.75f, &a_v, true);  // (paid: "Safe travels.", "Farewell."; or "For that price? Sure.")
 					}
 					if (a_v.servedByYou) {
 						ServedByYou(a_v, a_s);
@@ -6442,7 +6426,7 @@ namespace Customers
 				}
 				PayUp(a_v, a_s);  // (never got to the counter: paid all the same)
 				if (a_v.bought == 0) {
-					Chat(a_v, Staff::kTopicGoodbye, 0.5f);  // (nothing for them today: a word on the way out)
+					ChatLine(ActorOf(a_v), EspIds::ChatPool::Goodbye, 0.5f, &a_v);  // (nothing for them today: a word on the way out)
 				}
 				a_done = true;
 				break;

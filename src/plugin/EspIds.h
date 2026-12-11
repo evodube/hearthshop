@@ -142,13 +142,16 @@ namespace EspIds
 		GreetMorning,
 		GreetAfternoon,
 		GreetEvening,
+		Hum,
+		Goodbye,
+		HandHello,
 	};
 	struct ChatLine
 	{
 		ChatPool      pool;
 		std::uint32_t info;  // Skyrim.esm's INFO it shares (its words and voice files)
 	};
-	inline constexpr ChatLine kChatter[49] = {
+	inline constexpr ChatLine kChatter[85] = {
 		{ ChatPool::Welcome, 0x0005536B },
 		{ ChatPool::Welcome, 0x000C7B05 },
 		{ ChatPool::Welcome, 0x000C7B06 },
@@ -198,6 +201,42 @@ namespace EspIds
 		{ ChatPool::GreetMorning, 0x000142C2 },
 		{ ChatPool::GreetAfternoon, 0x0002846F },
 		{ ChatPool::GreetEvening, 0x00028470 },
+		{ ChatPool::Hum, 0x0006AEA7 },
+		{ ChatPool::Hum, 0x0006AEA8 },
+		{ ChatPool::Hum, 0x0006AEA9 },
+		{ ChatPool::Hum, 0x0006AEAA },
+		{ ChatPool::Hum, 0x0006AEAB },
+		{ ChatPool::Hum, 0x0006AEAC },
+		{ ChatPool::Goodbye, 0x00014105 },
+		{ ChatPool::Goodbye, 0x000854CC },
+		{ ChatPool::Goodbye, 0x000AA10C },
+		{ ChatPool::Goodbye, 0x00014106 },
+		{ ChatPool::Goodbye, 0x00087931 },
+		{ ChatPool::Goodbye, 0x00014104 },
+		{ ChatPool::Goodbye, 0x000AA10F },
+		{ ChatPool::Goodbye, 0x000AA110 },
+		{ ChatPool::Goodbye, 0x00087932 },
+		{ ChatPool::Goodbye, 0x000AA111 },
+		{ ChatPool::Goodbye, 0x000AA112 },
+		{ ChatPool::Goodbye, 0x00087934 },
+		{ ChatPool::Goodbye, 0x000AA113 },
+		{ ChatPool::Goodbye, 0x000AA114 },
+		{ ChatPool::Goodbye, 0x00014103 },
+		{ ChatPool::Goodbye, 0x000854CD },
+		{ ChatPool::Goodbye, 0x00087935 },
+		{ ChatPool::HandHello, 0x000142BF },
+		{ ChatPool::HandHello, 0x000A9B36 },
+		{ ChatPool::HandHello, 0x000A9B2B },
+		{ ChatPool::HandHello, 0x0002846C },
+		{ ChatPool::HandHello, 0x00087947 },
+		{ ChatPool::HandHello, 0x000A9574 },
+		{ ChatPool::HandHello, 0x000A9B3A },
+		{ ChatPool::HandHello, 0x000A957D },
+		{ ChatPool::HandHello, 0x000A9B3D },
+		{ ChatPool::HandHello, 0x000A9B3F },
+		{ ChatPool::HandHello, 0x000A9578 },
+		{ ChatPool::HandHello, 0x000A9B39 },
+		{ ChatPool::HandHello, 0x00087940 },
 	};
 	inline constexpr std::uint32_t kFlyerInfo = 0xF04;  // INFO: said, the flyer's handed over
 	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
