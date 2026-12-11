@@ -35,6 +35,11 @@ namespace Overlay
 	void* CreateTexture(int a_w, int a_h, const void* a_rgba);
 
 	bool InstallInputSink();
+	// Building (the workshop bar up, or something being placed): the keyboard's keys go to Hearthshop (a_ours, given
+	// every event) and to the game's own controls only (a_keep: a key the game itself is to have), not to other mods.
+	// a_on says when. Filtering(): the game's being handed the filtered keys just now (Hearthshop's own sink skips them)
+	void SetBuildInput(bool (*a_on)(), void (*a_ours)(RE::InputEvent* const*), bool (*a_keep)(std::uint32_t));
+	bool Filtering();
 	void OnPresent(IDXGISwapChain* a_swapChain);
 	void OnMenuDisplay();     // from the ledger menu's turn in the interface's drawing
 	bool GameCursorShown();

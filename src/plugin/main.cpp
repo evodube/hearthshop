@@ -259,58 +259,107 @@ namespace
 		return ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::Console::MENU_NAME) && !Ledger::IsOpen() && !Overlay::IsOpen();
 	}
 
+	void HandleKeys(RE::InputEvent* const* a_event)
+	{
+		if (!a_event || !InGame()) {
+			return;
+		}
+		for (auto* e = *a_event; e; e = e->next) {
+			auto* btn = e->AsButtonEvent();
+			if (!btn || !btn->IsDown()) {
+				continue;
+			}
+			const auto code = static_cast<int>(btn->GetIDCode());
+			if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
+				if (Workshop::OnKey(code)) {
+					// (the workshop bar's)
+				} else if (Placement::Active()) {
+					Placement::OnKey(code);  // turning it, or the ledger key / Esc to give up
+				} else if (Config::Get().workshopKey > 0 && code == Config::Get().workshopKey) {
+					Workshop::Open();
+				} else if (auto* cm = RE::ControlMap::GetSingleton();
+						   cm && code == static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard))) {
+					// a display case of yours, aimed at: its lid up or down (an activator with the game's own "Open"
+					// prompt: the game does nothing else with it)
+					RE::NiPoint3 cp, cd;
+					World::Hit   h;
+					if (World::Camera(cp, cd) && World::Ray(cp, cp + cd * 300.0f, h, RE::PlayerCharacter::GetSingleton()) && h.ref) {
+						for (const auto& s : Shops::All()) {
+							if (std::find(s.furniture.begin(), s.furniture.end(), h.ref->GetFormID()) != s.furniture.end()) {
+								Display::ToggleLid(h.ref);
+								break;
+							}
+						}
+					}
+				} else if (Config::Get().ledgerKey > 0 && code == Config::Get().ledgerKey && Ledger::KeyEnabled()) {
+					Ledger::Toggle();  // (not while Hearthhub's launcher has the key: it opens the ledger then)
+				}
+			} else if (e->GetDevice() == RE::INPUT_DEVICE::kMouse) {
+				using MouseKey = RE::BSWin32MouseDevice::Key;
+				if (code == MouseKey::kWheelUp || code == MouseKey::kWheelDown) {
+					Placement::OnWheel(code == MouseKey::kWheelUp ? 1.0f : -1.0f);
+				} else if (code <= 2) {  // left, right, middle
+					if (!Workshop::OnMouse(code)) {
+						Placement::OnMouse(code);
+					}
+				}
+			}
+		}
+	}
+
 	class KeySink final : public RE::BSTEventSink<RE::InputEvent*>
 	{
 	public:
 		RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* a_event, RE::BSTEventSource<RE::InputEvent*>*) override
 		{
-			if (!a_event || !InGame()) {
-				return RE::BSEventNotifyControl::kContinue;
-			}
-			for (auto* e = *a_event; e; e = e->next) {
-				auto* btn = e->AsButtonEvent();
-				if (!btn || !btn->IsDown()) {
-					continue;
-				}
-				const auto code = static_cast<int>(btn->GetIDCode());
-				if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
-					if (Workshop::OnKey(code)) {
-						// (the workshop bar's)
-					} else if (Placement::Active()) {
-						Placement::OnKey(code);  // turning it, or the ledger key / Esc to give up
-					} else if (Config::Get().workshopKey > 0 && code == Config::Get().workshopKey) {
-						Workshop::Open();
-					} else if (auto* cm = RE::ControlMap::GetSingleton();
-							   cm && code == static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard))) {
-						// a display case of yours, aimed at: its lid up or down (an activator with the game's own "Open"
-						// prompt: the game does nothing else with it)
-						RE::NiPoint3 cp, cd;
-						World::Hit   h;
-						if (World::Camera(cp, cd) && World::Ray(cp, cp + cd * 300.0f, h, RE::PlayerCharacter::GetSingleton()) && h.ref) {
-							for (const auto& s : Shops::All()) {
-								if (std::find(s.furniture.begin(), s.furniture.end(), h.ref->GetFormID()) != s.furniture.end()) {
-									Display::ToggleLid(h.ref);
-									break;
-								}
-							}
-						}
-					} else if (Config::Get().ledgerKey > 0 && code == Config::Get().ledgerKey && Ledger::KeyEnabled()) {
-						Ledger::Toggle();  // (not while Hearthhub's launcher has the key: it opens the ledger then)
-					}
-				} else if (e->GetDevice() == RE::INPUT_DEVICE::kMouse) {
-					using MouseKey = RE::BSWin32MouseDevice::Key;
-					if (code == MouseKey::kWheelUp || code == MouseKey::kWheelDown) {
-						Placement::OnWheel(code == MouseKey::kWheelUp ? 1.0f : -1.0f);
-					} else if (code <= 2) {  // left, right, middle
-						if (!Workshop::OnMouse(code)) {
-							Placement::OnMouse(code);
-						}
-					}
-				}
+			if (!Overlay::Filtering()) {  // (building: handed every key already, before the rest were filtered out)
+				HandleKeys(a_event);
 			}
 			return RE::BSEventNotifyControl::kContinue;
 		}
 	};
+
+	// ------------------------------------------------------------------ building: other mods' hotkeys held off
+	// (the workshop bar up, or something being placed, in the game: not in a menu, which has its keys as ever)
+	bool Building() { return InGame() && (Placement::Active() || Workshop::IsOpen()); }
+
+	// a key the game itself has while building: one its own controls are on (walking, jumping, the menus, Esc, the
+	// console), and none of Hearthshop's (its key wins: Left Ctrl turning finely didn't sneak as well)
+	bool GameKeeps(std::uint32_t a_code)
+	{
+		if (a_code >= 256) {
+			return false;
+		}
+		const auto& c = Config::Get();
+		for (const int k : { c.ledgerKey, c.rotateLeftKey, c.rotateRightKey, c.raiseKey, c.lowerKey, c.lookKey, c.flipKey, c.sideFlipKey, c.placeKey, c.cancelKey,
+				 c.nearerKey, c.furtherKey, c.fineKey, c.scaleUpKey, c.scaleDownKey, c.wheelMoveKey, c.freeKey, c.workshopKey, c.barLeftKey, c.barRightKey, c.barOpenKey,
+				 c.barBackKey, c.barPickUpKey, c.barRemoveKey, c.barDressKey, c.barPoseKey, 0x0E }) {  // (Backspace: the bar's back too)
+			if (k > 0 && static_cast<std::uint32_t>(k) == a_code) {
+				return false;
+			}
+		}
+		// the game's controls' keys, looked up afresh every 2 s (the player may rebind them)
+		static std::array<bool, 256> s_game{};
+		static auto                  s_at = std::chrono::steady_clock::time_point{};
+		if (const auto now = std::chrono::steady_clock::now(); now - s_at > std::chrono::seconds(2)) {
+			s_at = now;
+			s_game.fill(false);
+			s_game[0x01] = s_game[0x29] = s_game[0xB7] = true;  // (Esc, the console's key, Print Screen: always)
+			if (auto* cm = RE::ControlMap::GetSingleton()) {
+				static constexpr const char* kControls[] = { "Forward", "Back", "Strafe Left", "Strafe Right", "Move", "Look", "Activate", "Ready Weapon",
+					"Tween Menu", "Toggle POV", "Zoom Out", "Zoom In", "Jump", "Sprint", "Shout", "Sneak", "Run", "Toggle Always Run", "Auto-Move", "Favorites",
+					"Hotkey1", "Hotkey2", "Hotkey3", "Hotkey4", "Hotkey5", "Hotkey6", "Hotkey7", "Hotkey8", "Quicksave", "Quickload", "Wait", "Journal", "Pause",
+					"Screenshot", "Multi-Screenshot", "Console", "Quick Inventory", "Quick Magic", "Quick Stats", "Quick Map", "Left Attack/Block",
+					"Right Attack/Block", "Left Equip", "Right Equip" };
+				for (const char* name : kControls) {
+					if (const auto k = cm->GetMappedKey(name, RE::INPUT_DEVICE::kKeyboard); k < 256) {
+						s_game[k] = true;
+					}
+				}
+			}
+		}
+		return s_game[a_code];
+	}
 
 	// ------------------------------------------------------------------ a shelf's inventory closed: lay it out again
 	class MenuSink final : public RE::BSTEventSink<RE::MenuOpenCloseEvent>
@@ -455,6 +504,7 @@ namespace
 					if (auto* mgr = RE::BSInputDeviceManager::GetSingleton()) {
 						mgr->AddEventSink<RE::InputEvent*>(&s_keys);
 					}
+					Overlay::SetBuildInput(&Building, &HandleKeys, &GameKeeps);
 				}
 			}
 			break;

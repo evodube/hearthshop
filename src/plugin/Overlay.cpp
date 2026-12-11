@@ -283,6 +283,55 @@ namespace Overlay
 			return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 		}
 
+		bool (*g_buildOn)() = nullptr;
+		void (*g_buildOurs)(RE::InputEvent* const*) = nullptr;
+		bool (*g_buildKeep)(std::uint32_t) = nullptr;
+		bool g_filtering = false;
+
+		// building: Hearthshop has every event first; the game (and every other mod's sink) then the mouse, the
+		// controller, a key's let-go, and the keys the game's own controls are on (walking, jumping, Esc...) but none
+		// of Hearthshop's. Other mods' hotkeys don't fire: a mod's key on the arrows or Home had acted as you turned a piece
+		bool FilterBuild(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent* const* a_events)
+		{
+			if (!g_buildOn || !g_buildOurs || !g_buildKeep || !a_events || !*a_events || !g_buildOn()) {
+				return false;
+			}
+			g_buildOurs(a_events);
+			static std::vector<std::pair<RE::InputEvent*, RE::InputEvent*>> s_saved;
+			s_saved.clear();
+			for (auto* e = *a_events; e; e = e->next) {
+				s_saved.emplace_back(e, e->next);
+			}
+			RE::InputEvent* first = nullptr;
+			RE::InputEvent* last = nullptr;
+			for (const auto& [e, next] : s_saved) {
+				bool keep = true;
+				if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
+					if (e->GetEventType() == RE::INPUT_EVENT_TYPE::kChar) {
+						keep = false;  // (typed text: nobody's typing while building)
+					} else if (auto* b = e->AsButtonEvent()) {
+						keep = b->IsUp() || g_buildKeep(b->GetIDCode());
+					}
+				}
+				if (keep) {
+					(last ? last->next : first) = e;
+					last = e;
+				}
+			}
+			if (last) {
+				last->next = nullptr;
+			}
+			static RE::InputEvent* s_list[1] = { nullptr };
+			s_list[0] = first;
+			g_filtering = true;
+			g_origDispatch(a_dispatcher, s_list);
+			g_filtering = false;
+			for (const auto& [e, next] : s_saved) {
+				e->next = next;
+			}
+			return true;
+		}
+
 		void DispatchHook(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent* const* a_events)
 		{
 			// only the game's input manager sending its input: in a game version where this call is something else,
@@ -329,6 +378,9 @@ namespace Overlay
 				for (std::size_t i = 0; i < n; ++i) {
 					saved[i].first->next = saved[i].second;
 				}
+				return;
+			}
+			if (FilterBuild(a_dispatcher, a_events)) {
 				return;
 			}
 			g_origDispatch(a_dispatcher, a_events);
@@ -619,6 +671,15 @@ namespace Overlay
 	}
 
 	bool IsOpen() { return g_open.load(); }
+
+	void SetBuildInput(bool (*a_on)(), void (*a_ours)(RE::InputEvent* const*), bool (*a_keep)(std::uint32_t))
+	{
+		g_buildOn = a_on;
+		g_buildOurs = a_ours;
+		g_buildKeep = a_keep;
+	}
+
+	bool Filtering() { return g_filtering; }
 	void SetHud(bool a_on) { g_hud = a_on; }
 
 	void MousePos(float& a_x, float& a_y)
