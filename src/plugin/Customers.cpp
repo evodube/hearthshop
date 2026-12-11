@@ -144,6 +144,7 @@ namespace Customers
 			bool              called = false;      // (their turn to pay: called up by CallToPay; theirs till they're off the counter's front)
 			float             calledAt = -1.0f;
 			float             payFrom = -1.0f;    // (when they first wanted to pay: the line taken in that order, the line full or not)
+			bool              grumbled = false;   // (kept waiting in the line: a word about it, once a visit)
 			float             payTryAt = -10.0f;  // (when the last try for the Hired Counter's front was, by their age)
 			float             yieldFor = 0.0f;    // (giving way to someone just ahead: stood a moment)
 			float             aheadCheck = 0.0f;
@@ -5347,7 +5348,11 @@ namespace Customers
 				if (auto* player = RE::PlayerCharacter::GetSingleton();
 					player && World::Dist2D(player->GetPosition(), pos) < 220.0f && std::fabs(player->GetPosition().z - pos.z) < 100.0f) {
 					a_v.greetedYou = true;
-					Chat(a_v, Staff::kTopicHello, 0.35f);
+					// ("Good morning." / "Good afternoon." / "Good evening.", by the hour: the game's hellos were mostly
+					// "What do you need?", a shopkeeper's line, not a customer's)
+					const float hour = RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetHour() : 12.0f;
+					ChatLine(actor, hour < 12.0f ? EspIds::ChatPool::GreetMorning : hour < 18.0f ? EspIds::ChatPool::GreetAfternoon : EspIds::ChatPool::GreetEvening,
+						0.35f, &a_v);
 				}
 			}
 			// The bard playing: those stood about within earshot clap now and then, and some dance (the game's own idles:
@@ -5376,6 +5381,11 @@ namespace Customers
 						}
 					}
 				}
+			}
+			// kept waiting in the line to pay: a word about it ("Make it quick.", "I haven't got all day..."), once a visit
+			if (a_v.interior && a_v.queueing && !a_v.called && !a_v.grumbled && a_v.payFrom >= 0.0f && g_chatClock - a_v.payFrom > 30.0f) {
+				a_v.grumbled = true;
+				ChatLine(actor, EspIds::ChatPool::Impatient, 0.5f, &a_v);
 			}
 			// (the tavern: lingering before asking. Stood a while where they went: then somewhere else, or up to ask)
 			if (a_v.lingerFor > 0.0f) {
@@ -6121,6 +6131,9 @@ namespace Customers
 						a_v.examine = false;
 					}
 					Browse(a_v, a_s);
+					if (a_v.picks.empty()) {
+						ChatLine(actor, EspIds::ChatPool::NothingHere, 0.2f, &a_v);  // ("Hmm. Nothing here after all.")
+					}
 					if (!a_v.picks.empty() && GoToPick(a_v, a_s)) {
 						break;  // (over beside it first)
 					}
@@ -6243,6 +6256,9 @@ namespace Customers
 					}
 					if (t0 < 2.2f && t1 >= 2.2f && !a_v.servedByYou) {
 						Staff::HandOver(a_s.id);
+					}
+					if (t0 < 2.7f && t1 >= 2.7f) {
+						ChatLine(actor, EspIds::ChatPool::Thanks, 0.3f, &a_v);  // ("Thank you.", the goods in hand)
 					}
 				}
 				a_v.timer += a_dt;

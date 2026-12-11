@@ -2792,7 +2792,7 @@
     "quest": {"id": "F13", "edid": "HSChatterQuest", "priority": 10},
     "global": {"id": "F14", "edid": "HSChatterLine"},
     "topic": {"id": "F15", "edid": "HSChatterTopic"},
-    "pools": ["welcome", "welcome_tavern", "serve_general", "serve_alchemy", "serve_jewelry", "serve_clothing", "serve_blacksmith", "serve_tavern", "browse", "ask_price", "agree_price", "patron"],
+    "pools": ["welcome", "welcome_tavern", "serve_general", "serve_alchemy", "serve_jewelry", "serve_clothing", "serve_blacksmith", "serve_tavern", "browse", "ask_price", "agree_price", "patron", "impatient", "thanks", "nothing_here", "greet_morning", "greet_afternoon", "greet_evening"],
     "lines": [
       {"pool": "welcome", "info": "0005536B", "id": "F16"},
       {"pool": "welcome", "info": "000C7B05", "id": "F17"},
@@ -2829,7 +2829,20 @@
       {"pool": "ask_price", "info": "000DBA23", "id": "F36"},
       {"pool": "ask_price", "info": "00020AD8", "id": "F37"},
       {"pool": "agree_price", "info": "000E0CC2", "id": "F38"},
-      {"pool": "patron", "info": "00035891", "id": "F39"}
+      {"pool": "patron", "info": "00035891", "id": "F39"},
+      {"pool": "browse", "info": "000854CE", "id": "F72"},
+      {"pool": "agree_price", "info": "000E0CC0", "id": "F73"},
+      {"pool": "agree_price", "info": "000E0CC1", "id": "F74"},
+      {"pool": "impatient", "info": "000A957C", "id": "F75"},
+      {"pool": "impatient", "info": "000A957B", "id": "F76"},
+      {"pool": "impatient", "info": "000A9B42", "id": "F77"},
+      {"pool": "impatient", "info": "000A9B32", "id": "F78"},
+      {"pool": "thanks", "info": "000B80B9", "id": "F79"},
+      {"pool": "thanks", "info": "000B80BF", "id": "F7A"},
+      {"pool": "nothing_here", "info": "0001C1D3", "id": "F7B"},
+      {"pool": "greet_morning", "info": "000142C2", "id": "F7C"},
+      {"pool": "greet_afternoon", "info": "0002846F", "id": "F7D"},
+      {"pool": "greet_evening", "info": "00028470", "id": "F7E"}
     ]
   },
   "bards": {

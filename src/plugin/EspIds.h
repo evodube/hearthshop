@@ -136,13 +136,19 @@ namespace EspIds
 		AskPrice,
 		AgreePrice,
 		Patron,
+		Impatient,
+		Thanks,
+		NothingHere,
+		GreetMorning,
+		GreetAfternoon,
+		GreetEvening,
 	};
 	struct ChatLine
 	{
 		ChatPool      pool;
 		std::uint32_t info;  // Skyrim.esm's INFO it shares (its words and voice files)
 	};
-	inline constexpr ChatLine kChatter[36] = {
+	inline constexpr ChatLine kChatter[49] = {
 		{ ChatPool::Welcome, 0x0005536B },
 		{ ChatPool::Welcome, 0x000C7B05 },
 		{ ChatPool::Welcome, 0x000C7B06 },
@@ -179,6 +185,19 @@ namespace EspIds
 		{ ChatPool::AskPrice, 0x00020AD8 },
 		{ ChatPool::AgreePrice, 0x000E0CC2 },
 		{ ChatPool::Patron, 0x00035891 },
+		{ ChatPool::Browse, 0x000854CE },
+		{ ChatPool::AgreePrice, 0x000E0CC0 },
+		{ ChatPool::AgreePrice, 0x000E0CC1 },
+		{ ChatPool::Impatient, 0x000A957C },
+		{ ChatPool::Impatient, 0x000A957B },
+		{ ChatPool::Impatient, 0x000A9B42 },
+		{ ChatPool::Impatient, 0x000A9B32 },
+		{ ChatPool::Thanks, 0x000B80B9 },
+		{ ChatPool::Thanks, 0x000B80BF },
+		{ ChatPool::NothingHere, 0x0001C1D3 },
+		{ ChatPool::GreetMorning, 0x000142C2 },
+		{ ChatPool::GreetAfternoon, 0x0002846F },
+		{ ChatPool::GreetEvening, 0x00028470 },
 	};
 	inline constexpr std::uint32_t kFlyerInfo = 0xF04;  // INFO: said, the flyer's handed over
 	inline constexpr std::uint32_t kSettleMarker = 0xC57;  // REFR: the waiting room's spot
