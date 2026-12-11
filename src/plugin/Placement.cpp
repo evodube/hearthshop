@@ -1062,17 +1062,15 @@ namespace Placement
 			return false;
 		}
 
-		// flipped end over end or onto its side (the flip keys): a good, or furniture and decorations, standing or
-		// hung from the ceiling (a wall piece is hung flat by its own box, unflipped; an actor stays upright)
+		// flipped end over end or onto its side (the flip keys): a good, or furniture and decorations, standing, hung
+		// from the ceiling, or on a wall (there turned in the wall's plane, its back kept to it: WallSpin); an actor
+		// stays upright
 		bool CanFlip(const Preview& a_p)
 		{
 			if (a_p.good) {
 				return true;
 			}
 			if (a_p.purpose != Purpose::Furniture && a_p.purpose != Purpose::Move) {
-				return false;
-			}
-			if (a_p.wall) {
 				return false;
 			}
 			auto* r = World::ByID(a_p.ref);
@@ -1166,14 +1164,24 @@ namespace Placement
 			a_yaw = yaw + a_p.wallTurn;  // (turned from facing out, as you turn it)
 			a_out = a_hit + n * (std::fabs(best.at) + 0.5f);
 			const auto& bd = a_p.base->boundData;
-			const float mid = 0.5f * static_cast<float>(bd.boundMin.z + bd.boundMax.z) * a_p.scale;
+			// (its height as it's turned on the wall, by the flip keys: a quarter turn stands a wide one up)
+			float zlo = static_cast<float>(bd.boundMin.z), zhi = static_cast<float>(bd.boundMax.z);
+			if (std::fabs(a_p.tilt) > 0.01f || std::fabs(a_p.roll) > 0.01f) {
+				float blo[3], bhi[3];
+				ItemBox(a_p.base, a_p.tilt, 0.0f, blo, bhi, a_p.roll);
+				if (bhi[2] - blo[2] > 0.5f) {
+					zlo = blo[2];
+					zhi = bhi[2];
+				}
+			}
+			const float mid = 0.5f * (zlo + zhi) * a_p.scale;
 			if (a_atAim) {
 				// right where you aim on the wall, its middle on the crosshair (its origin had been: a piece hanging below
 				// its hook went on lower than you aimed), kept between the floor and the ceiling there: aimed near the top
 				// of the wall, it went up into the ceiling and stuck there. The arrow keys raise or lower it from there
 				a_out.z = a_hit.z - mid;
 				const RE::NiPoint3 off = a_hit + n * 24.0f;
-				const float        lo = static_cast<float>(bd.boundMin.z) * a_p.scale, hi = static_cast<float>(bd.boundMax.z) * a_p.scale;
+				const float        lo = zlo * a_p.scale, hi = zhi * a_p.scale;
 				World::Hit         cl, fl;
 				if (World::Ray(off, off + RE::NiPoint3(0, 0, 1500.0f), cl, nullptr) && cl.normal.z < -0.3f) {
 					a_out.z = (std::min)(a_out.z, cl.point.z - 2.0f - hi);
@@ -1907,7 +1915,7 @@ namespace Placement
 				if (IsJewelry(a_base) && arm && arm->HasPartOf(RE::BGSBipedObjectForm::BipedObjectSlot::kAmulet)) {
 					p.turn = kPi;
 				}
-			} else if (CanFlip(p)) {
+			} else if (CanFlip(p) && !p.wall) {
 				PieceRest(a_base, p.tilt, p.roll);
 			}
 		}
@@ -2401,6 +2409,18 @@ namespace Placement
 				if (auto* ref = World::ByID(g_preview->ref); ref && !ref->As<RE::Actor>()) {
 					ref->SetScale(s);
 				}
+			}
+			return;
+		}
+		if (g_preview->wall && g_preview->base && ((c.flipKey > 0 && a_scan == c.flipKey) || (c.sideFlipKey > 0 && a_scan == c.sideFlipKey))) {
+			// on a wall: a quarter turn in the wall's plane, its back kept to the wall (Flip one way, Flip on its side
+			// the other; twice, upside down), about the axis its back faces along (WallBack): X's is the tilt, Y's the roll
+			const float by = (a_scan == c.flipKey ? 1.0f : -1.0f) * kPi * 0.5f;
+			float&      spin = WallBack(g_preview->base).axis == 0 ? g_preview->tilt : g_preview->roll;
+			(WallBack(g_preview->base).axis == 0 ? g_preview->roll : g_preview->tilt) = 0.0f;
+			spin = std::fmod(spin + by + kPi * 4.0f + 0.001f, kPi * 2.0f) - 0.001f;
+			if (spin < 0.0f) {
+				spin = 0.0f;
 			}
 			return;
 		}
