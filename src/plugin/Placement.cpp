@@ -1169,8 +1169,19 @@ namespace Placement
 			const float mid = 0.5f * static_cast<float>(bd.boundMin.z + bd.boundMax.z) * a_p.scale;
 			if (a_atAim) {
 				// right where you aim on the wall, its middle on the crosshair (its origin had been: a piece hanging below
-				// its hook went on lower than you aimed). The arrow keys raise or lower it from there
-				a_out.z = a_hit.z - mid + a_p.raise;
+				// its hook went on lower than you aimed), kept between the floor and the ceiling there: aimed near the top
+				// of the wall, it went up into the ceiling and stuck there. The arrow keys raise or lower it from there
+				a_out.z = a_hit.z - mid;
+				const RE::NiPoint3 off = a_hit + n * 24.0f;
+				const float        lo = static_cast<float>(bd.boundMin.z) * a_p.scale, hi = static_cast<float>(bd.boundMax.z) * a_p.scale;
+				World::Hit         cl, fl;
+				if (World::Ray(off, off + RE::NiPoint3(0, 0, 1500.0f), cl, nullptr) && cl.normal.z < -0.3f) {
+					a_out.z = (std::min)(a_out.z, cl.point.z - 2.0f - hi);
+				}
+				if (World::Ray(off, off - RE::NiPoint3(0, 0, 1500.0f), fl, nullptr) && fl.normal.z > 0.3f) {
+					a_out.z = (std::max)(a_out.z, fl.point.z + 2.0f - lo);
+				}
+				a_out.z += a_p.raise;
 				return true;
 			}
 			// (no wall aimed at: the wall ahead, at its middle - halfway between the floor and the ceiling there, or
@@ -1298,10 +1309,47 @@ namespace Placement
 						return true;
 					}
 				}
-				if (aimed && a_p.wall && std::fabs(h.normal.z) < 0.5f && OnWall(a_p, h.point, h.normal, a_out, a_yaw, true)) {
-					return true;  // (flat on the wall it's aimed at, where it's aimed)
-				}
 				if (a_p.wall) {
+					// the wall the crosshair is on, however far (the aim reaches only the place distance, 3.7 m: standing
+					// back from a wall, it missed, and the piece went on the wall ahead at its middle, wherever you
+					// aimed), past a table top, a shelf's goods or someone in the way to the wall behind them; not
+					// through the floor
+					World::Hit   wh;
+					RE::NiPoint3 from = cp;
+					const auto   to = cp + cd * 3000.0f;
+					const float  feet = player->GetPosition().z;
+					for (int k = 0; k < 6 && World::Ray(from, to, wh, a_ref); ++k) {
+						if (std::fabs(wh.normal.z) < 0.5f && !(wh.ref && wh.ref->As<RE::Actor>())) {
+							if (OnWall(a_p, wh.point, wh.normal, a_out, a_yaw, true)) {
+								a_p.aimWhy += "; on the wall aimed at";
+								return true;  // (flat on the wall it's aimed at, where it's aimed)
+							}
+							break;
+						}
+						if (wh.normal.z > 0.5f && wh.point.z < feet + 30.0f) {
+							break;  // (the floor)
+						}
+						if (wh.normal.z < -0.5f) {
+							// the ceiling (aimed past the top of the wall): the wall under it, ahead, at the top (held
+							// under the ceiling there by OnWall), not through the ceiling, nor stuck where it was
+							RE::NiPoint3 flat(cd.x, cd.y, 0.0f);
+							World::Hit   top;
+							if (const float fl = flat.Length(); fl > 0.01f) {
+								flat = flat / fl;
+								const RE::NiPoint3 under = wh.point - RE::NiPoint3(0, 0, 4.0f) - flat * 40.0f;
+								if (World::Ray(under, under + flat * 600.0f, top, a_ref) && std::fabs(top.normal.z) < 0.5f && OnWall(a_p, top.point, top.normal, a_out, a_yaw, true)) {
+									a_p.aimWhy += "; on the top of the wall aimed past";
+									return true;
+								}
+							}
+							break;
+						}
+						from = wh.point + cd * 2.0f;
+					}
+				}
+				// the free key held (Left Shift): not drawn to a wall; it goes just where it's aimed, as any piece does,
+				// turned as you turn it (and up or down with the raise keys)
+				if (a_p.wall && !Config::IsHeld(Config::Get().freeKey)) {
 					// aimed at the floor, a table, or past everything: the wall ahead, looked for level from where you
 					// stand (a wall piece goes on a wall, never on the floor)
 					RE::NiPoint3 flat(cd.x, cd.y, 0.0f);

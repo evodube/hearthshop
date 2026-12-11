@@ -1461,7 +1461,7 @@ namespace Ledger
 			{ "scaleUpKey", Lang::N("Bigger"), Lang::N("While placing furniture or a decoration: 5% bigger (up to three times its size). Remembered for the next of it."), &V::scaleUpKey, 0 },
 			{ "scaleDownKey", Lang::N("Smaller"), Lang::N("While placing furniture or a decoration: 5% smaller (down to a quarter)."), &V::scaleDownKey, 0 },
 			{ "wheelMoveKey", Lang::N("Wheel moves it (hold)"), Lang::N("Held with the mouse wheel: it moves nearer or further instead of turning."), &V::wheelMoveKey, 0 },
-			{ "freeKey", Lang::N("Free placement (hold)"), Lang::N("Held while placing: no snapping to the grid or to 15 degrees, and goods go just where you aim on a shelf (no rows, not pulled in beside the next). Shelves, walls and ceilings still catch things."), &V::freeKey, 0 },
+			{ "freeKey", Lang::N("Free placement (hold)"), Lang::N("Held while placing: no snapping to the grid or to 15 degrees, goods go just where you aim on a shelf (no rows, not pulled in beside the next), and a wall piece aimed off the wall goes where you aim instead of onto the wall ahead. Shelves, walls and ceilings still catch things."), &V::freeKey, 0 },
 			{ "flipKey", Lang::N("Flip"), Lang::N("While placing a good, furniture or a decoration: a quarter turn end over end (press twice to turn it upside down)."), &V::flipKey, 0 },
 			{ "sideFlipKey", Lang::N("Flip on its side"), Lang::N("While placing a good, furniture or a decoration: a quarter turn over on its side (press twice to turn it upside down that way)."), &V::sideFlipKey, 0 },
 			{ "lookKey", Lang::N("Look around"), Lang::N("While placing: the preview stays put and the camera's free, to check it from every side or from above. Middle-click does it too."), &V::lookKey, 0 },
