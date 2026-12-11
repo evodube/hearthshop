@@ -35,6 +35,8 @@ namespace Customers
 	// the game's own do-nothing package, given them in place of their own plans (which walk them back out)
 	void                 HoldStill(RE::Actor* a_actor);
 	bool                 IsGuard(RE::Actor* a_a);  // someone's bodyguard, hireling or follower (theirs or anyone's)
+	const char*          NeverComes(RE::Actor* a_a);  // why they're never a customer (a guard, a bodyguard, a wench...), or nullptr
+	RE::Actor*           StandIn(RE::Actor* a_for, const Shops::Shop& a_s);  // someone of their town who could come, to hand a flyer on to
 	bool                 BusyWithQuest(RE::Actor* a_actor);  // in a quest that's under way (one in the journal)
 	// Serving them yourself (Config serveYourself): someone at the counter with things to pay for, talked to, is served
 	// by you (true: the game's talk is left out); and the prompt for it, in place of "Talk"

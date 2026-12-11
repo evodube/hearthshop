@@ -7088,4 +7088,88 @@ namespace Customers
 		g_lastHours = 0.0;
 	}
 	bool IsGuard(RE::Actor* a_a) { return Guarding(a_a); }
+
+	const char* NeverComes(RE::Actor* a_a)
+	{
+		if (!a_a) {
+			return "nobody";
+		}
+		if (a_a->IsGuard()) {
+			return "a guard, on duty";
+		}
+		if (a_a->IsPlayerTeammate() || Guarding(a_a)) {
+			return "a bodyguard, follower or hireling: they stay with whoever they guard";
+		}
+		if (Wench(a_a)) {
+			return "one of the Immersive Wenches: they keep to their tavern";
+		}
+		if (Staff::IsHired(a_a)) {
+			return "your hired hand";
+		}
+		if (Bard::Is(a_a)) {
+			return "your tavern's bard";
+		}
+		if (Workshop::IsMannequin(a_a)) {
+			return "a mannequin";
+		}
+		if (a_a->IsChild()) {
+			return "a child";
+		}
+		if (auto* race = a_a->GetRace(); !race || !race->HasKeywordString("ActorTypeNPC")) {
+			return "not one of the people";
+		}
+		if (!Config::Get().allowEssential && a_a->IsEssential()) {
+			return "essential (Settings: essential NPCs don't shop)";
+		}
+		return nullptr;
+	}
+
+	RE::Actor* StandIn(RE::Actor* a_for, const Shops::Shop& a_s)
+	{
+		if (!a_for) {
+			return nullptr;
+		}
+		auto*            town = Flyers::TownOf(a_for->GetCurrentLocation());
+		auto*            ws = a_for->GetWorldspace();
+		auto*            cell = a_for->GetParentCell();
+		const auto       at = a_for->GetPosition();
+		std::vector<RE::Actor*> close, others;
+		auto consider = [&](RE::Actor* a) {
+			if (!a || a == a_for || std::find(close.begin(), close.end(), a) != close.end() || std::find(others.begin(), others.end(), a) != others.end()) {
+				return;
+			}
+			if (std::find(a_s.known.begin(), a_s.known.end(), a->GetFormID()) != a_s.known.end() || !Eligible(a)) {
+				return;
+			}
+			// someone of the same town (or, out of one, close by)
+			auto* their = Flyers::TownOf(a->GetCurrentLocation());
+			const bool same = town ? their == town : (a->GetParentCell() == cell || (ws && a->GetWorldspace() == ws && World::Dist2D(a->GetPosition(), at) < 4000.0f));
+			if (!same) {
+				return;
+			}
+			// (one there, in sight of it: who it's handed on to, first)
+			const bool here = a->GetParentCell() == cell && a->GetPosition().GetDistance(at) < 2000.0f;
+			(here ? close : others).push_back(a);
+		};
+		if (auto* pl = RE::ProcessLists::GetSingleton()) {
+			for (auto* list : { &pl->highActorHandles, &pl->middleHighActorHandles, &pl->middleLowActorHandles, &pl->lowActorHandles }) {
+				for (auto& h : *list) {
+					auto ptr = h.get();
+					consider(ptr.get());
+				}
+			}
+		}
+		if (auto* pc = ws ? ws->persistentCell : nullptr) {
+			pc->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+				consider(a_ref ? a_ref->As<RE::Actor>() : nullptr);
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+		}
+		auto& from = close.empty() ? others : close;
+		if (from.empty()) {
+			return nullptr;
+		}
+		static std::mt19937 s_rng{ std::random_device{}() };
+		return from[std::uniform_int_distribution<std::size_t>(0, from.size() - 1)(s_rng)];
+	}
 }

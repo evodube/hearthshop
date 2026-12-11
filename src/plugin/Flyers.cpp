@@ -2,6 +2,8 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Flyers.h"
 
+#include "Customers.h"
+
 #include <thread>
 
 #include "Config.h"
@@ -241,10 +243,28 @@ namespace Flyers
 				Log(fmt::format("{} took a flyer, but you've no shop for the word of it to go to", who));
 				return;
 			}
-			if (std::find(shop->known.begin(), shop->known.end(), a_a->GetFormID()) == shop->known.end()) {
-				shop->known.push_back(a_a->GetFormID());
-				if (static_cast<int>(shop->known.size()) > Shops::kMaxKnown) {
-					shop->known.erase(shop->known.begin());
+			// someone who never comes in (a guard, a bodyguard, a wench...): they hand it on to someone of their town
+			// who can, who comes in their place
+			RE::Actor* comes = a_a;
+			if (const char* why = Customers::NeverComes(a_a)) {
+				comes = Customers::StandIn(a_a, *shop);
+				if (comes) {
+					const char* on = comes->GetDisplayFullName();
+					World::Notify(Lang::F("{name} can't come, but hands it on to {other}", fmt::arg("name", who), fmt::arg("other", on && *on ? on : Lang::T("someone"))));
+					Log(fmt::format("{} ({:08X}) never comes in ({}): the flyer handed on to {} ({:08X}), who comes in their place", who, a_a->GetFormID(), why,
+						on && *on ? on : "?", comes->GetFormID()));
+				} else {
+					World::Notify(Lang::F("{name} can't come, but will spread the word", fmt::arg("name", who)));
+					Log(fmt::format("{} ({:08X}) never comes in ({}), and nobody of theirs to hand it on to: only the word of it goes round", who, a_a->GetFormID(), why));
+				}
+			}
+			// (the giver too: "already knows of" it if asked again)
+			for (auto* k : { a_a, comes }) {
+				if (k && std::find(shop->known.begin(), shop->known.end(), k->GetFormID()) == shop->known.end()) {
+					shop->known.push_back(k->GetFormID());
+					if (static_cast<int>(shop->known.size()) > Shops::kMaxKnown) {
+						shop->known.erase(shop->known.begin());
+					}
 				}
 			}
 			if (auto* town = TownOf(a_a->GetCurrentLocation())) {
