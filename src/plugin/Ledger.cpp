@@ -1266,6 +1266,7 @@ namespace Ledger
 			s_size = half;
 			s_at = s->pos;
 			std::vector<RE::NiPoint3> line;
+			auto*       tes = RE::TES::GetSingleton();
 			const float c = std::cos(s->yaw), sn = std::sin(s->yaw);
 			auto        world = [&](float lx, float ly) { return RE::NiPoint3(s->pos.x + lx * c + ly * sn, s->pos.y - lx * sn + ly * c, s->pos.z); };
 			const float corners[5][2] = { { x0, y0 }, { x1, y0 }, { x1, y1 }, { x0, y1 }, { x0, y0 } };
@@ -1274,9 +1275,15 @@ namespace Ledger
 				for (int k = 0; k < steps; ++k) {
 					const float  t = static_cast<float>(k) / steps;
 					RE::NiPoint3 p = world(corners[e][0] + (corners[e + 1][0] - corners[e][0]) * t, corners[e][1] + (corners[e + 1][1] - corners[e][1]) * t);
-					World::Hit   h;
-					if (World::Ray(p + RE::NiPoint3(0, 0, 1500.0f), p - RE::NiPoint3(0, 0, 1500.0f), h)) {
-						p.z = h.point.z;
+					// the ground itself (the land), not a tree, a rock or anything standing on it: the line had run up
+					// each tree it met. A road or paving laid on the land (a little over it) is the ground there
+					World::Hit h;
+					float      land = 0.0f;
+					const bool hasLand = tes && tes->GetLandHeight(p + RE::NiPoint3(0, 0, 1500.0f), land);
+					if (World::Ray(p + RE::NiPoint3(0, 0, 1500.0f), p - RE::NiPoint3(0, 0, 1500.0f), h) && (!hasLand || h.point.z - land < 30.0f)) {
+						p.z = hasLand ? (std::max)(h.point.z, land) : h.point.z;
+					} else if (hasLand) {
+						p.z = land;
 					}
 					p.z += 6.0f;  // (just over the ground)
 					line.push_back(p);
