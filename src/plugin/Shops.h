@@ -247,6 +247,8 @@ namespace Shops
 
 	void Collect(Shop& a_shop, int a_amount = -1, bool a_notify = true);  // the till (or that much of it) into the player's purse (a_notify: the note in the corner, with the sound of gold)
 	void SetOpen(Shop& a_shop, bool a_open);
+	// A tavern opens only with a hired hand (they pour; nobody else does)
+	bool NeedsHand(const Shop& a_shop);
 	// The days it's been open on, up to today (call before anything's paid, and as it opens or shuts); how many of the
 	// days a_from to a_to (not a_to: today, not over yet) it was open at some time
 	void NoteOpen(Shop& a_shop);

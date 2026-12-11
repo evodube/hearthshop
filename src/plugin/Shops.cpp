@@ -1543,9 +1543,15 @@ namespace Shops
 		return static_cast<int>(std::count_if(a_shop.openDays.begin(), a_shop.openDays.end(), [&](int d) { return d >= a_from && d < a_to; }));
 	}
 
+	bool NeedsHand(const Shop& a_shop) { return a_shop.kind == sim::ShopKind::Tavern && a_shop.hires.empty(); }
+
 	void SetOpen(Shop& a_shop, bool a_open)
 	{
 		if (a_shop.state.open == a_open) {
+			return;
+		}
+		if (a_open && NeedsHand(a_shop)) {
+			World::Notify(Lang::F("{shop} needs a hired hand to open: a tavern has someone to pour", fmt::arg("shop", a_shop.name)));
 			return;
 		}
 		if (a_open && NothingOut(a_shop)) {
@@ -2080,6 +2086,15 @@ namespace Shops
 			LapseOrders(s, now);
 			std::erase_if(s.reach, [](const Shop::Reach& r) { return !Reached(r); });  // (talked of no more: forgotten)
 			s.state.word = WordOfMouth(s);
+			// a tavern whose hand's gone (quit, let go): it shuts
+			if (s.state.open && !s.packed && NeedsHand(s)) {
+				CatchUp(s, false);
+				NoteOpen(s);
+				s.state.open = false;
+				NoteOpen(s);
+				AddLog(s, Lang::T("Closed: no hand to pour"), 0);
+				World::Notify(Lang::F("{shop} closed: a tavern needs a hired hand", fmt::arg("shop", s.name)));
+			}
 			// nothing out to sell (the last sold, or all put away): it shuts
 			if (s.state.open && !s.packed && !SomethingToSell(s)) {
 				CatchUp(s, false);

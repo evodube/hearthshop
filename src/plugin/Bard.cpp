@@ -64,9 +64,9 @@ namespace Bard
 
 		int Today() { return static_cast<int>(std::floor(World::Hours() / 24.0)); }
 
-		// Each day's pay, for every tavern with a bard (wherever you are): from the till, what it's short from your
-		// purse; days away, each of them. Not enough in both, and it's owed: paid as soon as there's enough, and a week
-		// overdue (Staff::kOverdueDays) they go, as a hired hand does
+		// Each day's pay, for every tavern with a bard (wherever you are), for each day it was open: from the till.
+		// Not enough in it, and it's owed: paid as soon as there's enough, and a week overdue (Staff::kOverdueDays)
+		// they go, as a hired hand does
 		void Wages()
 		{
 			const int today = Today();
@@ -79,18 +79,12 @@ namespace Bard
 					continue;
 				}
 				const char* name = EspIds::kBards[s.bard].name;
-				auto*       player = RE::PlayerCharacter::GetSingleton();
-				// from the till, what it's short from your purse; false: not enough in both (nothing taken)
-				auto take = [&](int a_gold, int& a_fromTill) {
-					a_fromTill = (std::min)(s.till, a_gold);
-					const int purse = player ? static_cast<int>(player->GetGoldAmount()) : 0;
-					if (a_gold - a_fromTill > purse) {
+				// from the till only (never your purse, as with a hand); false: not enough in it (nothing taken)
+				auto take = [&](int a_gold) {
+					if (a_gold > s.till) {
 						return false;
 					}
-					s.till -= a_fromTill;
-					if (a_gold - a_fromTill > 0 && player) {
-						player->RemoveItem(World::Gold(), a_gold - a_fromTill, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
-					}
+					s.till -= a_gold;
 					return true;
 				};
 				if (s.bardPaidDay < today) {
@@ -100,9 +94,9 @@ namespace Bard
 					s.bardPaidDay = today;
 					if (days == 0) {
 						spdlog::info("Bard: {} at {}: shut all day, nothing owed", name, s.name);
-					} else if (int fromTill = 0; take(pay, fromTill)) {
+					} else if (take(pay)) {
 						Shops::AddLog(s, Lang::F("{name}'s pay", fmt::arg("name", name)), -pay);
-						spdlog::info("Bard: {} at {} paid {} gold for {} day(s) ({} from the till, {} from your purse)", name, s.name, pay, days, fromTill, pay - fromTill);
+						spdlog::info("Bard: {} at {} paid {} gold from the till for {} day(s) open", name, s.name, pay, days);
 					} else {
 						s.bardUnpaid += days;
 						s.bardOwed += pay;
@@ -116,10 +110,10 @@ namespace Bard
 					}
 				}
 				// what's owed, as soon as there's enough
-				if (int fromTill = 0; s.bardOwed > 0 && take(s.bardOwed, fromTill)) {
+				if (s.bardOwed > 0 && take(s.bardOwed)) {
 					Shops::AddLog(s, Lang::F("{name} paid what was owed", fmt::arg("name", name)), -s.bardOwed);
 					World::Notify(Lang::F("{name} paid: {gold} gold", fmt::arg("name", name), fmt::arg("gold", s.bardOwed)));
-					spdlog::info("Bard: {} at {} paid {} gold owed ({} from the till)", name, s.name, s.bardOwed, fromTill);
+					spdlog::info("Bard: {} at {} paid {} gold owed, from the till", name, s.name, s.bardOwed);
 					s.bardOwed = 0;
 					s.bardUnpaid = 0;
 				}

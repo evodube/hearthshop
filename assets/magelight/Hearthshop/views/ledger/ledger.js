@@ -132,7 +132,7 @@
 			const hours = tf("Open {from} to {to}", { from: clock(s.hours[0]), to: clock(s.hours[1]) });
 			h = '<div class="tt">' + name + '<div class="sub"><span>' + esc(s.kindName) + '</span><i class="dot"></i><span>' + esc(hours) + '</span><i class="dot"></i>' +
 				(s.packed ? '<span class="shut">' + esc(t("Packed away")) + "</span>" : s.inHours ? '<span class="now">' + esc(t("Within its hours now")) + "</span>" : '<span class="shut">' + esc(t("Outside its hours: nobody comes")) + "</span>") + "</div></div>";
-			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + swinging() + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : t("Click to open up")) + "</div></div></button>";
+			if (!s.packed) h += '<button class="sign' + (s.open ? " open" : "") + swinging() + '" data-act="toggleOpen" data-ml-sound="' + (s.open ? "uiquestinactive" : "uiquestactive") + '">' + LANTERN + '<div><div class="w">' + esc(s.open ? t("Open") : t("Closed")) + '</div><div class="s">' + esc(s.open ? t("Click to close up") : s.needsHand ? t("Hire a hand to open") : t("Click to open up")) + "</div></div></button>";
 		} else {
 			const ttl = { buy: [t("Buy a shop"), tf("You carry {gold} gold. A shop is built outdoors, where you look.", { gold: num(S.gold) })], guide: [t("Guide"), t("How to run your shops, from the first one to a busy trade")], settings: [t("Settings"), t("Saved to Hearthshop.ini as you change them")] }[U.where];
 			h = '<div class="tt"><h1>' + esc(ttl[0]) + '</h1><div class="sub"><span>' + esc(ttl[1]) + "</span></div></div>";
@@ -382,7 +382,7 @@
 					tf("It goes where you look. Turn it with the wheel or {l} {r}, raise or lower it with {u} {d}, and put it down with a click.", { l: kb("rotateLeftKey", t("its key (unset: see Keys)")), r: kb("rotateRightKey", t("its key (unset: see Keys)")), u: kb("raiseKey", t("its key (unset: see Keys)")), d: kb("lowerKey", t("its key (unset: see Keys)")) }),
 					esc(t("Things that hang go on the wall you aim at, right where the crosshair is; chandeliers hang from the ceiling.")),
 					tf("To move something, look at it and press {p}; to put it away, {x} twice (what's in it goes to your pack).", { p: kb("barPickUpKey", t("your activate key")), x: kb("barRemoveKey", t("its key (unset: see Keys)")) }),
-				]) + P(esc(t("Every shop needs a main counter (Counters), a Shop Chest (Storage), and shelves or tables for the goods. A tavern needs only the main counter and the Shop Chest. Outside, the yard around the shop can be furnished the same way."))) +
+				]) + P(esc(t("Every shop needs a main counter (Counters), a Shop Chest (Storage), and shelves or tables for the goods. A tavern needs only the main counter and the Shop Chest, and opens only with a hired hand. Outside, the yard around the shop can be furnished the same way."))) +
 				tip(tf("Hold {key} for free placement: no snapping, and goods go just where you aim.", { key: kb("freeKey", t("its key (unset: see Keys)")) })) },
 			{ ic: "goods", title: t("Stocking the shelves"), body: () =>
 				steps([
@@ -412,7 +412,7 @@
 					esc(t("Put a Hired Counter in the shop (the workshop bar's Counters), with room behind it to stand.")),
 					esc(t("On the shop's Hired Hand page, choose someone from town and agree their daily wage.")),
 					esc(t("Wages come out of the till for each day the shop was open. If it's short, the pay is owed; over a week without pay and they quit.")),
-				]) + P(esc(t("A tavern can hire a bard too: they play and sing while you're in, paid the same way."))) },
+				]) + P(esc(t("A tavern can't open without a hired hand: they pour. It can hire a bard too, who plays and sings while you're in, paid the same way."))) },
 			{ ic: "coin", title: t("Money"), body: () =>
 				steps([
 					esc(t("Each shop's sales go in its own till. Collect it on the shop's Counting Table page.")),
@@ -691,7 +691,7 @@
 		guideTo: (el) => { U.guide = +el.dataset.v; render("page"); },
 		leaf: (el) => goTo(U.where, el.dataset.v),
 		cat: (el) => { U.cat = +el.dataset.v; sound("uimenufocus"); render("page"); },
-		toggleOpen: () => { const s = shop(); s.open = !s.open; U.swingAt = performance.now(); act("SetOpen", { v: s.open ? 1 : 0 }); toast(s.open ? tf("{shop} is open", { shop: s.name }) : tf("{shop} is closed", { shop: s.name })); render("keep"); },
+		toggleOpen: () => { const s = shop(); if (!s.open && s.needsHand) { toast(tf("{shop} needs a hired hand to open: a tavern has someone to pour", { shop: s.name }), "warn"); goTo(U.where, "hand"); return; } s.open = !s.open; U.swingAt = performance.now(); act("SetOpen", { v: s.open ? 1 : 0 }); toast(s.open ? tf("{shop} is open", { shop: s.name }) : tf("{shop} is closed", { shop: s.name })); render("keep"); },
 		collect: (el) => { const s = shop(), g = +el.dataset.v; flyCoins(document.querySelector(".tile.till .coins"), document.querySelector(".purse svg"), Math.min(14, 5 + Math.round(Math.log10(g + 1) * 3))); act("Collect", { v: g }); sound("itmgoldupsd"); toast(tf("{gold} gold collected", { gold: num(g) }), "gold"); S.gold += g; s.till -= g; render("keep"); },
 		collectSome: () => { const s = shop(); modal({ kind: "amount", title: t("Take from the till"), text: t("Leave some to pay the rent and your hand from."), max: s.till, value: s.till, ok: t("Collect"), run: (v) => { if (v > 0) H.collect({ dataset: { v } }); } }); },
 		editName: () => { U.editName = true; renderHead(); },
