@@ -48,6 +48,25 @@ namespace Workshop
 			g_controlsOff = a_off;
 		}
 
+		// a group's pieces, as offered where you are: outside, in the yard, not the Staff only group, the Shop Chest
+		// or the Hired Counter (none of them any use out there)
+		std::vector<int> Offered(int a_cat)
+		{
+			auto all = Placement::InCategory(a_cat);
+			bool outside = false;
+			if (!Shops::Furnishing(&outside) || !outside) {
+				return all;
+			}
+			if (a_cat == static_cast<int>(EspIds::Cat::Staff)) {
+				return {};
+			}
+			std::erase_if(all, [](int i) {
+				const std::string_view n = EspIds::kCatalog[i].name ? EspIds::kCatalog[i].name : "";
+				return n == "Shop Chest" || n == "Hired Counter";
+			});
+			return all;
+		}
+
 		void Groups()
 		{
 			g_v.groups.clear();
@@ -55,7 +74,7 @@ namespace Workshop
 				g_v.groups.push_back(kGoods);
 			}
 			for (int c = 0; c < static_cast<int>(EspIds::Cat::Count); ++c) {
-				if (!Placement::InCategory(c).empty()) {
+				if (!Offered(c).empty()) {
 					g_v.groups.push_back(c);
 				}
 			}
@@ -139,7 +158,7 @@ namespace Workshop
 				} else if (HasSubs(g_v.groups[g_v.group])) {
 					// its subgroups (in the catalog's order), and the pieces of the one picked
 					g_v.subNames.clear();
-					const auto all = Placement::InCategory(g_v.groups[g_v.group]);
+					const auto all = Offered(g_v.groups[g_v.group]);
 					for (const int i : all) {
 						const std::string sn = EspIds::kCatalog[i].sub ? EspIds::kCatalog[i].sub : "";
 						auto              it = std::find(g_v.subNames.begin(), g_v.subNames.end(), sn);
@@ -161,7 +180,7 @@ namespace Workshop
 						}
 					}
 				} else {
-					g_v.pieces = Placement::InCategory(g_v.groups[g_v.group]);
+					g_v.pieces = Offered(g_v.groups[g_v.group]);
 				}
 			}
 			g_v.subbed = Subbed();
