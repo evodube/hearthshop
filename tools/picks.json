@@ -2791,6 +2791,7 @@
     "quest": {"id": "F13", "edid": "HSChatterQuest", "priority": 10},
     "global": {"id": "F14", "edid": "HSChatterLine"},
     "topic": {"id": "F15", "edid": "HSChatterTopic"},
+    "branch": {"id": "F44", "edid": "HSChatterBranch", "_comment": "The topic's branch (normal: not in the dialogue menu). Without one the game loads none of the topic's lines (Skyrim.esm has no custom topic outside a branch)"},
     "pools": ["welcome", "welcome_tavern", "serve_general", "serve_alchemy", "serve_jewelry", "serve_clothing", "serve_blacksmith", "serve_tavern", "browse", "ask_price", "agree_price", "patron", "impatient", "thanks", "nothing_here", "greet_morning", "greet_afternoon", "greet_evening", "hum", "goodbye", "hand_hello"],
     "lines": [
       {"pool": "welcome", "info": "0005536B", "id": "F16"},

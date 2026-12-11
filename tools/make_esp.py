@@ -1421,7 +1421,7 @@ def build(p, picks, out_esp, out_h):
             print(f"flyers: note {book_id & 0xFFFFFF:03X}, quest {quest_id & 0xFFFFFF:03X}, topic {topic_id & 0xFFFFFF:03X}, info {info_id & 0xFFFFFF:03X}")
 
     # ---- chatter: the game's own lines, said in shops (a customer asking the price, the hand greeting them). A quest
-    # of Hearthshop's own (start game enabled), a global, and one topic (no branch: never in the dialogue menu), its
+    # of Hearthshop's own (start game enabled), a global, and one topic (in a normal branch: never in the dialogue menu), its
     # infos each sharing one of Skyrim.esm's (DNAM: its words and its voice files), said when the global is the info's
     # place in the list (GetGlobalValue, 74). The DLL sets the global, and has them Say the topic
     chat_h = {}
@@ -1435,9 +1435,14 @@ def build(p, picks, out_esp, out_h):
             Sub("DNAM", struct.pack("<HBB4sI", 0x0011, int(ch["quest"]["priority"]), 0, b"\0\0\0\0", 0)),  # (start game enabled)
             Sub("NEXT", b""), Sub("ANAM", struct.pack("<I", 0))]))
         lines = ch["lines"]
+        # (its branch: a topic outside one has none of its lines loaded by the game; normal, so not in the menu)
+        cbr_id = OWN | int(ch["branch"]["id"], 16)
+        tops["DLBR"].append(Record("DLBR", 0, cbr_id, [
+            Sub("EDID", zstr(ch["branch"]["edid"])), Sub("QNAM", struct.pack("<I", quest_id)), Sub("TNAM", struct.pack("<I", 0)),
+            Sub("DNAM", struct.pack("<I", 0)), Sub("SNAM", struct.pack("<I", topic_id))]))
         dial = Record("DIAL", 0, topic_id, [
             Sub("EDID", zstr(ch["topic"]["edid"])),
-            Sub("PNAM", struct.pack("<f", 50.0)), Sub("QNAM", struct.pack("<I", quest_id)),
+            Sub("PNAM", struct.pack("<f", 50.0)), Sub("BNAM", struct.pack("<I", cbr_id)), Sub("QNAM", struct.pack("<I", quest_id)),
             Sub("DATA", struct.pack("<BBH", 0, 0, 0)),  # (a topic; custom)
             Sub("SNAM", b"CUST"), Sub("TIFC", struct.pack("<I", len(lines)))])
         infos = []
