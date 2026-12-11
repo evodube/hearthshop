@@ -3932,6 +3932,35 @@ namespace Customers
 			a_v.mouthful = 0;
 		}
 
+		// Something of the shop's in sight from where one would stand: a line from their eyes (or from their chest, for
+		// something low down) to it meets it, or what's on it, or another of the shop's pieces, before any wall, floor or
+		// ceiling. A wall between: not from there (one took things off a shelf through the wall, from the room beyond;
+		// another off a shelf upstairs, from below)
+		bool InSightOf(const RE::TESObjectREFR* a_r, const RE::NiPoint3& a_target, const sim::Vec2& a_spot, const RE::Actor* a_ignore)
+		{
+			auto clear = [&](float a_up) {
+				const RE::NiPoint3 eye{ a_spot.x, a_spot.y, a_spot.z + a_up };
+				World::Hit         hit;
+				if (!World::Ray(eye, a_target, hit, a_ignore) || hit.fraction >= 0.98f) {
+					return true;
+				}
+				if (hit.ref == a_r || (hit.ref && hit.ref->As<RE::Actor>())) {
+					return true;
+				}
+				if (hit.ref) {
+					auto* hb = hit.ref->GetBaseObject();
+					if (hb && !hb->Is(RE::FormType::Static) && !hb->Is(RE::FormType::MovableStatic)) {
+						return true;  // (goods on it, a piece of the shop's: not a wall)
+					}
+					if (CatalogEntryOf(hit.ref)) {
+						return true;  // (another of the shop's pieces, beside it)
+					}
+				}
+				return false;
+			};
+			return clear(110.0f) || clear(70.0f);
+		}
+
 		void PlanNext(Visitor& a_v, Shops::Shop& a_s)
 		{
 			a_v.aside = false;  // (planned afresh: no stepping aside to come back from)
@@ -4106,25 +4135,11 @@ namespace Customers
                 auto inSight = [&](const sim::Vec2& a_spot) {
                     const auto& bd = r->GetBaseObject()->boundData;
                     const float midZ = r->GetPosition().z + 0.5f * static_cast<float>(bd.boundMin.z + bd.boundMax.z) * r->GetScale();
-                    const RE::NiPoint3 eye{ a_spot.x, a_spot.y, a_spot.z + 110.0f };
-                    const RE::NiPoint3 mid{ c.x, c.y, (std::max)(midZ, a_spot.z + 40.0f) };
-                    World::Hit hit;
-                    if (!World::Ray(eye, mid, hit, actor)) {
-                        return true;
+                    // (and on its floor: stood a floor below or above it, no side of it)
+                    if (std::fabs(a_spot.z - r->GetPosition().z) > 70.0f && std::fabs(a_spot.z - c.z) > 70.0f) {
+                        return false;
                     }
-                    if (hit.ref == r || (hit.ref && hit.ref->As<RE::Actor>())) {
-                        return true;
-                    }
-                    if (hit.ref) {
-                        auto* hb = hit.ref->GetBaseObject();
-                        if (hb && !hb->Is(RE::FormType::Static) && !hb->Is(RE::FormType::MovableStatic)) {
-                            return true;  // (goods on it, a piece of the shop's: not a wall)
-                        }
-                        if (CatalogEntryOf(hit.ref)) {
-                            return true;  // (another of the shop's pieces, beside it)
-                        }
-                    }
-                    return false;
+                    return InSightOf(r, RE::NiPoint3{ c.x, c.y, (std::max)(midZ, a_spot.z + 40.0f) }, a_spot, actor);
                 };
                 // At the middle of its face only, never slid along it to one end (one customer a piece: nobody else
                 // there to make room for, and off to one side they looked at the end of it, or at the wall beside it)
@@ -4167,12 +4182,14 @@ namespace Customers
                     {
                         AvoidOthers avoid(&a_v, a_v.shop, at);
                         spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, at, ok, a_back);
+                        ok = ok && inSight(spot);
                         if (ok) {
                             a_v.path = FindWay(a_v, at, spot);
                         }
                     }
                     if (!ok || a_v.path.empty()) {
                         spot = g_grid.BrowseSpot(c, hx, hy, yaw, 30.0f, at, ok, a_back);
+                        ok = ok && inSight(spot);
                         if (ok) {
                             a_v.path = FindWay(a_v, at, spot);
                         }
@@ -4183,7 +4200,8 @@ namespace Customers
                     // off at most, on its floor (24 squares had let it be across the room: upstairs, people stood
                     // looking at a bare wall for what was on a shelf on the far side)
                     spot = g_grid.NearestFree(c, ok, 5);
-                    if (!ok || std::hypot(spot.x - c.x, spot.y - c.y) > (std::max)(hx, hy) + 110.0f || spot.z - c.z > 30.0f || c.z - spot.z > 160.0f) {
+                    if (!ok || std::hypot(spot.x - c.x, spot.y - c.y) > (std::max)(hx, hy) + 110.0f || spot.z - c.z > 30.0f || c.z - spot.z > 160.0f ||
+                        !inSight(spot)) {
                         Log(fmt::format("  {:08X}: no floor to stand at beside it (at {:.0f},{:.0f},{:.0f}): passed over", a_ref, c.x, c.y, c.z));
                         return false;
                     }
@@ -5094,18 +5112,14 @@ namespace Customers
 				a_v.timer = 0.0f;
 				return true;
 			}
+			// beside the thing, on this side of the shelf and this floor, in sight of it (the nearest open floor to it had
+			// been the far side of the wall behind the shelf, or the floor below: taken from there, through it)
 			bool ok = false;
 			const auto spot = g_grid.NearestFree(V2(thing->GetPosition()), ok, 8);
-			if (!ok) {
-				return false;
+			if (!ok || std::fabs(spot.z - pos.z) > 40.0f || !InSightOf(thing, thing->GetPosition(), spot, actor)) {
+				return false;  // (taken from where they stand, at the shelf's front)
 			}
 			auto path = PathAround(a_v, V2(pos), spot);
-			if (path.empty() && std::fabs(spot.z - pos.z) > 60.0f) {
-				auto on = spot;
-				if (OntoNavmesh(on, 90.0f)) {
-					path = { on };  // (on another floor: the game's own way there, to its navmesh)
-				}
-			}
 			if (path.empty()) {
 				return false;
 			}
