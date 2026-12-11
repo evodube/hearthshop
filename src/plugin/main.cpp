@@ -48,9 +48,12 @@ namespace
 		auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(path->string(), true);
 		auto log = std::make_shared<spdlog::logger>("global log", std::move(sink));
 		log->set_level(spdlog::level::info);
-		log->flush_on(spdlog::level::info);
+		// (written out every second, and at once for a warning or worse: flushed at every line, a busy shop's few
+		// lines a second each went to the disk while the frame waited)
+		log->flush_on(spdlog::level::warn);
 		spdlog::set_default_logger(std::move(log));
 		spdlog::set_pattern("[%H:%M:%S.%e] [%l] %v");
+		spdlog::flush_every(std::chrono::seconds(1));
 	}
 
 	void LogEnvironment()

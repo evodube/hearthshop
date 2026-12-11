@@ -449,7 +449,50 @@ namespace sim
 			return out;
 		}
 		const int                 n = static_cast<int>(f_.size());
+		static const int   kDx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
+		static const int   kDy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+		// First, whether there's a way at all: the same steps as below, no costs, stopped at the goal. With none, the
+		// search below went over every floor in the room, weighing each step (squeezed? a narrow way?), before giving up:
+		// 50 to 140 ms a time, and a spot to stand at tried that way five or fifteen times over (a customer's way to
+		// pay round someone stuck in a passage): the game stuttered
+		{
+			std::vector<std::uint8_t> seen(static_cast<std::size_t>(n), 0);
+			std::vector<int>          stack{ start };
+			seen[static_cast<std::size_t>(start)] = 1;
+			bool reached = start == goal;
+			while (!stack.empty() && !reached) {
+				const int cur = stack.back();
+				stack.pop_back();
+				const int   col = cur / kLevels, cx = col % w_, cy = col / w_;
+				const float cz = At(cur).z;
+				for (int k = 0; k < 8 && !reached; ++k) {
+					const int nx = cx + kDx[k], ny = cy + kDy[k];
+					if (!In(nx, ny)) {
+						continue;
+					}
+					if (k >= 4 && (Near(cx + kDx[k], cy, cz, kStep * 1.5f, true) < 0 || Near(cx, cy + kDy[k], cz, kStep * 1.5f, true) < 0)) {
+						continue;
+					}
+					for (int lv = 0; lv < kLevels; ++lv) {
+						const int ni = Col(nx, ny) * kLevels + lv;
+						if (At(ni).state != 1 || std::fabs(At(ni).z - cz) > kStep || seen[static_cast<std::size_t>(ni)]) {
+							continue;
+						}
+						seen[static_cast<std::size_t>(ni)] = 1;
+						if (ni == goal) {
+							reached = true;
+							break;
+						}
+						stack.push_back(ni);
+					}
+				}
+			}
+			if (!reached) {
+				return out;
+			}
+		}
 		std::vector<float>        g(n, 1e30f);
+		std::vector<float>        tightOf(n, -1.0f);  // (each floor's, worked out once: up to eight looks round it)
 		std::vector<int>          from(n, -1);
 		std::vector<std::uint8_t> closed(n, 0);
 		using Node = std::pair<float, int>;
@@ -462,8 +505,6 @@ namespace sim
 		};
 		g[start] = 0.0f;
 		open.push({ h(start), start });
-		static const int   kDx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
-		static const int   kDy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
 		static const float kCost[8] = { 1, 1, 1, 1, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
 		bool               found = false;
 		// open floor to the right and to the left of a square, going (dx, dy) over it: squares free on its floor, up to 4
@@ -513,10 +554,13 @@ namespace sim
 				}
 				// (a cell beside something in the way costs a little more: of two ways round a table, the open one, not
 				// squeezed along its edge or between it and a shelf)
-				float tight = 0.0f;
-				for (int q = 0; q < 8 && tight == 0.0f; ++q) {
-					if (Near(nx + kDx[q], ny + kDy[q], At(ni).z, kStep * 1.5f, true) < 0) {
-						tight = 1.5f;
+				float& tight = tightOf[static_cast<std::size_t>(ni)];
+				if (tight < 0.0f) {
+					tight = 0.0f;
+					for (int q = 0; q < 8 && tight == 0.0f; ++q) {
+						if (Near(nx + kDx[q], ny + kDy[q], At(ni).z, kStep * 1.5f, true) < 0) {
+							tight = 1.5f;
+						}
 					}
 				}
 				// (on a stair, up or down, or through a narrow way, a hall, a gap between pieces: keep to the right of it,
