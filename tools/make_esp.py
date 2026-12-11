@@ -1356,15 +1356,16 @@ def build(p, picks, out_esp, out_h):
                     Sub("CRVA", bytes(20))]))
                 flyer_h["given"] = given_id
             notgiven = [Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0, b"\0\0\0", 0.0, 71, 0, given_id, 0, 0, 0, -1))] if given_id else []
-            # and only to whom the shops take (Who comes in): GetIsSex (130) on the one spoken to == HSFlyerSex (a
-            # global, compared to: flag 4), OR HSFlyerAnySex (GetGlobalValue, 74) == 1
+            # and only to whom the shops take (Who comes in): GetIsSex Female (70, its parameter 1) on the one spoken to
+            # == HSFlyerSex (a global, compared to: flag 4; 1 women, 0 men), OR HSFlyerAnySex (GetGlobalValue, 74) == 1.
+            # (130 is GetIsVoiceType: with no voice type given, the line was never offered to anyone)
             sexcond = []
             if "sex" in fl and "any_sex" in fl:
                 sex_id = OWN | int(fl["sex"]["id"], 16)
                 any_id = OWN | int(fl["any_sex"]["id"], 16)
                 tops["GLOB"].append(Record("GLOB", 0, sex_id, [Sub("EDID", zstr(fl["sex"]["edid"])), Sub("FNAM", b"s"), Sub("FLTV", struct.pack("<f", 1.0))]))
                 tops["GLOB"].append(Record("GLOB", 0, any_id, [Sub("EDID", zstr(fl["any_sex"]["edid"])), Sub("FNAM", b"s"), Sub("FLTV", struct.pack("<f", 1.0))]))
-                sexcond = [Sub("CTDA", struct.pack("<B3sIHHIIIIi", 0x04 | 0x01, b"\0\0\0", sex_id, 130, 0, 0, 0, 0, 0, -1)),
+                sexcond = [Sub("CTDA", struct.pack("<B3sIHHIIIIi", 0x04 | 0x01, b"\0\0\0", sex_id, 70, 0, 1, 0, 0, 0, -1)),
                            Sub("CTDA", struct.pack("<B3sfHHIIIIi", 0, b"\0\0\0", 1.0, 74, 0, any_id, 0, 0, 0, -1))]
                 flyer_h.update(sex=sex_id, any_sex=any_id)
             # which flyer: a topic each under it, shown with that flyer on you (its prompt the shop's name, the DLL's)
