@@ -1115,6 +1115,44 @@ namespace Staff
 		}
 	}
 
+	namespace
+	{
+		// A trade of their own, that they'd leave to work for you: who trades (any merchant's, inn's or forge's
+		// vendor faction, a spouse's store too), and the jobs the game gives its shopkeepers, innkeepers, smiths,
+		// stewards and Jarls (Skyrim.esm's Job factions). Null: none
+		const char* OwnTrade(RE::Actor* a_a)
+		{
+			struct Job
+			{
+				RE::FormID  id;
+				const char* what;
+			};
+			static constexpr Job kJobs[] = {
+				{ 0x00051596, "a merchant" }, { 0x0005091B, "an innkeeper" }, { 0x0005091D, "a blacksmith" }, { 0x00050922, "a steward" },
+				{ 0x00050920, "a Jarl" }, { 0x0005091C, "an apothecary" }, { 0x00050921, "a spell trader" }, { 0x000806A9, "a jeweler" },
+				{ 0x000806A8, "a tailor" }, { 0x00051592, "a fletcher" }, { 0x000806AA, "a fence" }, { 0x0007F6BE, "a street vendor" },
+			};
+			const char* found = nullptr;
+			a_a->VisitFactions([&](RE::TESFaction* a_f, std::int8_t a_rank) {
+				if (!a_f || a_rank < 0) {  // (a rank below 0: taken out of it)
+					return false;
+				}
+				for (const auto& j : kJobs) {
+					if (a_f->GetFormID() == j.id) {
+						found = j.what;
+						return true;
+					}
+				}
+				if (a_f->IsVendor()) {
+					found = "a trader (keeps a shop)";
+					return true;
+				}
+				return false;
+			});
+			return found;
+		}
+	}
+
 	std::vector<Candidate> Candidates(const Shops::Shop& a_shop)
 	{
 		std::vector<Candidate> out;
@@ -1143,6 +1181,7 @@ namespace Staff
 				continue;
 			}
 			auto*       race = a->GetRace();
+			const char* trade = nullptr;
 			const char* no = a->IsDead()                                            ? "dead" :
 			                 a->IsChild()                                           ? "a child" :
 			                 Bard::Is(a)                                            ? "the tavern's bard" :
@@ -1150,6 +1189,7 @@ namespace Staff
 			                 a->IsPlayerTeammate() || a->IsCommandedActor()         ? "with you" :
 			                 a->IsInCombat()                                        ? "fighting" :
 			                 a->IsGuard()                                           ? "a guard" :
+			                 (trade = OwnTrade(a)) != nullptr                       ? trade :
 			                 a->IsHostileToActor(player)                            ? "hostile to you" :
 			                 IsHired(a)                                             ? "works for you already" :
 			                 Customers::IsGuard(a)                                  ? "someone's bodyguard or hireling" :

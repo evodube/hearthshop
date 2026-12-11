@@ -263,8 +263,8 @@
 		if (s.handWhy) h += '<div class="alert soft mt">' + ico("warn") + "<div>" + esc(s.handWhy) + "</div></div>";
 		h += "</div>";
 		if (!s.handWhy && !s.packed) {
-			h += '<div class="groupt" style="margin-top:24px">' + esc(t("Near you")) + "<span>" + esc(t("People not on a quest, not guards")) + "</span></div>";
-			if (!s.candidates.length) h += '<div class="note">' + esc(t("Nobody near you to take on: hire someone where they are (people not on a quest, not guards).")) + "</div>";
+			h += '<div class="groupt" style="margin-top:24px">' + esc(t("Near you")) + "<span>" + esc(t("Not guards, traders or anyone on a quest")) + "</span></div>";
+			if (!s.candidates.length) h += '<div class="note">' + esc(t("Nobody near you to take on: hire someone where they are (not guards, not anyone with a trade of their own, not on a quest).")) + "</div>";
 			else h += '<div class="people">' + s.candidates.map((c) => '<div class="person"><div class="ph">' + portrait(c) + '</div><div class="bd"><div class="nm">' + esc(c.name) + '</div><div class="wg">' + esc(tf("{gold} gold a day", { gold: c.wage })) + '</div><button class="btn gold sm" data-act="hire" data-id="' + c.id + '" data-ml-sound="itmgolddownsd">' + esc(t("Hire")) + "</button></div></div>").join("") + "</div>";
 		}
 		return h;
@@ -414,7 +414,7 @@
 					tf("On the shop's {page} page, under {near}, pick someone and click {hire}. They'll be at the shop when you get there.", { page: "<b>" + esc(t("Hired hand")) + "</b>", near: "<b>" + esc(t("Near you")) + "</b>", hire: "<b>" + esc(t("Hire")) + "</b>" }),
 					esc(t("Their wage starts at 100 gold a day: click it on the same page to change it (100 to 500).")),
 				]) + P(esc(t("Wages come out of the till for each day the shop was open. If it's short, the pay is owed; over a week without pay and they quit."))) +
-				tip(esc(t("Guards, people on a quest, your followers and others' bodyguards won't take the work, and Settings, Who comes in, decides between men and women. One hand to a shop; to let them go, hold the button on their page."))) },
+				tip(esc(t("Guards, people on a quest, your followers, others' bodyguards and anyone with a trade of their own (shopkeepers, innkeepers, blacksmiths, stewards, Jarls) won't take the work, and Settings, Who comes in, decides between men and women. One hand to a shop; to let them go, hold the button on their page."))) },
 			{ ic: "people", title: t("The bard"), body: () =>
 				P(esc(t("A tavern can have a bard: they play and sing while you're in, and the place feels alive."))) +
 				steps([

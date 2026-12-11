@@ -449,7 +449,7 @@ namespace Ledger
 					s_listShop = s.id;
 				}
 				if (s_list.empty()) {
-					Soft(Lang::T("Nobody near you to take on: hire someone where they are (people not on a quest, not guards)."));
+					Soft(Lang::T("Nobody near you to take on: hire someone where they are (not guards, not anyone with a trade of their own, not on a quest)."));
 				} else {
 					Soft(Lang::T("Near you:"));
 					for (const auto& c : s_list) {
