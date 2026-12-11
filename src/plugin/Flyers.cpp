@@ -299,6 +299,23 @@ namespace Flyers
 					who->GetDisplayFullName() ? who->GetDisplayFullName() : "?", who->GetFormID(), female ? "a woman" : "a man",
 					mine > 0 && !theirs && !had && sexOk && q && q->IsRunning() ? "offered" : "not offered", mine, theirs ? "yes" : "no", had ? "yes" : "no",
 					sexOk ? "lets it" : (sex == 1 ? "is women only" : "is men only"), q ? (q->IsRunning() ? "running" : "not running") : "missing");
+				// and as the game weighs it: the topic, its line, and each of the line's conditions, said to them by you
+				auto* topic = RE::TESForm::LookupByID<RE::TESTopic>(World::Ours(0xF03));
+				auto* info = RE::TESForm::LookupByID<RE::TESTopicInfo>(World::Ours(0xF04));
+				std::string items;
+				if (info) {
+					auto* player = RE::PlayerCharacter::GetSingleton();
+					int   i = 0;
+					for (auto* c = info->objConditions.head; c; c = c->next, ++i) {
+						RE::ConditionCheckParams params(who, player);
+						items += fmt::format(" [{}: function {} {}]", i, static_cast<int>(c->data.functionData.function.underlying()), c->IsTrue(params) ? "true" : "false");
+					}
+					spdlog::info("Flyers:   the game's own weighing: topic {} ({} line(s), quest {}, branch {}), its line {}: {}{}", topic ? "there" : "missing",
+						topic ? topic->numTopicInfos : 0, topic && topic->ownerQuest ? (topic->ownerQuest->IsRunning() ? "running" : "not running") : "none",
+						topic && topic->ownerBranch ? "set" : "none", info->objConditions.IsTrue(who, player) ? "passes" : "fails", items.empty() ? " (no conditions)" : "", items);
+				} else {
+					spdlog::info("Flyers:   the game's own weighing: its line (F04) isn't in the game");
+				}
 				return RE::BSEventNotifyControl::kContinue;
 			}
 		};
