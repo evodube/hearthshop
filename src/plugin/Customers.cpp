@@ -1944,8 +1944,8 @@ namespace Customers
 					continue;
 				}
 				auto* b = World::ByID(s.building);
-				auto* cell = b ? b->GetParentCell() : nullptr;
-				if (!b || b->IsDisabled() || !cell || !cell->IsAttached() || !b->Is3DLoaded()) {
+				auto* home = b ? b->GetParentCell() : nullptr;
+				if (!b || b->IsDisabled() || !home || !home->IsAttached() || !b->Is3DLoaded()) {
 					continue;
 				}
 				sim::Vec2 c;
@@ -1954,10 +1954,25 @@ namespace Customers
 					continue;
 				}
 				const float z = b->GetPosition().z;
-				boxes[cell].push_back({ c.x, c.y, hx, hy, yaw, z - 300.0f, z + 400.0f });
-				auto& k = keys[cell];
-				k = k * 1000003u + static_cast<std::uint64_t>(static_cast<std::int64_t>(c.x)) * 31u + static_cast<std::uint64_t>(static_cast<std::int64_t>(c.y)) * 17u +
-				    static_cast<std::uint64_t>(static_cast<std::int64_t>(yaw * 1000.0f));
+				// every cell it stands over (a building on a cell's edge stood half on the next cell's navmesh, which was
+				// never cut: people walked into that half), by its corners and its middle
+				std::set<RE::TESObjectCELL*> over{ home };
+				if (auto* tes = RE::TES::GetSingleton()) {
+					const float sn = std::sin(yaw), cs = std::cos(yaw);
+					for (const auto& [ux, uy] : { std::pair{ 0.0f, 0.0f }, { 1.0f, 1.0f }, { 1.0f, -1.0f }, { -1.0f, 1.0f }, { -1.0f, -1.0f } }) {
+						const float lx = ux * (hx + 40.0f), ly = uy * (hy + 40.0f);
+						const RE::NiPoint3 p(c.x + lx * cs + ly * sn, c.y - lx * sn + ly * cs, z);
+						if (auto* cell = tes->GetCell(p); cell && cell->IsAttached() && cell->IsExteriorCell()) {
+							over.insert(cell);
+						}
+					}
+				}
+				for (auto* cell : over) {
+					boxes[cell].push_back({ c.x, c.y, hx, hy, yaw, z - 300.0f, z + 400.0f });
+					auto& k = keys[cell];
+					k = k * 1000003u + static_cast<std::uint64_t>(static_cast<std::int64_t>(c.x)) * 31u + static_cast<std::uint64_t>(static_cast<std::int64_t>(c.y)) * 17u +
+					    static_cast<std::uint64_t>(static_cast<std::int64_t>(yaw * 1000.0f));
+				}
 			}
 			if (boxes.empty()) {
 				return;
@@ -1968,7 +1983,11 @@ namespace Customers
 			RE::BSReadLockGuard                   lg(*listing.get());
 			for (auto& [cell, bx] : boxes) {
 				auto* arr = cell->GetRuntimeData().navMeshes;
-				if (!arr) {
+				if (!arr || arr->navMeshes.empty()) {
+					static std::set<RE::FormID> s_said;
+					if (s_said.insert(cell->GetFormID()).second) {
+						spdlog::info("Outside: cell {:08X} has no navmesh loaded: nothing to cut round the shop there", cell->GetFormID());
+					}
 					continue;
 				}
 				for (auto& sp : arr->navMeshes) {
@@ -1989,6 +2008,8 @@ namespace Customers
 					}
 					auto& o = g_navOrigOut[id];
 					if (!NavPutBack(nm, o)) {
+						done = { nm->triangles.data(), nm->triangles.size(), keys[cell] };
+						spdlog::info("Outside: navmesh {:08X} couldn't be put back as the game made it: not cut round the shop", id);
 						continue;
 					}
 					std::vector<sim::NavVert> verts;
@@ -2013,12 +2034,20 @@ namespace Customers
 					for (const auto& d : nm->closedDoors) {
 						doorTris.push_back(d.triangleIndex);
 					}
-					const auto r = sim::CutNavmesh(verts, tris, doorTris, bx, 20.0f);
+					auto r = sim::CutNavmesh(verts, tris, doorTris, bx, 20.0f);
+					bool whole = false;
+					if (!r.ok || (r.deleted.empty() && (r.boxesSkipped > 0 || r.boxesFailed > 0))) {
+						// (the clean cut couldn't be made: over a cell's edge (its links to the next cell's navmesh), or a
+						// door's triangle. The guards walked through the Clothier's wall. The triangles under it taken
+						// out whole instead, all but those)
+						const auto why = r.ok ? fmt::format("{} box(es) over a door's or the next cell's triangles", r.boxesSkipped + r.boxesFailed) : r.why;
+						r = sim::DropUnder(verts, tris, doorTris, bx, 20.0f);
+						whole = true;
+						spdlog::info("Outside: navmesh {:08X}: no clean cut round the shop ({}): {} triangle(s) under it taken out whole", id, why, r.deleted.size());
+					}
 					if (!r.ok || r.deleted.empty()) {
 						done = { nm->triangles.data(), nm->triangles.size(), keys[cell] };
-						if (!r.ok) {
-							spdlog::info("Outside: navmesh {:08X} not cut round the shop ({})", id, r.why);
-						}
+						spdlog::info("Outside: navmesh {:08X}: nothing of it under the shop's building{}", id, r.ok ? "" : fmt::format(" ({})", r.why));
 						continue;
 					}
 					verts.insert(verts.end(), r.newVerts.begin(), r.newVerts.end());
@@ -2039,7 +2068,7 @@ namespace Customers
 					}
 					WriteNavmesh(nm, o, verts, tris);
 					done = { nm->triangles.data(), nm->triangles.size(), keys[cell] };
-					spdlog::info("Outside: navmesh {:08X} cut round {} shop building(s){}{}: {} triangle(s) out, {} in, {:.1f} m2", id, r.boxesCut,
+					spdlog::info("Outside: navmesh {:08X} cut round {} shop building(s){}{}{}: {} triangle(s) out, {} in, {:.1f} m2", id, r.boxesCut, whole ? " (whole triangles)" : "",
 						r.boxesSkipped ? fmt::format(", {} over a door's or the next cell's triangles left out", r.boxesSkipped) : std::string(),
 						r.boxesFailed ? fmt::format(", {} that wouldn't cut clean left out ({})", r.boxesFailed, r.firstWhy) : std::string(), r.deleted.size(),
 						r.newTris.size(), r.areaCut / 4900.0f);

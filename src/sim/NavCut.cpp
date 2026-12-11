@@ -2,6 +2,7 @@
 #include "NavCut.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -692,6 +693,67 @@ namespace sim
 		r.ok = true;
 		return r;
 	}
+	}
+
+	NavCutResult DropUnder(const std::vector<NavVert>& a_verts, const std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected,
+		const std::vector<NavBox>& a_boxes, float a_margin)
+	{
+		NavCutResult r;
+		const int    nv = static_cast<int>(a_verts.size()), nt = static_cast<int>(a_tris.size());
+		std::vector<std::uint8_t> keep(static_cast<std::size_t>(nt), 0), drop(static_cast<std::size_t>(nt), 0);
+		for (const auto t : a_protected) {
+			if (t < nt) {
+				keep[t] = 1;
+			}
+		}
+		std::vector<Box> boxes;
+		for (const auto& b : a_boxes) {
+			boxes.push_back(MakeBox(b, a_margin));
+		}
+		std::set<int> used;
+		for (int t = 0; t < nt; ++t) {
+			const auto& tr = a_tris[t];
+			if ((tr.flags & (kNavDeleted | kNavLinkFlags)) || keep[t] || tr.v[0] >= nv || tr.v[1] >= nv || tr.v[2] >= nv) {
+				continue;
+			}
+			const auto&  a = a_verts[tr.v[0]];
+			const auto&  b = a_verts[tr.v[1]];
+			const auto&  c = a_verts[tr.v[2]];
+			const double mx = (a.x + b.x + c.x) / 3.0, my = (a.y + b.y + c.y) / 3.0, mz = (a.z + b.z + c.z) / 3.0;
+			for (std::size_t bi = 0; bi < boxes.size(); ++bi) {
+				const auto&  B = boxes[bi];
+				const double dx = mx - B.cx, dy = my - B.cy;
+				if (mz < a_boxes[bi].z0 || mz > a_boxes[bi].z1 || std::fabs(dx * B.ax + dy * B.ay) > B.hx || std::fabs(dx * B.bx + dy * B.by) > B.hy) {
+					continue;
+				}
+				drop[t] = 1;
+				used.insert(static_cast<int>(bi));
+				r.deleted.push_back(static_cast<std::uint16_t>(t));
+				r.areaCut += static_cast<float>(std::fabs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2.0);
+				break;
+			}
+		}
+		// what was joined to them: unjoined (never across a link's side: its number is the other navmesh's)
+		for (int u = 0; u < nt; ++u) {
+			const auto& tr = a_tris[u];
+			if (drop[u] || (tr.flags & kNavDeleted)) {
+				continue;
+			}
+			std::array<std::uint16_t, 3> n{ tr.n[0], tr.n[1], tr.n[2] };
+			bool                         any = false;
+			for (int k = 0; k < 3; ++k) {
+				if (!(tr.flags & (1 << k)) && n[k] != kNavNone && n[k] < nt && drop[n[k]]) {
+					n[k] = kNavNone;
+					any = true;
+				}
+			}
+			if (any) {
+				r.relinked.emplace_back(static_cast<std::uint16_t>(u), n);
+			}
+		}
+		r.boxesCut = static_cast<int>(used.size());
+		r.ok = true;
+		return r;
 	}
 
 	NavWeldResult WeldNavmesh(std::vector<NavVert>& a_verts, std::vector<NavTri>& a_tris, const std::vector<std::uint16_t>& a_protected)

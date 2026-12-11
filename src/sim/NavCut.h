@@ -63,6 +63,12 @@ namespace sim
 	NavCutResult CutNavmesh(const std::vector<NavVert>& a_verts, const std::vector<NavTri>& a_tris,
 		const std::vector<std::uint16_t>& a_protected, const std::vector<NavBox>& a_boxes, float a_margin);
 
+	// Coarser, for a box CutNavmesh had to leave out (over a door's or a link's triangle: a building on a cell's edge
+	// outside): every other triangle whose middle is under a box taken out whole, and what was joined to it unjoined
+	// from it. Nothing new is made; the triangles left out (a link's, a door's) stay as they are
+	NavCutResult DropUnder(const std::vector<NavVert>& a_verts, const std::vector<NavTri>& a_tris,
+		const std::vector<std::uint16_t>& a_protected, const std::vector<NavBox>& a_boxes, float a_margin);
+
 	// Seams: two triangles side by side on open floor, their shared side unjoined (the same two corners, or corners at
 	// the same spots), which the game walks nobody across: a wall nobody can see, people stuttering at it. Joined here,
 	// both ways (sides that are links to another navmesh, a door's triangles, deleted ones: left be). What's left that
