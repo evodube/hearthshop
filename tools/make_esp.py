@@ -497,6 +497,8 @@ def build(p, picks, out_esp, out_h):
     for e in picks.get("late_catalog", []):
         if e.get("id"):
             ids.pinned.add(int(e["id"], 16))
+        if e.get("entries"):
+            ids.pinned.add(int(e["entries"]["id"], 16))
     for key, v in picks.get("keep_ids", {}).items():
         if not key.startswith("_"):
             ids.kept[key] = int(v, 16)
@@ -1021,6 +1023,29 @@ def build(p, picks, out_esp, out_h):
     by_any_edid = {r.edid: r for r in p.records.values() if r.edid}
     companions_h = []
     for k, e in enumerate(picks.get("late_catalog", [])):
+        if e.get("_removed"):
+            continue  # (taken out of the catalog: its place kept, so the others' editor IDs stay as they were)
+        if e.get("vanilla_id") and e.get("entries"):
+            # a seat with no entry points in its record (nobody can sit in it): ours, each marker in from the front
+            fix = e["entries"]
+            raw = find_raw(p, "FURN", int(e["vanilla_id"], 16))
+            n = raw.copy(OWN | int(fix["id"], 16))
+            subs, mnam = [], 0
+            for sb in n.subs:
+                if sb.tag == "EDID":
+                    sb.data = zstr(fix["edid"])
+                if sb.tag == "MNAM":
+                    mnam = struct.unpack_from("<I", sb.data, 0)[0]
+                subs.append(sb)
+                if sb.tag == "WBDT":
+                    for bit in range(24):
+                        if mnam & (1 << bit):
+                            subs.append(Sub("FNPR", struct.pack("<HH", 1, 1)))  # (sit, in from the front)
+            n.subs = subs
+            tops["FURN"].append(n)
+            catalog_h.append((n.formid, False, e["cat"], e["name"], e.get("sub") or ""))
+            print(f"catalog: {e['name']}: our own {fix['edid']} {n.formid & 0xFFFFFF:03X} (Skyrim.esm {e['vanilla_id']} given entry points)")
+            continue
         if e.get("vanilla_id"):
             # the game's own form, used as it is (a mannequin: an actor, with its scripts)
             vr = p.records.get(int(e["vanilla_id"], 16))

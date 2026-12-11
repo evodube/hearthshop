@@ -22,6 +22,7 @@
 #include "Menu.h"
 #include "Overlay.h"
 #include "Perf.h"
+#include "Pictures.h"
 #include "Placement.h"
 #include "Workshop.h"
 #include "Goods.h"
@@ -429,6 +430,13 @@ namespace
 			[[fallthrough]];
 		case SKSE::MessagingInterface::kNewGame:
 			Flyers::GameLoaded();
+			{
+				static bool s_drawn = false;  // (once a session: every catalog piece has its picture, none missing)
+				if (!s_drawn) {
+					s_drawn = true;
+					SKSE::GetTaskInterface()->AddTask([]() { Pictures::DrawCatalog(); });
+				}
+			}
 			Talk::GameLoaded();
 			{
 				static bool s_input = false;

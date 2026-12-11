@@ -1042,7 +1042,8 @@ namespace Placement
 			for (const auto& e : EspIds::kCatalog) {
 				const RE::FormID id = e.vanilla ? e.id : World::Ours(e.id);
 				if (e.id && id == a_base->GetFormID()) {
-					return (e.sub && (std::string_view(e.sub) == "Wall Hangers" || std::string_view(e.sub) == "Banners")) ||
+					return (e.sub && (std::string_view(e.sub) == "Wall Hangers" || std::string_view(e.sub) == "Banners" ||
+										 std::string_view(e.sub) == "Shop Signs")) ||
 					       (e.cat == EspIds::Cat::Light && std::string_view(e.name).find("Wall") != std::string_view::npos);
 				}
 			}
@@ -1117,6 +1118,10 @@ namespace Placement
 				// do: its +X side to the wall. (Before: Y into the wall, which hung the cloth straight out of it.) The
 				// tall Whiterun one hangs out the other way, toward +X
 				best = e && std::string_view(e->name) == "Whiterun Banner (Inside, Tall)" ? sides[1] : sides[0];
+			} else if (e && e->sub && std::string_view(e->sub) == "Shop Signs") {
+				// (a shop's or an inn's sign: its bracket at -Y, the board hanging off it out toward +Y: that end to the
+				// wall, the board standing out from it, read from either side)
+				best = sides[3];
 			} else if (e && std::string_view(e->name) == "Wall Candles") {
 				// (its model: a horn on an arm along Y, the horn at -Y, the arm's end at +Y goes into the wall; its box
 				// is thinnest along X, which hung it side-on)
@@ -1599,7 +1604,9 @@ namespace Placement
 		const float dx = (std::max)(1.0f, x1 - x0), dy = (std::max)(1.0f, y1 - y0), dz = static_cast<float>(bd.boundMax.z - bd.boundMin.z);
 		const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1);
 		float       fx = 0.0f, fy = 1.0f;  // (its front)
-		if (IsWallPiece(a_base)) {
+		if (const auto* se = CatalogOf(a_base); se && se->sub && std::string_view(se->sub) == "Shop Signs") {
+			fx = 1.0f, fy = 0.0f;  // (a sign: its board, not its end, the bracket to one side)
+		} else if (IsWallPiece(a_base)) {
 			const auto back = WallBack(a_base);
 			fx = back.axis == 0 ? -back.sign : 0.0f;
 			fy = back.axis == 1 ? -back.sign : 0.0f;
@@ -1614,7 +1621,16 @@ namespace Placement
 			};
 			static constexpr Facing kFacing[] = { { "Whiterun Market Display Shelf 1", 0, 1 }, { "Whiterun Market Display Shelf 2", 0, 1 },
 				{ "Whiterun Market Display Shelf 3", 0, 1 }, { "Open Chest", 0, 1 }, { "Skull", 0, 1 }, { "Campfire", 0, 1 },
-				{ "Hand Cart", 0, 1 }, { "Hand Cart 2", 0, 1 }, { "Archery Target", -1, 0 }, { "Deer Skull", -1, 0 } };
+				{ "Hand Cart", 0, 1 }, { "Hand Cart 2", 0, 1 }, { "Archery Target", -1, 0 }, { "Deer Skull", -1, 0 },
+				{ "Human Skull", 0, 1 }, { "Horned Deer Skull", -1, 0 },  // (made as the Skull and the Deer Skull are)
+				// (Hearthfire's trophies: most look along +X, some +Y; the mudcrab, the slaughterfish and the Dwarven
+				// spider -Y, as the rest of the clutter)
+				{ "Snow Bear Trophy", 1, 0 }, { "Chaurus Trophy", 1, 0 }, { "Cow Trophy", 1, 0 }, { "Dragon Skull Trophy", 1, 0 },
+				{ "Draugr Trophy", 1, 0 }, { "Draugr Trophy 2", 1, 0 }, { "Elk Trophy", 1, 0 }, { "Falmer Trophy", 1, 0 },
+				{ "Falmer Trophy 2", 1, 0 }, { "Frostbite Spider Trophy", 1, 0 }, { "Goat Trophy", 1, 0 }, { "Horker Trophy", 1, 0 },
+				{ "Sabre Cat Trophy", 1, 0 }, { "Ice Wolf Trophy", 1, 0 }, { "Red Wolf Trophy", 1, 0 }, { "Bear Trophy", 0, 1 },
+				{ "Dwarven Sphere Trophy", 0, 1 }, { "Hagraven Trophy", 0, 1 }, { "Skeever Trophy", 0, 1 }, { "Skeleton Trophy", 0, 1 },
+				{ "Spriggan Trophy", 0, 1 }, { "Cave Troll Trophy", 0, 1 }, { "Frost Troll Trophy", 0, 1 }, { "Frost Troll Trophy 2", 0, 1 } };
 			const auto* e = CatalogOf(a_base);
 			const auto* own = e ? std::find_if(std::begin(kFacing), std::end(kFacing), [&](const Facing& f) { return f.name == e->name; }) : std::end(kFacing);
 			fy = a_base->Is(RE::FormType::Furniture) ? 1.0f : -1.0f;

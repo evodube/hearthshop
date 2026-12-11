@@ -811,6 +811,9 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 			e.st = St::Loaded;
 		} else {
 			e.st = St::Failed;  // (a mannequin: an actor, no model of its own)
+			if (base && !base->Is(RE::FormType::NPC)) {
+				spdlog::warn("Icons: {} ({:08X}): its model ({}) couldn't be loaded: no picture", base->GetName(), want, path ? path : "none");
+			}
 		}
 		return true;
 	}
@@ -868,7 +871,8 @@ float4 ps(VO i, bool front : SV_IsFrontFace) : SV_TARGET {
 				}
 			}
 			if (r < 0) {
-				spdlog::warn("Icons: {:08X}'s picture couldn't be drawn", i);
+				auto* f = RE::TESForm::LookupByID(i);
+				spdlog::warn("Icons: {} ({:08X}): its picture couldn't be drawn", f && f->GetName() ? f->GetName() : "?", i);
 			}
 			if (++drawn >= 4) {
 				break;

@@ -3,8 +3,10 @@
 #include "Pictures.h"
 
 #include "Config.h"
+#include "EspIds.h"
 #include "Icons.h"
 #include "Placement.h"
+#include "World.h"
 
 #include <deque>
 #include <thread>
@@ -685,6 +687,22 @@ namespace Pictures
 		if (g_ph && g_view && std::isfinite(a_dz)) {
 			g_ph->Zoom(g_view, a_dz, 0.5f, 0.5f);
 		}
+	}
+
+	void DrawCatalog()
+	{
+		if (!Config::Get().pictures) {
+			return;
+		}
+		int n = 0;
+		for (const auto& e : EspIds::kCatalog) {
+			const RE::FormID id = e.vanilla ? e.id : World::Ours(e.id);
+			if (id && RE::TESForm::LookupByID(id)) {
+				ItemUrl(id);  // (a picture asked for: drawn if there's none yet)
+				++n;
+			}
+		}
+		spdlog::info("Pictures: the catalog's {} pieces looked over: any with no picture yet are being drawn (a few a frame; any that can't be are named here)", n);
 	}
 
 	void SetViewSink(void (*a_sink)(RE::FormID, const std::string&)) { g_sink = a_sink; }
