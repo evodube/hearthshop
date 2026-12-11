@@ -1147,7 +1147,7 @@ namespace Placement
 		}
 
 		// flat against the wall it's aimed at, facing out (WallBack: which side goes to the wall)
-		bool OnWall(const Preview& a_p, const RE::NiPoint3& a_hit, const RE::NiPoint3& a_n, RE::NiPoint3& a_out, float& a_yaw)
+		bool OnWall(const Preview& a_p, const RE::NiPoint3& a_hit, const RE::NiPoint3& a_n, RE::NiPoint3& a_out, float& a_yaw, bool a_atAim)
 		{
 			auto best = WallBack(a_p.base);
 			best.at *= a_p.scale;  // (as big as it's made)
@@ -1165,9 +1165,16 @@ namespace Placement
 			}
 			a_yaw = yaw + a_p.wallTurn;  // (turned from facing out, as you turn it)
 			a_out = a_hit + n * (std::fabs(best.at) + 0.5f);
-			// Up the wall to its middle: halfway between the floor and the ceiling there (outside, under no roof: at a
-			// sign's height), the piece's own middle there. Not where the aim touched it: aimed low, a shield or a
-			// head had gone on at the foot of the wall. The arrow keys raise or lower it from there
+			const auto& bd = a_p.base->boundData;
+			const float mid = 0.5f * static_cast<float>(bd.boundMin.z + bd.boundMax.z) * a_p.scale;
+			if (a_atAim) {
+				// right where you aim on the wall, its middle on the crosshair (its origin had been: a piece hanging below
+				// its hook went on lower than you aimed). The arrow keys raise or lower it from there
+				a_out.z = a_hit.z - mid + a_p.raise;
+				return true;
+			}
+			// (no wall aimed at: the wall ahead, at its middle - halfway between the floor and the ceiling there, or
+			// outside, under no roof, at a sign's height)
 			const RE::NiPoint3 off = a_hit + n * 24.0f;
 			World::Hit         fl, cl;
 			const bool         hasFloor = World::Ray(off + RE::NiPoint3(0, 0, 40.0f), off - RE::NiPoint3(0, 0, 3000.0f), fl, nullptr);
@@ -1176,8 +1183,6 @@ namespace Placement
 			                     cl.normal.z < -0.3f;
 			const float h = hasCeil ? cl.point.z - floorZ : 0.0f;
 			const float middle = hasCeil && h > 180.0f && h < 800.0f ? floorZ + 0.5f * h : floorZ + 170.0f;
-			const auto& bd = a_p.base->boundData;
-			const float mid = 0.5f * static_cast<float>(bd.boundMin.z + bd.boundMax.z) * a_p.scale;
 			a_out.z = middle - mid + a_p.raise;
 			return true;
 		}
@@ -1293,8 +1298,8 @@ namespace Placement
 						return true;
 					}
 				}
-				if (aimed && a_p.wall && std::fabs(h.normal.z) < 0.5f && OnWall(a_p, h.point, h.normal, a_out, a_yaw)) {
-					return true;  // (flat on the wall it's aimed at)
+				if (aimed && a_p.wall && std::fabs(h.normal.z) < 0.5f && OnWall(a_p, h.point, h.normal, a_out, a_yaw, true)) {
+					return true;  // (flat on the wall it's aimed at, where it's aimed)
 				}
 				if (a_p.wall) {
 					// aimed at the floor, a table, or past everything: the wall ahead, looked for level from where you
@@ -1308,7 +1313,7 @@ namespace Placement
 						RE::NiPoint3       from = eye;
 						for (int k = 0; k < 4 && World::Ray(from, eye + flat * reach, wh, a_ref); ++k) {
 							if (std::fabs(wh.normal.z) < 0.5f && !(wh.ref && wh.ref->As<RE::Actor>())) {
-								if (OnWall(a_p, wh.point, wh.normal, a_out, a_yaw)) {
+								if (OnWall(a_p, wh.point, wh.normal, a_out, a_yaw, false)) {
 									a_p.aimWhy += "; on the wall ahead";
 									return true;
 								}
