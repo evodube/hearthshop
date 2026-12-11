@@ -45,6 +45,7 @@
 		Storage,
 		Decor,
 		Light,     // light fixtures: candles, lanterns, chandeliers (each a light with the fixture's model)
+		Outdoor,   // for out of doors: rocks, trees and plants, signposts, statues, tents, fences, market stalls, the farm
 		Staff,     // for the hired hands only: Staff Doors (customers never go through, nor shop past), beds, bedroom furniture
 		Count
 	};

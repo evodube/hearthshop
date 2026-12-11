@@ -979,7 +979,7 @@ namespace Shops
 		}
 		for (const auto& e : EspIds::kCatalog) {
 			if (e.id && (e.vanilla ? e.id : World::Ours(e.id)) == base->GetFormID()) {
-				return e.cat == EspIds::Cat::Decor || e.cat == EspIds::Cat::Light || e.cat == EspIds::Cat::Seat;
+				return e.cat == EspIds::Cat::Decor || e.cat == EspIds::Cat::Outdoor || e.cat == EspIds::Cat::Light || e.cat == EspIds::Cat::Seat;
 			}
 		}
 		return false;

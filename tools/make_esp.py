@@ -1661,14 +1661,18 @@ def build(p, picks, out_esp, out_h):
         name = rename.get(key, name)
         return (rid, vanilla, cat, name, regroup.get(name, subg))
     catalog_h = [relabel(e) for e in catalog_h]
+    # (decorations for out of doors in their own group, Outdoors: by subgroup)
+    outdoor = set(picks.get("outdoor_subs", []))
+    catalog_h = [(e[0], e[1], "Outdoor", e[3], e[4]) if e[2] == "Decor" and len(e) > 4 and e[4] in outdoor else e for e in catalog_h]
     decor_order = picks.get("decor_order", [])
     if decor_order:
         rank = {g: i for i, g in enumerate(decor_order)}
-        decor = sorted((e for e in catalog_h if e[2] == "Decor"), key=lambda e: rank.get(e[4], len(rank)))
-        out, it = [], iter(decor)
-        for e in catalog_h:
-            out.append(next(it) if e[2] == "Decor" else e)
-        catalog_h = out
+        for cat in ("Decor", "Outdoor"):
+            decor = sorted((e for e in catalog_h if e[2] == cat), key=lambda e: rank.get(e[4], len(rank)))
+            out, it = [], iter(decor)
+            for e in catalog_h:
+                out.append(next(it) if e[2] == cat else e)
+            catalog_h = out
     L.append("\tinline constexpr CatalogEntry kCatalog[] = {")
     for e in catalog_h:
         rid, vanilla, cat, name = e[:4]

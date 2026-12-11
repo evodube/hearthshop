@@ -3466,7 +3466,7 @@ namespace Customers
 				// (decor, a light, a seat: for show, never somewhere to shop. A good on a hung wall piece downstairs had
 				// customers walking to it to shop, up the stairs)
 				if (const auto* e = on ? CatalogEntryOf(on) : nullptr;
-					e && (e->cat == EspIds::Cat::Decor || e->cat == EspIds::Cat::Light || e->cat == EspIds::Cat::Seat)) {
+					e && (e->cat == EspIds::Cat::Decor || e->cat == EspIds::Cat::Outdoor || e->cat == EspIds::Cat::Light || e->cat == EspIds::Cat::Seat)) {
 					continue;
 				}
 				if (World::ByID(at) && std::find(shelves.begin(), shelves.end(), at) == shelves.end()) {
@@ -4376,7 +4376,7 @@ namespace Customers
 					if (!r || std::find(a_v.visited.begin(), a_v.visited.end(), id) != a_v.visited.end() || Shops::Private(a_s, id)) {
 						continue;
 					}
-					if (const auto* e = CatalogEntryOf(r); e && (e->cat == EspIds::Cat::Decor || e->cat == EspIds::Cat::Light || e->cat == EspIds::Cat::Seat)) {
+					if (const auto* e = CatalogEntryOf(r); e && (e->cat == EspIds::Cat::Decor || e->cat == EspIds::Cat::Outdoor || e->cat == EspIds::Cat::Light || e->cat == EspIds::Cat::Seat)) {
 						continue;
 					}
 					if ((GroundFloorOnly(a_s.kind) && PieceFloorZ(r) - g_floorZ > 120.0f) || upstairsFull(id)) {
