@@ -1025,7 +1025,8 @@ namespace Placement
 			const auto* e = CatalogOf(a_base);
 			// (a chandelier; the herb racks, hung by their ropes from the beams as in Whiterun's houses)
 			return e && ((e->cat == EspIds::Cat::Light && std::string_view(e->name).find("Chandelier") != std::string_view::npos) ||
-			                std::string_view(e->name) == "Herb Drying Rack" || std::string_view(e->name) == "Hanging Herb Rack");
+			                std::string_view(e->name) == "Herb Drying Rack" || std::string_view(e->name) == "Hanging Herb Rack" ||
+			                std::string_view(e->name).starts_with("Game Hanging Ring"));  // (and the game's rings, on their rope)
 		}
 
 		bool IsRug(const RE::TESBoundObject* a_base)
@@ -1623,6 +1624,7 @@ namespace Placement
 				{ "Whiterun Market Display Shelf 3", 0, 1 }, { "Open Chest", 0, 1 }, { "Skull", 0, 1 }, { "Campfire", 0, 1 },
 				{ "Hand Cart", 0, 1 }, { "Hand Cart 2", 0, 1 }, { "Archery Target", -1, 0 }, { "Deer Skull", -1, 0 },
 				{ "Human Skull", 0, 1 }, { "Horned Deer Skull", -1, 0 },  // (made as the Skull and the Deer Skull are)
+				{ "Ladder", 0, -1 },  // (its rungs, not its edge)
 				// (Hearthfire's trophies: most look along +X, some +Y; the mudcrab, the slaughterfish and the Dwarven
 				// spider -Y, as the rest of the clutter)
 				{ "Snow Bear Trophy", 1, 0 }, { "Chaurus Trophy", 1, 0 }, { "Cow Trophy", 1, 0 }, { "Dragon Skull Trophy", 1, 0 },
