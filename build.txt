@@ -1,0 +1,23 @@
+
+  CommonLibSSE.vcxproj -> D:\a\hearthshop\hearthshop\build\extern\CommonLibSSE-NG\Release\CommonLibSSE.lib
+  Bard.cpp
+  Chatter.cpp
+  Config.cpp
+  Customers.cpp
+  Flyers.cpp
+  Hub.cpp
+  Ledger.cpp
+  Menu.cpp
+  Overlay.cpp
+  Pictures.cpp
+  Placement.cpp
+  Shops.cpp
+  Staff.cpp
+  Talk.cpp
+  Terrain.cpp
+  WebUi.cpp
+  Workshop.cpp
+  main.cpp
+  Generating Code...
+     Creating library D:/a/hearthshop/hearthshop/build/Release/Hearthshop.lib and object D:/a/hearthshop/hearthshop/build/Release/Hearthshop.exp
+  Hearthshop.vcxproj -> D:\a\hearthshop\hearthshop\build\Release\Hearthshop.dll
