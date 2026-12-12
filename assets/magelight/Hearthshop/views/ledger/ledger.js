@@ -458,6 +458,7 @@
 			sw("allowEssential", N("Essential people shop too"), N("Anyone on a quest never does.")) +
 			who + "</div>";
 		h += '<div class="sheet"><h2>' + esc(t("Trade")) + "</h2>" + sl("sellScale", N("Gold from each sale"), N("x the price each sale makes."), 0.25, 10, 0.05, "x") +
+			pick("shopPrice", N("What shops cost"), N("To buy: the usual price, twice it, or three times."), [N("×1"), N("×2"), N("×3")]) +
 			sw("upkeep", N("Daily rent and taxes"), N("Taken from the till for each day a shop was open (an hour's enough); short, and the shop's good name suffers. Shut all day: no rent, no wages.")) +
 			sw("toasts", N("A note for every sale"), N("\"Ysolda bought 2 Sweetrolls (6 gold)\" in the corner while you're there.")) + "</div></div>";
 		h += '<div class="col"><div class="sheet"><h2>' + esc(t("Placing things")) + "</h2>" +

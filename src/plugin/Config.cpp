@@ -109,6 +109,7 @@ namespace Config
 		v.flyerPrice = std::clamp(Int("Customers", "FlyerPrice", v.flyerPrice), 0, 100);
 		v.customerSex = std::clamp(Int("Customers", "Who", v.customerSex), 0, 2);
 		v.sellScale = std::clamp(Float("Economy", "SellScale", v.sellScale), 0.1f, 10.0f);
+		v.shopPrice = std::clamp(Int("Economy", "ShopPrice", v.shopPrice), 1, 3);
 		v.upkeep = Bool("Economy", "Upkeep", v.upkeep);
 		v.placeDistance = std::clamp(Float("Placement", "FurnitureDistance", v.placeDistance), 100.0f, 800.0f);
 		v.buildDistance = std::clamp(Float("Placement", "ShopDistance", v.buildDistance), 300.0f, 3000.0f);
@@ -181,6 +182,7 @@ namespace Config
 		PutI("Customers", "FlyerPrice", v.flyerPrice);
 		PutI("Customers", "Who", v.customerSex);
 		PutF("Economy", "SellScale", v.sellScale);
+		PutI("Economy", "ShopPrice", v.shopPrice);
 		PutB("Economy", "Upkeep", v.upkeep);
 		PutF("Placement", "FurnitureDistance", v.placeDistance);
 		PutF("Placement", "ShopDistance", v.buildDistance);

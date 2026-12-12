@@ -53,6 +53,7 @@ namespace Config
 
 		// Economy
 		float sellScale = 1.0f;          // x the gold each sale makes
+		int   shopPrice = 1;             // x what a shop costs to buy: 1, 2 or 3
 		bool  upkeep = true;             // daily rent and taxes
 
 		// Placement

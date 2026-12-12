@@ -59,7 +59,7 @@
 		],
 		cfg: {
 			webLedger: true, pictures: true, uiScale: 1, barScale: 1, motion: true, webStyle: 1, arrivalScale: 1, browseSeconds: 8, chatter: true, serveYourself: true, orders: true, flyers: true, flyerPrice: 2, searchRadius: 40000, allowEssential: false,
-			customerSex: 0, sellScale: 1, upkeep: true, toasts: true, rotateStep: 15, placeDistance: 300, buildDistance: 1400, snap: true, yardSize: 900,
+			customerSex: 0, sellScale: 1, shopPrice: 0, upkeep: true, toasts: true, rotateStep: 15, placeDistance: 300, buildDistance: 1400, snap: true, yardSize: 900,
 			showYard: true, shapeGround: true, groundOk: true, settleNow: false, logCustomers: false,
 			keys: [
 				["ledgerKey", "Open the ledger", "Anywhere: buying, business, furnishing, settings. While placing something, it cancels.", 65, "F7", 0],

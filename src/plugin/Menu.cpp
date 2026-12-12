@@ -103,6 +103,14 @@ namespace Menu
 			}
 			UI::SeparatorText(Lang::T("Trade"));
 			c |= UI::SliderFloat(Lang::T("Gold from each sale"), &v.sellScale, 0.25f, 10.0f, "x%.2f");
+			{
+				const char* xNames[] = { "x1", "x2", "x3" };
+				int         x = std::clamp(v.shopPrice, 1, 3) - 1;
+				if (UI::Combo(Lang::T("What shops cost"), &x, xNames, 3)) {
+					v.shopPrice = x + 1;
+					c = true;
+				}
+			}
 			c |= UI::Checkbox(Lang::T("Daily rent and taxes"), &v.upkeep);
 			c |= UI::Checkbox(Lang::T("A note for every sale"), &v.toasts);
 			UI::SeparatorText(Lang::T("Placing things"));

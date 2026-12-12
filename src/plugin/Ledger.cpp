@@ -216,7 +216,7 @@ namespace Ledger
 				const ImVec2 start = ImGui::GetCursorScreenPos();
 				const ImVec2 a(start.x + static_cast<float>(col) * (cw + gap), start.y);
 				const ImVec2 b = a + ImVec2(cw, ch);
-				const bool   can = !taken && purse >= p.price;
+				const bool   can = !taken && purse >= Shops::Price(kind);
 				Glass(dl, a, b, can);
 				ImGui::PushID(k);
 				// the name and what it's like, at the left
@@ -230,7 +230,7 @@ namespace Ledger
 				ImGui::PopTextWrapPos();
 				ImGui::EndGroup();
 				// the price, and the button, at the right
-				const std::string price = Lang::F("{gold} gold", fmt::arg("gold", Gold(p.price)));
+				const std::string price = Lang::F("{gold} gold", fmt::arg("gold", Gold(Shops::Price(kind))));
 				const std::string upkeep = Lang::F("{gold} a day", fmt::arg("gold", p.upkeepPerDay));
 				ImFont*           lf = Theme::Label();
 				ImFont*           itf = Theme::Italic();
@@ -951,6 +951,19 @@ namespace Ledger
 			g_pendingSection = Lang::T("Trade");
 			if (SetRow(Lang::T("Gold from each sale"), Lang::T("x the price each sale makes."))) {
 				sliderF("##sell", &v.sellScale, 0.25f, 10.0f, "x%.2f");
+			}
+			if (SetRow(Lang::T("What shops cost"), Lang::T("To buy: the usual price, twice it, or three times."))) {
+				const char* xNames[] = { "x1", "x2", "x3" };
+				for (int i = 0; i < 3; ++i) {
+					if (i) {
+						ImGui::SameLine();
+					}
+					if (Theme::Chip(xNames[i], v.shopPrice == i + 1)) {
+						v.shopPrice = i + 1;
+						c = true;
+					}
+				}
+				SetRowEnd();
 			}
 			if (SetRow(Lang::T("Daily rent and taxes"), Lang::T("Taken from the till for each day a shop was open (an hour's enough); short, and the shop's good name suffers. Shut all day: no rent, no wages."))) {
 				toggle("##upkeep", &v.upkeep);

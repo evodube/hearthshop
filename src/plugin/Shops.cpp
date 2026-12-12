@@ -292,7 +292,7 @@ namespace Shops
 		return std::any_of(g_shops.begin(), g_shops.end(), [&](const Shop& s) { return s.kind == a_kind; });
 	}
 
-	int Price(sim::ShopKind a_kind) { return sim::Profile(a_kind).price; }
+	int Price(sim::ShopKind a_kind) { return sim::Profile(a_kind).price * std::clamp(Config::Get().shopPrice, 1, 3); }  // (Settings: x1, x2 or x3)
 
 	bool StartBuying(sim::ShopKind a_kind, std::string& a_why)
 	{

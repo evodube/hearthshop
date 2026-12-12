@@ -620,7 +620,7 @@ namespace WebUi
 			j.K("cfg").Obj();
 			j.KB("webLedger", c.webLedger).KB("pictures", c.pictures).KF("uiScale", c.uiScale).KF("barScale", c.barScale).KB("motion", c.motion).KI("webStyle", c.webStyle).KF("arrivalScale", c.arrivalScale).KF("browseSeconds", c.browseSeconds);
 			j.KB("chatter", c.customerChatter).KB("serveYourself", c.serveYourself).KB("orders", c.orders).KB("flyers", c.flyers).KI("flyerPrice", c.flyerPrice).KF("searchRadius", c.searchRadius).KB("allowEssential", c.allowEssential);
-			j.KI("customerSex", c.customerSex).KF("sellScale", c.sellScale).KB("upkeep", c.upkeep).KB("toasts", c.toasts).KF("rotateStep", c.rotateStep);
+			j.KI("customerSex", c.customerSex).KF("sellScale", c.sellScale).KI("shopPrice", std::clamp(c.shopPrice, 1, 3) - 1).KB("upkeep", c.upkeep).KB("toasts", c.toasts).KF("rotateStep", c.rotateStep);
 			j.KF("placeDistance", c.placeDistance).KF("buildDistance", c.buildDistance).KB("snap", c.snap).KF("yardSize", c.yardSize).KB("showYard", c.showYard);
 			j.KB("shapeGround", c.shapeGround).KB("groundOk", Terrain::Active()).KB("settleNow", c.settleNow).KB("logCustomers", c.logCustomers);
 			j.K("keys").Arr();
@@ -902,6 +902,7 @@ namespace WebUi
 			else if (a_key == "allowEssential") c.allowEssential = on;
 			else if (a_key == "customerSex") c.customerSex = std::clamp(static_cast<int>(a_v), 0, 2);
 			else if (a_key == "sellScale") c.sellScale = std::clamp(f, 0.25f, 10.0f);
+			else if (a_key == "shopPrice") c.shopPrice = std::clamp(static_cast<int>(a_v), 0, 2) + 1;  // (the page's: 0 x1, 1 x2, 2 x3)
 			else if (a_key == "upkeep") c.upkeep = on;
 			else if (a_key == "toasts") c.toasts = on;
 			else if (a_key == "rotateStep") c.rotateStep = std::clamp(f, 5.0f, 90.0f);
