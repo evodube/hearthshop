@@ -3126,28 +3126,17 @@ namespace Customers
 			return race && !race->HasKeywordString("ActorTypeNPC");
 		}
 
-		// One of yours: a follower, teammate or summons, waiting for you or not. Followers told to wait aren't always
-		// teammates any more (follower mods, Serana), so anyone seen as yours is remembered; waiting (the game's
-		// WaitingForPlayer) or one who could follow you (not a wench) counts too. Never put out of the shop
-		std::unordered_set<RE::FormID> g_yours;
+		// One of yours: following you now (a teammate, CurrentFollowerFaction, your summons), or a follower of yours
+		// told to wait (the game's WaitingForPlayer: some follower mods take them out of the teammates while they wait).
+		// Never put out of the shop
 		bool Yours(RE::Actor* a_a)
 		{
-			static auto* s_current = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E);    // Skyrim.esm: CurrentFollowerFaction
-			static auto* s_potential = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84D);  // Skyrim.esm: PotentialFollowerFaction
+			static auto* s_current = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E);  // Skyrim.esm: CurrentFollowerFaction
 			if (!a_a) {
 				return false;
 			}
-			if (a_a->IsPlayerTeammate() || a_a->IsCommandedActor() || (s_current && a_a->IsInFaction(s_current))) {
-				g_yours.insert(a_a->GetFormID());
-				return true;
-			}
-			if (g_yours.contains(a_a->GetFormID())) {
-				return true;
-			}
-			if (a_a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kWaitingForPlayer) > 0.0f) {
-				return true;
-			}
-			return s_potential && a_a->IsInFaction(s_potential) && !Wench(a_a);
+			return a_a->IsPlayerTeammate() || a_a->IsCommandedActor() || (s_current && a_a->IsInFaction(s_current)) ||
+			       a_a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kWaitingForPlayer) > 0.0f;
 		}
 
 		void KeepOutWrongSex(Shops::Shop& a_s, float a_dt)
@@ -3161,12 +3150,6 @@ namespace Customers
 			auto*     player = RE::PlayerCharacter::GetSingleton();
 			auto*     pl = RE::ProcessLists::GetSingleton();
 			auto*     room = player ? player->GetParentCell() : nullptr;
-			if (pl) {
-				for (auto& h : pl->highActorHandles) {
-					auto ptr = h.get();
-					Yours(ptr.get());  // (your followers, wherever they are: remembered as yours, for when they wait)
-				}
-			}
 			if (!pl || !room || !room->IsInteriorCell()) {
 				LetBackIn();  // (you've left the shop)
 				return;
