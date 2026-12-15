@@ -1643,7 +1643,7 @@ namespace Shops
 						continue;
 					}
 					const bool mine = a->IsPlayerTeammate() || (s_current && a->IsInFaction(s_current)) ||
-					                  (a->IsCommandedActor() && a->GetCommandingActor().get().get() == a_player);
+					                  (a->IsCommandedActor() && a->GetCommandingActor().get() == a_player);
 					if (!mine || a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kWaitingForPlayer) > 0.0f) {
 						continue;  // (told to wait: left where they are)
 					}
