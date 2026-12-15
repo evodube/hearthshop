@@ -389,6 +389,23 @@ namespace Ledger
 				}
 				Soft(Lang::T("Ctrl+click the slider to type an amount."));
 			}
+			// how much to put in, from your purse (for the rent and wages when trade is slow)
+			{
+				static std::map<int, int> s_put;  // shop -> gold chosen
+				auto*      player = RE::PlayerCharacter::GetSingleton();
+				const int  purse = player ? static_cast<int>(player->GetGoldAmount()) : 0;
+				auto       pit = s_put.find(s.id);
+				int        put = (std::min)(pit == s_put.end() ? 100 : pit->second, purse);
+				if (purse > 0) {
+					if (RightButton(Lang::T("Put in"), S(36.0f), false, put > 0)) {
+						Shops::PutIn(s, put);
+						s_put.erase(s.id);
+					}
+					if (Theme::SliderInt("##put", &put, 0, purse, Lang::T("%d gold"), ImGui::GetContentRegionAvail().x)) {
+						s_put[s.id] = put;
+					}
+				}
+			}
 			Soft(Lang::F("Rent and taxes: {gold} gold a day it's open, taken from the till.", fmt::arg("gold", sim::Profile(s.kind).upkeepPerDay)));
 			ImGui::Dummy(ImVec2(0, S(10.0f)));
 			// ---- trade

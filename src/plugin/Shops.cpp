@@ -1502,6 +1502,20 @@ namespace Shops
 		}
 	}
 
+	int PutIn(Shop& a_shop, int a_amount)
+	{
+		auto*     player = RE::PlayerCharacter::GetSingleton();
+		const int put = player ? (std::min)(a_amount, static_cast<int>(player->GetGoldAmount())) : 0;
+		if (put <= 0) {
+			return 0;
+		}
+		player->RemoveItem(World::Gold(), put, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+		a_shop.till += put;
+		AddLog(a_shop, Lang::F("You put {gold} gold in the till ({left} in it now)", fmt::arg("gold", put), fmt::arg("left", a_shop.till)), 0);
+		spdlog::info("{}: you put {} gold in the till ({} in it now)", a_shop.name, put, a_shop.till);
+		return put;
+	}
+
 	bool ServesFromChest(const Shop& a_shop)
 	{
 		std::vector<Stack> st;

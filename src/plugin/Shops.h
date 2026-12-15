@@ -254,7 +254,8 @@ namespace Shops
 	// The away-simulation, from when it last ran up to now (on coming back, opening the ledger, every few game hours)
 	void CatchUp(Shop& a_shop, bool a_report);
 
-	void Collect(Shop& a_shop, int a_amount = -1, bool a_notify = true);  // the till (or that much of it) into the player's purse (a_notify: the note in the corner, with the sound of gold)
+	void Collect(Shop& a_shop, int a_amount = -1, bool a_notify = true);
+	int  PutIn(Shop& a_shop, int a_amount);  // that much of your purse into the till (what you have of it): what went in  // the till (or that much of it) into the player's purse (a_notify: the note in the corner, with the sound of gold)
 	void SetOpen(Shop& a_shop, bool a_open);
 	// A tavern opens only with a hired hand (they pour; nobody else does)
 	bool NeedsHand(const Shop& a_shop);

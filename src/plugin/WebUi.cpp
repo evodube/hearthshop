@@ -817,6 +817,10 @@ namespace WebUi
 				if (s->till > 0) {  // (from anywhere: the ledger's the shop's books, and the takings yours)
 					Shops::Collect(*s, std::clamp(v, 0, s->till), false);  // (the page has its own toast and coins, and their sound: the corner's note was a second)
 				}
+			} else if (k == "PutIn") {
+				if (Shops::PutIn(*s, (std::max)(v, 0)) <= 0) {
+					Toast(Lang::T("You've no gold on you"), "warn");
+				}
 			} else if (k == "Rename") {
 				const std::string n = Trim(Txt(m, "t")).substr(0, 40);
 				if (n.empty()) {
