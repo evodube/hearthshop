@@ -1622,6 +1622,71 @@ namespace Shops
 		}
 	}
 
+	namespace
+	{
+		// Your followers (and your summons) with you as you go through a shop's door: the shop's doors aren't the
+		// game's load doors (you're moved by Hearthshop), so the game never brought them through: they turned up later
+		// wherever it put them, in a wall across the room. Those following you (not told to wait), near you
+		std::vector<RE::FormID> FollowersOf(RE::Actor* a_player)
+		{
+			std::vector<RE::FormID> out;
+			auto*                   pl = RE::ProcessLists::GetSingleton();
+			static auto*            s_current = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E);  // Skyrim.esm: CurrentFollowerFaction
+			if (!pl || !a_player) {
+				return out;
+			}
+			for (auto* list : { &pl->highActorHandles, &pl->middleHighActorHandles }) {
+				for (auto& h : *list) {
+					auto  ptr = h.get();
+					auto* a = ptr.get();
+					if (!a || a->IsDead() || a->IsPlayerRef() || a->IsOnMount()) {
+						continue;
+					}
+					const bool mine = a->IsPlayerTeammate() || (s_current && a->IsInFaction(s_current)) ||
+					                  (a->IsCommandedActor() && a->GetCommandingActor().get().get() == a_player);
+					if (!mine || a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kWaitingForPlayer) > 0.0f) {
+						continue;  // (told to wait: left where they are)
+					}
+					if (a->GetParentCell() != a_player->GetParentCell() && a->GetPosition().GetDistance(a_player->GetPosition()) > 4000.0f) {
+						continue;
+					}
+					out.push_back(a->GetFormID());
+				}
+			}
+			return out;
+		}
+
+		void BringFollowers(const std::vector<RE::FormID>& a_ids, RE::TESObjectREFR* a_to, const char* a_shop)
+		{
+			if (a_ids.empty() || !a_to) {
+				return;
+			}
+			for (const auto id : a_ids) {
+				if (auto* a = RE::TESForm::LookupByID<RE::Actor>(id)) {
+					a->MoveTo(a_to);
+					spdlog::info("{}: {} ({:08X}) brought through the door with you", a_shop, a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", id);
+				}
+			}
+			// (and once you're through: anyone not by you then (put elsewhere by the game as the room loaded), to you)
+			std::thread([a_ids]() {
+				std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+				SKSE::GetTaskInterface()->AddTask([a_ids]() {
+					auto* player = RE::PlayerCharacter::GetSingleton();
+					for (const auto id : a_ids) {
+						auto* a = RE::TESForm::LookupByID<RE::Actor>(id);
+						if (!a || !player || a->IsDead() || a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kWaitingForPlayer) > 0.0f) {
+							continue;
+						}
+						if (a->GetParentCell() != player->GetParentCell() || a->GetPosition().GetDistance(player->GetPosition()) > 600.0f) {
+							spdlog::info("{} ({:08X}) not by you after the door: put by you", a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", id);
+							a->MoveTo(player);
+						}
+					}
+				});
+			}).detach();
+		}
+	}
+
 	void GoInside(Shop& a_shop, RE::Actor* a_who, RE::FormID a_by)
 	{
 		Perf::Timed t("going in");
@@ -1644,11 +1709,14 @@ namespace Shops
 			}
 			return;
 		}
+		std::vector<RE::FormID> with;
 		if (a_who->IsPlayerRef()) {
 			spdlog::info("{}: going in (to {:08X})", a_shop.name, entry->GetFormID());
+			with = FollowersOf(a_who);
 		}
 		a_who->MoveTo(entry);
 		if (a_who->IsPlayerRef()) {
+			BringFollowers(with, entry, a_shop.name.c_str());
 			ShutDoorsSoon(a_shop.id);
 		}
 	}
@@ -1673,12 +1741,15 @@ namespace Shops
 			spdlog::error("{}: no way out: its front door and the marker outside are gone", a_shop.name);
 			return;
 		}
+		std::vector<RE::FormID> with;
 		if (a_who->IsPlayerRef()) {
 			spdlog::info("{}: going out (to {:08X})", a_shop.name, out->GetFormID());
+			with = FollowersOf(a_who);
 			Customers::SendAllHome();
 		}
 		a_who->MoveTo(out);
 		if (a_who->IsPlayerRef()) {
+			BringFollowers(with, out, a_shop.name.c_str());
 			ShutDoorsSoon(a_shop.id);
 		}
 	}
