@@ -3125,6 +3125,30 @@ namespace Customers
 			return race && !race->HasKeywordString("ActorTypeNPC");
 		}
 
+		// One of yours: a follower, teammate or summons, waiting for you or not. Followers told to wait aren't always
+		// teammates any more (follower mods, Serana), so anyone seen as yours is remembered; waiting (the game's
+		// WaitingForPlayer) or one who could follow you (not a wench) counts too. Never put out of the shop
+		std::unordered_set<RE::FormID> g_yours;
+		bool Yours(RE::Actor* a_a)
+		{
+			static auto* s_current = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E);    // Skyrim.esm: CurrentFollowerFaction
+			static auto* s_potential = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84D);  // Skyrim.esm: PotentialFollowerFaction
+			if (!a_a) {
+				return false;
+			}
+			if (a_a->IsPlayerTeammate() || a_a->IsCommandedActor() || (s_current && a_a->IsInFaction(s_current))) {
+				g_yours.insert(a_a->GetFormID());
+				return true;
+			}
+			if (g_yours.contains(a_a->GetFormID())) {
+				return true;
+			}
+			if (a_a->AsActorValueOwner()->GetActorValue(RE::ActorValue::kWaitingForPlayer) > 0.0f) {
+				return true;
+			}
+			return s_potential && a_a->IsInFaction(s_potential) && !Wench(a_a);
+		}
+
 		void KeepOutWrongSex(Shops::Shop& a_s, float a_dt)
 		{
 			static float s_check = 0.0f;
@@ -3136,6 +3160,12 @@ namespace Customers
 			auto*     player = RE::PlayerCharacter::GetSingleton();
 			auto*     pl = RE::ProcessLists::GetSingleton();
 			auto*     room = player ? player->GetParentCell() : nullptr;
+			if (pl) {
+				for (auto& h : pl->highActorHandles) {
+					auto ptr = h.get();
+					Yours(ptr.get());  // (your followers, wherever they are: remembered as yours, for when they wait)
+				}
+			}
 			if (!pl || !room || !room->IsInteriorCell()) {
 				LetBackIn();  // (you've left the shop)
 				return;
@@ -3147,18 +3177,18 @@ namespace Customers
 				// (and anyone else: nobody but customers, your hands and your own is in the shop's room. Someone come in on
 				// their own, or back in after their visit by their own plans (the Immersive Wenches' wenches, who keep to
 				// any tavern they're in, stayed in yours for good), is put back outside)
-				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || a->IsPlayerTeammate() || IsCustomer(a) ||
-					Staff::IsHired(a) || Workshop::IsMannequin(a) || Bard::Is(a)) {
+				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || IsCustomer(a) || Staff::IsHired(a) ||
+					Workshop::IsMannequin(a) || Bard::Is(a)) {
 					continue;
 				}
-				if (auto* f = RE::TESForm::LookupByID<RE::TESFaction>(0x0005C84E); f && a->IsInFaction(f)) {
-					continue;  // (a follower of yours)
+				if (Yours(a)) {
+					continue;  // (a follower of yours, waiting or not)
 				}
 				out.push_back(a);
 			}
 			for (auto* a : out) {
 				const bool again = std::find(g_keptOut.begin(), g_keptOut.end(), a->GetFormID()) != g_keptOut.end();
-				Log(fmt::format("{} ({:08X}) came in{}, but {}: put back outside and held there",
+				spdlog::info(fmt::format("{} ({:08X}) came in{}, but {}: put back outside and held there",
 					a->GetDisplayFullName() ? a->GetDisplayFullName() : "?", a->GetFormID(), again ? " again" : "",
 					Animal(a) ? "no animals in the shop" : Wench(a) ? "no wenches" : WrongSex(a, who) ? (who == 1 ? "it's women only" : "it's men only") : "only customers come in"));
 				Shops::GoOutside(a_s, a);
