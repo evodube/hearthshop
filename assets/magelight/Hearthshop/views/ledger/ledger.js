@@ -241,8 +241,21 @@
 		return h;
 	}
 
+	// The tavern's cook: four to choose from; one keeps the kitchen at a time, and sells you food and drink
+	function cookSheet(s) {
+		if (!s.cooks || !s.cooks.length) return "";
+		let h = '<div class="groupt" style="margin-top:28px">' + esc(t("The cook")) + "<span>" + esc(tf("{gold} gold a day it's open, from the till: they keep the kitchen, and sell you food and drink", { gold: s.cookWage })) + "</span></div>";
+		h += '<div class="people">' + s.cooks.map((c) => {
+			const on = s.cook === c.i;
+			const btn = on ? '<button class="btn sm danger hold" data-hold="letCookGo" title="' + esc(t("Hold to let them go")) + '"><i class="fill"></i><span>' + esc(t("Let go")) + "</span></button>" : '<button class="btn gold sm" data-act="hireCook" data-v="' + c.i + '" data-ml-sound="itmgolddownsd">' + esc(s.cook >= 0 ? t("Cook here instead") : t("Hire")) + "</button>";
+			return '<div class="person' + (on ? " on" : "") + '"><div class="ph">' + (c.id ? portrait(c) : SIL[c.female ? "f" : "m"]) + '</div><div class="bd"><div class="nm">' + esc(c.name) + '</div><div class="wg">' + esc(c.people + " \u00b7 " + (c.female ? t("Female") : t("Male"))) + (on ? " \u00b7 " + esc(t("Cooking here")) : "") + "</div>" + btn + "</div></div>";
+		}).join("") + "</div>";
+		if (s.cookOwed > 0) h += '<div class="alert mt">' + ico("warn") + '<div class="grow">' + esc(tf("Pay overdue {days} days ({gold} gold): paid from the till as soon as there's enough. Over a week without pay and they leave.", { days: s.cookUnpaid, gold: s.cookOwed })) + "</div></div>";
+		return h;
+	}
+
 	function pageHand(s) {
-		return pageHandOnly(s) + bardSheet(s);
+		return pageHandOnly(s) + bardSheet(s) + cookSheet(s);
 	}
 	function pageHandOnly(s) {
 		let h = "";
@@ -422,7 +435,9 @@
 					tf("On the tavern's {page} page, under {bard}, pick one of the four and click {hire}. You can do it from anywhere.", { page: "<b>" + esc(t("Hired hand")) + "</b>", bard: "<b>" + esc(t("The bard")) + "</b>", hire: "<b>" + esc(t("Hire")) + "</b>" }),
 					esc(t("The first day's pay is taken as you hire them; after that, 100 gold for each day the tavern was open, from the till.")),
 					esc(t("Short in the till, the pay is owed; over a week without pay and they leave.")),
-				]) },
+				]) +
+				P(esc(t("A tavern can have a cook too, on the same page under The cook (60 gold a day). They keep to the kitchen by its fire: put a cooking spit or pot there and they'll use it."))) +
+				tip(esc(t("Talk to the cook, or to the tavern's hired hand, as you would an innkeeper: \"What have you got for sale?\" for food and drink (what you pay goes in the till), and the rumors going round."))) },
 			{ ic: "coin", title: t("Money"), body: () =>
 				steps([
 					esc(t("Each shop's sales go in its own till. Collect it on the shop's Counting Table page.")),
@@ -755,14 +770,16 @@
 		// (clicks, these: they'd been put with the held buttons' (HOLD), where a click never finds them)
 		payHand: (el) => { act("PayHand", { id: +el.dataset.id }); },
 		hireBard: (el) => { act("HireBard", { v: +el.dataset.v }); },
+		hireCook: (el) => { act("HireCook", { v: +el.dataset.v }); },
 	};
 	const HOLD = {
 		letBardGo: () => { const s = shop(); const b = s.bards && s.bards.find((x) => x.i === s.bard); act("LetBardGo"); if (b) toast(tf("Let {name} go", { name: b.name })); },
+		letCookGo: () => { const s = shop(); const c = s.cooks && s.cooks.find((x) => x.i === s.cook); act("LetCookGo"); if (c) toast(tf("Let {name} go", { name: c.name })); },
 		letGo: (el) => { const s = shop(); const h = s.hires[0]; act("LetGo", { id: +el.dataset.id }); toast(tf("Let {name} go", { name: h ? h.name : "" })); },
 		removePiece: (el) => { const s = shop(); act("RemovePiece", { id: +el.dataset.id }); s.furniture = s.furniture.filter((x) => x.id !== +el.dataset.id); s.yard = s.yard.filter((x) => x.id !== +el.dataset.id); if (s.look && s.look.id === +el.dataset.id) s.look = null; toast(t("Put away: what was in it is in your pack")); },
 		pack: () => { const s = shop(); act("Pack"); toast(tf("{shop} is packed away. Set it up again from the ledger.", { shop: s.name })); },
 	};
-	const HOLD_SOUND = { letGo: "itmnoteclose", letBardGo: "itmnoteclose", removePiece: "itmclothingdownsd", pack: "itmbookclosesd" };
+	const HOLD_SOUND = { letGo: "itmnoteclose", letBardGo: "itmnoteclose", letCookGo: "itmnoteclose", removePiece: "itmclothingdownsd", pack: "itmbookclosesd" };
 
 	// hover sounds, played here and not by Magelight's data-ml-sound-hover: the page is drawn again as the game sends
 	// it (and after every click), which put a new element under a still mouse, and Magelight played the hover sound

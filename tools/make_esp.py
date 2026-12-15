@@ -520,6 +520,14 @@ def build(p, picks, out_esp, out_h):
         ids.pinned.add(int(ln["id"], 16))
     for b in (picks.get("bards") or {}).get("list", []):
         ids.pinned.add(int(b["id"], 16))
+    ck = picks.get("cooks") or {}
+    for key in ("vendor_faction", "chest", "package"):
+        if key in ck:
+            ids.pinned.add(int(ck[key]["id"], 16))
+    if "chest" in ck:
+        ids.pinned.add(int(ck["chest"]["ref"], 16))
+    for c in ck.get("list", []):
+        ids.pinned.add(int(c["id"], 16))
     tops = {"NPC_": [], "GLOB": [], "STAT": [], "DOOR": [], "CONT": [], "ACTI": [], "FURN": [], "NAVI": [], "LIGH": [], "FACT": [], "PACK": [], "QUST": [], "BOOK": [], "DLBR": []}
     dials = []  # (DIAL record, its INFOs)
     cells = []  # (cell record, persistent refs, temporary refs)
@@ -1500,6 +1508,113 @@ def build(p, picks, out_esp, out_h):
         bards_h.append((r.formid, female, b["name"], b["people"]))
         print(f"bard: {b['name']} {r.formid & 0xFFFFFF:03X} ({b['people']}, from {b['from']}, looks {b['face']})")
 
+    # ---- the tavern's cooks: each a copy of one of the game's innkeepers (their outfit, class), looks, people and voice
+    # from another of the game's people (Use Traits), unique and protected, no scripts, no home, no crime faction. In
+    # the game's innkeeper and merchant factions (its own innkeeper lines: "What have you got for sale?", the rumors)
+    # and the tavern's vendor faction (its wares: the inn's food and drink, from a chest of Hearthshop's own). Their
+    # package: a sandbox round their linked ref (the kitchen's fire: the DLL links them to it)
+    cooks_h = []
+    cook_h = {}
+    ck = picks.get("cooks")
+    if ck:
+        JOB_INNKEEPER, JOB_MERCHANT, INNKEEPER_WARES = 0x0005091B, 0x00051596, 0x000914F0
+        chest_src = find_raw(p, "CONT", int(ck["chest"]["from"], 16))
+        pk_src = find_raw(p, "PACK", int(ck["package"]["from"], 16))
+        settle = next((c for c in cells if c[0].get("EDID") == zstr("HS_SettleRoom")), None)
+        if chest_src is None or pk_src is None or settle is None:
+            print("!! cooks: Skyrim.esm's chest or package, or the settle room, not found: no cooks")
+            ck = None
+    if ck:
+        # the chest (its food, drink and gold; respawns), out of sight under the settle room
+        chest_id = OWN | int(ck["chest"]["id"], 16)
+        c = chest_src.copy(chest_id)
+        drop = {int(x, 16) for x in ck["chest"].get("drop", [])}
+        subs = []
+        for sb in c.subs:
+            if sb.tag == "EDID":
+                sb.data = zstr(ck["chest"]["edid"])
+            elif sb.tag == "CNTO" and struct.unpack_from("<I", sb.data, 0)[0] in drop:
+                continue
+            subs.append(sb)
+        n_items = sum(1 for sb in subs if sb.tag == "CNTO")
+        for sb in subs:
+            if sb.tag == "COCT":
+                sb.data = struct.pack("<I", n_items)
+        c.subs = subs
+        tops["CONT"].append(c)
+        chest_ref = OWN | int(ck["chest"]["ref"], 16)
+        settle[1].append(Record("REFR", PERSISTENT, chest_ref, [Sub("EDID", zstr(ck["chest"]["edid"] + "Ref")), Sub("NAME", struct.pack("<I", chest_id)),
+                                                                Sub("DATA", struct.pack("<6f", 0.0, 0.0, -2000.0, 0.0, 0.0, 0.0))]))
+        # the vendor faction: the innkeepers' wares (food, raw food), any hour, near self; hidden, no crime
+        vf = ck["vendor_faction"]
+        vend_id = OWN | int(vf["id"], 16)
+        tops["FACT"].append(Record("FACT", 0, vend_id, [
+            Sub("EDID", zstr(vf["edid"])),
+            Sub("DATA", struct.pack("<I", 0x4000 | 0x1)),  # (a vendor; hidden from the player)
+            Sub("CRVA", bytes(20)),
+            Sub("VEND", struct.pack("<I", INNKEEPER_WARES)),
+            Sub("VENC", struct.pack("<I", chest_ref)),
+            Sub("VENV", struct.pack("<HHHBBBBH", 0, 24, 0, 0, 0, 0, 0, 0)),  # (0 to 24: any hour; buys what it sells)
+            Sub("PLVD", struct.pack("<IIi", 12, 0, 0))]))  # (near self: wherever they are)
+        # the package: a sandbox round their linked ref, any time
+        pk = ck["package"]
+        r = pk_src.copy(OWN | int(pk["id"], 16))
+        psubs = []
+        for sb in r.subs:
+            if sb.tag == "EDID":
+                sb.data = zstr(pk["edid"])
+            elif sb.tag == "PSDT":
+                sb.data = struct.pack("<bbBbb3si", -1, -1, 0, -1, -1, b"\0\0\0", 0)  # (any day, any hour)
+            elif sb.tag == "PLDT":
+                sb.data = struct.pack("<IIi", *pk["location"])  # (round the linked ref)
+            elif sb.tag in ("CTDA", "CITC", "CIS1", "CIS2", "VMAD"):
+                continue
+            psubs.append(sb)
+        r.subs = psubs
+        tops["PACK"].append(r)
+        cook_pack = r.formid
+        cook_h = {"vendor": vend_id, "chest": chest_ref, "package": cook_pack}
+        for b in ck.get("list", []):
+            src = find_raw(p, "NPC_", int(b["from"], 16))
+            face = find_raw(p, "NPC_", int(b["face"], 16))
+            if src is None or face is None:
+                print("!! cook", b["name"], ": Skyrim.esm's", b["from"] if src is None else b["face"], "not found")
+                continue
+            r = src.copy(OWN | int(b["id"], 16))
+            female = bool(struct.unpack_from("<I", face.get("ACBS"), 0)[0] & 0x1)
+            subs = []
+            for sb in r.subs:
+                if sb.tag in ("VMAD", "SNAM", "CNTO", "COCT", "PKID", "CRIF", "INAM", "SPCT", "SPLO", "PRKR", "PRKZ", "KSIZ", "KWDA", "TPLT"):
+                    continue
+                if sb.tag == "EDID":
+                    sb.data = zstr(b["edid"])
+                elif sb.tag == "FULL":
+                    sb.data = zstr(b["name"])
+                elif sb.tag == "ACBS":
+                    d = bytearray(sb.data)
+                    fl = struct.unpack_from("<I", d, 0)[0]
+                    fl = (fl & ~0x1 & ~0x8) | (0x1 if female else 0) | 0x20 | 0x800  # (her or his sex; no respawn; unique, protected)
+                    struct.pack_into("<I", d, 0, fl)
+                    struct.pack_into("<H", d, 18, 0x0001)  # (template: Use Traits)
+                    sb.data = bytes(d)
+                elif sb.tag == "VTCK":
+                    sb.data = face.get("VTCK")
+                elif sb.tag == "RNAM":
+                    sb.data = face.get("RNAM")
+                subs.append(sb)
+                if sb.tag == "ACBS":
+                    # JobInnkeeperFaction, JobMerchantFaction, the tavern's vendor faction (rank 0)
+                    subs += [Sub("SNAM", struct.pack("<Ib3s", f, 0, b"\0\0\0")) for f in (JOB_INNKEEPER, JOB_MERCHANT, vend_id)]
+                if sb.tag == "VTCK":
+                    subs.append(Sub("TPLT", struct.pack("<I", int(b["face"], 16))))
+                if sb.tag == "AIDT":
+                    subs.append(Sub("PKID", struct.pack("<I", cook_pack)))
+            r.subs = subs
+            tops["NPC_"].append(r)
+            cooks_h.append((r.formid, female, b["name"], b["people"]))
+            print(f"cook: {b['name']} {r.formid & 0xFFFFFF:03X} ({b['people']}, from {b['from']}, looks {b['face']})")
+        print(f"cooks: the tavern's wares {vend_id & 0xFFFFFF:03X} (chest {chest_id & 0xFFFFFF:03X}, at {chest_ref & 0xFFFFFF:03X}, {n_items} lists), package {cook_pack & 0xFFFFFF:03X}")
+
     # ---- write
     recs = []
     payload = b""
@@ -1593,6 +1708,14 @@ def build(p, picks, out_esp, out_h):
     L.append("\t\tconst char*   name;")
     L.append("\t\tconst char*   people;")
     L.append("\t};")
+    L.append(f"\tinline constexpr Bard kCooks[{max(1, len(cooks_h))}] = {{")
+    for fid, fem, nm, people in cooks_h:
+        L.append(f'\t\t{{ 0x{fid & 0xFFFFFF:03X}, {"true" if fem else "false"}, "{nm}", "{people}" }},')
+    if not cooks_h:
+        L.append("\t\t{},")
+    L.append("\t};")
+    L.append(f"\tinline constexpr std::uint32_t kTavernVendor = 0x{cook_h.get('vendor', 0) & 0xFFFFFF:03X};  // FACT: the tavern's wares (the cook's, the tavern hand's)")
+    L.append(f"\tinline constexpr std::uint32_t kTavernChest = 0x{cook_h.get('chest', 0) & 0xFFFFFF:03X};  // REFR: their merchant chest")
     L.append(f"\tinline constexpr Bard kBards[{max(1, len(bards_h))}] = {{")
     for fid, fem, nm, people in bards_h:
         L.append(f'\t\t{{ 0x{fid & 0xFFFFFF:03X}, {"true" if fem else "false"}, "{nm}", "{people}" }},')

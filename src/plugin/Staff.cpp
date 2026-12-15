@@ -2,6 +2,7 @@
 // Copyright (C) 2026 evodube. GPL-3.0 (LICENSE.txt).
 #include "Staff.h"
 #include "Bard.h"
+#include "Cook.h"
 
 #include "Chatter.h"
 #include "Config.h"
@@ -1185,6 +1186,7 @@ namespace Staff
 			const char* no = a->IsDead()                                            ? "dead" :
 			                 a->IsChild()                                           ? "a child" :
 			                 Bard::Is(a)                                            ? "the tavern's bard" :
+			                 Cook::Is(a)                                            ? "the tavern's cook" :
 			                 !race || !race->HasKeywordString("ActorTypeNPC")       ? "not a person" :
 			                 a->IsPlayerTeammate() || a->IsCommandedActor()         ? "with you" :
 			                 a->IsInCombat()                                        ? "fighting" :

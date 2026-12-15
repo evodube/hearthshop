@@ -3,6 +3,7 @@
 #include "WebUi.h"
 
 #include "Bard.h"
+#include "Cook.h"
 
 #include "Config.h"
 #include "Customers.h"
@@ -565,6 +566,22 @@ namespace WebUi
 						j.EndArr().EndObj();
 					}
 					j.EndArr();
+					// the cook: who's in the kitchen, and the four to choose from
+					j.KI("cook", s.cook).KI("cookWage", Cook::kWage).KI("cookUnpaid", s.cookOwed > 0 ? s.cookUnpaid : 0).KI("cookOwed", s.cookOwed);
+					j.K("cooks").Arr();
+					for (int i = 0; i < static_cast<int>(std::size(EspIds::kCooks)); ++i) {
+						const auto& c = EspIds::kCooks[i];
+						if (!c.npc || (Config::Get().customerSex != 0 && (Config::Get().customerSex == 1) != c.female && s.cook != i)) {
+							continue;
+						}
+						j.Obj().KI("i", i).KS("name", c.name).KS("people", Lang::T(c.people)).KS("voice", Cook::VoiceOf(i)).KB("female", c.female);
+						if (s.cook == i && s.cookRef) {
+							j.KI("id", s.cookRef);
+							people[s.cookRef] = true;
+						}
+						j.EndObj();
+					}
+					j.EndArr();
 				}
 				std::string notReady;
 				const bool  ready = s.hires.empty() && !s.packed ? Staff::ReadyForHand(s, notReady) : true;
@@ -850,6 +867,12 @@ namespace WebUi
 				}
 			} else if (k == "LetBardGo") {
 				Bard::LetGo(*s);
+			} else if (k == "HireCook") {
+				if (!Cook::Hire(*s, v, why)) {
+					Toast(why, "warn");
+				}
+			} else if (k == "LetCookGo") {
+				Cook::LetGo(*s);
 			} else if (k == "PayHand") {
 				spdlog::info("Ledger page: pay {:08X} what's owed, at {} (you {})", id, s->name, Shops::Current() == s ? "there" : "away");
 				if (!Staff::PayOwed(*s, id, why)) {

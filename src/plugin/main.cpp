@@ -30,6 +30,7 @@
 #include "World.h"
 #include "Staff.h"
 #include "Bard.h"
+#include "Cook.h"
 #include "Talk.h"
 #include "Terrain.h"
 #include "WebUi.h"
@@ -167,6 +168,7 @@ namespace
 			{
 				Perf::Timed u("bard (each frame)");
 				Bard::Tick(dt);
+				Cook::Tick(dt);
 			}
 			{
 				Perf::Timed u("flyers (each frame)");
@@ -443,6 +445,7 @@ namespace
 		Placement::Cancel();
 		Staff::Forget();
 		Bard::Forget();
+		Cook::Forget();
 		Shops::Revert(a_i);
 		Terrain::Clear();
 		Display::Revert();
@@ -467,6 +470,7 @@ namespace
 			InstallUpdateHook();
 			Customers::InstallServeHooks();  // (talking to a customer waiting at the counter serves them)
 			Flyers::Install();               // (a flyer's text, and the line to give one)
+			Cook::Install();                 // (what you pay the tavern's cook or hand goes in the till)
 			Chatter::Install();              // (the chatter log: each line said, to its subtitle going)
 			Talk::Index();                   // (which of the shops' lines each voice has: from the voice archives)
 			if (auto* ui = RE::UI::GetSingleton()) {

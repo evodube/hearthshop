@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 25;
+	constexpr std::uint32_t kShopsVersion = 26;
 
 	namespace
 	{
@@ -2308,6 +2308,12 @@ namespace Shops
 			for (const int d : s.openDays) {
 				W(a_i, static_cast<std::int32_t>(d));
 			}
+			// version 26: the tavern's cook, where they are, their pay
+			W(a_i, static_cast<std::int32_t>(s.cook));
+			W(a_i, s.cookRef);
+			W(a_i, static_cast<std::int32_t>(s.cookPaidDay));
+			W(a_i, static_cast<std::int32_t>(s.cookUnpaid));
+			W(a_i, static_cast<std::int32_t>(s.cookOwed));
 		}
 	}
 
@@ -2615,6 +2621,19 @@ namespace Shops
 						since = since < 0 ? s.bardPaidDay : (std::min)(since, s.bardPaidDay);
 					}
 					s.openFrom = since;
+				}
+				if (std::int32_t c = -1; ok && a_version >= 26 && (ok = R(a_i, c))) {
+					s.cook = c >= 0 && c < static_cast<int>(std::size(EspIds::kCooks)) ? c : -1;
+					RE::FormID    id = 0, now = 0;
+					std::int32_t  d = -1, u = 0, o = 0;
+					if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
+						s.cookRef = now;
+					}
+					if (ok && (ok = R(a_i, d) && R(a_i, u) && R(a_i, o))) {
+						s.cookPaidDay = d;
+						s.cookUnpaid = (std::max)(0, static_cast<int>(u));
+						s.cookOwed = (std::max)(0, static_cast<int>(o));
+					}
 				}
 				s.state.staff = static_cast<int>(s.hires.size());
 				if (!ok) {

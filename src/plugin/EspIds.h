@@ -114,6 +114,14 @@ namespace EspIds
 		const char*   name;
 		const char*   people;
 	};
+	inline constexpr Bard kCooks[4] = {
+		{ 0xF49, true, "Ingrid", "Nord" },
+		{ 0xF4A, true, "Rashida", "Redguard" },
+		{ 0xF4B, false, "Gaius", "Imperial" },
+		{ 0xF4C, false, "Remy", "Breton" },
+	};
+	inline constexpr std::uint32_t kTavernVendor = 0xF45;  // FACT: the tavern's wares (the cook's, the tavern hand's)
+	inline constexpr std::uint32_t kTavernChest = 0xF47;  // REFR: their merchant chest
 	inline constexpr Bard kBards[4] = {
 		{ 0xF3A, true, "Sigrid", "Nord" },
 		{ 0xF3B, true, "Aurelia", "Imperial" },

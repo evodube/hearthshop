@@ -7,6 +7,7 @@
 #include "Ledger.h"
 
 #include "Bard.h"
+#include "Cook.h"
 #include "WebUi.h"
 
 #include "Config.h"
@@ -493,6 +494,32 @@ namespace Ledger
 						}
 					} else if (Theme::Button(Lang::T("Hire"), ImVec2(0, S(30.0f)), true)) {
 						if (std::string why; !Bard::Hire(s, i, why)) {
+							Flash(why);
+						}
+					}
+					ImGui::PopID();
+				}
+				// ---- the tavern's cook
+				ImGui::Dummy(ImVec2(0, S(10.0f)));
+				Theme::SectionLabel(Lang::T("The cook"));
+				Soft(Lang::F("{gold} gold a day it's open, from the till: they keep the kitchen, and sell you food and drink", fmt::arg("gold", Cook::kWage)).c_str());
+				for (int i = 0; i < static_cast<int>(std::size(EspIds::kCooks)); ++i) {
+					const auto& c = EspIds::kCooks[i];
+					if (!c.npc) {
+						continue;
+					}
+					ImGui::PushID(2000 + i);
+					ImGui::AlignTextToFramePadding();
+					ImGui::TextUnformatted(fmt::format("{}  -  {}, {}{}", c.name, Lang::T(c.people), c.female ? Lang::T("Female") : Lang::T("Male"),
+						s.cook == i ? std::string("  (") + Lang::T("Cooking here") + ")" : std::string())
+											   .c_str());
+					ImGui::SameLine();
+					if (s.cook == i) {
+						if (Theme::Button(Lang::T("Let go"), ImVec2(0, S(30.0f)))) {
+							Cook::LetGo(s);
+						}
+					} else if (Theme::Button(Lang::T("Hire"), ImVec2(0, S(30.0f)), true)) {
+						if (std::string why; !Cook::Hire(s, i, why)) {
 							Flash(why);
 						}
 					}

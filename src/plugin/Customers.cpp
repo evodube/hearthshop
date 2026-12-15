@@ -14,6 +14,7 @@
 #include "Staff.h"
 #include "Talk.h"
 #include "Bard.h"
+#include "Cook.h"
 #include "Perf.h"
 #include "World.h"
 #include "Workshop.h"
@@ -3178,7 +3179,7 @@ namespace Customers
 				// their own, or back in after their visit by their own plans (the Immersive Wenches' wenches, who keep to
 				// any tavern they're in, stayed in yours for good), is put back outside)
 				if (!a || a->IsPlayerRef() || a->GetParentCell() != room || a->IsDead() || IsCustomer(a) || Staff::IsHired(a) ||
-					Workshop::IsMannequin(a) || Bard::Is(a)) {
+					Workshop::IsMannequin(a) || Bard::Is(a) || Cook::Is(a)) {
 					continue;
 				}
 				if (Yours(a)) {
@@ -3219,8 +3220,8 @@ namespace Customers
 			if (Wench(a_a)) {
 				return false;  // (the Immersive Wenches': they keep to taverns, and stayed in yours)
 			}
-			if (Bard::Is(a_a)) {
-				return false;  // (the tavern's bard: playing)
+			if (Bard::Is(a_a) || Cook::Is(a_a)) {
+				return false;  // (the tavern's bard, playing; its cook, in the kitchen)
 			}
 			if (Guarding(a_a)) {
 				return false;  // (someone's bodyguard: they stay with them)
@@ -7138,6 +7139,9 @@ namespace Customers
 		}
 		if (Bard::Is(a_a)) {
 			return "your tavern's bard";
+		}
+		if (Cook::Is(a_a)) {
+			return "your tavern's cook";
 		}
 		if (Workshop::IsMannequin(a_a)) {
 			return "a mannequin";
