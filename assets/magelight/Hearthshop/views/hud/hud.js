@@ -31,7 +31,10 @@
 		if (!B || !B.bar) { bar.className = ""; }
 		else {
 			bar.className = "on";
-			if (!$("crumbs")) bar.innerHTML = '<div class="crumbs" id="crumbs"></div><div class="strip" id="strip"></div><div id="tgt"></div>';
+			if (!$("crumbs")) bar.innerHTML = '<div class="crumbs" id="crumbs"></div><div class="cost" id="cost"></div><div class="strip" id="strip"></div><div id="tgt"></div>';
+			// what the picked piece costs to build (Settings: Materials): needed (you have), short ones marked
+			const co = (B.cost || []).map(([n, need, have]) => '<span class="' + (have < need ? "short" : "") + '"><b>' + need + "</b> " + esc(n) + " <small>(" + have + ")</small></span>").join("");
+			if ($("cost").innerHTML !== co) $("cost").innerHTML = co;
 			const ch = (B.crumbs || []).map((c, i) => (i ? "<i></i>" : "") + (i ? "<span>" : "<b>") + esc(c) + (i ? "</span>" : "</b>")).join("") + (B.pos ? "<em>" + esc(B.pos) + "</em>" : "");
 			if ($("crumbs").innerHTML !== ch) $("crumbs").innerHTML = ch;
 			const strip = $("strip");

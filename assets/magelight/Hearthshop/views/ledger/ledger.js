@@ -397,6 +397,7 @@
 					esc(t("Things that hang go on the wall you aim at, right where the crosshair is; chandeliers hang from the ceiling.")),
 					tf("To move something, look at it and press {p}; to put it away, {x} twice (what's in it goes to your pack).", { p: kb("barPickUpKey", t("your activate key")), x: kb("barRemoveKey", t("its key (unset: see Keys)")) }),
 				]) + P(esc(t("Every shop needs a main counter (Counters), a Shop Chest (Storage), and shelves or tables for the goods. A tavern needs only the main counter and the Shop Chest, and opens only with a hired hand. Outside, the yard around the shop can be furnished the same way."))) +
+				(S.cfg.materials ? P(esc(t("Furniture costs materials to build, as in Hearthfire: sawn logs and nails for wood, iron ingots, quarried stone, clay, glass, linen and leather, hinges, locks and iron fittings, more for bigger pieces. The bar shows what the picked piece needs and what you have; it comes from your pack as you put it down, and goes back to your pack when you put it away. Moving a piece is free, and so are natural things and small clutter. Turn it off in Settings."))) : "") +
 				tip(tf("Hold {key} for free placement: no snapping, and goods go just where you aim.", { key: kb("freeKey", t("its key (unset: see Keys)")) })) },
 			{ ic: "goods", title: t("Stocking the shelves"), body: () =>
 				steps([
@@ -481,6 +482,7 @@
 			sl("placeDistance", N("Furniture distance"), N("How far in front of you a piece appears."), 100, 800, 10, "n") +
 			sl("buildDistance", N("Shop distance"), N("How far in front of you a shop appears (700 is 10 m)."), 300, 3000, 50, "n") +
 			sw("snap", N("Snap furniture to a grid"), N("8 units and 15 degrees, so pieces line up.")) +
+			sw("materials", N("Furniture costs materials"), N("Furniture costs materials to build, as Hearthfire's does: sawn logs and nails, iron, stone, clay, glass, linen and leather, hinges and locks. From your pack; given back when a piece is put away. Natural things and small clutter are free.")) +
 			sl("yardSize", N("Yard size"), N("How far out from a shop's middle you can furnish outside (900 is 12.5 m)."), 600, 5000, 50, "n") +
 			sw("showYard", N("Show the yard's edge"), N("While you furnish outside: a line on the ground round it.")) +
 			(C.groundOk ? sw("shapeGround", N("Shape the ground to shops"), N("Under a shop the ground is level with its door, and blends into the land around it.")) : '<div class="setting"><div class="main"><div class="t">' + esc(t("Shape the ground to shops")) + '</div><div class="s warn">' + esc(t("Off: this game version's ground loading wasn't recognised (see Hearthshop.log).")) + "</div></div></div>") +

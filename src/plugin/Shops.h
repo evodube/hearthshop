@@ -110,6 +110,7 @@ namespace Shops
 		int            cookPaidDay = -1;      // the last day the cook was paid for (Cook::kWage a day)
 		int            cookUnpaid = 0;        // days the cook has gone unpaid (past Staff::kOverdueDays: they leave)
 		int            cookOwed = 0;          // gold owed the cook for them
+		std::vector<RE::FormID> built;        // pieces paid for in materials (Settings: Materials): given back when put away
 		float          groundReach = 350.0f;  // how far past its walls the ground is eased back into the land (350: 5 m, the most)
 		bool           packed = false;  // picked up: put away, set up again later from the ledger
 		// what customers asked for that wasn't out (Config orders): brought from your pack (the ledger) by the day it's

@@ -55,6 +55,12 @@ namespace Ledger
 		std::vector<BarCard>     cards;
 		int                      sel = 0;
 		std::string              empty;
+		struct Cost
+		{
+			std::string name;
+			int         need = 0, have = 0;
+		};
+		std::vector<Cost>        cost;         // the picked piece's materials (Settings: Materials): what it needs, what you have
 		bool                     hasTarget = false;
 		std::string              target;       // the piece you're looking at
 		std::vector<BarKey>      targetKeys;

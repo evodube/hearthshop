@@ -118,6 +118,7 @@ namespace Menu
 			c |= UI::SliderFloat(Lang::T("Furniture distance"), &v.placeDistance, 100.0f, 800.0f, "%.0f");
 			c |= UI::SliderFloat(Lang::T("Shop distance"), &v.buildDistance, 300.0f, 3000.0f, "%.0f");
 			c |= UI::Checkbox(Lang::T("Snap furniture to a grid"), &v.snap);
+			c |= UI::Checkbox(Lang::T("Furniture costs materials"), &v.materials);
 			c |= UI::Checkbox(Lang::T("Shape the ground to shops"), &v.shapeGround);
 			c |= UI::Checkbox(Lang::T("Settle the ground right away"), &v.settleNow);
 			Hint(Lang::T("Under a shop the ground is level with its door, blended into the land around it as far as its Business page says (5 m at most)."));

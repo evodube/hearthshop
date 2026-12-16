@@ -17,7 +17,7 @@ namespace Shops
 {
 	// the 'SHPS' record's version: the one written, and the newest read (one number, so the two never part again: 0.30.0
 	// wrote 18 while still reading up to 17, and a game saved since lost its shops as it loaded)
-	constexpr std::uint32_t kShopsVersion = 26;
+	constexpr std::uint32_t kShopsVersion = 27;
 
 	namespace
 	{
@@ -2399,6 +2399,11 @@ namespace Shops
 			W(a_i, static_cast<std::int32_t>(s.cookPaidDay));
 			W(a_i, static_cast<std::int32_t>(s.cookUnpaid));
 			W(a_i, static_cast<std::int32_t>(s.cookOwed));
+			// version 27: the pieces paid for in materials
+			W(a_i, static_cast<std::uint32_t>(s.built.size()));
+			for (const auto id : s.built) {
+				W(a_i, id);
+			}
 		}
 	}
 
@@ -2718,6 +2723,14 @@ namespace Shops
 						s.cookPaidDay = d;
 						s.cookUnpaid = (std::max)(0, static_cast<int>(u));
 						s.cookOwed = (std::max)(0, static_cast<int>(o));
+					}
+				}
+				if (std::uint32_t n = 0; ok && a_version >= 27 && (ok = R(a_i, n))) {
+					for (std::uint32_t k = 0; ok && k < n && k < 100000; ++k) {
+						RE::FormID id = 0, now = 0;
+						if ((ok = R(a_i, id)) && id && a_i->ResolveFormID(id, now)) {
+							s.built.push_back(now);
+						}
 					}
 				}
 				s.state.staff = static_cast<int>(s.hires.size());

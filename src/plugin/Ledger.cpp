@@ -5,6 +5,7 @@
 // title, tabs along the top (each shop, Buy a Shop, Settings at the right), the page on a panel below, key hints at the
 // foot.
 #include "Ledger.h"
+#include "Materials.h"
 
 #include "Bard.h"
 #include "Cook.h"
@@ -1029,6 +1030,9 @@ namespace Ledger
 			if (SetRow(Lang::T("Snap furniture to a grid"), Lang::T("8 units and 15 degrees, so pieces line up."))) {
 				toggle("##snap", &v.snap);
 			}
+			if (SetRow(Lang::T("Furniture costs materials"), Lang::T("Furniture costs materials to build, as Hearthfire's does: sawn logs and nails, iron, stone, clay, glass, linen and leather, hinges and locks. From your pack; given back when a piece is put away. Natural things and small clutter are free."))) {
+				toggle("##materials", &v.materials);
+			}
 			if (SetRow(Lang::T("Yard size"), Lang::T("Outside, round each shop: how far out each way from its middle you can furnish (900 is 12.5 m: 25 m across), and always 4 m past its walls. Right up to the building and on it."))) {
 				sliderF("##yard", &v.yardSize, 600.0f, 5000.0f, "%.0f");
 			}
@@ -1414,6 +1418,21 @@ namespace Ledger
 					title += "    " + m.pos;
 				}
 				centred(lf, lfs, cy - lfs - S(14.0f), Theme::Gold(), title);
+				// what the picked piece costs to build: what it needs (you have), short ones in red
+				if (!m.cost.empty()) {
+					float tw = 0.0f;
+					std::vector<std::pair<std::string, bool>> parts;
+					for (const auto& c : m.cost) {
+						parts.push_back({ fmt::format("{} {} ({})", c.need, c.name, c.have), c.have < c.need });
+						tw += bf->CalcTextSizeA(bfs, FLT_MAX, 0.0f, parts.back().first.c_str()).x + S(18.0f);
+					}
+					float x = mid - tw * 0.5f;
+					const float y = cy - lfs - bfs - S(24.0f);
+					for (const auto& [t, short_] : parts) {
+						dl->AddText(bf, bfs, ImVec2(x, y), short_ ? IM_COL32(232, 120, 100, 255) : IM_COL32(236, 222, 190, 255), t.c_str());
+						x += bf->CalcTextSizeA(bfs, FLT_MAX, 0.0f, t.c_str()).x + S(18.0f);
+					}
+				}
 				// the cards: the picked one and two either side
 				for (int k = -2; k <= 2; ++k) {
 					const int i = m.sel + k;
@@ -1587,6 +1606,13 @@ namespace Ledger
 					m.cards.push_back({ Lang::T(EspIds::kCatalog[i].name), 0, base ? base->GetFormID() : 0u, fmt::format("piece:{}", pieceGroup) });
 				}
 				m.sel = v.piece;
+				// what the picked one costs to build, and what you have (Settings: Materials)
+				if (v.piece >= 0 && v.piece < static_cast<int>(v.pieces.size())) {
+					for (const auto& c : Materials::CostOf(v.pieces[v.piece])) {
+						const char* nm = c.item ? c.item->GetName() : nullptr;
+						m.cost.push_back({ nm && *nm ? nm : "?", c.count, Materials::Have(c.item) });
+					}
+				}
 			}
 			m.crumbs.push_back(Lang::T("Workshop"));
 			if (v.level >= 1 && v.group < static_cast<int>(v.groups.size())) {

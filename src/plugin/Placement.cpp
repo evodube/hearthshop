@@ -10,6 +10,7 @@
 #include <tuple>
 #include "EspIds.h"
 #include "Ledger.h"
+#include "Materials.h"
 #include "Overlay.h"
 #include "Shops.h"
 #include "Terrain.h"
@@ -1583,6 +1584,11 @@ namespace Placement
 				Terrain::AfterChange(Terrain::Refresh());
 				break;
 			case Purpose::Furniture:
+				if (!Materials::CostOf(p.catalog).empty() && Materials::Take(p.catalog)) {
+					if (auto* s = Shops::Furnishing()) {
+						s->built.push_back(ref->GetFormID());  // (paid for: its materials back when it's put away)
+					}
+				}
 				Workshop::Placed(ref);
 				if (auto* s = Shops::Furnishing()) {
 					PlaceParts(*s, ref);  // (a lamp post's light, a fire pit's fire)
@@ -2106,6 +2112,10 @@ namespace Placement
 			}
 		}
 		Display::Clear(a_id);
+		if (std::find(s->built.begin(), s->built.end(), a_id) != s->built.end()) {
+			Materials::GiveBack(Materials::CatalogOf(a_ref));  // (paid for in materials: back in your pack)
+			std::erase(s->built, a_id);
+		}
 		s->furniture.erase(std::remove(s->furniture.begin(), s->furniture.end(), a_id), s->furniture.end());
 		s->names.erase(a_id);
 		s->yard.erase(std::remove(s->yard.begin(), s->yard.end(), a_id), s->yard.end());
@@ -2515,6 +2525,12 @@ namespace Placement
 					World::Notify(why);
 					return;
 				}
+			}
+			// a new piece: its materials, from your pack (Settings: Materials). Short: held in your hand still
+			if (std::string why; g_preview->purpose == Purpose::Furniture && !Materials::CanAfford(g_preview->catalog, &why)) {
+				World::Notify(why);
+				RE::PlaySound("UIMenuCancel");
+				return;
 			}
 			Finish(true);
 		} else if (a_button == 1) {

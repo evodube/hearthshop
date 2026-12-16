@@ -61,6 +61,7 @@ namespace Config
 		float buildDistance = 700.0f;    // shops: their near side, in front of you (700 = 10 m)
 		float rotateStep = 15.0f;        // degrees a turn (the wheel and the arrow keys)
 		bool  snap = true;               // furniture snaps to 15 degrees and 8 units
+		bool  materials = true;          // furniture costs materials to build (Materials), from your pack
 		float yardSize = 900.0f;         // the yard round a shop you can furnish outside: out this far each way (12.5 m: 25 m across)
 		bool  showYard = true;           // its edge drawn on the ground while furnishing outside
 		bool  shapeGround = true;        // the ground meets each shop: level with its doorstep under it, blended out

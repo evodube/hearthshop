@@ -115,6 +115,7 @@ namespace Config
 		v.buildDistance = std::clamp(Float("Placement", "ShopDistance", v.buildDistance), 300.0f, 3000.0f);
 		v.rotateStep = std::clamp(Float("Placement", "TurnStep", v.rotateStep), 1.0f, 90.0f);
 		v.snap = Bool("Placement", "Snap", v.snap);
+		v.materials = Bool("Placement", "Materials", v.materials);
 		v.yardSize = std::clamp(Float("Placement", "YardSize", v.yardSize), 600.0f, 5000.0f);
 		v.showYard = Bool("Placement", "ShowYard", v.showYard);
 		v.shapeGround = Bool("Placement", "ShapeGround", v.shapeGround);
@@ -188,6 +189,7 @@ namespace Config
 		PutF("Placement", "ShopDistance", v.buildDistance);
 		PutF("Placement", "TurnStep", v.rotateStep);
 		PutB("Placement", "Snap", v.snap);
+		PutB("Placement", "Materials", v.materials);
 		PutF("Placement", "YardSize", v.yardSize);
 		PutB("Placement", "ShowYard", v.showYard);
 		PutB("Placement", "ShapeGround", v.shapeGround);
