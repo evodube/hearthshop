@@ -43,6 +43,8 @@ namespace sim
 			{ 250, 1200, 1.45f, 5, { 0.6f, 0.6f, 1.5f, 1.8f, 0.8f, 0.6f, 0.4f, 0.8f, 1.0f, 1.3f, 0.8f, 0.8f, 0.2f, 0.6f, 1.0f, 0.3f, 0.4f } },  // Noble
 			{ 120, 700, 1.20f, 4, { 1.6f, 1.6f, 0.5f, 0.7f, 1.7f, 1.4f, 0.8f, 0.8f, 0.9f, 0.9f, 1.5f, 1.5f, 0.6f, 0.6f, 1.5f, 0.8f, 0.9f } },   // Adventurer
 			{ 60, 400, 0.90f, 3, { 0.8f, 0.6f, 0.8f, 1.2f, 1.2f, 1.2f, 1.5f, 1.0f, 0.9f, 0.6f, 0.6f, 1.0f, 0.8f, 1.0f, 0.8f, 0.9f, 1.0f } },    // Khajiit: haggle hard
+			{ 80, 500, 1.05f, 4, { 1.0f, 1.0f, 0.5f, 0.4f, 0.6f, 0.3f, 0.4f, 0.9f, 1.0f, 0.4f, 0.2f, 0.3f, 2.2f, 0.8f, 0.2f, 1.8f, 1.9f } },    // Smith: raw stuff
+			{ 60, 450, 1.10f, 3, { 0.3f, 0.3f, 0.8f, 0.8f, 1.5f, 1.0f, 1.9f, 0.8f, 0.8f, 1.9f, 1.6f, 1.4f, 0.2f, 0.6f, 1.8f, 0.6f, 0.4f } },    // Scholar: learning, and the makings of potions
 		};
 
 		float Uniform(std::mt19937& a_rng, float a_lo, float a_hi) { return std::uniform_real_distribution<float>(a_lo, a_hi)(a_rng); }
@@ -122,7 +124,7 @@ namespace sim
 
 	const char* CustomerName(CustomerKind a_k)
 	{
-		static const char* names[kCustomerKinds] = { LANG_N("Local"), LANG_N("Traveler"), LANG_N("Noble"), LANG_N("Adventurer"), LANG_N("Khajiit trader") };
+		static const char* names[kCustomerKinds] = { LANG_N("Local"), LANG_N("Traveler"), LANG_N("Noble"), LANG_N("Adventurer"), LANG_N("Khajiit trader"), LANG_N("Smith"), LANG_N("Scholar") };
 		const int i = static_cast<int>(a_k);
 		return i >= 0 && i < kCustomerKinds ? names[i] : LANG_N("Customer");
 	}
@@ -199,16 +201,33 @@ namespace sim
 		return p.trafficPerHour * time * rep * variety * fullness * price * std::clamp(a_shop.wealth, 0.4f, 1.6f) * staff * std::clamp(a_shop.word, 1.0f, 1.6f);
 	}
 
+	float KindAppeal(const ShopState& a_shop, CustomerKind a_kind)
+	{
+		const float rep = ClampRep(a_shop.reputation) / 100.0f;
+		const auto  k = a_shop.kind;
+		switch (a_kind) {
+		case CustomerKind::Noble:  // (richer towns and better shops draw nobles)
+			return (0.6f + 0.8f * rep * a_shop.wealth) * (k == ShopKind::Jewelry || k == ShopKind::Clothing ? 2.0f : 1.0f);
+		case CustomerKind::Adventurer:
+			return (0.8f + 0.5f * rep) * (k == ShopKind::Blacksmith || k == ShopKind::Alchemy ? 1.8f : 1.0f);
+		case CustomerKind::Smith:
+			return k == ShopKind::Blacksmith ? 3.0f : k == ShopKind::GeneralGoods ? 1.5f : k == ShopKind::Jewelry ? 0.4f : 0.7f;
+		case CustomerKind::Scholar:
+			return k == ShopKind::Alchemy ? 2.5f : k == ShopKind::Jewelry ? 1.5f : k == ShopKind::Blacksmith ? 0.4f : 0.9f;
+		case CustomerKind::Local:
+			return k == ShopKind::Tavern || k == ShopKind::GeneralGoods ? 1.2f : 1.0f;
+		default:
+			return 1.0f;
+		}
+	}
+
 	CustomerKind RollKind(const ShopState& a_shop, std::mt19937& a_rng)
 	{
-		// richer towns and better shops draw nobles
-		const float rep = ClampRep(a_shop.reputation) / 100.0f;
-		float w[kCustomerKinds] = { 5.0f, 2.5f, 0.3f + 1.5f * rep * a_shop.wealth, 1.2f + rep, 0.5f };
-		if (a_shop.kind == ShopKind::Jewelry || a_shop.kind == ShopKind::Clothing) {
-			w[2] *= 2.0f;
-		}
-		if (a_shop.kind == ShopKind::Blacksmith || a_shop.kind == ShopKind::Alchemy) {
-			w[3] *= 1.8f;
+		// how many of each there are about (most are townsfolk), x how drawn they are to this shop
+		const float n[kCustomerKinds] = { 5.0f, 2.5f, 0.5f, 1.4f, 0.5f, 0.6f, 0.6f };
+		float       w[kCustomerKinds];
+		for (int i = 0; i < kCustomerKinds; ++i) {
+			w[i] = n[i] * KindAppeal(a_shop, static_cast<CustomerKind>(i));
 		}
 		std::discrete_distribution<int> d(std::begin(w), std::end(w));
 		return static_cast<CustomerKind>(d(a_rng));

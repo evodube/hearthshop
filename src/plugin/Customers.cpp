@@ -3265,6 +3265,70 @@ namespace Customers
 		// an unknown shop's walk-in (sim::Unknown): the game day the last one came, each shop's
 		std::map<int, int> g_walkInDay;
 
+		// What kind of customer someone is, from who they are: their trade (the game's job factions), their guild,
+		// their people, what they wear. Nothing to tell by: none (by chance, as they come in)
+		std::optional<sim::CustomerKind> KindOf(RE::Actor* a_a)
+		{
+			using K = sim::CustomerKind;
+			if (!a_a) {
+				return std::nullopt;
+			}
+			auto in = [&](std::initializer_list<RE::FormID> a_ids) {
+				for (const auto id : a_ids) {
+					if (auto* f = RE::TESForm::LookupByID<RE::TESFaction>(id); f && a_a->IsInFaction(f)) {
+						return true;
+					}
+				}
+				return false;
+			};
+			auto* race = a_a->GetRace();
+			const RE::FormID rid = race ? race->GetFormID() : 0;
+			if (rid == 0x00013745 || rid == 0x00088845 || in({ 0x000EB091 })) {  // Khajiit (and vampire), KhajiitCaravanFaction
+				return K::Khajiit;
+			}
+			if (in({ 0x00050920, 0x00050922 })) {  // JobJarlFaction, JobStewardFaction
+				return K::Noble;
+			}
+			// JobBlacksmithFaction, JobMinerFaction, JobFletcherFaction, JobTrainerSmithingFaction
+			if (in({ 0x0005091D, 0x00051597, 0x00051592, 0x000E3A50 })) {
+				return K::Smith;
+			}
+			// JobApothecaryFaction, JobCourtWizardFaction, JobSpellFaction, JobPriestFaction, JobBardFaction,
+			// BardSingerFaction, JobTrainerAlchemyFaction, JobTrainerEnchantingFaction, JobOrcWiseWomanFaction
+			if (in({ 0x0005091C, 0x0005091E, 0x00050921, 0x0005159A, 0x00053514, 0x000CF8F9, 0x000E3A56, 0x000E3A5B, 0x0005159C })) {
+				return K::Scholar;
+			}
+			// CompanionsFaction, CollegeofWinterholdFaction, ThievesGuildFaction, DarkBrotherhoodFaction,
+			// PotentialHireling, CaravanGuard
+			if (in({ 0x00048362, 0x0001F259, 0x00029DA9, 0x0001BDB3, 0x000BCC9A, 0x00072FE9 })) {
+				return K::Adventurer;
+			}
+			// what they wear: fine clothes (ClothingRich), or armor (a light or heavy cuirass: guards never shop)
+			if (auto* body = a_a->GetWornArmor(RE::BGSBipedObjectForm::BipedObjectSlot::kBody)) {
+				auto has = [&](RE::FormID a_kw) {
+					auto* kw = RE::TESForm::LookupByID<RE::BGSKeyword>(a_kw);
+					return kw && body->HasKeyword(kw);
+				};
+				if (has(0x000A865D)) {  // ClothingRich
+					return K::Noble;
+				}
+				if (has(0x0006BBD3) || has(0x0006BBD2)) {  // ArmorLight, ArmorHeavy
+					return K::Adventurer;
+				}
+			}
+			// JobFarmerFaction, JobLumberjackFaction, JobHostlerFaction, JobMiscFaction, JobStreetVendorFaction,
+			// JobInnServer, JobCarriageFaction, JobAnimalTrainerFaction; or in poor clothes (ClothingPoor)
+			if (in({ 0x00051591, 0x00051595, 0x00051593, 0x00051599, 0x0007F6BE, 0x000DEE93, 0x000DDDA8, 0x0009A7A7 })) {
+				return K::Local;
+			}
+			if (auto* body = a_a->GetWornArmor(RE::BGSBipedObjectForm::BipedObjectSlot::kBody)) {
+				if (auto* kw = RE::TESForm::LookupByID<RE::BGSKeyword>(0x000A865C); kw && body->HasKeyword(kw)) {
+					return K::Local;
+				}
+			}
+			return std::nullopt;
+		}
+
 		RE::Actor* PickSomeone(Shops::Shop& a_s)
 		{
 			auto* pl = RE::ProcessLists::GetSingleton();
@@ -3362,7 +3426,16 @@ namespace Customers
 				g_walkInDay[a_s.id] = today;
 				spdlog::info("Customers at {}: unknown yet (reputation {:.1f}): today's walk-in", a_s.name, a_s.state.reputation);
 			}
-			return pool[g_rng() % pool.size()];
+			// weighed by how drawn their kind is to this shop (nobles to a jeweller's, smiths to a smithy); someone
+			// whose kind can't be told, as any
+			std::vector<float> w;
+			w.reserve(pool.size());
+			for (auto* a : pool) {
+				const auto k = KindOf(a);
+				w.push_back(k ? sim::KindAppeal(a_s.state, *k) : 1.0f);
+			}
+			std::discrete_distribution<std::size_t> d(w.begin(), w.end());
+			return pool[d(g_rng)];
 		}
 
 		// sent home: looked at again a moment later (a move between cells can leave someone with no 3D: there, but
@@ -3489,7 +3562,12 @@ namespace Customers
 			v.actor = a_a->GetFormID();
 			v.shop = a_s.id;
 			v.interior = true;
-			v.wants = sim::MakeCustomer(a_s.state, sim::RollKind(a_s.state, g_rng), g_rng);
+			// what they're after, by who they are (their trade, guild, people, clothes); can't be told: by chance
+			const auto kind = KindOf(a_a);
+			v.wants = sim::MakeCustomer(a_s.state, kind ? *kind : sim::RollKind(a_s.state, g_rng), g_rng);
+			if (Config::Get().logCustomers) {
+				spdlog::info("[customers] {} is a {}{}", g_who, sim::CustomerName(v.wants.kind), kind ? "" : " (by chance: nothing to tell by)");
+			}
 			auto* xm = World::XMarker();
 			if (v.interior) {
 				// where they were, to go back to; then in through the door, out of sight of the street

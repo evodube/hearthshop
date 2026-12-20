@@ -66,6 +66,8 @@ namespace sim
 		Noble,
 		Adventurer,
 		Khajiit,
+		Smith,    // blacksmiths, miners, fletchers: ore and ingots, hides, tools
+		Scholar,  // apothecaries, court wizards, priests, bards: ingredients, potions, books, tomes
 		Count
 	};
 	inline constexpr int kCustomerKinds = static_cast<int>(CustomerKind::Count);
@@ -139,7 +141,10 @@ namespace sim
 	// Customers an hour, at a time of day (0..24); 0 when closed
 	float ArrivalsPerHour(const ShopState& a_shop, const std::vector<StockItem>& a_stock, float a_hour);
 
-	CustomerKind RollKind(const ShopState& a_shop, std::mt19937& a_rng);
+	CustomerKind RollKind(const ShopState& a_shop, std::mt19937& a_rng);  // (someone whose kind can't be told: by chance)
+	// How much this kind of customer is drawn to this shop (1: no more than any; nobles to a jeweller's, smiths to a
+	// smithy, more): who comes in is weighed by it
+	float        KindAppeal(const ShopState& a_shop, CustomerKind a_kind);
 	Customer     MakeCustomer(const ShopState& a_shop, CustomerKind a_kind, std::mt19937& a_rng);
 
 	// The chance this customer buys one of these, if they look at it
