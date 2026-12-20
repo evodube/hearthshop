@@ -221,6 +221,8 @@ namespace sim
 		Customer c;
 		c.kind = a_kind;
 		c.purse = static_cast<int>(Uniform(a_rng, t.purseMin, t.purseMax) * std::clamp(a_shop.wealth, 0.4f, 1.6f));
+		// (a shop with a name draws those with the coin to spend: x1 unknown, up to x1.75 at the top of its reputation)
+		c.purse = static_cast<int>(static_cast<float>(c.purse) * (1.0f + 0.75f * ClampRep(a_shop.reputation) / 100.0f));
 		// (to the smith's for arms and armour: come with the coin for them. With an ordinary purse, 20 to 260 for most,
 		// nearly everything on the smith's shelves was beyond them: they looked, bought nothing, and ordered)
 		if (a_shop.kind == ShopKind::Blacksmith) {
