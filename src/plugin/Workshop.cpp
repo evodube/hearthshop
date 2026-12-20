@@ -424,7 +424,8 @@ namespace Workshop
 					}
 					Sound("UIMenuCancel");
 				} else if (g_v.confirmRemove) {
-					Placement::RemovePiece(g_v.target);
+					// (as the ledger's Remove does: after the key's handled, not in the middle of the game's input)
+					SKSE::GetTaskInterface()->AddTask([id = g_v.target] { Placement::RemovePiece(id); });
 					g_v.target = 0;
 					g_v.confirmRemove = false;
 					Sound("UIMenuCancel");

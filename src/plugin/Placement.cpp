@@ -658,10 +658,33 @@ namespace Placement
 
 		// ---- a piece's parts (EspIds::kCompanions): a lamp post's light up at its lantern, a fire pit's flames and
 		// firelight. Placed with it (turned and sized as it is), taken away when it's moved or put away
+		// Its collision gone before it is: put away with the workshop bar, a piece's 3D went and its collision
+		// stayed (you walked into nothing where it had been). Every body of it made non-collidable first, so none can
+		// be left behind whatever the game does with its 3D
+		void DropCollision(RE::TESObjectREFR* a_ref)
+		{
+			auto* root = a_ref ? a_ref->Get3D() : nullptr;
+			if (!root) {
+				return;
+			}
+			int n = 0;
+			RE::BSVisit::TraverseScenegraphObjects(root, [&](RE::NiAVObject* a_o) {
+				if (a_o && a_o->collisionObject) {
+					a_o->SetCollisionLayer(RE::COL_LAYER::kNonCollidable);
+					++n;
+				}
+				return RE::BSVisit::BSVisitControl::kContinue;
+			});
+			if (n > 0 && Config::Get().logCustomers) {
+				spdlog::info("Placement: {:08X} put away: {} collision bod{} taken off first", a_ref->GetFormID(), n, n == 1 ? "y" : "ies");
+			}
+		}
+
 		void RemoveParts(Shops::Shop& a_s, RE::FormID a_piece)
 		{
 			if (const auto it = a_s.parts.find(a_piece); it != a_s.parts.end()) {
 				for (const auto id : it->second) {
+					DropCollision(World::ByID(id));
 					World::Remove(World::ByID(id));
 				}
 				a_s.parts.erase(it);
@@ -2120,7 +2143,9 @@ namespace Placement
 		s->names.erase(a_id);
 		s->yard.erase(std::remove(s->yard.begin(), s->yard.end(), a_id), s->yard.end());
 		RemoveParts(*s, a_id);
+		DropCollision(a_ref);
 		World::Remove(a_ref);
+		spdlog::info("Placement: {} ({:08X}) put away", a_ref->GetBaseObject() && a_ref->GetBaseObject()->GetName() ? a_ref->GetBaseObject()->GetName() : "?", a_id);
 		if (g_lookedAt == a_id) {
 			g_lookedAt = 0;
 		}
