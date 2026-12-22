@@ -838,7 +838,7 @@ def build(p, picks, out_esp, out_h):
             if s.tag in ("XOWN", "XRNK", "XLCN", "XEZN", "XCCM", "XWEM", "FULL", "XILL", "XLCN"):
                 continue
             if s.tag == "EDID":
-                s.data = zstr(f"HS_Shop{kind}")
+                s.data = zstr(f"HSShop{kind}")  # (no underscore in a cell's editor ID: a game saved in it is named by it, and the game splits a save's name at underscores: such a save isn't listed under its character, or won't load)
             if s.tag == "XCLL" and len(s.data) >= 92:
                 # the nothing outside the room is drawn in its fog's colour (the lighting template's: a light tan), and
                 # showed as a bright line round the doors: its own fog colour, near black, not the template's
@@ -978,7 +978,7 @@ def build(p, picks, out_esp, out_h):
         room.subs = [s for s in room.subs if s.tag in ("EDID", "DATA", "XCLL", "LTMP")]
         for s in room.subs:
             if s.tag == "EDID":
-                s.data = zstr("HS_SettleRoom")
+                s.data = zstr("HSSettleRoom")  # (no underscore: see the shops' rooms)
         room.subs.insert(1, Sub("FULL", zstr("Hearthshop")))
         floor = Record("REFR", 0, ids(), [Sub("NAME", struct.pack("<I", SETTLE_FLOOR)), Sub("DATA", struct.pack("<6f", 0, 0, 0, 0, 0, 0))])
         settle_marker = ids()
@@ -1520,7 +1520,7 @@ def build(p, picks, out_esp, out_h):
         JOB_INNKEEPER, JOB_MERCHANT, INNKEEPER_WARES = 0x0005091B, 0x00051596, 0x000914F0
         chest_src = find_raw(p, "CONT", int(ck["chest"]["from"], 16))
         pk_src = find_raw(p, "PACK", int(ck["package"]["from"], 16))
-        settle = next((c for c in cells if c[0].get("EDID") == zstr("HS_SettleRoom")), None)
+        settle = next((c for c in cells if c[0].get("EDID") == zstr("HSSettleRoom")), None)
         if chest_src is None or pk_src is None or settle is None:
             print("!! cooks: Skyrim.esm's chest or package, or the settle room, not found: no cooks")
             ck = None
