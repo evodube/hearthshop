@@ -40,6 +40,10 @@ namespace Overlay
 	// a_on says when. Filtering(): the game's being handed the filtered keys just now (Hearthshop's own sink skips them)
 	void SetBuildInput(bool (*a_on)(), void (*a_ours)(RE::InputEvent* const*), bool (*a_keep)(std::uint32_t));
 	bool Filtering();
+	// The controller's buttons Hearthshop keeps from the game: a_ours(button, building) true. Building, every one it
+	// uses; not building, the one held for the ledger (a tap of it given back with ReplayPad)
+	void SetPadOurs(bool (*a_ours)(std::uint32_t, bool));
+	void ReplayPad(std::uint32_t a_code);  // the game gets a tap of this controller button, next frame (and its let-go after)
 	void OnPresent(IDXGISwapChain* a_swapChain);
 	void OnMenuDisplay();     // from the ledger menu's turn in the interface's drawing
 	bool GameCursorShown();

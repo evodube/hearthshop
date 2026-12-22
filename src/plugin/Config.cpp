@@ -85,6 +85,7 @@ namespace Config
 		v.scaleDownKey = Int("Keys", "Smaller", v.scaleDownKey);
 		v.wheelMoveKey = Int("Keys", "WheelMoves", v.wheelMoveKey);
 		v.freeKey = Int("Keys", "NoSnap", v.freeKey);
+		v.pad = Bool("Keys", "Controller", v.pad);
 		v.workshopKey = Int("Keys", "Workshop", v.workshopKey);
 		v.barLeftKey = Int("Keys", "BarLeft", v.barLeftKey);
 		v.barRightKey = Int("Keys", "BarRight", v.barRightKey);
@@ -159,6 +160,7 @@ namespace Config
 		PutK("Keys", "Smaller", v.scaleDownKey);
 		PutK("Keys", "WheelMoves", v.wheelMoveKey);
 		PutK("Keys", "NoSnap", v.freeKey);
+		PutB("Keys", "Controller", v.pad);
 		PutK("Keys", "Workshop", v.workshopKey);
 		PutK("Keys", "BarLeft", v.barLeftKey);
 		PutK("Keys", "BarRight", v.barRightKey);
@@ -310,10 +312,25 @@ namespace Config
 		return found;
 	}
 
+	namespace
+	{
+		std::array<std::atomic<bool>, 256> g_padHeld{};
+	}
+
+	void PadHold(int a_scan, bool a_on)
+	{
+		if (a_scan > 0 && a_scan < 256) {
+			g_padHeld[a_scan] = a_on;
+		}
+	}
+
 	bool IsHeld(int a_scan)
 	{
 		if (a_scan <= 0) {
 			return false;
+		}
+		if (a_scan < 256 && g_padHeld[a_scan].load()) {
+			return true;
 		}
 		UINT vk = 0;
 		switch (a_scan) {  // the keys that share scan codes with the number pad

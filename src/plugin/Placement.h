@@ -52,4 +52,5 @@ namespace Placement
 	void OnKey(int a_scan);          // gameplay keys while placing
 	void OnMouse(int a_button);      // 0 left, 1 right
 	void OnWheel(float a_dir);
+	void Nudge(float a_dir);  // further (+) or nearer (-): a step (a controller's triggers)
 }

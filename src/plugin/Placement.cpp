@@ -2563,6 +2563,16 @@ namespace Placement
 		}
 	}
 
+	void Nudge(float a_dir)
+	{
+		if (!g_preview) {
+			return;
+		}
+		const bool  building = g_preview->purpose == Purpose::Building || g_preview->purpose == Purpose::MoveShop;
+		const float step = building ? 100.0f : 20.0f;
+		g_preview->push = std::clamp(g_preview->push + (a_dir > 0 ? step : -step), -2000.0f, 3000.0f);
+	}
+
 	void OnWheel(float a_dir)
 	{
 		if (!g_preview) {

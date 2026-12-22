@@ -25,6 +25,7 @@ namespace Config
 		int scaleDownKey = 0x0C;   // -: smaller
 		int wheelMoveKey = 0x2A;   // held with the wheel: nearer / further instead of turning (Left Shift)
 		int freeKey = 0x2A;        // held while placing: no snapping to the grid or to 15 degrees (Left Shift); 0 = none
+		bool pad = true;           // a controller works the workshop bar and placing (Back held: the ledger)
 		int workshopKey = 0x30;    // B: the workshop bar, in your shop (furnishing it); 0 = unbound
 		int barLeftKey = 0xCB;     // the bar: the card to the left (Left arrow)
 		int barRightKey = 0xCD;    //          the card to the right (Right arrow)
@@ -96,6 +97,7 @@ namespace Config
 	// Binding a key from a menu that doesn't hand us the keyboard (SKSE Menu Framework's): the keyboard read directly.
 	// Call every frame while waiting; returns a DirectInput scan code when a key goes down, 0x01 for Esc, -1 for none yet.
 	int PollKeyPress();
-	bool IsHeld(int a_scan);  // a key held down right now (a DirectInput scan code)
+	bool IsHeld(int a_scan);  // a key held down right now (a DirectInput scan code), or a controller button standing for it
+	void PadHold(int a_scan, bool a_on);  // a controller button held that stands for this key (building: see main.cpp)
 	void ResetKeyPoll();  // (when the wait starts: keys already held don't count)
 }

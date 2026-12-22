@@ -1030,6 +1030,9 @@ namespace Ledger
 			if (SetRow(Lang::T("Snap furniture to a grid"), Lang::T("8 units and 15 degrees, so pieces line up."))) {
 				toggle("##snap", &v.snap);
 			}
+			if (SetRow(Lang::T("Controller"), Lang::T("A controller works the workshop bar and placing things (its buttons: Guide > Keys). Back held a moment opens this ledger; a tap of it is still the game's Wait."))) {
+				toggle("##pad", &v.pad);
+			}
 			if (SetRow(Lang::T("Furniture costs materials"), Lang::T("Furniture costs materials to build, as Hearthfire's does: sawn logs and nails, iron, stone, clay, glass, linen and leather, hinges and locks. From your pack; given back when a piece is put away. Natural things and small clutter are free."))) {
 				toggle("##materials", &v.materials);
 			}

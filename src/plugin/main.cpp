@@ -261,6 +261,161 @@ namespace
 		return ui && !ui->GameIsPaused() && !ui->IsMenuOpen(RE::Console::MENU_NAME) && !Ledger::IsOpen() && !Overlay::IsOpen();
 	}
 
+	bool Building();
+
+	// ------------------------------------------------------------------ a controller (Settings: Controller)
+	// Building (the workshop bar up, or something being placed), as the keyboard's keys: the D-pad the bar's arrows
+	// (up: open a group, take the piece out, and raise it; down: back, and lower it; left and right: the cards), A
+	// pick up the piece aimed at or put down the one in hand, B back or put it back, the bumpers turn it, the triggers
+	// bring it nearer or further, Y flip it, the right stick's click flip it on its side, X held free placement, the
+	// left stick's click held turn finely, Back put the piece aimed at away (twice). Back held (1 s): the bar shut,
+	// or (not building) the ledger; a tap of it not building is the game's own (Wait), given back to it
+	namespace Pad
+	{
+		using Key = RE::BSWin32GamepadDevice::Key;
+		constexpr float kHoldFor = 0.8f;
+		bool            g_backFired = false;
+		std::map<std::uint32_t, float> g_repeatAt;
+
+		// Hearthshop's own: building, all the buttons it uses (Start and the sticks the game's); not building, Back
+		bool Ours(std::uint32_t a_code, bool a_building)
+		{
+			if (!Config::Get().pad) {
+				return false;
+			}
+			if (a_building) {
+				return a_code != Key::kStart;
+			}
+			auto* cm = RE::ControlMap::GetSingleton();
+			return a_code == Key::kBack && InGame() && cm && cm->GetMappedKey("Wait", RE::INPUT_DEVICE::kGamepad) == Key::kBack;
+		}
+
+		void Press(int a_scan)
+		{
+			if (a_scan <= 0) {
+				return;
+			}
+			if (!Workshop::OnKey(a_scan) && Placement::Active()) {
+				Placement::OnKey(a_scan);
+			}
+		}
+
+		void Handle(RE::ButtonEvent* a_b)
+		{
+			if (!Config::Get().pad || !a_b) {
+				return;
+			}
+			const auto  code = a_b->GetIDCode();
+			const bool  down = a_b->IsDown(), held = a_b->IsHeld(), up = a_b->IsUp();
+			const float dur = a_b->HeldDuration();
+			const bool  building = Building();
+			const auto& c = Config::Get();
+			if (code == Key::kBack) {
+				if (down) {
+					g_backFired = false;
+				}
+				if (held && !g_backFired && dur >= kHoldFor) {
+					g_backFired = true;
+					if (Workshop::IsOpen()) {
+						Workshop::Close();
+					} else if (Placement::Active()) {
+						Placement::Cancel();
+					} else {
+						Ledger::Toggle();
+					}
+				}
+				if (up && !g_backFired) {
+					if (building) {
+						Press(c.barRemoveKey);  // (the piece aimed at put away: twice)
+					} else if (Ours(code, false)) {
+						Overlay::ReplayPad(code);  // (a tap: the game's own, Wait)
+					}
+				}
+				return;
+			}
+			if (!building) {
+				return;
+			}
+			// a button held: once, then again and again after a moment
+			auto repeat = [&](auto&& a_do) {
+				if (down) {
+					a_do();
+					g_repeatAt[code] = 0.4f;
+				} else if (held && dur >= g_repeatAt[code]) {
+					a_do();
+					g_repeatAt[code] = dur + 0.1f;
+				}
+			};
+			auto hold = [&](int a_scan) { Config::PadHold(a_scan, !up && (down || held)); };
+			switch (code) {
+			case Key::kUp:
+				hold(c.raiseKey);
+				if (down) {
+					Press(c.barOpenKey);
+				}
+				break;
+			case Key::kDown:
+				hold(c.lowerKey);
+				if (down) {
+					Press(c.barBackKey);
+				}
+				break;
+			case Key::kLeft:
+				repeat([&] { Press(c.barLeftKey); });
+				break;
+			case Key::kRight:
+				repeat([&] { Press(c.barRightKey); });
+				break;
+			case Key::kA:
+				if (down) {
+					if (Workshop::IsOpen() && !Placement::Active() && Workshop::Get().target) {
+						auto*     cm = RE::ControlMap::GetSingleton();
+						const int pickUp = c.barPickUpKey > 0 ? c.barPickUpKey : cm ? static_cast<int>(cm->GetMappedKey("Activate", RE::INPUT_DEVICE::kKeyboard)) : 0x12;
+						Press(pickUp);  // (the piece aimed at: picked up to move)
+					} else if (!Workshop::OnMouse(0)) {
+						Placement::OnMouse(0);
+					}
+				}
+				break;
+			case Key::kB:
+				if (down && !Workshop::OnMouse(1) && Placement::Active()) {
+					Placement::OnMouse(1);
+				}
+				break;
+			case Key::kLeftShoulder:
+				repeat([] { Placement::OnWheel(-1.0f); });
+				break;
+			case Key::kRightShoulder:
+				repeat([] { Placement::OnWheel(1.0f); });
+				break;
+			case Key::kLeftTrigger:
+				repeat([] { Placement::Nudge(-1.0f); });
+				break;
+			case Key::kRightTrigger:
+				repeat([] { Placement::Nudge(1.0f); });
+				break;
+			case Key::kY:
+				if (down) {
+					Press(c.flipKey);
+				}
+				break;
+			case Key::kRightThumb:
+				if (down) {
+					Press(c.sideFlipKey);
+				}
+				break;
+			case Key::kX:
+				hold(c.freeKey);
+				break;
+			case Key::kLeftThumb:
+				hold(c.fineKey);
+				break;
+			default:
+				break;
+			}
+		}
+	}
+
 	void HandleKeys(RE::InputEvent* const* a_event)
 	{
 		if (!a_event || !InGame()) {
@@ -268,6 +423,10 @@ namespace
 		}
 		for (auto* e = *a_event; e; e = e->next) {
 			auto* btn = e->AsButtonEvent();
+			if (btn && e->GetDevice() == RE::INPUT_DEVICE::kGamepad) {
+				Pad::Handle(btn);
+				continue;
+			}
 			if (!btn || !btn->IsDown()) {
 				continue;
 			}
@@ -509,6 +668,7 @@ namespace
 						mgr->AddEventSink<RE::InputEvent*>(&s_keys);
 					}
 					Overlay::SetBuildInput(&Building, &HandleKeys, &GameKeeps);
+					Overlay::SetPadOurs(&Pad::Ours);
 				}
 			}
 			break;

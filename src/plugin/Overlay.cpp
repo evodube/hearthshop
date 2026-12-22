@@ -291,32 +291,72 @@ namespace Overlay
 		// building: Hearthshop has every event first; the game (and every other mod's sink) then the mouse, the
 		// controller, a key's let-go, and the keys the game's own controls are on (walking, jumping, Esc...) but none
 		// of Hearthshop's. Other mods' hotkeys don't fire: a mod's key on the arrows or Home had acted as you turned a piece
+		// a controller's buttons Hearthshop has for itself (building: all but Start; not building: Back, held for the
+		// ledger, its tap given back to the game below)
+		bool (*g_padOurs)(std::uint32_t, bool) = nullptr;
+		// a tap of a controller button given back to the game (pressed, then let go the frame after), as its own
+		std::uint32_t g_replayCode = 0;
+		int           g_replayStep = 0;  // 1: its press to send; 2: its let-go
+
+		RE::ButtonEvent* ReplayEvent()
+		{
+			if (!g_replayStep || !g_replayCode) {
+				return nullptr;
+			}
+			auto*       cm = RE::ControlMap::GetSingleton();
+			const std::string name(cm ? cm->GetUserEventName(g_replayCode, RE::INPUT_DEVICE::kGamepad, RE::ControlMap::InputContextID::kGameplay) : std::string_view{});
+			const bool        press = g_replayStep == 1;
+			auto*             e = RE::ButtonEvent::Create(RE::INPUT_DEVICE::kGamepad, RE::BSFixedString(name.c_str()), g_replayCode, press ? 1.0f : 0.0f, press ? 0.0f : 0.1f);
+			g_replayStep = press ? 2 : 0;
+			return e;
+		}
+
 		bool FilterBuild(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent* const* a_events)
 		{
-			if (!g_buildOn || !g_buildOurs || !g_buildKeep || !a_events || !*a_events || !g_buildOn()) {
+			const bool building = g_buildOn && g_buildOurs && g_buildKeep && g_buildOn();
+			auto*      replay = ReplayEvent();
+			bool       padDrops = false;
+			if (!building && g_padOurs && a_events) {
+				for (auto* e = *a_events; e; e = e->next) {
+					if (auto* b = e->AsButtonEvent(); b && e->GetDevice() == RE::INPUT_DEVICE::kGamepad && g_padOurs(b->GetIDCode(), false)) {
+						padDrops = true;
+					}
+				}
+			}
+			if (!building && !padDrops && !replay) {
 				return false;
 			}
-			g_buildOurs(a_events);
+			if (g_buildOurs && a_events && *a_events) {
+				g_buildOurs(a_events);  // (Hearthshop has every event first)
+			}
 			static std::vector<std::pair<RE::InputEvent*, RE::InputEvent*>> s_saved;
 			s_saved.clear();
-			for (auto* e = *a_events; e; e = e->next) {
+			for (auto* e = a_events ? *a_events : nullptr; e; e = e->next) {
 				s_saved.emplace_back(e, e->next);
 			}
 			RE::InputEvent* first = nullptr;
 			RE::InputEvent* last = nullptr;
 			for (const auto& [e, next] : s_saved) {
 				bool keep = true;
-				if (e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
+				if (building && e->GetDevice() == RE::INPUT_DEVICE::kKeyboard) {
 					if (e->GetEventType() == RE::INPUT_EVENT_TYPE::kChar) {
 						keep = false;  // (typed text: nobody's typing while building)
 					} else if (auto* b = e->AsButtonEvent()) {
 						keep = b->IsUp() || g_buildKeep(b->GetIDCode());
+					}
+				} else if (e->GetDevice() == RE::INPUT_DEVICE::kGamepad && g_padOurs) {
+					if (auto* b = e->AsButtonEvent()) {
+						keep = !g_padOurs(b->GetIDCode(), building);
 					}
 				}
 				if (keep) {
 					(last ? last->next : first) = e;
 					last = e;
 				}
+			}
+			if (replay) {
+				(last ? last->next : first) = replay;
+				last = replay;
 			}
 			if (last) {
 				last->next = nullptr;
@@ -328,6 +368,9 @@ namespace Overlay
 			g_filtering = false;
 			for (const auto& [e, next] : s_saved) {
 				e->next = next;
+			}
+			if (replay) {
+				RE::free(replay);
 			}
 			return true;
 		}
@@ -680,6 +723,14 @@ namespace Overlay
 	}
 
 	bool Filtering() { return g_filtering; }
+
+	void SetPadOurs(bool (*a_ours)(std::uint32_t, bool)) { g_padOurs = a_ours; }
+
+	void ReplayPad(std::uint32_t a_code)
+	{
+		g_replayCode = a_code;
+		g_replayStep = 1;
+	}
 	void SetHud(bool a_on) { g_hud = a_on; }
 
 	void MousePos(float& a_x, float& a_y)

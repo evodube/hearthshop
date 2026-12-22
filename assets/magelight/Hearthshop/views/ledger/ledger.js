@@ -365,7 +365,17 @@
 	function pageControls() {
 		const row = (k) => '<div class="keyrow"><div><div class="t">' + esc(k.label) + '</div><div class="s">' + esc(k.help) + '</div></div><button class="keycap' + (U.capture === k.id ? " wait" : k.code ? "" : " none") + '" data-act="bind" data-v="' + k.id + '" data-ml-sound="ok">' + esc(U.capture === k.id ? t("Press a key...") : k.code ? k.name : t("Unbound")) + '</button><button class="btn sm ghost' + (k.code ? "" : " off") + '" data-act="unbind" data-v="' + k.id + '" title="' + esc(t("Unbind")) + '">' + ico("x") + "</button></div>";
 		const g = (n) => S.cfg.keys.filter((k) => k.group === n).map(row).join("");
-		return '<div class="setcols"><div class="sheet"><h2>' + esc(t("The ledger and placing things")) + "</h2>" + g(0) + '</div><div class="sheet"><h2>' + esc(t("The workshop bar")) + "</h2>" + g(1) + "</div></div>";
+		// a controller's buttons (fixed; Settings: Controller)
+		const pad = S.cfg.pad ? '<div class="sheet"><h2>' + esc(t("With a controller")) + "</h2>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("D-pad")) + '</div><div class="s">' + esc(t("The workshop bar's arrows: left and right pick a card; up opens a group, takes the piece out and raises it; down goes back and lowers it.")) + "</div></div></div>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("A")) + '</div><div class="s">' + esc(t("Pick up the piece you're aiming at, or put down the one in your hand.")) + "</div></div></div>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("B")) + '</div><div class="s">' + esc(t("Back a step, or put back the piece in your hand.")) + "</div></div></div>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("LB / RB")) + '</div><div class="s">' + esc(t("Turn the piece (hold to keep turning).")) + "</div></div></div>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("LT / RT")) + '</div><div class="s">' + esc(t("Bring it nearer or push it further.")) + "</div></div></div>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("Y / right stick click")) + '</div><div class="s">' + esc(t("Flip it end over end / flip it on its side.")) + "</div></div></div>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("X (held) / left stick click (held)")) + '</div><div class="s">' + esc(t("Free placement / turn a degree at a time.")) + "</div></div></div>" +
+			'<div class="keyrow"><div><div class="t">' + esc(t("Back")) + '</div><div class="s">' + esc(t("Put away the piece you're aiming at (twice). Held a moment: shut the bar, or open this ledger.")) + "</div></div></div>" + "</div>" : "";
+		return '<div class="setcols"><div class="sheet"><h2>' + esc(t("The ledger and placing things")) + "</h2>" + g(0) + '</div><div class="sheet"><h2>' + esc(t("The workshop bar")) + "</h2>" + g(1) + "</div>" + pad + "</div>";
 	}
 
 	// ------------------------------------------------------------ the guide: how the mod's run, chapter by chapter, with
@@ -482,6 +492,7 @@
 			sl("placeDistance", N("Furniture distance"), N("How far in front of you a piece appears."), 100, 800, 10, "n") +
 			sl("buildDistance", N("Shop distance"), N("How far in front of you a shop appears (700 is 10 m)."), 300, 3000, 50, "n") +
 			sw("snap", N("Snap furniture to a grid"), N("8 units and 15 degrees, so pieces line up.")) +
+			sw("pad", N("Controller"), N("A controller works the workshop bar and placing things (its buttons: Guide > Keys). Back held a moment opens this ledger; a tap of it is still the game's Wait.")) +
 			sw("materials", N("Furniture costs materials"), N("Furniture costs materials to build, as Hearthfire's does: sawn logs and nails, iron, stone, clay, glass, linen and leather, hinges and locks. From your pack; given back when a piece is put away. Natural things and small clutter are free.")) +
 			sl("yardSize", N("Yard size"), N("How far out from a shop's middle you can furnish outside (900 is 12.5 m)."), 600, 5000, 50, "n") +
 			sw("showYard", N("Show the yard's edge"), N("While you furnish outside: a line on the ground round it.")) +
